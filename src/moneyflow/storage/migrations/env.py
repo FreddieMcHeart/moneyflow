@@ -14,7 +14,7 @@ def _url() -> str:
 def run() -> None:
     engine = create_engine(_url())
     with engine.connect() as connection:
-        context.configure(connection=connection)
+        context.configure(connection=connection, transaction_per_migration=True)
         with context.begin_transaction():
             context.run_migrations()
     engine.dispose()
