@@ -2,19 +2,17 @@
 
 from datetime import date
 
-import psycopg
-
 from moneyflow.core.build import build
 from moneyflow.core.cycles import build_cycles
 from moneyflow.core.model import Ledger
 from moneyflow.core.reports import month_summaries
-from moneyflow.storage import db
+from moneyflow.storage import store
 
 
-def rebuild(conn: psycopg.Connection, *, today: date) -> Ledger:
+def rebuild(conn: store.Connection, *, today: date) -> Ledger:
     """`today` is required: the caller owns the clock (the CLI passes `date.today()`)."""
-    inputs = db.load_inputs(conn, today=today)
+    inputs = store.load_inputs(conn, today=today)
     ledger = build(inputs)
     summaries = month_summaries(ledger, build_cycles(list(ledger), inputs), inputs)
-    db.save_ledger(conn, ledger, summaries=summaries, built_for=today)
+    store.save_ledger(conn, ledger, summaries=summaries, built_for=today)
     return ledger

@@ -4,12 +4,16 @@ from collections.abc import Iterable
 from datetime import date
 from types import ModuleType
 
+import psycopg
+
 from moneyflow.core.model import Inputs, Ledger
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import db, mongo
 from moneyflow.storage.db import Counts, ImportCollision
 
-__all__ = ["Counts", "ImportCollision"]
+__all__ = ["Connection", "Counts", "ImportCollision"]
+
+Connection = psycopg.Connection | mongo.MongoStore
 
 _POSTGRES = frozenset({"postgresql", "postgres"})
 _MONGO = frozenset({"mongodb", "mongodb+srv"})
