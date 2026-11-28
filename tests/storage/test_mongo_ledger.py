@@ -7,6 +7,7 @@ from decimal import Decimal
 import psycopg
 import pytest
 from bson.decimal128 import Decimal128
+from pymongo.collection import Collection
 
 from moneyflow.core.model import LedgerEntry
 from moneyflow.core.reports import MonthSummary
@@ -87,6 +88,26 @@ def test_save_ledger_2000_entries(store_conn):
     ledger = tuple(entry(t, amount=f"-{i % 97}.{i % 100:02d}") for i, t in enumerate(ids))
     save(store_conn, ledger, (summary(),))
     assert store.load_ledger(store_conn) == ledger
+
+
+def test_failure_after_the_entries_were_replaced_keeps_both_collections(mongo_conn, monkeypatch):
+    seed(mongo_conn, ["t1", "t2"])
+    first = (entry("t1"),)
+    save(mongo_conn, first, (summary("2026-01"),))
+    summaries_before = list(mongo_conn.db.month_summaries.find().sort("_id"))
+    real = Collection.insert_many
+
+    def failing(self, docs, *args, **kwargs):
+        if self.name == "month_summaries":
+            raise RuntimeError("write failed after ledger_entries was replaced")
+        return real(self, docs, *args, **kwargs)
+
+    monkeypatch.setattr(Collection, "insert_many", failing)
+    with pytest.raises(RuntimeError):
+        save(mongo_conn, (entry("t2", amount="-3.00"),), (summary("2026-02"),))
+    monkeypatch.undo()
+    assert store.load_ledger(mongo_conn) == first
+    assert list(mongo_conn.db.month_summaries.find().sort("_id")) == summaries_before
 
 
 def _indexes(connection) -> dict[str, list[str]]:
