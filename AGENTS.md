@@ -31,6 +31,20 @@ export MONEYFLOW_TEST_DATABASE_URL=postgresql://postgres:mf@localhost:5433/money
 
 The dev database is not here: it lives in the local environment on 5434 (see Which Postgres below). If the container exists but is stopped: `docker start mf-pg`.
 
+## Local MongoDB
+
+Mongo tests need a real MongoDB replica set (transactions need one). They fail (never skip) when
+`MONEYFLOW_TEST_MONGO_URL` is unset, and they refuse a database whose name does not end in `_test`.
+Each pytest process uses its own `<name>_<pid>_test` database and drops its collections at the end.
+
+```
+docker run -d --name mf-mongo -p 127.0.0.1:27019:27017 mongo:8.0.38 --replSet rs0
+docker exec mf-mongo mongosh --quiet --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27017'}]})"
+export MONEYFLOW_TEST_MONGO_URL="mongodb://127.0.0.1:27019/moneyflow_test?directConnection=true"
+```
+
+Tests never use `moneyflow_dev`. If the container exists but is stopped: `docker start mf-mongo`.
+
 ## Layout
 
 - `src/moneyflow/`: the package (`core`, `storage`, `services`, `api`).
