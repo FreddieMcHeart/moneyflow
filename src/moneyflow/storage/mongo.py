@@ -31,6 +31,8 @@ _INDEXES = (
     ("transactions", ("date",), "transactions_date_idx", False),
 )
 _CENT = Decimal("0.01")
+_ENTRY_MONEY = ("amount", "amount_uah")
+_SUMMARY_MONEY = ("income", "total_actual", "cash_in_hand")
 _MAX_DIGITS = 14  # numeric(14,2) in Postgres
 
 
@@ -60,7 +62,7 @@ def migrate(url: str) -> None:
             store.db[collection].create_index([(f, ASCENDING) for f in fields], name=name, unique=unique)
 
 
-def _money(value: Decimal | None) -> Decimal128 | None:
+def _cents(value: Decimal | None) -> Decimal | None:
     """Two decimals, half away from zero, refused past numeric(14,2): what Postgres stores."""
     if value is None:
         return None
@@ -70,7 +72,17 @@ def _money(value: Decimal | None) -> Decimal128 | None:
         raise StoreRefused("numeric_overflow") from None
     if len(cents.as_tuple().digits) > _MAX_DIGITS:
         raise StoreRefused("numeric_overflow")
-    return Decimal128(cents)
+    return cents
+
+
+def _money(value: Decimal | None) -> Decimal128 | None:
+    cents = _cents(value)
+    return None if cents is None else Decimal128(cents)
+
+
+def _rounded(doc: dict, fields: tuple[str, ...]) -> dict:
+    """The document with its money fields at column scale, so the checks see what Postgres would store."""
+    return doc | {f: _cents(doc[f]) for f in fields}
 
 
 def _rate(value: Decimal | None) -> Decimal128 | None:
@@ -146,8 +158,8 @@ def save_ledger(
     The Postgres constraints are checked first (`check_ledger`); a refusal aborts the transaction and the old
     ledger stays.
     """
-    entries = [_entry_doc(e) for e in ledger]
-    rows = [doc for s in summaries for doc in _summary_docs(s, built_for)]
+    entries = [_rounded(_entry_doc(e), _ENTRY_MONEY) for e in ledger]
+    rows = [_rounded(doc, _SUMMARY_MONEY) for s in summaries for doc in _summary_docs(s, built_for)]
     with store.client.start_session() as session, session.start_transaction():
         check_ledger(entries, rows, **_references(store, session))
         encoded = {

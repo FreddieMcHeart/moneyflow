@@ -24,6 +24,14 @@ def test_amounts_round_trip_with_two_decimals(store_conn):
     assert [e.amount.as_tuple().exponent for e in loaded] == [-2] * len(loaded)
 
 
+def test_amount_that_rounds_to_zero_passes_the_sign_check(store_conn):
+    seed(store_conn, ["t1"])
+    save(store_conn, (entry("t1", amount="-0.004", direction="income"),))
+    (loaded,) = store.load_ledger(store_conn)
+    assert loaded.amount == Decimal("0.00")
+    assert loaded.amount.as_tuple().exponent == -2
+
+
 def test_rate_keeps_every_digit_and_its_exponent(store_conn):
     seed(store_conn, ["t1"])
     row = entry("t1", amount="-391.23", currency="USD", amount_uah=Decimal("-391.23"), rate=Decimal("39.123456789"), rate_kind="sell")
