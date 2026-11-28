@@ -1,0 +1,48 @@
+"""One storage API over Postgres and MongoDB: the URL scheme (or the connection type) picks the backend."""
+
+from collections.abc import Iterable
+from datetime import date
+from types import ModuleType
+
+from moneyflow.core.model import Ledger
+from moneyflow.core.reports import MonthSummary
+from moneyflow.storage import db, mongo
+
+_POSTGRES = frozenset({"postgresql", "postgres"})
+_MONGO = frozenset({"mongodb", "mongodb+srv"})
+
+
+def _backend(url: str) -> ModuleType:
+    scheme, separator, _ = url.partition("://")
+    if scheme in _POSTGRES and separator:
+        return db
+    if scheme in _MONGO and separator:
+        return mongo
+    raise ValueError(f"unsupported storage scheme {scheme if separator else ''!r}")
+
+
+def _module(conn: object) -> ModuleType:
+    return mongo if isinstance(conn, mongo.MongoStore) else db
+
+
+def connect(url: str):
+    return _backend(url).connect(url)
+
+
+def migrate(url: str) -> None:
+    _backend(url).migrate(url)
+
+
+def save_ledger(conn, ledger: Ledger, *, summaries: Iterable[MonthSummary], built_for: date) -> None:
+    _module(conn).save_ledger(conn, ledger, summaries=summaries, built_for=built_for)
+
+
+def load_ledger(conn) -> Ledger:
+    return _module(conn).load_ledger(conn)
+
+
+def counts(conn) -> dict[str, int]:
+    """Row counts per collection; MongoDB only."""
+    if not isinstance(conn, mongo.MongoStore):
+        raise TypeError("counts needs a MongoDB store")
+    return mongo.counts(conn)
