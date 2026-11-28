@@ -6,6 +6,8 @@ Revises: 0003_classify_inputs
 
 from alembic import op
 
+from moneyflow.storage.migrations.guards import refuse_while_rows
+
 revision = "0004_cycle_fx_inputs"
 down_revision = "0003_classify_inputs"
 branch_labels = None
@@ -68,6 +70,7 @@ def downgrade() -> None:
             f"downgrade 0004: {attribute} attribute ruling(s) exist; remove them first"
             " (they are operator decisions, not derived data)"
         )
+    refuse_while_rows("0004", ("fx_rates",))
     op.execute("delete from ledger_entries where status = 'outside_cycle'")
     for statement in _DOWN:
         op.execute(statement)
