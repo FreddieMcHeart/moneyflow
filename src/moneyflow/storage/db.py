@@ -73,7 +73,7 @@ def _ruling(r: dict) -> Ruling:
 
 def _entry(r: dict) -> LedgerEntry:
     return LedgerEntry(
-        r["transaction_id"], r["part"], r["date"], r["account_id"], r["category"], r["subcategory"],
+        r["transaction_id"], r["part"], r["date"], r["account_id"], r["category"], r["subcategory"] or None,
         r["amount"], r["currency"], r["status"], r["reason"], r["decided_by"], r["direction"], r["via"],
         r["budget_month"], r["amount_uah"], r["rate"], r["rate_kind"],
     )
@@ -119,7 +119,7 @@ def save_ledger(
     has income or actual spending, and `built_for` is the `today` they were computed for. Nothing is summed here.
     """
     rows = [
-        (e.transaction_id, e.part, e.date, e.account_id, e.category, e.subcategory, e.amount,
+        (e.transaction_id, e.part, e.date, e.account_id, e.category, e.subcategory or "", e.amount,
          e.currency, e.status, e.reason, e.decided_by, e.direction, e.via,
          e.budget_month, e.amount_uah, e.rate, e.rate_kind)
         for e in ledger

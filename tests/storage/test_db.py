@@ -59,6 +59,7 @@ def test_inactive_rules_are_not_loaded(conn):
 
 
 def test_save_ledger_replaces(conn):
+    _write(conn, transactions=(tx("t1"), tx("t2"), tx("t3")), categories=("food", "misc"))
     db.save_ledger(conn, (_entry("t1", "food"), _entry("t2", "misc")), summaries=(), built_for=date(2026, 1, 1))
     second = (_entry("t3", "misc", "-5.25"),)
     db.save_ledger(conn, second, summaries=(), built_for=date(2026, 1, 1))
@@ -268,12 +269,14 @@ def test_attribute_ruling_kind_accepted_by_db(conn):
 
 
 def test_outside_cycle_status_accepted_by_db(conn):
+    _write(conn, transactions=(tx("t1"), tx("t2")), categories=("food", "misc"))
     entry = replace(_entry("t1", "food"), status="outside_cycle")
     db.save_ledger(conn, (entry,), summaries=(), built_for=date(2026, 1, 1))
     assert db.load_ledger(conn) == (entry,)
 
 
 def test_ledger_entry_fx_columns_round_trip(conn):
+    _write(conn, transactions=(tx("t1"), tx("t2")), categories=("food", "misc"))
     entry = replace(
         _entry("t1", "food"), budget_month="2026-01", amount_uah=Decimal("-415.00"),
         rate=Decimal("41.5000"), rate_kind="sell",
@@ -285,6 +288,7 @@ def test_ledger_entry_fx_columns_round_trip(conn):
 
 
 def test_save_ledger_writes_cycle_and_fx_columns(conn):
+    _write(conn, transactions=(tx("t1"), tx("t2")), categories=("food", "misc"))
     usd = replace(
         _entry("t1", "food"), currency="USD", budget_month="2026-01", amount_uah=Decimal("-415.00"),
         rate=Decimal("41.5000"), rate_kind="sell",

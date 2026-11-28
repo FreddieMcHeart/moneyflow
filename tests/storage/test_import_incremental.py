@@ -147,7 +147,7 @@ def test_operator_rule_ruling_and_category_survive_an_import_that_drops_import_o
     )
     conn.execute("insert into categories (name, created_by) values ('opcat', 'operator')")
     before = _xmins(conn)
-    got = _write(conn, rules=(), rulings=(), categories=())
+    got = _write(conn, rules=(), rulings=(), categories=(), plan_lines=())
     assert _iud(got, "rules") == (0, 0, 1)
     assert _iud(got, "rulings") == (0, 0, 1)
     assert _iud(got, "categories") == (0, 0, 2)

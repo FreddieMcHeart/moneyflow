@@ -14,7 +14,24 @@ def _downgrade(url):
     command.downgrade(config, _PREVIOUS)
 
 
+def _parents(conn, transaction_id):
+    conn.execute(
+        "insert into owners (id, display, counterparty_strings, budget) values ('o1', 'O', '{}', true)"
+        " on conflict do nothing"
+    )
+    conn.execute(
+        "insert into accounts (id, name, currency, owner, role, include, fx_income_floor_step)"
+        " values ('a1', 'A', 'UAH', 'o1', 'spending', true, 5) on conflict do nothing"
+    )
+    conn.execute(
+        "insert into transactions (id, account_id, date, time, amount, currency, direction, description, comment, source)"
+        " values (%s, 'a1', '2026-10-01', '2026-10-01T10:00:00Z', 1, 'UAH', 'expense', 'x', '', 'bank')",
+        (transaction_id,),
+    )
+
+
 def _ledger_row(conn, status):
+    _parents(conn, f"t-{status}")
     conn.execute(
         "insert into ledger_entries (transaction_id, part, date, account_id, amount, currency, status, direction)"
         " values (%s, 0, '2026-10-01', 'a1', -1, 'UAH', %s, 'expense')",

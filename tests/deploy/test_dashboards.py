@@ -112,7 +112,7 @@ def _seed(conn, extra_plan=(), usd_income=False, future=True):
         ),
         rulings=(attribute_ruling("inc", CLOSED), attribute_ruling("inc2", OPEN), reimbursement_ruling("rb", "food"),
                  *((attribute_ruling("usd1", OPEN),) * usd_income)),
-        categories=("food", "fun", "salary", "transport", "rent"), people=(), fx_rates=(fx_rate(26, "41.6000", "sell"), fx_rate(26, "41.3000", "official")) if usd_income else (),
+        categories=("food", "fun", "salary", "transport", "rent", "travel"), people=(), fx_rates=(fx_rate(26, "41.6000", "sell"), fx_rate(26, "41.3000", "official")) if usd_income else (),
         plan_lines=(
             _plan(CLOSED, "food", "80.00"), _plan(CLOSED, "fun", "30.00"),
             _plan(OPEN, "food", "100.00"), _plan(OPEN, "fun", "50.00"), _plan(OPEN, "rent", "500.00"), *((_plan(FUTURE, "food", "120.00"),) * future), *extra_plan,
@@ -271,9 +271,9 @@ def test_this_cycle_rows_are_the_union_of_plan_and_spending(conn):
 
 @pytest.mark.parametrize(("file", "name"), [("this-cycle.json", "This cycle (rows)"), ("months.json", "History by month (rows)")])
 def test_plan_with_empty_subcategory_and_spend_with_null_merge_into_one_row(conn, file, name):
-    """plan_lines stores '' where ledger_entries stores null; the join must treat them as the same key."""
+    """plan_lines and ledger_entries both store '' for no subcategory; the join must treat them as the same key."""
     _seed(conn)
-    assert conn.execute("select count(*) as n from ledger_entries where category = 'food' and subcategory is null").fetchone()["n"]
+    assert conn.execute("select count(*) as n from ledger_entries where category = 'food' and subcategory = ''").fetchone()["n"]
     assert conn.execute("select count(*) as n from plan_lines where category = 'food' and subcategory = ''").fetchone()["n"]
     rows = _run(conn, _card(file, name)["sql"])
     food = [r for r in rows if r["Category"] == "food" and r["Plan"] is not None and r["Actual"] is not None]
