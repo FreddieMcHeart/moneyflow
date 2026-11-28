@@ -47,6 +47,15 @@ def drop_stale_databases(admin, base: str) -> None:
             admin.execute(f'drop database if exists "{name}" with (force)')
 
 
+def drop_stale_mongo_databases(client, base: str) -> None:
+    """Drop `<base>_<pid>_test` MongoDB databases left behind by a worker that was killed before its teardown."""
+    pattern = re.compile(rf"{re.escape(base)}_(\d+)_test")
+    for name in client.list_database_names():
+        match = pattern.fullmatch(name)
+        if match and not _pid_alive(int(match.group(1))):
+            client.drop_database(name)
+
+
 def _needing(items, names: set[str]) -> int:
     return sum(1 for item in items if names & set(item.fixturenames))
 
@@ -120,6 +129,8 @@ def mongo_db_url():
     base = str(parse_uri(url)["database"])
     name = f"{base.removesuffix('_test')}_{os.getpid()}_test"
     own = urlsplit(url)._replace(path=f"/{name}").geturl()  # the query (directConnection) stays
+    with mongo.connect(url) as admin:
+        drop_stale_mongo_databases(admin.client, base.removesuffix("_test"))
     _drop_collections(own)
     mongo.migrate(own)
     yield own
