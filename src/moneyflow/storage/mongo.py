@@ -181,6 +181,11 @@ def _entry(d: dict) -> LedgerEntry:
 
 
 def load_ledger(store: MongoStore) -> Ledger:
+    """Every stored entry, sorted by binary (transaction_id, part).
+
+    Row order is not a contract shared with Postgres, which orders by its database collation (for ids B1, a1, a_2, A2
+    it gives a1, a_2, A2, B1). No production caller depends on it: the reports sort or sum, and parity compares by id.
+    """
     docs = store.db.ledger_entries.find().sort([("transaction_id", ASCENDING), ("part", ASCENDING)])
     return tuple(_entry(d) for d in docs)
 

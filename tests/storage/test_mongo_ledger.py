@@ -110,6 +110,15 @@ def test_failure_after_the_entries_were_replaced_keeps_both_collections(mongo_co
     assert list(mongo_conn.db.month_summaries.find().sort("_id")) == summaries_before
 
 
+def test_mixed_case_ids_load_as_the_same_rows_on_both_backends(store_conn):
+    ids = ["B1", "a1", "a_2", "A2"]
+    seed(store_conn, ids)
+    ledger = tuple(entry(t) for t in ids)
+    save(store_conn, ledger)
+    key = lambda e: (e.transaction_id, e.part)  # noqa: E731
+    assert sorted(store.load_ledger(store_conn), key=key) == sorted(ledger, key=key)
+
+
 def _indexes(connection) -> dict[str, list[str]]:
     return {c: sorted(connection.db[c].index_information()) for c in mongo.COLLECTIONS}
 
