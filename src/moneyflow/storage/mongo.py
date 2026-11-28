@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from bson.decimal128 import Decimal128
@@ -99,6 +99,74 @@ def _decimal(value: Decimal128 | None) -> Decimal | None:
 
 def _date(value: datetime | None) -> date | None:
     return None if value is None else value.date()
+
+
+def _instant(value: datetime | None) -> datetime | None:
+    """A naive UTC datetime: an aware one is converted, a naive one is taken as UTC already (db._naive_utc)."""
+    if value is None or value.tzinfo is None:
+        return value
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
+# Column order per input collection (the table's columns), with the codec of each column that needs one.
+_INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
+    "owners": (("id", None), ("display", None), ("counterparty_strings", None), ("budget", None)),
+    "accounts": (
+        ("id", None), ("name", None), ("currency", None), ("owner", None), ("role", None), ("include", None),
+        ("cash_from", "day"), ("fx_income_floor_step", "money"), ("cash_opening", "money"),
+    ),
+    "transactions": (
+        ("id", None), ("account_id", None), ("date", "day"), ("time", "instant"), ("amount", "money"),
+        ("currency", None), ("direction", None), ("mcc", None), ("description", None), ("comment", None),
+        ("source", None),
+    ),
+    "rules": (
+        ("id", None), ("kind", None), ("priority", None), ("ordinal", None), ("match", None), ("result", None),
+        ("active", None), ("note", None), ("created_by", None), ("created_at", "instant"),
+    ),
+    "rulings": (
+        ("id", None), ("transaction_id", None), ("kind", None), ("payload", None), ("created_by", None),
+        ("created_at", "instant"),
+    ),
+    "categories": (("name", None), ("created_by", None)),
+    "people": (("id", None), ("display", None), ("opening_balance", "money"), ("note", None)),
+    "fx_rates": (
+        ("id", None), ("date", "day"), ("rate", "rate"), ("kind", None), ("method", None), ("source_ids", None),
+        ("observed_at", "instant"), ("note", None),
+    ),
+    "plan_lines": (
+        ("id", None), ("budget_month", None), ("category", None), ("subcategory", None), ("currency", None),
+        ("amount", "money"), ("source", None), ("handed_over", None),
+    ),
+}
+_ENCODE = {
+    "money": _money, "rate": _rate, "day": _day, "instant": _instant,
+}
+_DECODE = {"money": _decimal, "rate": _decimal, "day": _date, "instant": lambda v: v}
+
+
+def _primary_key(collection: str) -> str:
+    return "name" if collection == "categories" else "id"
+
+
+def _to_document(collection: str, row: dict) -> dict:
+    """The stored document of one input row: _id is the primary key, the key field stays, codecs per column.
+
+    A column the row does not carry is not written.
+    """
+    doc: dict = {"_id": row[_primary_key(collection)]}
+    for name, codec in _INPUT_COLUMNS[collection]:
+        if name in row:
+            doc[name] = row[name] if codec is None else _ENCODE[codec](row[name])
+    return doc
+
+
+def _from_document(collection: str, doc: dict) -> dict:
+    """The row of one stored input document: every column of the table, None where the document has none."""
+    return {
+        name: doc.get(name) if codec is None else _DECODE[codec](doc.get(name))
+        for name, codec in _INPUT_COLUMNS[collection]
+    }
 
 
 def _entry_doc(e: LedgerEntry) -> dict:
