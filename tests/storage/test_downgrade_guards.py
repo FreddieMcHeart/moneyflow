@@ -35,7 +35,7 @@ _CASES = [
     ("0003_classify_inputs", "0002_exclude_inputs", "people", [
         "insert into people (id, display, opening_balance) values ('p1', 'P', 0)"]),
     ("0004_cycle_fx_inputs", "0003_classify_inputs", "fx_rates", [_FX_RATE]),
-    ("0006_plan_lines", "0005_month_summaries", "plan_lines", [_PLAN_LINE]),
+    ("0006_plan_lines", "0005_month_summaries", "plan_lines", [_CATEGORY, _PLAN_LINE]),
 ]
 
 
