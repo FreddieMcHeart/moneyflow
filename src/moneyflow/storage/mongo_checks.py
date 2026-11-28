@@ -1,0 +1,142 @@
+"""Constraint checks for the MongoDB store: the Postgres CHECK, NOT NULL, FK and primary-key rules, in Python.
+
+Pure: stdlib and `moneyflow.core` only. A refusal names the constraint and never carries a value. Postgres semantics are
+copied on purpose: a NULL passes a CHECK and an FK (only NOT NULL refuses it).
+"""
+
+import re
+from collections.abc import Callable, Iterable, Mapping
+from decimal import Decimal
+
+REQUIRED = {
+    "ledger_entries": (
+        "transaction_id", "part", "date", "account_id", "subcategory", "amount", "currency", "status", "direction",
+    ),
+    "month_summaries": (
+        "budget_month", "currency", "income", "total_actual", "cycle_start", "cycle_open", "built_for",
+    ),
+}
+
+LEDGER_ENTRIES_STATUS_CHECK = frozenset({"kept", "excluded", "unresolved", "outside_cycle"})
+LEDGER_ENTRIES_DIRECTION_CHECK = frozenset({"income", "expense", "reimbursement"})
+LEDGER_ENTRIES_SIGN_CHECK = LEDGER_ENTRIES_DIRECTION_CHECK  # the constraint names the same three directions
+LEDGER_ENTRIES_RATE_KIND_CHECK = frozenset({"sell", "official"})
+CURRENCY_PATTERN = "^[A-Z]{3}$"
+BUDGET_MONTH_PATTERN = "^[0-9]{4}-(0[1-9]|1[0-2])$"
+
+CHECK_VALUES = {
+    "ledger_entries_status_check": LEDGER_ENTRIES_STATUS_CHECK,
+    "ledger_entries_direction_check": LEDGER_ENTRIES_DIRECTION_CHECK,
+    "ledger_entries_sign_check": LEDGER_ENTRIES_SIGN_CHECK,
+    "ledger_entries_rate_kind_check": LEDGER_ENTRIES_RATE_KIND_CHECK,
+}
+CHECK_PATTERNS = {
+    "ledger_entries_currency_check": CURRENCY_PATTERN,
+    "ledger_entries_budget_month_check": BUDGET_MONTH_PATTERN,
+    "month_summaries_currency_check": CURRENCY_PATTERN,
+    "month_summaries_budget_month_check": BUDGET_MONTH_PATTERN,
+}
+
+_Document = Mapping[str, object]
+
+
+class StoreRefused(ValueError):
+    """A write the Postgres schema would refuse; the message is the constraint name only, never a value."""
+
+    def __init__(self, constraint: str) -> None:
+        super().__init__(constraint)
+        self.constraint = constraint
+
+
+def _matches(pattern: str) -> Callable[[object], bool]:
+    # Postgres `~` searches and its `$` does not match before a trailing newline, Python's does.
+    compiled = re.compile(pattern.replace("$", r"\Z"))
+    return lambda value: value is None or compiled.search(str(value)) is not None
+
+
+def _one_of(allowed: frozenset[str]) -> Callable[[object], bool]:
+    return lambda value: value is None or value in allowed
+
+
+def _positive(value: object) -> bool:
+    return value is None or isinstance(value, Decimal) and value > 0
+
+
+def _sign_ok(entry: _Document) -> bool:
+    amount = entry["amount"]
+    assert isinstance(amount, Decimal)
+    if entry["direction"] == "expense":
+        return amount <= 0
+    return entry["direction"] not in LEDGER_ENTRIES_SIGN_CHECK or amount >= 0
+
+
+def _field(name: str, test: Callable[[object], bool]) -> Callable[[_Document], bool]:
+    return lambda doc: test(doc[name])
+
+
+_LEDGER_RULES = (
+    ("ledger_entries_status_check", _field("status", _one_of(LEDGER_ENTRIES_STATUS_CHECK))),
+    ("ledger_entries_direction_check", _field("direction", _one_of(LEDGER_ENTRIES_DIRECTION_CHECK))),
+    ("ledger_entries_sign_check", _sign_ok),
+    ("ledger_entries_rate_check", _field("rate", _positive)),
+    ("ledger_entries_rate_kind_check", _field("rate_kind", _one_of(LEDGER_ENTRIES_RATE_KIND_CHECK))),
+    ("ledger_entries_currency_check", _field("currency", _matches(CURRENCY_PATTERN))),
+    ("ledger_entries_budget_month_check", _field("budget_month", _matches(BUDGET_MONTH_PATTERN))),
+)
+_SUMMARY_RULES = (
+    ("month_summaries_currency_check", _field("currency", _matches(CURRENCY_PATTERN))),
+    ("month_summaries_budget_month_check", _field("budget_month", _matches(BUDGET_MONTH_PATTERN))),
+)
+CHECKS = frozenset(name for name, _ in _LEDGER_RULES + _SUMMARY_RULES)
+
+
+def _refuse_missing(collection: str, docs: Iterable[_Document]) -> None:
+    for doc in docs:
+        for field in REQUIRED[collection]:
+            if doc.get(field) is None:
+                raise StoreRefused(f"{collection}_{field}_not_null")
+
+
+def _refuse_failed(rules: Iterable[tuple[str, Callable[[_Document], bool]]], docs: Iterable[_Document]) -> None:
+    for doc in docs:
+        for name, holds in rules:
+            if not holds(doc):
+                raise StoreRefused(name)
+
+
+def _refuse_unknown(constraint: str, values: Iterable[object], known: Iterable[object]) -> None:
+    known = set(known)
+    for value in values:
+        if value is not None and value not in known:
+            raise StoreRefused(constraint)
+
+
+def _refuse_repeated(collection: str, keys: Iterable[tuple]) -> None:
+    seen: set[tuple] = set()
+    for key in keys:
+        if key in seen:
+            raise StoreRefused(f"{collection}_pkey")
+        seen.add(key)
+
+
+def check_ledger(
+    entries: list[_Document],
+    summaries: list[_Document],
+    *,
+    transaction_ids: Iterable[str],
+    account_ids: Iterable[str],
+    categories: Iterable[str],
+) -> None:
+    """Raise StoreRefused at the first refusal: NOT NULL, then checks, then foreign keys, then repeated keys.
+
+    `entries` and `summaries` are the documents about to be written, with Decimal and date values not yet encoded.
+    """
+    _refuse_missing("ledger_entries", entries)
+    _refuse_missing("month_summaries", summaries)
+    _refuse_failed(_LEDGER_RULES, entries)
+    _refuse_failed(_SUMMARY_RULES, summaries)
+    _refuse_unknown("ledger_entries_transaction_id_fkey", (e["transaction_id"] for e in entries), transaction_ids)
+    _refuse_unknown("ledger_entries_account_id_fkey", (e["account_id"] for e in entries), account_ids)
+    _refuse_unknown("ledger_entries_category_fkey", (e["category"] for e in entries), categories)
+    _refuse_repeated("ledger_entries", ((e["transaction_id"], e["part"]) for e in entries))
+    _refuse_repeated("month_summaries", ((s["budget_month"], s["currency"]) for s in summaries))

@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from psycopg.conninfo import conninfo_to_dict
+from pymongo.uri_parser import parse_uri
 
 from moneyflow.storage import db
 
@@ -17,6 +18,13 @@ def require_test_db(url: str) -> None:
     name = str(conninfo_to_dict(url).get("dbname", ""))
     if not name.endswith("_test"):
         pytest.fail(f"refusing to run tests from database {name!r}: its name does not end in '_test'")
+
+
+def require_test_mongo(url: str) -> None:
+    """The fixture drops collections of this database: refuse any database whose name does not end in "_test"."""
+    name = parse_uri(url)["database"] or ""
+    if not name.endswith("_test"):
+        pytest.fail(f"refusing to run tests on mongo database {name!r}: its name does not end in '_test'")
 
 
 def _pid_alive(pid: int) -> bool:
@@ -39,15 +47,24 @@ def drop_stale_databases(admin, base: str) -> None:
             admin.execute(f'drop database if exists "{name}" with (force)')
 
 
+def _needing(items, names: set[str]) -> int:
+    return sum(1 for item in items if names & set(item.fixturenames))
+
+
 def pytest_collection_modifyitems(config, items):
-    """Refuse the whole run once when DB tests are collected and the test database is not configured."""
-    if os.environ.get("MONEYFLOW_TEST_DATABASE_URL"):
-        return
-    needing = sum(1 for item in items if {"conn", "db_url"} & set(item.fixturenames))
-    if needing:
+    """Refuse the whole run once when DB tests are collected and their database is not configured."""
+    postgres = _needing(items, {"conn", "db_url", "store_conn"})
+    if postgres and not os.environ.get("MONEYFLOW_TEST_DATABASE_URL"):
         pytest.exit(
-            f"MONEYFLOW_TEST_DATABASE_URL is not set: {needing} collected tests need a real Postgres "
+            f"MONEYFLOW_TEST_DATABASE_URL is not set: {postgres} collected tests need a real Postgres "
             "(postgresql://.../moneyflow_test on mf-pg 5433, see AGENTS.md 'Local Postgres'). DB tests never skip.",
+            returncode=1,
+        )
+    mongo_needing = _needing(items, {"store_conn", "mongo_conn", "mongo_db_url"})
+    if mongo_needing and not os.environ.get("MONEYFLOW_TEST_MONGO_URL"):
+        pytest.exit(
+            f"MONEYFLOW_TEST_MONGO_URL is not set: {mongo_needing} collected tests need a real MongoDB "
+            "(mongodb://.../moneyflow_test on mf-mongo 27019, see AGENTS.md 'Local MongoDB'). DB tests never skip.",
             returncode=1,
         )
 
@@ -81,3 +98,45 @@ def conn(db_url):
     with db.connect(db_url) as connection:
         connection.execute(f"truncate {_TABLES}")
         yield connection
+
+
+def _drop_collections(url: str) -> None:
+    from moneyflow.storage import mongo
+
+    with mongo.connect(url) as store:
+        for name in store.db.list_collection_names():
+            store.db.drop_collection(name)
+
+
+@pytest.fixture(scope="session")
+def mongo_db_url():
+    """One MongoDB database per pytest process, named like db_url's copy; its collections are dropped before and after."""
+    from moneyflow.storage import mongo
+
+    url = os.environ.get("MONEYFLOW_TEST_MONGO_URL")
+    if not url:
+        pytest.fail("MONEYFLOW_TEST_MONGO_URL is not set: Mongo tests need a real MongoDB, they never skip")
+    require_test_mongo(url)
+    base = str(parse_uri(url)["database"])
+    name = f"{base.removesuffix('_test')}_{os.getpid()}_test"
+    own = urlsplit(url)._replace(path=f"/{name}").geturl()  # the query (directConnection) stays
+    _drop_collections(own)
+    mongo.migrate(own)
+    yield own
+    _drop_collections(own)
+
+
+@pytest.fixture
+def mongo_conn(mongo_db_url):
+    from moneyflow.storage import mongo
+
+    with mongo.connect(mongo_db_url) as store:
+        for name in mongo.COLLECTIONS:
+            store.db[name].delete_many({})
+        yield store
+
+
+@pytest.fixture(params=["pg", "mongo"])
+def store_conn(request):
+    """The same test on both backends."""
+    return request.getfixturevalue("conn" if request.param == "pg" else "mongo_conn")
