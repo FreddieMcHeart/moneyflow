@@ -520,7 +520,46 @@ def counts(store: MongoStore) -> dict[str, int]:
     return {name: store.db[name].count_documents({}) for name in COLLECTIONS}
 
 
+def _entries_by_transaction(store: MongoStore, ids: list[str], session: ClientSession) -> dict[str, list[dict]]:
+    grouped: dict[str, list[dict]] = {}
+    for doc in store.db.ledger_entries.find({"transaction_id": {"$in": ids}}, session=session):
+        grouped.setdefault(doc["transaction_id"], []).append(doc)
+    return grouped
+
+
+def _joined_row(fact: dict, entry: dict | None) -> dict:
+    return {
+        "id": fact["id"], "date": fact["date"], "account_id": fact["account_id"], "description": fact["description"],
+        "comment": fact["comment"], "fact_amount": fact["amount"], "fact_currency": fact["currency"],
+        "category": entry and entry["category"], "subcategory": entry and (entry["subcategory"] or None),
+        "amount": entry and _decimal(entry["amount"]), "currency": entry and entry["currency"],
+        "status": entry and entry["status"],
+    }
+
+
+def _matches(fact: dict, text: str | None) -> bool:
+    return text is None or text.lower() in f"{fact['description']} {fact['comment']}".lower()
+
+
 def find_transactions(
     store: MongoStore, *, text: str | None, date_from: date, date_to: date, account_id: str | None, limit: int,
 ) -> list[dict]:
-    raise NotImplementedError("mongo.find_transactions")
+    """Facts joined to ledger entries, as `db.find_transactions`: newest first, then id, then part; a fact with no
+    entry gives one row with the ledger fields None; `limit` counts the joined rows. `text` is a plain,
+    case-insensitive substring of description and comment (no wildcards)."""
+    query: dict = {"date": {"$gte": _day(date_from), "$lte": _day(date_to)}}
+    if account_id is not None:
+        query["account_id"] = account_id
+    with store.client.start_session() as session, session.start_transaction():
+        facts = [
+            f for f in (_from_document("transactions", d) for d in store.db.transactions.find(query, session=session))
+            if _matches(f, text)
+        ]
+        entries = _entries_by_transaction(store, [f["id"] for f in facts], session)
+    facts.sort(key=lambda f: (-f["date"].toordinal(), f["id"]))
+    rows = [
+        _joined_row(fact, entry)
+        for fact in facts
+        for entry in sorted(entries.get(fact["id"], [None]), key=lambda e: e["part"] if e else 0)
+    ]
+    return rows[:limit]
