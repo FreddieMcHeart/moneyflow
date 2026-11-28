@@ -351,15 +351,28 @@ class _Outcome:
     merged: dict[str, dict]  # the final row of every new or changed id
 
 
+def _changed_ids(plan: _Plan, scoped: dict[str, dict]) -> set[str]:
+    return {i for i, row in plan.rows.items() if i in scoped and any(scoped[i][f] != row[f] for f in plan.fields)}
+
+
+def _merged_rows(plan: _Plan, scoped: dict[str, dict], new: set[str], changed: set[str]) -> dict[str, dict]:
+    merged = {i: scoped[i] | {f: plan.rows[i][f] for f in plan.fields} for i in changed}
+    return merged | {i: plan.rows[i] | dict(plan.extras) for i in new}
+
+
+def _kept_rows(plan: _Plan, stored: list[dict], gone: set[str]) -> list[dict]:
+    key = _primary_key(plan.collection)
+    return [r for r in stored if r[key] not in gone and not (_in_scope(plan, r) and r[key] in plan.rows)]
+
+
 def _diff(plan: _Plan, stored: list[dict]) -> _Outcome:
     key = _primary_key(plan.collection)
     scoped = {r[key]: r for r in stored if _in_scope(plan, r)}
     new = {i for i in plan.rows if i not in scoped}
-    changed = {i for i in plan.rows if i in scoped and any(scoped[i][f] != plan.rows[i][f] for f in plan.fields)}
+    changed = _changed_ids(plan, scoped)
     gone = {i for i in scoped if i not in plan.rows} if plan.owned or plan.whole else set()
-    kept = [r for r in stored if r[key] not in gone and not (_in_scope(plan, r) and r[key] in plan.rows)]
-    merged = {i: scoped[i] | {f: plan.rows[i][f] for f in plan.fields} for i in changed}
-    merged |= {i: plan.rows[i] | dict(plan.extras) for i in new}
+    kept = _kept_rows(plan, stored, gone)
+    merged = _merged_rows(plan, scoped, new, changed)
     unchanged = [scoped[i] for i in plan.rows if i in scoped and i not in changed]
     return _Outcome(new, changed, gone, [*kept, *unchanged, *merged.values()], merged)
 
