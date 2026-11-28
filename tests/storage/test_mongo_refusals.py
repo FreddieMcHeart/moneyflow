@@ -1,0 +1,215 @@
+"""check_inputs refuses what the Postgres schema refuses on the nine input tables, by constraint name. Pure: no database."""
+
+import copy
+from datetime import date, datetime
+from decimal import Decimal
+
+import pytest
+
+from moneyflow.storage import mongo_checks
+from moneyflow.storage.mongo_checks import StoreRefused, check_inputs
+
+NOW = datetime(2026, 1, 1, 12, 0)
+REQUIRED_INPUT = {
+    "owners": ["id", "display", "counterparty_strings", "budget"],
+    "accounts": ["id", "name", "currency", "owner", "role", "include", "fx_income_floor_step"],
+    "transactions": ["id", "account_id", "date", "time", "amount", "currency", "direction", "description", "comment", "source"],
+    "rules": ["id", "kind", "priority", "ordinal", "match", "result", "active", "created_by", "created_at"],
+    "rulings": ["id", "transaction_id", "kind", "payload", "created_by", "created_at"],
+    "categories": ["name", "created_by"],
+    "people": ["id", "display", "opening_balance"],
+    "fx_rates": ["id", "date", "rate", "kind", "method"],
+    "plan_lines": ["id", "budget_month", "category", "subcategory", "currency", "amount", "handed_over"]
+}
+
+
+def good() -> dict[str, list[dict]]:
+    """One valid document per input collection, linked by their keys."""
+    return {
+        "owners": [{"_id": "o1", "id": "o1", "display": "Owner", "counterparty_strings": ["x"], "budget": True}],
+        "accounts": [
+            {
+                "_id": "a1", "id": "a1", "name": "Card", "currency": "UAH", "owner": "o1", "role": "spending",
+                "include": True, "cash_from": None, "fx_income_floor_step": Decimal("5.00"), "cash_opening": None,
+            }
+        ],
+        "transactions": [
+            {
+                "_id": "t1", "id": "t1", "account_id": "a1", "date": date(2026, 1, 1), "time": NOW,
+                "amount": Decimal("10.00"), "currency": "UAH", "direction": "expense", "mcc": None,
+                "description": "d", "comment": "", "source": "bank",
+            }
+        ],
+        "rules": [
+            {
+                "_id": "r1", "id": "r1", "kind": "categorize", "priority": 1, "ordinal": 1, "match": {}, "result": {},
+                "active": True, "created_by": "import", "created_at": NOW,
+            }
+        ],
+        "rulings": [
+            {
+                "_id": "g1", "id": "g1", "transaction_id": "t1", "kind": "category", "payload": {},
+                "created_by": "import", "created_at": NOW,
+            }
+        ],
+        "categories": [{"_id": "Food", "name": "Food", "created_by": "import"}],
+        "people": [{"_id": "p1", "id": "p1", "display": "P", "opening_balance": Decimal("0.00"), "note": None}],
+        "fx_rates": [
+            {"_id": "f1", "id": "f1", "date": date(2026, 1, 1), "rate": Decimal("41.5"), "kind": "sell", "method": "m"}
+        ],
+        "plan_lines": [
+            {
+                "_id": "l1", "id": "l1", "budget_month": "2026-01", "category": "Food", "subcategory": "",
+                "currency": "UAH", "amount": Decimal("1.00"), "source": None, "handed_over": False,
+            }
+        ],
+    }
+
+
+def refused(docs: dict, constraint: str) -> None:
+    with pytest.raises(StoreRefused) as refusal:
+        check_inputs(docs)
+    assert refusal.value.constraint == constraint
+    assert str(refusal.value) == constraint
+
+
+def test_the_good_documents_pass():
+    check_inputs(good())
+
+
+def test_required_lists_every_not_null_column_of_the_nine_tables():
+    assert {c: list(mongo_checks.REQUIRED_INPUTS.get(c, ())) for c in REQUIRED_INPUT} == REQUIRED_INPUT
+
+
+@pytest.mark.parametrize(
+    ("collection", "field"), [(c, f) for c, fields in REQUIRED_INPUT.items() for f in fields]
+)
+def test_not_null(collection, field):
+    docs = good()
+    docs[collection][0][field] = None
+    refused(docs, f"{collection}_{field}_not_null")
+
+
+_BAD = {
+    "transactions_amount_check": ("transactions", {"amount": Decimal("-0.01")}),
+    "transactions_direction_check": ("transactions", {"direction": "transfer"}),
+    "transactions_source_check": ("transactions", {"source": "scraped"}),
+    "rules_created_by_check": ("rules", {"created_by": "robot"}),
+    "rules_kind_check": ("rules", {"kind": "magic"}),
+    "rulings_created_by_check": ("rulings", {"created_by": "robot"}),
+    "rulings_kind_check": ("rulings", {"kind": "magic"}),
+    "categories_created_by_check": ("categories", {"created_by": "robot"}),
+    "fx_rates_kind_check": ("fx_rates", {"kind": "mid"}),
+    "fx_rates_rate_check": ("fx_rates", {"rate": Decimal("0")}),
+    "plan_lines_currency_check": ("plan_lines", {"currency": "uah"}),
+    "plan_lines_budget_month_check": ("plan_lines", {"budget_month": "2026-13"}),
+}
+
+
+@pytest.mark.parametrize("constraint", sorted(_BAD))
+def test_check_constraint(constraint):
+    collection, change = _BAD[constraint]
+    docs = good()
+    docs[collection][0].update(change)
+    refused(docs, constraint)
+
+
+def test_every_new_check_has_a_test():
+    assert set(_BAD) == {n for n in mongo_checks.CHECKS if not n.startswith(("ledger_entries", "month_summaries"))}
+
+
+def test_zero_amount_and_a_negative_rate_edge():
+    docs = good()
+    docs["transactions"][0]["amount"] = Decimal("0.00")
+    check_inputs(docs)
+    docs["fx_rates"][0]["rate"] = Decimal("-1")
+    refused(docs, "fx_rates_rate_check")
+
+
+def test_budget_month_check_refuses_a_trailing_newline():
+    docs = good()
+    docs["plan_lines"][0]["budget_month"] = "2026-01\n"
+    refused(docs, "plan_lines_budget_month_check")
+
+
+def test_foreign_keys():
+    for collection, field, constraint in (
+        ("accounts", "owner", "accounts_owner_fkey"),
+        ("transactions", "account_id", "transactions_account_id_fkey"),
+        ("rulings", "transaction_id", "rulings_transaction_id_fkey"),
+        ("plan_lines", "category", "plan_lines_category_fkey"),
+    ):
+        docs = good()
+        docs[collection][0][field] = "ghost"
+        refused(docs, constraint)
+
+
+def test_duplicate_keys():
+    for collection in REQUIRED_INPUT:
+        docs = good()
+        docs[collection].append(copy.deepcopy(docs[collection][0]))
+        if collection == "owners":
+            docs[collection][1]["budget"] = False
+        if collection == "plan_lines":
+            docs[collection][1]["id"] = docs[collection][0]["id"]
+        refused(docs, f"{collection}_pkey")
+
+
+def test_plan_lines_natural_key_is_unique():
+    docs = good()
+    twin = copy.deepcopy(docs["plan_lines"][0])
+    twin["_id"] = twin["id"] = "l2"
+    docs["plan_lines"].append(twin)
+    refused(docs, "plan_lines_key")
+
+
+def test_plan_lines_key_differs_by_any_part():
+    docs = good()
+    twin = copy.deepcopy(docs["plan_lines"][0])
+    twin["_id"] = twin["id"] = "l2"
+    twin["subcategory"] = "other"
+    docs["plan_lines"].append(twin)
+    check_inputs(docs)
+
+
+def test_two_budget_owners_are_refused():
+    docs = good()
+    docs["owners"].append({**docs["owners"][0], "_id": "o2", "id": "o2"})
+    refused(docs, "owners_one_budget")
+
+
+def test_one_budget_owner_and_none_pass():
+    docs = good()
+    docs["owners"].append({**docs["owners"][0], "_id": "o2", "id": "o2", "budget": False})
+    check_inputs(docs)
+    docs["owners"][0]["budget"] = False
+    check_inputs(docs)
+
+
+@pytest.mark.parametrize(
+    ("collection", "field"),
+    [("accounts", "cash_from"), ("accounts", "cash_opening"), ("transactions", "mcc"), ("plan_lines", "source")],
+)
+def test_null_passes_a_nullable_column(collection, field):
+    docs = good()
+    docs[collection][0][field] = None
+    check_inputs(docs)
+    del docs[collection][0][field]
+    check_inputs(docs)
+
+
+def test_the_order_is_not_null_then_checks_then_foreign_keys_then_keys():
+    docs = good()
+    docs["transactions"][0]["account_id"] = "ghost"  # fk
+    docs["transactions"][0]["direction"] = "transfer"  # check
+    refused(copy.deepcopy(docs), "transactions_direction_check")
+    docs["transactions"][0]["comment"] = None  # not null
+    refused(docs, "transactions_comment_not_null")
+
+
+def test_a_refusal_never_carries_a_value():
+    docs = good()
+    docs["accounts"][0]["owner"] = "secret-owner-id"
+    with pytest.raises(StoreRefused) as refusal:
+        check_inputs(docs)
+    assert "secret" not in str(refusal.value)

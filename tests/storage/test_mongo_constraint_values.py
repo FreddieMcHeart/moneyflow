@@ -12,7 +12,7 @@ def test_every_check_constraint_has_the_same_values_in_mongo_checks(conn):
         "select conname, pg_get_constraintdef(oid) as definition from pg_constraint"
         " where contype = 'c' and conrelid in ('ledger_entries'::regclass, 'month_summaries'::regclass)"
     ).fetchall()
-    assert {r["conname"] for r in rows} == mongo_checks.CHECKS
+    assert {r["conname"] for r in rows} == {n for n in mongo_checks.CHECKS if n.startswith(("ledger_entries", "month_summaries"))}
     for row in rows:
         name, quoted = row["conname"], _QUOTED.findall(row["definition"])
         if name in mongo_checks.CHECK_VALUES:
