@@ -6,6 +6,8 @@ Revises:
 
 from alembic import op
 
+from moneyflow.storage.migrations.guards import refuse_while_rows
+
 revision = "0001_phase0"
 down_revision = None
 branch_labels = None
@@ -81,5 +83,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    refuse_while_rows("0001", ("accounts", "transactions", "rules", "rulings", "categories"))
     for table in _DOWN:
         op.execute(f"drop table {table}")

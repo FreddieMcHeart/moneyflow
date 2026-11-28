@@ -6,6 +6,8 @@ Revises: 0001_phase0
 
 from alembic import op
 
+from moneyflow.storage.migrations.guards import refuse_while_rows
+
 revision = "0002_exclude_inputs"
 down_revision = "0001_phase0"
 branch_labels = None
@@ -39,5 +41,4 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    for statement in _DOWN:
-        op.execute(statement)
+    refuse_while_rows("0002", ("owners",), _DOWN)
