@@ -5,14 +5,14 @@ from datetime import date
 from mcp.server.fastmcp import FastMCP
 
 from moneyflow.services import queries
-from moneyflow.storage import db
+from moneyflow.storage import store
 
 def _money(amount) -> str:
     return str(amount)
 
 
 def _tool_spending(db_url: str, category: str, date_from: str, date_to: str) -> dict[str, str]:
-    with db.connect(db_url) as conn:
+    with store.connect(db_url) as conn:
         result = queries.spending(conn, category, date.fromisoformat(date_from), date.fromisoformat(date_to))
     return {currency: _money(amount) for currency, amount in result.items()}
 
@@ -24,13 +24,13 @@ def _iso(value: str | None) -> date | None:
 def _tool_category_totals(
     db_url: str, date_from: str | None, date_to: str | None, budget_month: str | None
 ) -> list[dict]:
-    with db.connect(db_url) as conn:
+    with store.connect(db_url) as conn:
         rows = queries.category_totals(conn, _iso(date_from), _iso(date_to), budget_month=budget_month)
     return [{"category": c, "subcategory": s, "currency": cur, "amount": _money(a)} for c, s, cur, a in rows]
 
 
 def _tool_month_summary(db_url: str, budget_month: str | None) -> dict[str, object]:
-    with db.connect(db_url) as conn:
+    with store.connect(db_url) as conn:
         m = queries.month_summary(conn, budget_month, today=date.today())
     return {
         "budget_month": m.budget_month, "cycle_start": m.cycle_start.isoformat(),
@@ -45,7 +45,7 @@ def _tool_month_summary(db_url: str, budget_month: str | None) -> dict[str, obje
 def _tool_find_transactions(
     db_url: str, date_from: str, date_to: str, text: str | None, account_id: str | None, limit: int
 ) -> list[dict]:
-    with db.connect(db_url) as conn:
+    with store.connect(db_url) as conn:
         rows = queries.find_transactions(
             conn, text=text, date_from=date.fromisoformat(date_from), date_to=date.fromisoformat(date_to),
             account_id=account_id, limit=limit,

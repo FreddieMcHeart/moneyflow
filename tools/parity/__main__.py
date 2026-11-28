@@ -12,7 +12,7 @@ import yaml
 
 from moneyflow.core.cycles import build_cycles
 from moneyflow.core.reports import month_summaries
-from moneyflow.storage import db
+from moneyflow.storage import store
 from tools.parity.compare import (
     CycleParity,
     ExcludedParityResult,
@@ -157,9 +157,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--db", required=True)
     args = parser.parse_args(argv)
     data = args.old_repo / "data"
-    with db.connect(args.db) as conn:
-        new = db.load_ledger(conn)
-        inputs = db.load_inputs(conn, today=date.today())
+    with store.connect(args.db) as conn:
+        new = store.load_ledger(conn)
+        inputs = store.load_inputs(conn, today=date.today())
     raw = set(_raw_ids(data)) | _manual_ids(inputs)
     old_rows = _old_ledger(data)
     result = compare(old_rows, _rule_names(data), raw, new)
