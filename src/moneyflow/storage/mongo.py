@@ -518,3 +518,9 @@ def replace_imported(
 
 def counts(store: MongoStore) -> dict[str, int]:
     return {name: store.db[name].count_documents({}) for name in COLLECTIONS}
+
+
+def find_transactions(
+    store: MongoStore, *, text: str | None, date_from: date, date_to: date, account_id: str | None, limit: int,
+) -> list[dict]:
+    raise NotImplementedError("mongo.find_transactions")

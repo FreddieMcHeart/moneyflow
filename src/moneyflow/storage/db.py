@@ -423,3 +423,25 @@ def replace_imported(
         if plan_lines is not None:
             counts["plan_lines"] = _replace_plan_lines(conn, plan_lines)
         return {t: counts[t] for t in _TABLE_ORDER if t in counts}
+
+
+_FIND = """
+select t.id, t.date, t.account_id, t.description, t.comment, t.amount as fact_amount, t.currency as fact_currency,
+       e.category, e.subcategory, e.amount, e.currency, e.status
+from transactions t left join ledger_entries e on e.transaction_id = t.id
+where t.date between %(date_from)s and %(date_to)s
+  and (%(account_id)s::text is null or t.account_id = %(account_id)s)
+  and (%(text)s::text is null
+       or strpos(lower(t.description || ' ' || t.comment), lower(%(text)s)) > 0)
+order by t.date desc, t.id, e.part
+limit %(limit)s
+"""
+
+
+def find_transactions(
+    conn: psycopg.Connection, *, text: str | None, date_from: date, date_to: date,
+    account_id: str | None, limit: int,
+) -> list[dict]:
+    """Facts joined to ledger entries; `text` is a case-insensitive substring of description and comment."""
+    params = {"text": text, "date_from": date_from, "date_to": date_to, "account_id": account_id, "limit": limit}
+    return conn.execute(_FIND, params).fetchall()  # type: ignore[arg-type,return-value]
