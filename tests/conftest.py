@@ -8,7 +8,7 @@ import pytest
 from psycopg.conninfo import conninfo_to_dict
 from pymongo.uri_parser import parse_uri
 
-from moneyflow.storage import db
+from moneyflow.storage import db, mongo
 
 _TABLES = "plan_lines, fx_rates, month_summaries, ledger_entries, rulings, rules, categories, people, transactions, accounts, owners"
 
@@ -62,14 +62,14 @@ def _needing(items, names: set[str]) -> int:
 
 def pytest_collection_modifyitems(config, items):
     """Refuse the whole run once when DB tests are collected and their database is not configured."""
-    postgres = _needing(items, {"conn", "db_url", "store_conn"})
+    postgres = _needing(items, {"conn", "db_url", "store_conn", "store_url"})
     if postgres and not os.environ.get("MONEYFLOW_TEST_DATABASE_URL"):
         pytest.exit(
             f"MONEYFLOW_TEST_DATABASE_URL is not set: {postgres} collected tests need a real Postgres "
             "(postgresql://.../moneyflow_test on mf-pg 5433, see AGENTS.md 'Local Postgres'). DB tests never skip.",
             returncode=1,
         )
-    mongo_needing = _needing(items, {"store_conn", "mongo_conn", "mongo_db_url"})
+    mongo_needing = _needing(items, {"store_conn", "store_url", "mongo_conn", "mongo_db_url"})
     if mongo_needing and not os.environ.get("MONEYFLOW_TEST_MONGO_URL"):
         pytest.exit(
             f"MONEYFLOW_TEST_MONGO_URL is not set: {mongo_needing} collected tests need a real MongoDB "
@@ -151,3 +151,9 @@ def mongo_conn(mongo_db_url):
 def store_conn(request):
     """The same test on both backends."""
     return request.getfixturevalue("conn" if request.param == "pg" else "mongo_conn")
+
+
+@pytest.fixture
+def store_url(store_conn, request):
+    """The URL of the database `store_conn` is connected to: the same test, once per backend."""
+    return request.getfixturevalue("mongo_db_url" if isinstance(store_conn, mongo.MongoStore) else "db_url")
