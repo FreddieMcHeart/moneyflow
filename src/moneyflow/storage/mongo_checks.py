@@ -24,17 +24,48 @@ LEDGER_ENTRIES_RATE_KIND_CHECK = frozenset({"sell", "official"})
 CURRENCY_PATTERN = "^[A-Z]{3}$"
 BUDGET_MONTH_PATTERN = "^[0-9]{4}-(0[1-9]|1[0-2])$"
 
+TRANSACTIONS_DIRECTION_CHECK = frozenset({"income", "expense"})
+TRANSACTIONS_SOURCE_CHECK = frozenset({"bank", "manual"})
+CREATED_BY_CHECK = frozenset({"import", "operator", "agent"})
+RULES_CREATED_BY_CHECK = CREATED_BY_CHECK
+RULINGS_CREATED_BY_CHECK = CREATED_BY_CHECK
+CATEGORIES_CREATED_BY_CHECK = CREATED_BY_CHECK
+RULES_KIND_CHECK = frozenset(
+    {"categorize", "exclude", "credit_repayment", "cancellation", "person_return", "investment_withdrawal"}
+)
+RULINGS_KIND_CHECK = frozenset({"category", "exclude", "white_card", "split", "reimbursement", "debt", "attribute"})
+FX_RATES_KIND_CHECK = frozenset({"sell", "official", "effective", "midpoint"})
+INPUT_COLLECTIONS = (
+    "owners", "accounts", "transactions", "rules", "rulings", "categories", "people", "fx_rates", "plan_lines",
+)
+BARE_CHECKS = frozenset({"transactions_amount_check", "fx_rates_rate_check"})
+FOREIGN_KEYS = frozenset({
+    "accounts_owner_fkey", "transactions_account_id_fkey", "rulings_transaction_id_fkey", "plan_lines_category_fkey",
+    "ledger_entries_transaction_id_fkey", "ledger_entries_account_id_fkey", "ledger_entries_category_fkey",
+})
+UNIQUE_KEYS = frozenset({"plan_lines_key", "owners_one_budget"})
+
 CHECK_VALUES = {
     "ledger_entries_status_check": LEDGER_ENTRIES_STATUS_CHECK,
     "ledger_entries_direction_check": LEDGER_ENTRIES_DIRECTION_CHECK,
     "ledger_entries_sign_check": LEDGER_ENTRIES_SIGN_CHECK,
     "ledger_entries_rate_kind_check": LEDGER_ENTRIES_RATE_KIND_CHECK,
+    "transactions_direction_check": TRANSACTIONS_DIRECTION_CHECK,
+    "transactions_source_check": TRANSACTIONS_SOURCE_CHECK,
+    "rules_created_by_check": RULES_CREATED_BY_CHECK,
+    "rules_kind_check": RULES_KIND_CHECK,
+    "rulings_created_by_check": RULINGS_CREATED_BY_CHECK,
+    "rulings_kind_check": RULINGS_KIND_CHECK,
+    "categories_created_by_check": CATEGORIES_CREATED_BY_CHECK,
+    "fx_rates_kind_check": FX_RATES_KIND_CHECK,
 }
 CHECK_PATTERNS = {
     "ledger_entries_currency_check": CURRENCY_PATTERN,
     "ledger_entries_budget_month_check": BUDGET_MONTH_PATTERN,
     "month_summaries_currency_check": CURRENCY_PATTERN,
     "month_summaries_budget_month_check": BUDGET_MONTH_PATTERN,
+    "plan_lines_currency_check": CURRENCY_PATTERN,
+    "plan_lines_budget_month_check": BUDGET_MONTH_PATTERN,
 }
 
 _Document = Mapping[str, object]
