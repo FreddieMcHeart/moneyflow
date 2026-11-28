@@ -1,13 +1,16 @@
 """check_inputs refuses what the Postgres schema refuses on the nine input tables, by constraint name. Pure: no database."""
 
 import copy
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
 
-from moneyflow.storage import mongo_checks
+from moneyflow.core.model import PlanLine
+from moneyflow.storage import mongo, mongo_checks, store
 from moneyflow.storage.mongo_checks import StoreRefused, check_inputs
+from tests.core._builders import account, fx_rate, owner, person, rule, ruling, tx
 
 NOW = datetime(2026, 1, 1, 12, 0)
 REQUIRED_INPUT = {
@@ -213,3 +216,76 @@ def test_a_refusal_never_carries_a_value():
     with pytest.raises(StoreRefused) as refusal:
         check_inputs(docs)
     assert "secret" not in str(refusal.value)
+
+
+def _incoming(**changes) -> dict:
+    """A valid import of every collection, linked by their keys; `changes` replace whole collections."""
+    base = {
+        "owners": (owner(),), "accounts": (account(),), "transactions": (tx("t1"),),
+        "rules": (replace(rule("r1", 10, 0, "food"), created_by="import"),),
+        "rulings": (replace(ruling("g1", "t1", "food"), created_by="import"),), "categories": ("food",),
+        "people": (person("p1", "P"),), "fx_rates": (fx_rate(1, "41.5"),),
+        "plan_lines": (PlanLine("l1", "2026-01", "food", "", "UAH", Decimal("1.00"), None, False),),
+    }
+    return base | changes
+
+
+_END_TO_END = {
+    "owners_one_budget": {"owners": (owner("o1"), owner("o2"))},
+    "accounts_owner_fkey": {"accounts": (replace(account(), owner="ghost"),)},
+    "transactions_amount_check": {"transactions": (tx("t1", amount="-1.00"),)},
+    "rules_kind_check": {"rules": (replace(rule("r1", 10, 0, "food"), created_by="import", kind="magic"),)},
+    "rulings_transaction_id_fkey": {"rulings": (replace(ruling("g1", "ghost", "food"), created_by="import"),)},
+    "people_display_not_null": {"people": (person("p1", None),)},
+    "fx_rates_rate_check": {"fx_rates": (fx_rate(1, "0"),)},
+    "plan_lines_category_fkey": {
+        "plan_lines": (PlanLine("l1", "2026-01", "ghost", "", "UAH", Decimal("1.00"), None, False),)
+    },
+}
+
+
+@pytest.mark.parametrize("constraint", sorted(_END_TO_END))
+def test_store_refuses_by_name_and_writes_nothing(mongo_conn, constraint):
+    store.replace_imported(mongo_conn, **_incoming())
+    before = store.counts(mongo_conn)
+    with pytest.raises(StoreRefused) as refusal:
+        store.replace_imported(mongo_conn, **_incoming(**_END_TO_END[constraint]))
+    assert refusal.value.constraint == constraint
+    assert store.counts(mongo_conn) == before
+
+
+def test_an_operator_category_with_the_incoming_name_is_a_repeated_key(mongo_conn):
+    store.replace_imported(mongo_conn, **_incoming(categories=(), plan_lines=None))
+    mongo_conn.db.categories.insert_one({"_id": "food", "name": "food", "created_by": "operator"})
+    before = store.counts(mongo_conn)
+    with pytest.raises(StoreRefused) as refusal:
+        store.replace_imported(mongo_conn, **_incoming(plan_lines=None))
+    assert refusal.value.constraint == "categories_pkey"
+    assert store.counts(mongo_conn) == before
+
+
+def test_import_collision_leaves_the_operator_ruling_and_every_fact_unchanged(mongo_conn):
+    store.replace_imported(mongo_conn, **_incoming())
+    mongo_conn.db.rulings.insert_one(
+        {"_id": "op1", "id": "op1", "transaction_id": "t1", "kind": "category", "payload": {"category": "food"},
+         "created_by": "operator", "created_at": datetime(2026, 1, 1)}
+    )
+    before = store.counts(mongo_conn)
+    clash = replace(ruling("op1", "t1", "food"), created_by="import")
+    with pytest.raises(store.ImportCollision) as refusal:
+        store.replace_imported(
+            mongo_conn, **_incoming(transactions=(tx("t1", amount="99.00"), tx("t2")), rulings=(clash,))
+        )
+    assert refusal.value.ruling_id == "op1"
+    assert store.counts(mongo_conn) == before
+    assert mongo_conn.db.rulings.find_one({"_id": "op1"})["created_by"] == "operator"
+    assert mongo._from_document("transactions", mongo_conn.db.transactions.find_one({"_id": "t1"}))["amount"] == Decimal("10.00")
+
+
+def test_numeric_overflow_on_an_incoming_amount_writes_nothing(mongo_conn):
+    store.replace_imported(mongo_conn, **_incoming())
+    before = store.counts(mongo_conn)
+    with pytest.raises(StoreRefused) as refusal:
+        store.replace_imported(mongo_conn, **_incoming(transactions=(tx("t1"), tx("t2", amount="1000000000000.00"))))
+    assert refusal.value.constraint == "numeric_overflow"
+    assert store.counts(mongo_conn) == before

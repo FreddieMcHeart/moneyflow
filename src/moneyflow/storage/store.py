@@ -4,9 +4,12 @@ from collections.abc import Iterable
 from datetime import date
 from types import ModuleType
 
-from moneyflow.core.model import Ledger
+from moneyflow.core.model import Inputs, Ledger
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import db, mongo
+from moneyflow.storage.db import Counts, ImportCollision
+
+__all__ = ["Counts", "ImportCollision"]
 
 _POSTGRES = frozenset({"postgresql", "postgres"})
 _MONGO = frozenset({"mongodb", "mongodb+srv"})
@@ -46,3 +49,16 @@ def counts(conn) -> dict[str, int]:
     if not isinstance(conn, mongo.MongoStore):
         raise TypeError("counts needs a MongoDB store")
     return mongo.counts(conn)
+
+
+def load_inputs(conn, *, today: date) -> Inputs:
+    return _module(conn).load_inputs(conn, today=today)
+
+
+def stale_transaction_ids(conn, source_ids: Iterable[str]) -> list[str]:
+    return _module(conn).stale_transaction_ids(conn, source_ids)
+
+
+def replace_imported(conn, **incoming) -> dict[str, Counts]:
+    """The importer's one write: see `db.replace_imported`; the keyword arguments are the same."""
+    return _module(conn).replace_imported(conn, **incoming)
