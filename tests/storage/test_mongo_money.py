@@ -30,6 +30,7 @@ def test_amount_that_rounds_to_zero_passes_the_sign_check(store_conn):
     save(store_conn, (entry("t1", amount="-0.004", direction="income"),))
     (loaded,) = store.load_ledger(store_conn)
     assert loaded.amount == Decimal("0.00")
+    assert not loaded.amount.is_signed(), "Postgres numeric has no negative zero"
     assert loaded.amount.as_tuple().exponent == -2
 
 

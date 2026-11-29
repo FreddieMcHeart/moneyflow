@@ -79,7 +79,8 @@ def _cents(value: Decimal | None) -> Decimal | None:
         raise StoreRefused("numeric_overflow") from None
     if len(cents.as_tuple().digits) > _MAX_DIGITS:
         raise StoreRefused("numeric_overflow")
-    return cents
+    # Decimal128 keeps a negative zero (-0.004 -> -0.00); Postgres numeric has none.
+    return abs(cents) if cents.is_zero() else cents
 
 
 def _money(value: Decimal | None) -> Decimal128 | None:

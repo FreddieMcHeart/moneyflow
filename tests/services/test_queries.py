@@ -98,6 +98,21 @@ def test_find_transactions_limit_counts_joined_rows(store_conn):
     assert rows[0]["category"] == "Cafe" and rows[0]["amount"] == Decimal("-6.00")
 
 
+def test_find_transactions_order_is_date_desc_then_id_then_part(store_conn):
+    # Stored in the wrong order on purpose: facts oldest first and ids reversed, split parts last part first.
+    store.replace_imported(
+        store_conn, owners=(owner(),), accounts=(account(),),
+        transactions=(tx("tc", day=2), tx("tb", day=3), tx("ta", day=3)),
+        rules=(), rulings=(), categories=("Cafe", "Transport"), people=(), fx_rates=())
+    ledger = (
+        _entry("tc", "Transport", None, "-4.00", day=2, part=1), _entry("tc", "Cafe", None, "-6.00", day=2, part=0),
+        _entry("tb", "Cafe", None, "-2.00", day=3), _entry("ta", "Cafe", None, "-1.00", day=3),
+    )
+    store.save_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
+    rows = queries.find_transactions(store_conn, text=None, limit=10, date_from=D1, date_to=D2, account_id=None)
+    assert [(r["id"], r["category"]) for r in rows] == [("ta", "Cafe"), ("tb", "Cafe"), ("tc", "Cafe"), ("tc", "Transport")]
+
+
 def test_find_transactions_cyrillic_case_insensitive(store_conn):
     store.replace_imported(
         store_conn, owners=(owner(),), accounts=(account(),), transactions=(tx("t1", description="Кава", day=2),),
