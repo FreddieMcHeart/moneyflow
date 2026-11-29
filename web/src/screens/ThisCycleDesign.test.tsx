@@ -1,11 +1,12 @@
 import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CycleScreen } from '../api';
 import { money } from '../format';
 import cycleUah from '../mocks/cycle.json';
-import { ThisCycle } from './ThisCycle';
+import { ThisCycle, ThisCycleScreen } from './ThisCycle';
 
 const UAH = cycleUah as unknown as CycleScreen;
 
@@ -63,6 +64,24 @@ describe('This cycle matches the MF-7 design (desktop, mock data)', () => {
     expect(d.getByText(leafText(money('13420.00', 'UAH')))).toBeInTheDocument();
   });
 
+  it('gives Coming up rows the same row chrome as To review', () => {
+    renderDesktop();
+    const rows = panel('Coming up').querySelectorAll('li');
+    expect(rows).toHaveLength(UAH.coming_up.length);
+    for (const li of Array.from(rows)) expect(li).toHaveClass('row');
+  });
+
+  it('puts the bar of every Plan vs actual row after the chip, so it can span the full row', () => {
+    renderDesktop();
+    const rows = panel('Plan vs actual').querySelectorAll('li.cat');
+    expect(rows.length).toBeGreaterThan(UAH.categories.length); // parents plus subcategory rows
+    for (const li of Array.from(rows)) {
+      const bar = li.querySelector(':scope > .bar');
+      expect(bar).not.toBeNull();
+      expect(li.querySelector(':scope > .cchip')).not.toBeNull();
+    }
+  });
+
   it('shows date, MCC and a View all link in To review, and no pick category control', () => {
     renderDesktop();
     const r = within(panel('To review'));
@@ -70,5 +89,55 @@ describe('This cycle matches the MF-7 design (desktop, mock data)', () => {
     expect(r.getByText('MCC 5411')).toBeInTheDocument();
     expect(r.getByRole('link', { name: 'View all' })).toHaveAttribute('href', '/transactions');
     expect(screen.queryByText(/pick category/i)).toBeNull();
+  });
+});
+
+describe('This cycle edge cases', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the currency toggle when the cycle is empty', async () => {
+    const empty: CycleScreen = { ...UAH, categories: [], pie: [], coming_up: [], to_review: [] };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(new Response(JSON.stringify(empty), { status: 200, headers: { 'content-type': 'application/json' } })),
+      ),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ThisCycleScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /USD/ })).toBeInTheDocument();
+  });
+
+  it('names the cycle after headline.month, not headline.start', () => {
+    const data = { ...UAH, headline: { ...UAH.headline, month: '2099-11', start: '2099-10-31' } };
+    render(
+      <MemoryRouter>
+        <ThisCycle data={data} view="UAH" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'November cycle' })).toBeInTheDocument();
+  });
+
+  it('handles an open-ended cycle with no day, and a review row with no MCC', () => {
+    const row = { ...(UAH.to_review[0] as CycleScreen['to_review'][number]), mcc: null };
+    const data = {
+      ...UAH,
+      headline: { ...UAH.headline, end: null, day: null, days_total: null },
+      to_review: [row],
+    };
+    render(
+      <MemoryRouter>
+        <ThisCycle data={data} view="UAH" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('from 10 Nov')).toBeInTheDocument();
+    expect(screen.queryByText(/MCC/)).toBeNull();
   });
 });

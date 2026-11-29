@@ -29,6 +29,7 @@ function dayMonth(iso: string): string {
   return Number(d) + ' ' + (MONTHS[Number(m) - 1] ?? '');
 }
 
+// "YYYY-MM" (headline.month) -> "November"
 function monthName(iso: string): string {
   const [, m = '1'] = iso.split('-');
   return MONTH_NAMES[Number(m) - 1] ?? iso;
@@ -48,7 +49,7 @@ export function CycleHeadline({ data, aside }: HeadlineProps) {
   return (
     <header className="headline head">
       <div>
-        <h1>{monthName(h.start)} cycle</h1>
+        <h1>{monthName(h.month)} cycle</h1>
         <p className="headline-sub">{parts.join(' · ')}</p>
       </div>
       {aside}
