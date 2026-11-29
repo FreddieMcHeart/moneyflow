@@ -1,94 +1,217 @@
 {
   "headline": {
-    "month": "2099-01",
-    "start": "2099-01-01",
-    "end": "2099-01-31",
+    "month": "2099-11",
+    "start": "2099-11-10",
+    "end": "2099-12-09",
     "open": true,
-    "day": 10,
-    "days_total": 31,
-    "days_left": 21
+    "day": 19,
+    "days_total": 30,
+    "days_left": 11
   },
   "stats": {
-    "income": "1000.00",
+    "income": "84500.00",
     "income_count": 2,
-    "plan": "800.00",
-    "plan_categories": 2,
-    "spent": "300.00",
-    "spent_pct_of_plan": 38,
-    "left": "500.00",
-    "per_day_left": "25.00"
+    "plan": "71200.00",
+    "plan_categories": 9,
+    "spent": "46830.00",
+    "spent_pct_of_plan": 66,
+    "left": "24370.00",
+    "per_day_left": "2215.00"
   },
   "categories": [
     {
       "category": "Food",
-      "plan": "300.00",
-      "spent": "200.00",
-      "left": "100.00",
+      "plan": "18000.00",
+      "spent": "13420.00",
+      "left": "4580.00",
       "state": "ok",
-      "count": 5,
+      "count": 41,
       "subcategories": [
         {
           "subcategory": "Groceries",
-          "plan": "200.00",
-          "spent": "150.00",
-          "left": "50.00",
+          "plan": "13500.00",
+          "spent": "10120.00",
+          "left": "3380.00",
           "state": "ok",
-          "count": 3
+          "count": 29
         },
         {
-          "subcategory": null,
-          "plan": "100.00",
-          "spent": "50.00",
-          "left": "50.00",
+          "subcategory": "Market",
+          "plan": "4500.00",
+          "spent": "3300.00",
+          "left": "1200.00",
           "state": "ok",
-          "count": 2
+          "count": 12
         }
       ]
     },
     {
-      "category": "Rent",
-      "plan": "500.00",
-      "spent": "100.00",
-      "left": "400.00",
+      "category": "Home & utilities",
+      "plan": "12500.00",
+      "spent": "12500.00",
+      "left": "0.00",
+      "state": "near",
+      "count": 6,
+      "subcategories": []
+    },
+    {
+      "category": "Transport",
+      "plan": "6000.00",
+      "spent": "7240.00",
+      "left": "-1240.00",
+      "state": "over",
+      "count": 18,
+      "subcategories": []
+    },
+    {
+      "category": "Kids",
+      "plan": "9000.00",
+      "spent": "5310.00",
+      "left": "3690.00",
       "state": "ok",
-      "count": 1,
+      "count": 9,
+      "subcategories": []
+    },
+    {
+      "category": "Eating out",
+      "plan": "4000.00",
+      "spent": "4610.00",
+      "left": "-610.00",
+      "state": "over",
+      "count": 11,
+      "subcategories": []
+    },
+    {
+      "category": "Health",
+      "plan": "5000.00",
+      "spent": "1860.00",
+      "left": "3140.00",
+      "state": "ok",
+      "count": 4,
+      "subcategories": []
+    },
+    {
+      "category": "Subscriptions",
+      "plan": "1700.00",
+      "spent": "1590.00",
+      "left": "110.00",
+      "state": "near",
+      "count": 3,
+      "subcategories": []
+    },
+    {
+      "category": "Fun",
+      "plan": "3000.00",
+      "spent": "300.00",
+      "left": "2700.00",
+      "state": "ok",
+      "count": 2,
+      "subcategories": []
+    },
+    {
+      "category": "Savings",
+      "plan": "12000.00",
+      "spent": "0.00",
+      "left": "12000.00",
+      "state": "ok",
+      "count": 0,
       "subcategories": []
     }
   ],
   "pie": [
     {
       "label": "Food",
-      "spent": "200.00",
-      "share_pct": 67
+      "spent": "13420.00",
+      "share_pct": 29
     },
     {
-      "label": "Rent",
-      "spent": "100.00",
-      "share_pct": 33
+      "label": "Home & utilities",
+      "spent": "12500.00",
+      "share_pct": 27
+    },
+    {
+      "label": "Transport",
+      "spent": "7240.00",
+      "share_pct": 15
+    },
+    {
+      "label": "Kids",
+      "spent": "5310.00",
+      "share_pct": 11
+    },
+    {
+      "label": "Eating out",
+      "spent": "4610.00",
+      "share_pct": 10
+    },
+    {
+      "label": "Other",
+      "spent": "3750.00",
+      "share_pct": 8
     }
   ],
   "coming_up": [
     {
       "category": "Rent",
       "subcategory": null,
-      "plan": "500.00",
-      "spent": "100.00",
-      "left": "400.00"
+      "plan": "9500.00",
+      "spent": "0.00",
+      "left": "9500.00"
+    },
+    {
+      "category": "Kids",
+      "subcategory": "Kindergarten",
+      "plan": "4200.00",
+      "spent": "0.00",
+      "left": "4200.00"
+    },
+    {
+      "category": "Home & utilities",
+      "subcategory": "Phone + internet",
+      "plan": "650.00",
+      "spent": "0.00",
+      "left": "650.00"
     }
   ],
   "to_review": [
     {
       "transaction_id": "tx-1",
       "part": 0,
-      "date": "2099-01-05",
-      "description": "Sample purchase",
+      "date": "2099-11-24",
+      "description": "SHOP 0193 KYIV",
       "account": "Main card",
       "category": null,
       "subcategory": null,
-      "amount": "-120.50",
+      "amount": "-1284.00",
       "currency": "UAH",
       "amount_uah": null,
-      "mcc": null
+      "mcc": "5411"
+    },
+    {
+      "transaction_id": "tx-2",
+      "part": 0,
+      "date": "2099-11-22",
+      "description": "TRANSFER FROM CARD",
+      "account": "Main card",
+      "category": null,
+      "subcategory": null,
+      "amount": "3000.00",
+      "currency": "UAH",
+      "amount_uah": null,
+      "mcc": "4829"
+    },
+    {
+      "transaction_id": "tx-3",
+      "part": 0,
+      "date": "2099-11-21",
+      "description": "ONLINE SERVICE",
+      "account": "Main card",
+      "category": null,
+      "subcategory": null,
+      "amount": "-399.00",
+      "currency": "UAH",
+      "amount_uah": null,
+      "mcc": "5815"
     }
   ]
 }
