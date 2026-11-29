@@ -384,20 +384,24 @@ def _reference(data: Data) -> MonthSummary | None:
     return opened[0] if opened else (data.summaries[-1] if data.summaries else None)
 
 
+class NoSuchMonth(LookupError):
+    """An unknown month was asked for. Its own type, so the API can answer 404 for this and for nothing else."""
+
+
 def _summary(data: Data, month: str) -> MonthSummary:
     found = _find(data, month)
     if found is None:
-        raise LookupError("no such month")
+        raise NoSuchMonth("no such month")
     return found
 
 
 def resolve_month(data: Data, month: str | None) -> str:
-    """`month`, or the open month when None; LookupError("no such month") for an unknown one."""
+    """`month`, or the open month when None; NoSuchMonth for an unknown one."""
     if month is not None:
         return _summary(data, month).budget_month
     ref = _reference(data)
     if ref is None or not ref.cycle_open:
-        raise LookupError("no such month")
+        raise NoSuchMonth("no such month")
     return ref.budget_month
 
 

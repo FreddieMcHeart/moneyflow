@@ -101,3 +101,17 @@ def test_static_catch_all(client, tmp_path, monkeypatch, conn, db_url):
 def test_no_dist_means_no_catch_all(client, tmp_path, monkeypatch):
     monkeypatch.setenv(DIST, str(tmp_path / "missing"))
     assert TestClient(web.create_app(today=lambda: TODAY)).get("/months").status_code == 404
+
+
+def test_internal_key_error_is_500_not_404(conn, db_url, monkeypatch):
+    _seed(conn)
+    conn.commit()
+    monkeypatch.setenv("MONEYFLOW_DATABASE_URL", db_url)
+
+    def boom(*args, **kwargs):
+        return {}[42]
+
+    monkeypatch.setattr(web.screens, "meta", boom)
+    response = TestClient(web.create_app(today=lambda: TODAY), raise_server_exceptions=False).get("/api/meta")
+    assert response.status_code == 500, response.text
+    assert "42" not in response.text

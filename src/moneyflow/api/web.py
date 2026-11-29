@@ -43,9 +43,9 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
         raise RuntimeError("MONEYFLOW_DATABASE_URL is not set")
     app = FastAPI(title="MoneyFlow", docs_url=None, redoc_url=None, openapi_url=None)
 
-    @app.exception_handler(LookupError)
-    def _no_month(request: Request, exc: LookupError) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status_code=404)
+    @app.exception_handler(screens.NoSuchMonth)
+    def _no_month(request: Request, exc: screens.NoSuchMonth) -> JSONResponse:
+        return JSONResponse({"detail": "no such month"}, status_code=404)
 
     @app.exception_handler(BuildRefused)
     def _refused(request: Request, exc: BuildRefused) -> JSONResponse:

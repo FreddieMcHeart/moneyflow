@@ -9,6 +9,8 @@ from moneyflow.core.cycles import build_cycles
 from moneyflow.core.reports import month_summaries
 from moneyflow.storage import db
 
+NoSuchMonth = screens.NoSuchMonth  # raised by `core.screens`; the API maps exactly this type to 404
+
 
 def load(conn: psycopg.Connection, *, today: date) -> screens.Data:
     """One read of everything the screens need; the summaries are built the way `queries.month_summary` builds them."""
