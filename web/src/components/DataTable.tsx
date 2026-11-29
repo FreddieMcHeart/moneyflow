@@ -7,6 +7,32 @@ export interface Column {
 }
 
 export function DataTable(props: { columns: Column[]; rows: Record<string, ReactNode>[] }) {
-  void props;
-  return null;
+  const { columns, rows } = props;
+  const cls = (c: Column) => (c.align === 'right' ? 'num' : undefined);
+  return (
+    <div className="data-table-wrap">
+      <table className="data-table">
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c.key} className={cls(c)}>
+                {c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i}>
+              {columns.map((c) => (
+                <td key={c.key} className={cls(c)}>
+                  {row[c.key]}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }

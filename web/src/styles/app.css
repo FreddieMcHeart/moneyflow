@@ -137,3 +137,9 @@ a { color: inherit; text-decoration: none; }
   .cycle-cols { grid-template-columns: 1fr; }
   .panel { padding: var(--s4); }
 }
+
+.data-table-wrap { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; }
+.data-table th, .data-table td { padding: 6px 10px; text-align: left; white-space: nowrap; }
+.data-table th.num, .data-table td.num { text-align: right; }
+.field { display: inline-flex; flex-direction: column; gap: 4px; }
