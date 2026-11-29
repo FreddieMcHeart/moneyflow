@@ -13,7 +13,7 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = "deploy/compose.yml"
 PLACEHOLDER_OLD_REPO = "/path/to/old/repo"
-BIND_DIRS = (".local/pg",)  # every ../.local/... bind mount in deploy/compose.yml; must exist before compose up
+BIND_DIRS = (".local/pg", ".local/mongo")  # every ../.local/... bind mount in deploy/compose.yml; must exist before compose up
 PLACEHOLDER_PASSWORD = "change-me"
 GENERATED = ("POSTGRES_PASSWORD", "MF_READER_PASSWORD", "MB_DB_PASSWORD", "MB_ADMIN_PASSWORD")
 
