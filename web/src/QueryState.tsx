@@ -10,8 +10,26 @@ export type QueryStateProps<T> = {
   children: (data: T) => ReactNode;
 };
 
-// Stub: real behaviour lands in the implementation step.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function QueryState<T>(_props: QueryStateProps<T>): ReactNode {
-  return null;
+export function QueryState<T>({
+  isPending,
+  isError,
+  error,
+  data,
+  refetch,
+  isEmpty,
+  children,
+}: QueryStateProps<T>): ReactNode {
+  if (isPending) return <div role="status">Loading…</div>;
+  if (isError) {
+    return (
+      <div>
+        <p>{error?.message ?? 'Something went wrong'}</p>
+        <button type="button" onClick={() => void refetch()}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if (data === undefined || isEmpty(data)) return <p>Nothing here yet</p>;
+  return children(data);
 }
