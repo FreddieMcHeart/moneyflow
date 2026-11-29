@@ -88,16 +88,53 @@ export interface CycleScreen {
 }
 
 export class ApiError extends Error {
-  status = 0
-  detail = ''
+  status: number
+  detail: string
+
+  constructor(status: number, detail: string) {
+    super(detail)
+    this.name = 'ApiError'
+    this.status = status
+    this.detail = detail
+  }
 }
 
-export function getMeta(): Promise<Meta> {
-  throw new Error('not implemented')
+const isMock = (): boolean => import.meta.env.VITE_MOCK === '1'
+
+async function request<T>(path: string, params: Record<string, string | undefined>): Promise<T> {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined) query.set(key, value)
+  }
+  const qs = query.toString()
+  const res = await fetch(qs ? `${path}?${qs}` : path)
+  if (!res.ok) {
+    let detail = ''
+    try {
+      const body = (await res.json()) as { detail?: unknown }
+      if (typeof body?.detail === 'string') detail = body.detail
+    } catch {
+      // body is not JSON
+    }
+    throw new ApiError(res.status, detail || res.statusText || `HTTP ${res.status}`)
+  }
+  return (await res.json()) as T
 }
 
-export function getCycle(month: string | undefined, currency: Currency): Promise<CycleScreen> {
-  void month
-  void currency
-  throw new Error('not implemented')
+export async function getMeta(): Promise<Meta> {
+  if (isMock()) return (await import('./mocks/meta.json')).default as unknown as Meta
+  return request<Meta>('/api/meta', {})
+}
+
+export async function getCycle(month: string | undefined, currency: Currency): Promise<CycleScreen> {
+  if (isMock()) {
+    const mod =
+      currency === 'USD'
+        ? await import('./mocks/cycle.USD.json')
+        : currency === 'ALL'
+          ? await import('./mocks/cycle.ALL.json')
+          : await import('./mocks/cycle.json')
+    return mod.default as unknown as CycleScreen
+  }
+  return request<CycleScreen>('/api/cycle', { month, currency })
 }

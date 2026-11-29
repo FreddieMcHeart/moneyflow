@@ -11,4 +11,5 @@ mutants/
 .local/
 web/node_modules/
 web/dist/
+web/.vitest/
 web/*.tsbuildinfo
