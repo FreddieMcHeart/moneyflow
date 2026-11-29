@@ -20,13 +20,14 @@ function at(path: string) {
 }
 
 describe('App routes', () => {
-  it('/months shows the headline "Coming in MF-10/T3"', () => {
-    at('/months');
-    expect(screen.queryByRole('heading', { name: 'Coming in MF-10/T3' })).toBeInTheDocument();
-  });
-
-  it('/plan shows the headline "Coming in MF-10/T4"', () => {
-    at('/plan');
-    expect(screen.queryByRole('heading', { name: 'Coming in MF-10/T4' })).toBeInTheDocument();
+  // T3 builds Months and Transactions, T4 builds Plan and Categories (tasks.json)
+  it.each([
+    ['/months', 'Coming in MF-10/T3'],
+    ['/transactions', 'Coming in MF-10/T3'],
+    ['/plan', 'Coming in MF-10/T4'],
+    ['/categories', 'Coming in MF-10/T4'],
+  ])('%s shows the headline "%s"', (path, text) => {
+    at(path);
+    expect(screen.queryByRole('heading', { name: text })).toBeInTheDocument();
   });
 });
