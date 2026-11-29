@@ -150,7 +150,7 @@ export function ToReviewPanel({ data, view }: Props) {
         {data.to_review.map((t) => (
           <li key={t.transaction_id + ':' + t.part} className="review-row">
             <span className="review-desc">{t.description}</span>
-            <span className="num">{signed(t.amount, view)}</span>
+            <span className="num">{signed(view === 'ALL' && t.amount_uah != null ? t.amount_uah : t.amount, view)}</span>
           </li>
         ))}
       </ul>
