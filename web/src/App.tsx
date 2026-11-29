@@ -1,29 +1,38 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
+import { getMeta } from './api';
 import { MonthsScreen } from './screens/Months';
 import { ThisCycleScreen } from './screens/ThisCycle';
 import { Headline } from './shell/Headline';
 import { MobileTabBar } from './shell/MobileTabBar';
 import { Sidebar } from './shell/Sidebar';
 
+function Shell() {
+  const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
+  const toReviewCount = meta.data?.to_review_count ?? 0;
+  return (
+    <div className="app">
+      <Sidebar toReviewCount={toReviewCount} />
+      <main className="main">
+        <Routes>
+          <Route path="/" element={<ThisCycleScreen />} />
+          <Route path="/months" element={<MonthsScreen />} />
+          <Route path="/transactions" element={<Headline title="Coming in MF-10/T3" />} />
+          <Route path="/plan" element={<Headline title="Coming in MF-10/T4" />} />
+          <Route path="/categories" element={<Headline title="Coming in MF-10/T4" />} />
+        </Routes>
+      </main>
+      <MobileTabBar toReviewCount={toReviewCount} />
+    </div>
+  );
+}
+
 export default function App() {
   const [client] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={client}>
-      <div className="app">
-        <Sidebar />
-        <main className="main">
-          <Routes>
-            <Route path="/" element={<ThisCycleScreen />} />
-            <Route path="/months" element={<MonthsScreen />} />
-            <Route path="/transactions" element={<Headline title="Coming in MF-10/T3" />} />
-            <Route path="/plan" element={<Headline title="Coming in MF-10/T4" />} />
-            <Route path="/categories" element={<Headline title="Coming in MF-10/T4" />} />
-          </Routes>
-        </main>
-        <MobileTabBar />
-      </div>
+      <Shell />
     </QueryClientProvider>
   );
 }

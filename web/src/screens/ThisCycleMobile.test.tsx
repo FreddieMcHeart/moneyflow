@@ -1,11 +1,16 @@
 import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import type { CycleScreen } from '../api';
 import { approx, money, signed } from '../format';
 import cycleAll from '../mocks/cycle.ALL.json';
 import cycleUah from '../mocks/cycle.json';
 import { ThisCycleMobile } from './ThisCycleMobile';
+
+function renderIn(ui: React.ReactElement) {
+  return render(<MemoryRouter>{ui}</MemoryRouter>);
+}
 
 const UAH = cycleUah as unknown as CycleScreen;
 const ALL = cycleAll as unknown as CycleScreen;
@@ -20,7 +25,7 @@ function leafText(text: string) {
 
 describe('ThisCycleMobile (given data)', () => {
   it('marks itself as the mobile layout and shows Income, Plan, Spent, Left', () => {
-    const { container } = render(<ThisCycleMobile data={UAH} view="UAH" />);
+    const { container } = renderIn(<ThisCycleMobile data={UAH} view="UAH" />);
     expect(container.querySelector('[data-layout="mobile"]')).not.toBeNull();
     const s = UAH.stats;
     for (const v of [s.income, s.plan, s.spent, s.left]) {
@@ -29,14 +34,15 @@ describe('ThisCycleMobile (given data)', () => {
   });
 
   it('has no donut', () => {
-    render(<ThisCycleMobile data={UAH} view="UAH" />);
+    renderIn(<ThisCycleMobile data={UAH} view="UAH" />);
     expect(screen.getAllByText(leafText(money(UAH.stats.income, 'UAH'))).length).toBeGreaterThanOrEqual(1); // positive control
     expect(screen.queryByRole('img', { name: /donut|pie|share/i })).toBeNull();
   });
 
   it('shows categories, Coming up and To review with signed amounts', () => {
-    render(<ThisCycleMobile data={UAH} view="UAH" />);
-    for (const c of UAH.categories) expect(screen.getAllByText(c.category).length).toBeGreaterThanOrEqual(1);
+    renderIn(<ThisCycleMobile data={UAH} view="UAH" />);
+    // mobile shows the first 6 parent rows only
+    for (const c of UAH.categories.slice(0, 6)) expect(screen.getAllByText(c.category).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('heading', { name: /coming up/i })).toBeInTheDocument();
     for (const t of UAH.to_review) {
       expect(screen.getByText(leafText(signed(t.amount, 'UAH')))).toBeInTheDocument();
@@ -44,16 +50,16 @@ describe('ThisCycleMobile (given data)', () => {
   });
 
   it('puts ≈ on plan figures in ALL only', () => {
-    const { unmount } = render(<ThisCycleMobile data={ALL} view="ALL" />);
+    const { unmount } = renderIn(<ThisCycleMobile data={ALL} view="ALL" />);
     expect(screen.getAllByText(leafText(approx(money(ALL.stats.plan, 'ALL')))).length).toBeGreaterThanOrEqual(1);
     unmount();
-    render(<ThisCycleMobile data={UAH} view="UAH" />);
+    renderIn(<ThisCycleMobile data={UAH} view="UAH" />);
     expect(screen.getAllByText(leafText(money(UAH.stats.plan, 'UAH'))).length).toBeGreaterThanOrEqual(1); // positive control
     expect(document.body.textContent).not.toContain('≈');
   });
 
   it('has no write controls', () => {
-    const { container } = render(<ThisCycleMobile data={UAH} view="UAH" />);
+    const { container } = renderIn(<ThisCycleMobile data={UAH} view="UAH" />);
     expect(screen.getAllByText(leafText(money(UAH.stats.income, 'UAH'))).length).toBeGreaterThanOrEqual(1); // positive control
     expect(container.querySelector('form')).toBeNull();
     expect(container.querySelector('input[type="text"], input:not([type]), textarea')).toBeNull();

@@ -23,6 +23,10 @@ function leafText(text: string) {
     !Array.from(el.children).some((c) => c.textContent?.trim() === text);
 }
 
+function renderIn(ui: React.ReactElement) {
+  return render(<MemoryRouter>{ui}</MemoryRouter>);
+}
+
 const MOBILE_QUERY = '(max-width: 639px)';
 
 function stubMatchMedia(mobile: boolean) {
@@ -63,7 +67,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('ThisCycle (desktop, given data)', () => {
   it('shows Income, Plan, Spent and Left formatted by format.ts', () => {
-    render(<ThisCycle data={UAH} view="UAH" />);
+    renderIn(<ThisCycle data={UAH} view="UAH" />);
     const s = UAH.stats;
     for (const v of [s.income, s.plan, s.spent, s.left]) {
       expect(screen.getAllByText(leafText(money(v, 'UAH'))).length).toBeGreaterThanOrEqual(1);
@@ -71,26 +75,26 @@ describe('ThisCycle (desktop, given data)', () => {
   });
 
   it('shows the per-day-left figure and the percent of plan spent', () => {
-    render(<ThisCycle data={UAH} view="UAH" />);
+    renderIn(<ThisCycle data={UAH} view="UAH" />);
     expect(screen.getAllByText(leafText(money(UAH.stats.per_day_left as string, 'UAH'))).length).toBeGreaterThanOrEqual(1);
     expect(document.body.textContent).toContain(String(UAH.stats.spent_pct_of_plan) + '%');
   });
 
   it('formats in dollars in the USD view', () => {
-    render(<ThisCycle data={USD} view="USD" />);
+    renderIn(<ThisCycle data={USD} view="USD" />);
     expect(screen.getAllByText(leafText(money(USD.stats.income, 'USD'))).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(leafText(money(USD.stats.spent, 'USD'))).length).toBeGreaterThanOrEqual(1);
   });
 
   it('headline carries the month, the dates and day N of M', () => {
-    render(<ThisCycle data={UAH} view="UAH" />);
+    renderIn(<ThisCycle data={UAH} view="UAH" />);
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
-    expect(document.body.textContent).toContain(UAH.headline.month);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('November cycle');
     expect(document.body.textContent).toMatch(new RegExp('day\\s+' + UAH.headline.day + '\\s+of\\s+' + UAH.headline.days_total, 'i'));
   });
 
   it('lists each category with its spent, and the To review rows with signed amounts', () => {
-    render(<ThisCycle data={UAH} view="UAH" />);
+    renderIn(<ThisCycle data={UAH} view="UAH" />);
     for (const c of UAH.categories) {
       expect(screen.getAllByText(c.category).length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText(leafText(money(c.spent, 'UAH'))).length).toBeGreaterThanOrEqual(1);
@@ -102,20 +106,21 @@ describe('ThisCycle (desktop, given data)', () => {
   });
 
   it('renders a donut for the pie (role img) with a legend row per slice', () => {
-    render(<ThisCycle data={UAH} view="UAH" />);
+    renderIn(<ThisCycle data={UAH} view="UAH" />);
     expect(screen.getByRole('img', { name: /donut|pie|share/i })).toBeInTheDocument();
     for (const slice of UAH.pie) {
-      expect(screen.getAllByText(slice.label).length).toBeGreaterThanOrEqual(2); // category row + legend
+      // category row + legend; "Other" is a pie-only bucket, so the legend alone
+      expect(screen.getAllByText(slice.label).length).toBeGreaterThanOrEqual(slice.label === 'Other' ? 1 : 2);
     }
   });
 
   it('has a Coming up panel with a heading', () => {
-    render(<ThisCycle data={UAH} view="UAH" />);
+    renderIn(<ThisCycle data={UAH} view="UAH" />);
     expect(screen.getByRole('heading', { name: /coming up/i })).toBeInTheDocument();
   });
 
   it('puts ≈ on plan figures in ALL only: stat Plan and category plan', () => {
-    const { unmount } = render(<ThisCycle data={ALL} view="ALL" />);
+    const { unmount } = renderIn(<ThisCycle data={ALL} view="ALL" />);
     expect(screen.getAllByText(leafText(approx(money(ALL.stats.plan, 'ALL')))).length).toBeGreaterThanOrEqual(1);
     const firstCat = ALL.categories[0];
     expect(screen.getAllByText(leafText(approx(money(firstCat?.plan as string, 'ALL')))).length).toBeGreaterThanOrEqual(1);
@@ -124,13 +129,13 @@ describe('ThisCycle (desktop, given data)', () => {
       expect(screen.getAllByText(leafText(money(v, 'ALL'))).length).toBeGreaterThanOrEqual(1);
     }
     unmount();
-    render(<ThisCycle data={UAH} view="UAH" />);
+    renderIn(<ThisCycle data={UAH} view="UAH" />);
     expect(screen.getAllByText(leafText(money(UAH.stats.plan, 'UAH'))).length).toBeGreaterThanOrEqual(1); // positive control
     expect(document.body.textContent).not.toContain('≈');
   });
 
   it('has no write controls', () => {
-    const { container } = render(<ThisCycle data={UAH} view="UAH" />);
+    const { container } = renderIn(<ThisCycle data={UAH} view="UAH" />);
     expect(screen.getAllByText(leafText(money(UAH.stats.income, 'UAH'))).length).toBeGreaterThanOrEqual(1); // positive control
     expect(container.querySelector('form')).toBeNull();
     expect(container.querySelector('input[type="text"], input:not([type]), textarea')).toBeNull();
@@ -144,7 +149,7 @@ describe('ThisCycle To review in the ALL view', () => {
     const base = ALL.to_review[0] as (typeof ALL.to_review)[number];
     const row = { ...base, description: 'Mock USD refund', amount: '-12.00', currency: 'USD', amount_uah: '-498.00' };
     const data = { ...ALL, to_review: [row] } as unknown as CycleScreen;
-    render(<ThisCycle data={data} view="ALL" />);
+    renderIn(<ThisCycle data={data} view="ALL" />);
     expect(screen.getByText('Mock USD refund')).toBeInTheDocument();
     expect(screen.getByText(leafText('−498 ₴'))).toBeInTheDocument();
     expect(screen.queryByText(leafText('−12 ₴'))).toBeNull();
