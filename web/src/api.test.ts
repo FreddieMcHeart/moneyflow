@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getCycle, getMeta } from './api'
+import { ApiError, getCycle, getMeta, getMonths, getTransactions } from './api'
+import type { MonthsScreen, TransactionsScreen } from './api'
 import cycleAll from './mocks/cycle.ALL.json'
 import cycleUah from './mocks/cycle.json'
 import cycleUsd from './mocks/cycle.USD.json'
@@ -70,6 +71,78 @@ describe('getCycle', () => {
     expect(err).toBeInstanceOf(ApiError)
     expect((err as ApiError).status).toBe(404)
     expect((err as ApiError).detail).toBe('no such month')
+  })
+})
+
+const monthsBody: MonthsScreen = {
+  averages: { income: '1000.00', plan: '800.00', spent: '300.00', balance: '700.00', cycles_counted: 1 },
+  overview: [
+    { month: '2099-01', open: false, income: '1000.00', plan: '800.00', spent: '300.00', balance: '700.00', days_left: null },
+  ],
+  history: {
+    months: ['2099-01'],
+    rows: [{ category: 'Food', cells: [{ month: '2099-01', spent: '120.50', plan: '300.00', count: 3 }] }],
+  },
+}
+
+const txBody: TransactionsScreen = { month: '2099-01', to_review: [], groups: [] }
+
+describe('getMonths', () => {
+  it('sends currency as a query param', async () => {
+    const fetchMock = stubFetch(okResponse(monthsBody))
+    await getMonths('USD').catch(() => undefined)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const url = calledUrl(fetchMock)
+    expect(url.pathname).toBe('/api/months')
+    expect(url.searchParams.get('currency')).toBe('USD')
+  })
+
+  it('returns the parsed body on 2xx', async () => {
+    stubFetch(okResponse(monthsBody))
+    await expect(getMonths('UAH')).resolves.toEqual(monthsBody)
+  })
+
+  it('throws an ApiError with the status on a non-ok response', async () => {
+    stubFetch({ ok: false, status: 503, json: async () => ({ detail: 'down' }) })
+    const err = await getMonths('UAH').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).status).toBe(503)
+  })
+})
+
+describe('getTransactions', () => {
+  it('sends month, currency, category and text', async () => {
+    const fetchMock = stubFetch(okResponse(txBody))
+    await getTransactions({ month: '2099-01', category: 'Food', text: 'milk', currency: 'USD' }).catch(() => undefined)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const url = calledUrl(fetchMock)
+    expect(url.pathname).toBe('/api/transactions')
+    expect(url.searchParams.get('month')).toBe('2099-01')
+    expect(url.searchParams.get('currency')).toBe('USD')
+    expect(url.searchParams.get('category')).toBe('Food')
+    expect(url.searchParams.get('text')).toBe('milk')
+  })
+
+  it('leaves category and text out when not given, and drops empty text', async () => {
+    const fetchMock = stubFetch(okResponse(txBody))
+    await getTransactions({ month: '2099-01', text: '', currency: 'UAH' }).catch(() => undefined)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const url = calledUrl(fetchMock)
+    expect(url.searchParams.get('month')).toBe('2099-01')
+    expect(url.searchParams.has('category')).toBe(false)
+    expect(url.searchParams.has('text')).toBe(false)
+  })
+
+  it('returns the parsed body on 2xx', async () => {
+    stubFetch(okResponse(txBody))
+    await expect(getTransactions({ month: '2099-01', currency: 'UAH' })).resolves.toEqual(txBody)
+  })
+
+  it('throws an ApiError with the status on a non-ok response', async () => {
+    stubFetch({ ok: false, status: 404, json: async () => ({ detail: 'no such month' }) })
+    const err = await getTransactions({ month: '2000-01', currency: 'UAH' }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).status).toBe(404)
   })
 })
 

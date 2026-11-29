@@ -138,3 +138,66 @@ export async function getCycle(month: string | undefined, currency: Currency): P
   }
   return request<CycleScreen>('/api/cycle', { month, currency })
 }
+
+export interface MonthsAverages {
+  income: Money
+  plan: Money
+  spent: Money
+  balance: Money
+  cycles_counted: number
+}
+
+export interface OverviewRow {
+  month: string
+  open: boolean
+  income: Money
+  plan: Money
+  spent: Money
+  balance: Money
+  days_left: number | null
+}
+
+export interface HistoryCell {
+  month: string
+  spent: Money
+  plan: Money
+  count: number
+}
+
+export interface HistoryRow {
+  category: string
+  cells: HistoryCell[]
+}
+
+export interface MonthsScreen {
+  averages: MonthsAverages
+  overview: OverviewRow[]
+  history: { months: string[]; rows: HistoryRow[] }
+}
+
+export interface TxGroup {
+  category: string | null
+  subcategory: string | null
+  count: number
+  total: Money
+  rows: TxRow[]
+}
+
+export interface TransactionsScreen {
+  month: string
+  to_review: TxRow[]
+  groups: TxGroup[]
+}
+
+export async function getMonths(_currency: Currency): Promise<MonthsScreen> {
+  throw new Error('not implemented')
+}
+
+export async function getTransactions(_q: {
+  month: string
+  category?: string
+  text?: string
+  currency: Currency
+}): Promise<TransactionsScreen> {
+  throw new Error('not implemented')
+}
