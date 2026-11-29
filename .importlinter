@@ -17,6 +17,8 @@ forbidden_modules =
     tools
     yaml
     psycopg
+    pymongo
+    bson
     sqlalchemy
     alembic
     mcp
