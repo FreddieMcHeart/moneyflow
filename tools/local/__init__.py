@@ -234,6 +234,37 @@ def status(root: Path, runner: Runner, *, which: Which = shutil.which, environ: 
     return 0
 
 
+WEB_PORT = "8765"  # web/vite.config.ts proxies /api to this port
+
+
+def _npm(*args: str) -> list[str]:
+    return ["npm", "--prefix", "web", *args]
+
+
+def web(root: Path, runner: Runner, *, mock: bool = False, out=print) -> int:
+    """`mock`: the Vite dev server on fake data, no database. Otherwise build the UI and serve it together with the
+    JSON API on one port, over the local Postgres from .env. `npm ci` runs only when web/node_modules is missing."""
+    env: dict[str, str] = {}
+    if not mock:
+        try:
+            env = read_env(root / ".env")
+            check_passwords(env)
+        except (Refused, FileNotFoundError) as refusal:
+            out(f"refused: {refusal}")
+            return 2
+    steps: list[Callable[[], int]] = [] if (root / "web" / "node_modules").is_dir() else [lambda: runner(_npm("ci"))]
+    if mock:
+        steps.append(lambda: runner(_npm("run", "dev"), env={"VITE_MOCK": "1"}))
+    else:
+        serve = _py("uvicorn", "--factory", "moneyflow.api.web:create_app", "--host", "127.0.0.1", "--port", WEB_PORT)
+        steps += [lambda: runner(_npm("run", "build")),
+                  lambda: runner(serve, env={"MONEYFLOW_DATABASE_URL": local_url(env)})]
+    for step in steps:
+        if code := step():
+            return code
+    return 0
+
+
 def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner | None = None) -> int:
     import argparse
     import os
@@ -245,12 +276,17 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner
     sub.add_parser("refresh", help="import and rebuild Postgres and MongoDB only")
     sub.add_parser("stop", help="stop the containers")
     sub.add_parser("status", help="containers, revision, row counts, MongoDB collection counts, built_for, Metabase health")
+    sub.add_parser("web", help="run the web UI on the local Postgres; --mock runs it on fake data, no database").add_argument(
+        "--mock", action="store_true", help="fake data from web/src/mocks, no database, no .env needed")
     args = parser.parse_args(argv)
 
     def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
         probe = cmd[-2:] == ["compose", "version"]
-        result = subprocess.run(cmd, cwd=root, env={**os.environ, **(env or {})},
-                                stdout=subprocess.DEVNULL if probe else None, stderr=subprocess.DEVNULL if probe else None)
+        try:
+            result = subprocess.run(cmd, cwd=root, env={**os.environ, **(env or {})},
+                                    stdout=subprocess.DEVNULL if probe else None, stderr=subprocess.DEVNULL if probe else None)
+        except KeyboardInterrupt:  # Ctrl+C on `web` stops the server, not a traceback
+            return 130
         return result.returncode
 
     runner = runner or run
@@ -261,4 +297,6 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner
         return refresh(root, runner, environ=environ)
     if args.command == "stop":
         return stop(root, runner, environ=environ)
+    if args.command == "web":
+        return web(root, runner, mock=args.mock)
     return status(root, runner, environ=environ)

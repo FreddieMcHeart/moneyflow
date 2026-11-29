@@ -33,6 +33,28 @@ uv run python -m moneyflow rebuild --db "$MONEYFLOW_DATABASE_URL"
 uv run python -m moneyflow mcp --db "$MONEYFLOW_DATABASE_URL"
 ```
 
+## Run the web UI locally
+
+Needs Node 22 with npm, and uv. Run from the repo root.
+
+Fake data, no database and no `.env` needed:
+
+```
+./local.sh web --mock
+```
+
+Open the URL Vite prints (`http://localhost:5173` by default).
+
+Real data from `moneyflow_dev` (run `./local.sh up` once first, see "Local environment" below):
+
+```
+./local.sh web
+```
+
+It builds the UI into `web/dist` and serves it together with the JSON API on `http://127.0.0.1:8765`. The database URL comes from `.env`, so there is no password to type. `Ctrl+C` stops it.
+
+Both commands run `npm ci` in `web/` first when `web/node_modules` is missing.
+
 ## Local environment
 
 A Postgres, a MongoDB and a Metabase in containers, filled from the old repo, with three dashboards. Everything it stores lives under `.local/` (gitignored).
@@ -53,6 +75,8 @@ cp .env.example .env     # optional: `./local.sh up` creates .env with random pa
 | `./local.sh refresh` | import and rebuild into both stores only (containers must be running) |
 | `./local.sh status` | containers, schema revision, row counts (Postgres and MongoDB), Metabase health |
 | `./local.sh stop` | stop the containers; data stays in `.local/` |
+| `./local.sh web` | build the web UI and serve it with the JSON API on `127.0.0.1:8765`, over `moneyflow_dev` |
+| `./local.sh web --mock` | the web UI on fake data in the Vite dev server, no database |
 
 - **URLs.** Postgres on `localhost:5434` (database `moneyflow_dev`), Metabase on `http://localhost:3000`. Both ports are set in `.env` (`MF_PG_PORT`, `MF_MB_PORT`).
 - **MongoDB.** `localhost:27018` (database `moneyflow_dev`), set by `MF_MONGO_PORT` in `.env` (`MF_MONGO_URL` in the environment overrides the whole URL); no authentication, published on 127.0.0.1 only. Compare the two stores with `python -m tools.store_compare --pg <postgres url> --mongo <mongo url>`.
