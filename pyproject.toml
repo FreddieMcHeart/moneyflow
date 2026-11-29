@@ -21,6 +21,7 @@ dev = [
     "import-linter>=2",
     "pyyaml>=6.0.3",
     "requests>=2.34.2",
+    "httpx>=0.28",
 ]
 
 [build-system]
