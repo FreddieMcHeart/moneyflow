@@ -12,6 +12,7 @@ dependencies = [
     "psycopg[binary]>=3.3.9",
     "pymongo>=4.7,<5",
     "sqlalchemy>=2.1.8",
+    "uvicorn>=0.30",
 ]
 
 [dependency-groups]

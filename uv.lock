@@ -908,6 +908,7 @@ dependencies = [
     { name = "psycopg", extra = ["binary"] },
     { name = "pymongo" },
     { name = "sqlalchemy" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -928,6 +929,7 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9" },
     { name = "pymongo", specifier = ">=4.7,<5" },
     { name = "sqlalchemy", specifier = ">=2.1.8" },
+    { name = "uvicorn", specifier = ">=0.30" },
 ]
 
 [package.metadata.requires-dev]
