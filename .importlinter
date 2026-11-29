@@ -22,6 +22,8 @@ forbidden_modules =
     sqlalchemy
     alembic
     mcp
+    fastapi
+    starlette
     pytest
     pydantic
     requests
