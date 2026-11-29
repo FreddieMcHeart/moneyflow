@@ -1,4 +1,4 @@
-"""Command line: `python -m moneyflow rebuild --db URL`, `python -m moneyflow mcp --db URL`."""
+"""Command line: `python -m moneyflow rebuild --db URL`, `python -m moneyflow migrate --db URL`, `python -m moneyflow mcp --db URL`."""
 
 import argparse
 import os
@@ -17,6 +17,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     default = os.environ.get("MONEYFLOW_DATABASE_URL")
     sub.add_parser("rebuild", help="rebuild the stored ledger").add_argument("--db", default=default)
+    sub.add_parser("migrate", help="create the schema or indexes of the store").add_argument("--db", default=default)
     sub.add_parser("mcp", help="serve the read-only MCP tools over stdio").add_argument("--db", default=default)
     return parser
 
@@ -26,6 +27,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not args.db:
         parser.error("--db or MONEYFLOW_DATABASE_URL is required")
+    if args.command == "migrate":
+        store.migrate(args.db)
+        print("migrated")
+        return 0
     if args.command == "mcp":
         from moneyflow.api.mcp_server import create_server
 
