@@ -271,3 +271,21 @@ def test_mongo_counts_adds_a_selection_timeout(monkeypatch):
     local._mongo_counts("mongodb://h/d")
     assert seen[0].endswith("&serverSelectionTimeoutMS=3000")
     assert seen[1].endswith("?serverSelectionTimeoutMS=3000")
+
+
+def test_up_environment_mongo_url_reaches_migrate(tmp_path):
+    r = Runner()
+    environ = {"MF_MONGO_URL": "mongodb://h:9/d"}
+    assert local.up(_root(tmp_path), r, which=_which("docker"), environ=environ, out=lambda s: None) == 0
+    migrate = [env for cmd, env in r.calls if "moneyflow migrate" in " ".join(cmd)]
+    assert [e["MONEYFLOW_DATABASE_URL"] for e in migrate] == ["mongodb://h:9/d"]
+
+
+def test_up_prints_mongo_url_without_its_password(tmp_path):
+    root = _root(tmp_path)
+    with open(root / ".env", "a") as handle:
+        handle.write("MF_MONGO_URL=mongodb://u:pw@h:9/d\n")
+    lines = []
+    assert local.up(root, Runner(), which=_which("docker"), out=lines.append) == 0
+    assert not any("pw" in line for line in lines)
+    assert "mongodb: mongodb://u:***@h:9/d" in lines

@@ -8,7 +8,7 @@ import sys
 import urllib.request
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from moneyflow.storage import store
 
@@ -79,9 +79,26 @@ def local_url(env: dict[str, str], *, mask: bool = False) -> str:
     return f"postgresql://postgres:{password}@localhost:{env.get('MF_PG_PORT', '5434')}/moneyflow_dev"
 
 
-def mongo_url(env: dict[str, str]) -> str:
-    """`MF_MONGO_URL` when set and non-empty, else the compose service on `MF_MONGO_PORT`. No password in it."""
-    return env.get("MF_MONGO_URL") or f"mongodb://127.0.0.1:{env.get('MF_MONGO_PORT', '27018')}/moneyflow_dev?directConnection=true"
+def mask_url(url: str) -> str:
+    """The URL with its password replaced by `***`; a URL with no password is returned unchanged."""
+    parts = urlsplit(url)
+    if parts.password is None:
+        return url
+    host = parts.netloc.rpartition("@")[2]
+    return urlunsplit(parts._replace(netloc=f"{parts.username or ''}:***@{host}"))
+
+
+def mongo_url(env: dict[str, str], *, mask: bool = False) -> str:
+    """`MF_MONGO_URL` when set and non-empty, else the compose service on `MF_MONGO_PORT`. `mask` hides a password in it."""
+    url = env.get("MF_MONGO_URL") or f"mongodb://127.0.0.1:{env.get('MF_MONGO_PORT', '27018')}/moneyflow_dev?directConnection=true"
+    return mask_url(url) if mask else url
+
+
+def _lay_environ(env: dict[str, str], environ: dict[str, str] | None) -> dict[str, str]:
+    """A non-empty `MF_MONGO_URL` in the process environment wins over the `.env` value."""
+    if environ and environ.get("MF_MONGO_URL"):
+        return {**env, "MF_MONGO_URL": environ["MF_MONGO_URL"]}
+    return env
 
 
 def _compose_cmd(compose: list[str], root: Path, *args: str) -> list[str]:
@@ -117,7 +134,7 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
         compose = detect_compose(runner, which, environ.get("MF_COMPOSE"))
         if ensure_env(root):
             out("created .env with random passwords (not shown)")
-        env = read_env(root / ".env")
+        env = _lay_environ(read_env(root / ".env"), environ)
         check_passwords(env)
         check_old_repo(env)
     except Refused as refusal:
@@ -139,14 +156,14 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
             out(f"failed at step '{name}', exit {code}")
             return code
     out(f"postgres: {local_url(env, mask=True)}")
-    out(f"mongodb: {mongo_url(env)}")
+    out(f"mongodb: {mongo_url(env, mask=True)}")
     out(f"metabase: http://localhost:{env.get('MF_MB_PORT', '3000')}")
     return 0
 
 
-def refresh(root: Path, runner: Runner, *, out=print) -> int:
+def refresh(root: Path, runner: Runner, *, environ: dict[str, str] | None = None, out=print) -> int:
     try:
-        env = read_env(root / ".env")
+        env = _lay_environ(read_env(root / ".env"), environ)
         check_old_repo(env)
     except (Refused, FileNotFoundError) as refusal:
         out(f"refused: {refusal}")
@@ -193,7 +210,7 @@ def status(root: Path, runner: Runner, *, which: Which = shutil.which, environ: 
            mongo_query: Callable[[str], dict[str, int]] = _mongo_counts, out=print) -> int:
     try:
         compose = detect_compose(runner, which, (environ or {}).get("MF_COMPOSE"))
-        env = read_env(root / ".env")
+        env = _lay_environ(read_env(root / ".env"), environ)
     except (Refused, FileNotFoundError) as refusal:
         out(f"refused: {refusal}")
         return 2
@@ -241,7 +258,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner
     if args.command == "up":
         return up(root, runner, environ=environ)
     if args.command == "refresh":
-        return refresh(root, runner)
+        return refresh(root, runner, environ=environ)
     if args.command == "stop":
         return stop(root, runner, environ=environ)
     return status(root, runner, environ=environ)
