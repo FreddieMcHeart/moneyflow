@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { TransactionsScreen } from '../api'
 import cycleAll from './cycle.ALL.json'
 import cycleUah from './cycle.json'
 import cycleUsd from './cycle.USD.json'
@@ -61,9 +62,9 @@ describe.each([
 const cents = (s: string) => Math.round(Number(s) * 100)
 
 describe.each([
-  ['transactions.json', txUah, 'UAH'],
-  ['transactions.USD.json', txUsd, 'USD'],
-  ['transactions.ALL.json', txAll, 'ALL'],
+  ['transactions.json', txUah as unknown as TransactionsScreen, 'UAH'],
+  ['transactions.USD.json', txUsd as unknown as TransactionsScreen, 'USD'],
+  ['transactions.ALL.json', txAll as unknown as TransactionsScreen, 'ALL'],
 ] as const)('%s consistency', (_name, data, view) => {
   const amountOf = (r: { amount: string; amount_uah: string | null }) =>
     view === 'ALL' ? (r.amount_uah as string) : r.amount
