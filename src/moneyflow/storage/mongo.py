@@ -531,7 +531,7 @@ def _joined_row(fact: dict, entry: dict | None) -> dict:
     return {
         "id": fact["id"], "date": fact["date"], "account_id": fact["account_id"], "description": fact["description"],
         "comment": fact["comment"], "fact_amount": fact["amount"], "fact_currency": fact["currency"],
-        "category": entry and entry["category"], "subcategory": entry and (entry["subcategory"] or None),
+        "category": entry and entry["category"], "subcategory": entry and entry["subcategory"],
         "amount": entry and _decimal(entry["amount"]), "currency": entry and entry["currency"],
         "status": entry and entry["status"],
     }

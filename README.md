@@ -35,7 +35,7 @@ uv run python -m moneyflow mcp --db "$MONEYFLOW_DATABASE_URL"
 
 ## Local environment
 
-A Postgres and a Metabase in containers, filled from the old repo, with three dashboards. Everything it stores lives under `.local/` (gitignored).
+A Postgres, a MongoDB and a Metabase in containers, filled from the old repo, with three dashboards. Everything it stores lives under `.local/` (gitignored).
 
 Prerequisites: `docker` (or `podman`; set `MF_COMPOSE="podman compose"`) and [uv](https://docs.astral.sh/uv/).
 
@@ -45,16 +45,17 @@ cp .env.example .env     # optional: `./local.sh up` creates .env with random pa
 ```
 
 1. In `.env`, set `MF_OLD_REPO` to the path of the old repo (it is only read, never copied or changed). local.sh refuses to run without it.
-2. `./local.sh up` starts the containers, migrates, imports and rebuilds, and provisions Metabase. Run it again at any time: the import is incremental and prints inserted / updated / deleted / unchanged counts per table.
+2. `./local.sh up` starts the containers, migrates both stores, imports and rebuilds into Postgres and MongoDB, and provisions Metabase. Run it again at any time: the import is incremental and prints inserted / updated / deleted / unchanged counts per table.
 
 | Command | What it does |
 |---|---|
-| `./local.sh up` | start everything, migrate, import, rebuild, provision Metabase |
-| `./local.sh refresh` | import and rebuild only (containers must be running) |
-| `./local.sh status` | containers, schema revision, row counts, Metabase health |
+| `./local.sh up` | start everything, migrate both stores, import and rebuild into both, provision Metabase |
+| `./local.sh refresh` | import and rebuild into both stores only (containers must be running) |
+| `./local.sh status` | containers, schema revision, row counts (Postgres and MongoDB), Metabase health |
 | `./local.sh stop` | stop the containers; data stays in `.local/` |
 
 - **URLs.** Postgres on `localhost:5434` (database `moneyflow_dev`), Metabase on `http://localhost:3000`. Both ports are set in `.env` (`MF_PG_PORT`, `MF_MB_PORT`).
+- **MongoDB.** `localhost:27018` (database `moneyflow_dev`), set by `MF_MONGO_PORT` in `.env` (`MF_MONGO_URL` in the environment overrides the whole URL); no authentication, published on 127.0.0.1 only. Compare the two stores with `python -m tools.store_compare --pg <postgres url> --mongo <mongo url>`.
 - **Metabase first login.** Use `MB_ADMIN_EMAIL` and `MB_ADMIN_PASSWORD` from `.env`.
 - **Dashboards.** The JSON definitions are in `deploy/metabase/dashboards/` (This cycle, Months, Transactions). They are native SQL cards plus pivot cards over them (`By category`, `History by month`, `Transactions by category`); the Transactions filters map to pivot fields. Everything is upserted by name into the collection "MoneyFlow (provisioned)". Edits made in the Metabase UI inside that collection are overwritten by the next `up`; change the JSON instead.
 - **Reset.** There is no reset command: `./local.sh stop`, then delete `.local/` by hand. The next `./local.sh up` recreates the bind directories under `.local/` before it starts the containers.

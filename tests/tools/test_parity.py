@@ -10,6 +10,9 @@ import pytest
 
 import tools.parity.__main__ as parity_main
 from moneyflow.core.model import LedgerEntry
+from moneyflow.services import queries
+from moneyflow.storage import store
+from tests.core._builders import account, owner, tx
 from tools.parity.compare import ParityResult, compare
 from tools.parity.__main__ import excluded_clean, exit_code
 
@@ -646,3 +649,15 @@ def test_unconverted_totals_never_match_each_other():
 def test_uah_compared_to_the_kopeck_not_beyond():
     assert cmp_mod.compare_cycle_fields([_oc("a")], (_nc("a", uah="-500.004"),)) == []
     assert cmp_mod.compare_cycle_fields([_oc("a")], (_nc("a", uah="-500.006"),)) == [("a", "amount_uah")]
+
+
+def test_find_transactions_returns_an_empty_subcategory_alike_on_both_backends(store_conn):
+    store.replace_imported(
+        store_conn, owners=(owner(),), accounts=(account(),), transactions=(tx("t1", description="Latte", day=2),),
+        rules=(), rulings=(), categories=("Cafe",), people=(), fx_rates=())
+    entry = LedgerEntry("t1", 0, date(2026, 1, 2), "acc1", "Cafe", "", Decimal("-5.00"), "UAH", "kept", None,
+                        "rule:r", "expense", None, "2026-01", None, None, None)
+    store.save_ledger(store_conn, (entry,), summaries=(), built_for=date(2026, 1, 3))
+    rows = queries.find_transactions(
+        store_conn, text=None, limit=10, date_from=date(2026, 1, 1), date_to=date(2026, 1, 31), account_id=None)
+    assert [r["subcategory"] for r in rows] == [""]

@@ -16,7 +16,7 @@ def _compose() -> dict:
 
 def test_both_services_exist_and_project_name_is_fixed():
     compose = _compose()
-    assert set(compose["services"]) == {"postgres", "metabase"}
+    assert set(compose["services"]) == {"postgres", "metabase", "mongo"}
     assert compose["name"] == "moneyflow-local"
 
 
@@ -50,7 +50,7 @@ def test_env_example_lists_every_variable():
     text = ENV_EXAMPLE.read_text()
     for name in (
         "MF_PG_PORT", "MF_MB_PORT", "POSTGRES_PASSWORD", "MF_READER_PASSWORD",
-        "MB_DB_PASSWORD", "MB_ADMIN_EMAIL", "MB_ADMIN_PASSWORD", "MF_OLD_REPO",
+        "MB_DB_PASSWORD", "MB_ADMIN_EMAIL", "MB_ADMIN_PASSWORD", "MF_OLD_REPO", "MF_MONGO_PORT",
     ):
         assert re.search(rf"^{name}=", text, re.M), name
 
@@ -79,3 +79,38 @@ def test_postgres_healthcheck_probes_over_tcp():
     command = test if isinstance(test, str) else " ".join(test)
     assert "pg_isready" in command
     assert "-h 127.0.0.1" in command
+
+
+def _mongo() -> dict:
+    return _compose()["services"].get("mongo", {})
+
+
+def test_mongo_tag_matches_ci():
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    match = re.search(r"docker run .* (mongo:\d+\.\d+\.\d+)", ci)
+    assert match, "ci.yml has no pinned mongo image"
+    assert _mongo().get("image") == match.group(1)
+
+
+def test_mongo_runs_a_replica_set():
+    assert _mongo().get("command") == ["--replSet", "rs0", "--bind_ip_all"]
+
+
+def test_mongo_data_is_a_bind_mount_under_local():
+    assert "../.local/mongo:/data/db" in _mongo().get("volumes", [])
+
+
+def test_mongo_port_is_loopback_27018_by_default():
+    assert _mongo().get("ports") == ["127.0.0.1:${MF_MONGO_PORT:-27018}:27017"]
+
+
+def test_mongo_healthcheck_initiates_the_replica_set():
+    test = _mongo().get("healthcheck", {}).get("test", "")
+    command = test if isinstance(test, str) else " ".join(test)
+    for part in ("rs.status().ok", "rs.initiate", "_id:'rs0'", "host:'localhost:27017'", "isWritablePrimary"):
+        assert part in command, part
+
+
+def test_mongo_has_no_auth():
+    assert "MONGO_INITDB" not in COMPOSE.read_text()
+    assert "--auth" not in " ".join(_mongo().get("command", []))

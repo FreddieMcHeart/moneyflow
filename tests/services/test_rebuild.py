@@ -226,3 +226,10 @@ def test_cli_without_db_and_without_the_variable_exits_with_the_message(monkeypa
     with pytest.raises(SystemExit):
         main(["rebuild"])
     assert "--db or MONEYFLOW_DATABASE_URL is required" in capsys.readouterr().err
+
+
+def test_main_migrate_creates_the_mongo_indexes(mongo_db_url):
+    with mongo.connect(mongo_db_url) as store_:
+        store_.db.transactions.drop_indexes()
+        assert main(["migrate", "--db", mongo_db_url]) == 0
+        assert "transactions_date_idx" in store_.db.transactions.index_information()
