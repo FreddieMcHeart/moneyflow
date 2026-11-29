@@ -81,6 +81,13 @@ def test_cycle_usd_and_all(conn):
     assert (everything.stats.plan, everything.stats.spent) == (D("520.00"), D("93.50"))
 
 
+def test_all_view_plan_is_floored_to_cents_at_the_official_rate(conn):
+    _seed(conn)
+    conn.execute("update fx_rates set rate = 40.1267")
+    everything = screens.cycle(conn, today=TODAY, month="2026-01", view="ALL")
+    assert everything.stats.plan == D("120.00") + D("10.00") * D("40.1267") // D("0.01") * D("0.01")
+
+
 def test_unknown_month_is_a_lookup_error_on_every_month_route(conn):
     _seed(conn)
     with pytest.raises(LookupError, match="no such month"):
@@ -102,14 +109,25 @@ def test_months(conn):
     _seed(conn)
     out = screens.months(conn, today=TODAY, view="UAH")
     assert [(r.month, r.spent, r.plan) for r in out.overview] == [("2026-01", D("13.50"), D("120.00"))]
+    usd = screens.months(conn, today=TODAY, view="USD")
+    assert [(r.month, r.spent, r.plan) for r in usd.overview] == [("2026-01", D("2.00"), D("10.00"))]
 
 
 def test_transactions_filters(conn):
     _seed(conn)
-    out = screens.transactions(conn, today=TODAY, month=None, view="UAH", category="Cafe", text="latte")
+    conn.execute("update accounts set name = 'Card One' where id = 'acc1'")
+    out = screens.transactions(conn, today=TODAY, month=None, view="UAH", category="Cafe", text="LaTTe")
     assert [(g.category, g.subcategory, g.count, g.total) for g in out.groups] == [("Cafe", "Coffee", 1, D("10.50"))]
-    assert out.groups[0].rows[0].description == "Latte Shop" and out.groups[0].rows[0].account == "acc1"
+    assert out.groups[0].rows[0].description == "Latte Shop" and out.groups[0].rows[0].account == "Card One"
     assert [r.transaction_id for r in out.to_review] == ["t5"]
+
+
+def test_transactions_category_and_text_filters_both_apply(conn):
+    _seed(conn)
+    both = screens.transactions(conn, today=TODAY, month=None, view="UAH", category="Transport", text="latte")
+    assert both.groups == ()
+    text_only = screens.transactions(conn, today=TODAY, month=None, view="UAH", category=None, text="bus")
+    assert [g.category for g in text_only.groups] == ["Transport"]
 
 
 def test_plan(conn):
@@ -122,3 +140,5 @@ def test_categories(conn):
     _seed(conn)
     out = screens.categories(conn, today=TODAY, month=None, view="UAH")
     assert [(c.category, c.spent, c.plan) for c in out.categories] == [("Cafe", D("10.50"), D("20.00")), ("Transport", D("3.00"), D("100.00"))]
+    assert [(c.category, c.subcategory_count, c.count, [(s.subcategory, s.count) for s in c.subcategories]) for c in out.categories] == [
+        ("Cafe", 1, 1, [("Coffee", 1)]), ("Transport", 1, 1, [(None, 1)])]

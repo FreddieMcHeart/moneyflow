@@ -675,3 +675,13 @@ def test_categories_screen_views_and_errors():
         screens.categories_screen(data, "2030-01", "UAH")
     other = screens.categories_screen(data, "2025-12", "UAH")
     assert [x.category for x in other.categories] == ["Food"] and other.categories[0].plan == D("7")
+
+
+def test_all_view_plan_conversion_floors_to_cents():
+    lines = [line("2026-01", "Food", "", "10", "USD")]
+    assert screens.plan_total(lines, "2026-01", "ALL", date(2026, 1, 1), (official(1, "40.1267"),)) == D("401.26")
+
+
+def test_all_view_prices_a_closed_month_on_its_own_cycle_start():
+    data = make([], [line("2025-12", "Food", "", "10", "USD")], fx=(FxRate("o0", date(2025, 12, 1), D("30"), "official", "test"), official(1, "40")))
+    assert screens.cycle_screen(data, "2025-12", "ALL").stats.plan == D("300.00")

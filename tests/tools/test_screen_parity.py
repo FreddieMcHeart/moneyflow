@@ -18,6 +18,7 @@ def test_bind_makes_parameters_and_drops_unbound_optional_clauses():
     assert sql.bind(text, {"month": "2026-01"}) == ("select 1 where a = %(month)s  and c like 'x%%'", {"month": "2026-01"})
     kept, used = sql.bind(text, {"month": "2026-01", "category": "Food"})
     assert "b = %(category)s" in kept and used == {"month": "2026-01", "category": "Food"}
+    assert "category" not in sql.bind(text, {"month": "2026-01", "category": None})[0]
 
 
 def test_bind_without_tags_leaves_percent_signs_alone():
@@ -70,11 +71,27 @@ def test_a_number_changed_on_one_side_is_reported_and_exits_nonzero(conn, db_url
     assert "50.00" not in printed and "Latte" not in printed
 
 
+def test_a_difference_marked_info_does_not_fail_the_run(db_url, monkeypatch, capsys):
+    monkeypatch.setattr(parity, "run", lambda conn, today, month=None: [parity.Line("x", "m", "UAH", 2, 1, info=True)])
+    assert parity.main(["--database-url", db_url]) == 0
+    assert "1 checks, 0 differ" in capsys.readouterr().out
+
+
+def test_a_fractional_rate_is_floored_the_same_way_by_core_and_sql(conn):
+    _with_summaries(conn)
+    conn.execute("update fx_rates set rate = 40.1267")
+    lines = parity.run(conn, TODAY)
+    assert [str(line) for line in lines if line.differ and not line.info] == []
+    assert any(line.check == "cycle.stats" and line.view == "ALL" for line in lines)
+
+
 def test_compare_url_is_not_implemented(capsys):
     assert parity.main(["--compare-url", "x://y"]) == 2
     assert "not implemented until MF-10/T5" in capsys.readouterr().out
 
 
-def test_month_filter_runs_one_month(conn):
+def test_month_filter_runs_one_month(conn, monkeypatch):
     _with_summaries(conn)
+    real = parity.screens.meta
+    monkeypatch.setattr(parity.screens, "meta", lambda c, today: replace(real(c, today=today), months=("2026-01", "2025-12")))
     assert {line.month for line in parity.run(conn, TODAY, month="2026-01") if line.check != "refused"} == {"2026-01"}

@@ -46,6 +46,8 @@ def test_months_transactions_plan_categories(client):
     tx = client.get("/api/transactions", params={"category": "Cafe", "text": "latte"}).json()
     assert [(g["category"], g["total"]) for g in tx["groups"]] == [("Cafe", "10.50")]
     assert client.get("/api/plan").json()["months"] == ["2026-02"]
+    assert [c["category"] for c in client.get("/api/plan").json()["categories"]] == ["Transport"]
+    assert client.get("/api/plan", params={"currency": "USD"}).json()["categories"] == []
     assert [c["category"] for c in client.get("/api/categories").json()["categories"]] == ["Cafe", "Transport"]
 
 
@@ -64,6 +66,12 @@ def test_all_view_refusal_is_409(client, conn):
 
 def test_bad_currency_is_422(client):
     assert client.get("/api/cycle", params={"currency": "EUR"}).status_code == 422
+
+
+def test_no_database_url_refuses_to_build_the_app(monkeypatch):
+    monkeypatch.delenv("MONEYFLOW_DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="MONEYFLOW_DATABASE_URL is not set"):
+        web.create_app()
 
 
 def test_unreachable_store_is_503_without_details():
