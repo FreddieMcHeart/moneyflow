@@ -8,7 +8,9 @@ import pytest
 from moneyflow.core.cycles import build_cycles
 from moneyflow.core.reports import month_summaries
 from moneyflow.storage import db
-from tests.services.test_screens import TODAY, _seed
+from moneyflow.core.model import FxRate, PlanLine
+from tests.core._builders import account, attribute_ruling, owner, tx
+from tests.services.test_screens import D, TODAY, _entry, _seed
 from tools.screen_parity import __main__ as parity
 from tools.screen_parity import sql
 
@@ -95,3 +97,29 @@ def test_month_filter_runs_one_month(conn, monkeypatch):
     real = parity.screens.meta
     monkeypatch.setattr(parity.screens, "meta", lambda c, today: replace(real(c, today=today), months=("2026-01", "2025-12")))
     assert {line.month for line in parity.run(conn, TODAY, month="2026-01") if line.check != "refused"} == {"2026-01"}
+
+
+def test_the_overview_card_income_is_the_all_currency_income(conn):
+    _seed(conn)
+    ledger = db.load_ledger(conn) + (
+        _entry("t6", "Salary", None, "100.00", "USD", day=4, direction="income", account_id="acc_usd_inc", uah="4000"),)
+    db.replace_imported(
+        conn, owners=(owner(),), accounts=(account(), account("acc_usd", "USD"), account("acc_inc", role="income"),
+                                           account("acc_usd_inc", "USD", role="income")),
+        transactions=(tx("t1", description="Latte Shop", day=2), tx("t2", description="bus", day=3),
+                      tx("t3", account_id="acc_inc", amount="1000.00", direction="income", description="Salary", day=1),
+                      tx("t4", account_id="acc_usd", amount="2.00", currency="USD", description="app", day=5),
+                      tx("t5", description="mystery", day=6),
+                      tx("t6", account_id="acc_usd_inc", amount="100.00", currency="USD", direction="income",
+                         description="Fee", day=4)),
+        rules=(), rulings=(attribute_ruling("t3", "2026-01"), attribute_ruling("t6", "2026-01")),
+        categories=("Cafe", "Transport", "Salary"), people=(),
+        fx_rates=(FxRate("f1", date(2026, 1, 1), D("40"), "official", "test"),),
+        plan_lines=(PlanLine("p1", "2026-01", "Cafe", "Coffee", "UAH", D("20.00"), None, False),
+                    PlanLine("p2", "2026-01", "Transport", "", "UAH", D("100.00"), None, False)))
+    inputs = db.load_inputs(conn, today=TODAY)
+    db.save_ledger(conn, ledger, summaries=month_summaries(ledger, build_cycles(list(ledger), inputs), inputs),
+                   built_for=TODAY)
+    lines = parity.run(conn, TODAY)
+    overview = [line for line in lines if line.check == "card.overview"]
+    assert overview and [(line.compared, line.differ) for line in overview] == [(1, 0)]

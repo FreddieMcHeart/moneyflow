@@ -152,10 +152,13 @@ def _cards(conn, today, cards, open_month, cache: dict, months: list[str], only_
             {(cell.month, c.category, s.subcategory): _m(cell.amount) for c in screen.categories
              for s in c.subcategories for cell in s.cells}, Z)))
     overview = {r.month: r for r in screens.months(conn, today=today, view="UAH").overview}
+    # card income is income_uah across all currencies, so it is compared with the ALL view; plan is the UAH view's
+    all_income = {r.month: r for r in screens.months(conn, today=today, view="ALL").overview}
     card = {mo: (inc, plan or 0, spent, bal) for mo, inc, plan, spent, bal, _, _ in _card(conn, cards, "Overview")}
     out.append(Line("card.overview", "-", "UAH", *_compare(
         {mo: (_m(i, _TENTH), _m(p)) for mo, (i, p, _, _) in card.items()},
-        {mo: (_m(r.income, _TENTH), _m(r.plan)) for mo, r in overview.items()}, (Z, Z))))
+        {mo: (_m(all_income[mo].income, _TENTH) if mo in all_income else Z, _m(r.plan)) for mo, r in overview.items()},
+        (Z, Z))))
     out.append(Line("card.overview.spent_balance", "-", "UAH", *_compare(
         {mo: (_m(s, _TENTH), _m(b, _TENTH)) for mo, (_, _, s, b) in card.items()},
         {mo: (_m(r.spent, _TENTH), _m(r.balance, _TENTH)) for mo, r in overview.items()}, (Z, Z)), info=True))
