@@ -320,9 +320,11 @@ def test_state_unplanned_when_plan_is_zero_and_something_is_spent():
     assert state(D("0"), D("5")) == "unplanned"
 
 
-def test_state_with_plan_zero_and_spent_zero_reads_the_spec_text_literally_as_near():
-    # spec: unplanned needs spent > 0, over needs spent > plan, near is spent >= 0.9 * plan: 0 >= 0
-    assert state(D("0"), D("0")) == "near"
+def test_state_with_plan_zero_and_spent_zero_is_ok_while_any_spend_is_unplanned():
+    # operator ruling 2026-11-29 (spec 3.1): nothing planned and nothing spent is ok, not near.
+    # The unplanned half keeps this test red against a stub whose neutral value is "ok".
+    assert state(D("0"), D("0")) == "ok"
+    assert state(D("0"), D("0.50")) == "unplanned"
 
 
 def test_percent_rounds_half_up_at_exactly_one_half():
@@ -596,6 +598,41 @@ def test_pie_share_rounds_half_up():
 
 def test_pie_keeps_a_category_whose_spent_is_between_zero_and_one():
     assert pie({"Big": "100.00", "Tiny": "0.50"}) == [("Big", D("100.00"), 99), ("Tiny", D("0.50"), 0)]
+
+
+def pie_entries(ledger: tuple[LedgerEntry, ...]) -> list[tuple[str, D, int]]:
+    screen = cycle_screen(make_data(ledger=ledger, summaries=(jan(),)), "2026-01", "UAH")
+    return [(s.label, s.spent, s.share_pct) for s in screen.pie]
+
+
+def test_pie_gives_no_slice_to_a_category_with_spent_exactly_zero():
+    ledger = (entry("a", category="A", amount="-100.00"), entry("z", category="Zero", amount="0.00"))
+    assert pie_entries(ledger) == [("A", D("100.00"), 100)]
+
+
+def test_pie_gives_no_slice_to_a_category_with_negative_spent():
+    ledger = (
+        entry("a", category="A", amount="-100.00"),
+        entry("r1", category="Refund", amount="-30.00"),
+        entry("r2", category="Refund", amount="50.00", direction="reimbursement"),  # net spent -20
+    )
+    assert pie_entries(ledger) == [("A", D("100.00"), 100)]
+
+
+def test_pie_zero_and_negative_categories_count_neither_in_the_total_nor_in_other():
+    ledger = (
+        entry("a", category="A", amount="-400.00"), entry("b", category="B", amount="-300.00"),
+        entry("c", category="C", amount="-100.00"), entry("d", category="D", amount="-80.00"),
+        entry("e", category="E", amount="-60.00"), entry("f", category="F", amount="-40.00"),
+        entry("z", category="Zero", amount="0.00"),
+        entry("n1", category="Neg", amount="-30.00"),
+        entry("n2", category="Neg", amount="130.00", direction="reimbursement"),  # net spent -100
+    )
+    # total 980 (not 880 with Neg, and Other is 40, not -60 with Neg folded in)
+    assert pie_entries(ledger) == [
+        ("A", D("400.00"), 41), ("B", D("300.00"), 31), ("C", D("100.00"), 10), ("D", D("80.00"), 8),
+        ("E", D("60.00"), 6), ("Other", D("40.00"), 4),
+    ]
 
 
 def coming_up_data(spent_and_plan: dict[tuple[str, str], tuple[str, str]]) -> Data:
