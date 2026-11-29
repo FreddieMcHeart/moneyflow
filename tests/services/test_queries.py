@@ -113,6 +113,19 @@ def test_find_transactions_order_is_date_desc_then_id_then_part(store_conn):
     assert [(r["id"], r["category"]) for r in rows] == [("ta", "Cafe"), ("tb", "Cafe"), ("tc", "Cafe"), ("tc", "Transport")]
 
 
+@pytest.mark.parametrize("limit, expected", [(10, ["B1", "_c", "a1"]), (2, ["B1", "_c"])])
+def test_find_transactions_same_date_ids_sort_by_code_point(store_conn, limit, expected):
+    # Capitals, punctuation and lower case on one date: the database collation orders these differently from code points.
+    ids = ("a1", "B1", "_c")
+    store.replace_imported(
+        store_conn, owners=(owner(),), accounts=(account(),), transactions=tuple(tx(i, day=3) for i in ids),
+        rules=(), rulings=(), categories=("Cafe",), people=(), fx_rates=())
+    ledger = tuple(_entry(i, "Cafe", None, "-1.00", day=3) for i in ids)
+    store.save_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
+    rows = queries.find_transactions(store_conn, text=None, limit=limit, date_from=D1, date_to=D2, account_id=None)
+    assert [r["id"] for r in rows] == expected
+
+
 def test_find_transactions_cyrillic_case_insensitive(store_conn):
     store.replace_imported(
         store_conn, owners=(owner(),), accounts=(account(),), transactions=(tx("t1", description="Кава", day=2),),

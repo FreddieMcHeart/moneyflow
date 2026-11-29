@@ -433,7 +433,7 @@ where t.date between %(date_from)s and %(date_to)s
   and (%(account_id)s::text is null or t.account_id = %(account_id)s)
   and (%(text)s::text is null
        or strpos(lower(t.description || ' ' || t.comment), lower(%(text)s)) > 0)
-order by t.date desc, t.id, e.part
+order by t.date desc, t.id collate "C", e.part
 limit %(limit)s
 """
 
