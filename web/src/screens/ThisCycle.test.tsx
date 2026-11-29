@@ -139,6 +139,18 @@ describe('ThisCycle (desktop, given data)', () => {
   });
 });
 
+describe('ThisCycle To review in the ALL view', () => {
+  it('shows amount_uah, not the native amount, for a USD row in ALL', () => {
+    const base = ALL.to_review[0] as (typeof ALL.to_review)[number];
+    const row = { ...base, description: 'Mock USD refund', amount: '-12.00', currency: 'USD', amount_uah: '-498.00' };
+    const data = { ...ALL, to_review: [row] } as unknown as CycleScreen;
+    render(<ThisCycle data={data} view="ALL" />);
+    expect(screen.getByText('Mock USD refund')).toBeInTheDocument();
+    expect(screen.getByText(leafText('−498 ₴'))).toBeInTheDocument();
+    expect(screen.queryByText(leafText('−12 ₴'))).toBeNull();
+  });
+});
+
 describe('ThisCycleScreen (fetch through react-query, QueryState)', () => {
   it('renders the fetched cycle and calls /api/cycle with the currency from the URL', async () => {
     const fetchFn = stubFetch(() => json(ALL));
