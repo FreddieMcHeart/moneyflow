@@ -17,6 +17,21 @@ REQUIRED = {
     ),
 }
 
+REQUIRED_INPUTS = {
+    "owners": ("id", "display", "counterparty_strings", "budget"),
+    "accounts": ("id", "name", "currency", "owner", "role", "include", "fx_income_floor_step"),
+    "transactions": (
+        "id", "account_id", "date", "time", "amount", "currency", "direction", "description", "comment", "source",
+    ),
+    "rules": ("id", "kind", "priority", "ordinal", "match", "result", "active", "created_by", "created_at"),
+    "rulings": ("id", "transaction_id", "kind", "payload", "created_by", "created_at"),
+    "categories": ("name", "created_by"),
+    "people": ("id", "display", "opening_balance"),
+    "fx_rates": ("id", "date", "rate", "kind", "method"),
+    "plan_lines": ("id", "budget_month", "category", "subcategory", "currency", "amount", "handed_over"),
+}
+_NOT_NULL = REQUIRED | REQUIRED_INPUTS
+
 LEDGER_ENTRIES_STATUS_CHECK = frozenset({"kept", "excluded", "unresolved", "outside_cycle"})
 LEDGER_ENTRIES_DIRECTION_CHECK = frozenset({"income", "expense", "reimbursement"})
 LEDGER_ENTRIES_SIGN_CHECK = LEDGER_ENTRIES_DIRECTION_CHECK  # the constraint names the same three directions
@@ -24,17 +39,48 @@ LEDGER_ENTRIES_RATE_KIND_CHECK = frozenset({"sell", "official"})
 CURRENCY_PATTERN = "^[A-Z]{3}$"
 BUDGET_MONTH_PATTERN = "^[0-9]{4}-(0[1-9]|1[0-2])$"
 
+TRANSACTIONS_DIRECTION_CHECK = frozenset({"income", "expense"})
+TRANSACTIONS_SOURCE_CHECK = frozenset({"bank", "manual"})
+CREATED_BY_CHECK = frozenset({"import", "operator", "agent"})
+RULES_CREATED_BY_CHECK = CREATED_BY_CHECK
+RULINGS_CREATED_BY_CHECK = CREATED_BY_CHECK
+CATEGORIES_CREATED_BY_CHECK = CREATED_BY_CHECK
+RULES_KIND_CHECK = frozenset(
+    {"categorize", "exclude", "credit_repayment", "cancellation", "person_return", "investment_withdrawal"}
+)
+RULINGS_KIND_CHECK = frozenset({"category", "exclude", "white_card", "split", "reimbursement", "debt", "attribute"})
+FX_RATES_KIND_CHECK = frozenset({"sell", "official", "effective", "midpoint"})
+INPUT_COLLECTIONS = (
+    "owners", "accounts", "transactions", "rules", "rulings", "categories", "people", "fx_rates", "plan_lines",
+)
+BARE_CHECKS = frozenset({"transactions_amount_check", "fx_rates_rate_check"})
+FOREIGN_KEYS = frozenset({
+    "accounts_owner_fkey", "transactions_account_id_fkey", "rulings_transaction_id_fkey", "plan_lines_category_fkey",
+    "ledger_entries_transaction_id_fkey", "ledger_entries_account_id_fkey", "ledger_entries_category_fkey",
+})
+UNIQUE_KEYS = frozenset({"plan_lines_key", "owners_one_budget"})
+
 CHECK_VALUES = {
     "ledger_entries_status_check": LEDGER_ENTRIES_STATUS_CHECK,
     "ledger_entries_direction_check": LEDGER_ENTRIES_DIRECTION_CHECK,
     "ledger_entries_sign_check": LEDGER_ENTRIES_SIGN_CHECK,
     "ledger_entries_rate_kind_check": LEDGER_ENTRIES_RATE_KIND_CHECK,
+    "transactions_direction_check": TRANSACTIONS_DIRECTION_CHECK,
+    "transactions_source_check": TRANSACTIONS_SOURCE_CHECK,
+    "rules_created_by_check": RULES_CREATED_BY_CHECK,
+    "rules_kind_check": RULES_KIND_CHECK,
+    "rulings_created_by_check": RULINGS_CREATED_BY_CHECK,
+    "rulings_kind_check": RULINGS_KIND_CHECK,
+    "categories_created_by_check": CATEGORIES_CREATED_BY_CHECK,
+    "fx_rates_kind_check": FX_RATES_KIND_CHECK,
 }
 CHECK_PATTERNS = {
     "ledger_entries_currency_check": CURRENCY_PATTERN,
     "ledger_entries_budget_month_check": BUDGET_MONTH_PATTERN,
     "month_summaries_currency_check": CURRENCY_PATTERN,
     "month_summaries_budget_month_check": BUDGET_MONTH_PATTERN,
+    "plan_lines_currency_check": CURRENCY_PATTERN,
+    "plan_lines_budget_month_check": BUDGET_MONTH_PATTERN,
 }
 
 _Document = Mapping[str, object]
@@ -62,6 +108,10 @@ def _positive(value: object) -> bool:
     return value is None or isinstance(value, Decimal) and value > 0
 
 
+def _non_negative(value: object) -> bool:
+    return value is None or isinstance(value, Decimal) and value >= 0
+
+
 def _sign_ok(entry: _Document) -> bool:
     amount = entry["amount"]
     assert isinstance(amount, Decimal)
@@ -87,12 +137,46 @@ _SUMMARY_RULES = (
     ("month_summaries_currency_check", _field("currency", _matches(CURRENCY_PATTERN))),
     ("month_summaries_budget_month_check", _field("budget_month", _matches(BUDGET_MONTH_PATTERN))),
 )
-CHECKS = frozenset(name for name, _ in _LEDGER_RULES + _SUMMARY_RULES)
+_INPUT_RULES = {
+    "transactions": (
+        ("transactions_amount_check", _field("amount", _non_negative)),
+        ("transactions_direction_check", _field("direction", _one_of(TRANSACTIONS_DIRECTION_CHECK))),
+        ("transactions_source_check", _field("source", _one_of(TRANSACTIONS_SOURCE_CHECK))),
+    ),
+    "rules": (
+        ("rules_created_by_check", _field("created_by", _one_of(RULES_CREATED_BY_CHECK))),
+        ("rules_kind_check", _field("kind", _one_of(RULES_KIND_CHECK))),
+    ),
+    "rulings": (
+        ("rulings_created_by_check", _field("created_by", _one_of(RULINGS_CREATED_BY_CHECK))),
+        ("rulings_kind_check", _field("kind", _one_of(RULINGS_KIND_CHECK))),
+    ),
+    "categories": (("categories_created_by_check", _field("created_by", _one_of(CATEGORIES_CREATED_BY_CHECK))),),
+    "fx_rates": (
+        ("fx_rates_kind_check", _field("kind", _one_of(FX_RATES_KIND_CHECK))),
+        ("fx_rates_rate_check", _field("rate", _positive)),
+    ),
+    "plan_lines": (
+        ("plan_lines_currency_check", _field("currency", _matches(CURRENCY_PATTERN))),
+        ("plan_lines_budget_month_check", _field("budget_month", _matches(BUDGET_MONTH_PATTERN))),
+    ),
+}
+# (constraint, child collection, child field, parent collection, parent field)
+_FOREIGN_RULES = (
+    ("accounts_owner_fkey", "accounts", "owner", "owners", "id"),
+    ("transactions_account_id_fkey", "transactions", "account_id", "accounts", "id"),
+    ("rulings_transaction_id_fkey", "rulings", "transaction_id", "transactions", "id"),
+    ("plan_lines_category_fkey", "plan_lines", "category", "categories", "name"),
+)
+_PRIMARY_KEY = {c: "name" if c == "categories" else "id" for c in INPUT_COLLECTIONS}
+CHECKS = frozenset(
+    name for name, _ in (*_LEDGER_RULES, *_SUMMARY_RULES, *(r for rules in _INPUT_RULES.values() for r in rules))
+)
 
 
 def _refuse_missing(collection: str, docs: Iterable[_Document]) -> None:
     for doc in docs:
-        for field in REQUIRED[collection]:
+        for field in _NOT_NULL[collection]:
             if doc.get(field) is None:
                 raise StoreRefused(f"{collection}_{field}_not_null")
 
@@ -111,11 +195,11 @@ def _refuse_unknown(constraint: str, values: Iterable[object], known: Iterable[o
             raise StoreRefused(constraint)
 
 
-def _refuse_repeated(collection: str, keys: Iterable[tuple]) -> None:
+def _refuse_repeated(collection: str, keys: Iterable[tuple], constraint: str | None = None) -> None:
     seen: set[tuple] = set()
     for key in keys:
         if key in seen:
-            raise StoreRefused(f"{collection}_pkey")
+            raise StoreRefused(constraint or f"{collection}_pkey")
         seen.add(key)
 
 
@@ -140,3 +224,28 @@ def check_ledger(
     _refuse_unknown("ledger_entries_category_fkey", (e["category"] for e in entries), categories)
     _refuse_repeated("ledger_entries", ((e["transaction_id"], e["part"]) for e in entries))
     _refuse_repeated("month_summaries", ((s["budget_month"], s["currency"]) for s in summaries))
+
+
+def check_inputs(docs: Mapping[str, list[_Document]]) -> None:
+    """Raise StoreRefused at the first refusal over the final state of the nine input collections.
+
+    Order: NOT NULL, checks, foreign keys, repeated keys, `owners_one_budget`. `docs` maps a collection name to its
+    documents, Decimal and date values not yet encoded. A NULL passes a CHECK and a foreign key.
+    """
+    for collection in INPUT_COLLECTIONS:
+        _refuse_missing(collection, docs.get(collection, ()))
+    for collection, rules in _INPUT_RULES.items():
+        _refuse_failed(rules, docs.get(collection, ()))
+    for constraint, child, field, parent, parent_field in _FOREIGN_RULES:
+        _refuse_unknown(
+            constraint, (d[field] for d in docs.get(child, ())), (p[parent_field] for p in docs.get(parent, ()))
+        )
+    for collection in INPUT_COLLECTIONS:
+        _refuse_repeated(collection, ((d[_PRIMARY_KEY[collection]],) for d in docs.get(collection, ())))
+    _refuse_repeated(
+        "plan_lines",
+        ((d["budget_month"], d["category"], d["subcategory"], d["currency"]) for d in docs.get("plan_lines", ())),
+        "plan_lines_key",
+    )
+    if sum(1 for d in docs.get("owners", ()) if d["budget"] is True) > 1:
+        raise StoreRefused("owners_one_budget")

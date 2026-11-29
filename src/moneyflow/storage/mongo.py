@@ -1,9 +1,9 @@
 """MongoDB storage: connection, migration, ledger write and read."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
-from datetime import date, datetime
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from bson.decimal128 import Decimal128
@@ -12,9 +12,12 @@ from pymongo.client_session import ClientSession
 from pymongo.database import Database
 from pymongo.uri_parser import parse_uri
 
-from moneyflow.core.model import Ledger, LedgerEntry
+from moneyflow.core.model import (
+    Account, FxRate, Inputs, Ledger, LedgerEntry, Owner, Person, PlanLine, Rule, Ruling, Transaction,
+)
 from moneyflow.core.reports import MonthSummary
-from moneyflow.storage.mongo_checks import StoreRefused, check_ledger
+from moneyflow.storage.db import _TABLE_ORDER, Counts, ImportCollision
+from moneyflow.storage.mongo_checks import INPUT_COLLECTIONS, StoreRefused, check_inputs, check_ledger
 
 COLLECTIONS = (
     "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories", "people",
@@ -60,6 +63,10 @@ def migrate(url: str) -> None:
     with connect(url) as store:
         for collection, fields, name, unique in _INDEXES:
             store.db[collection].create_index([(f, ASCENDING) for f in fields], name=name, unique=unique)
+        # The backstop beside the app check `owners_one_budget`: at most one owner with budget true.
+        store.db.owners.create_index(
+            [("budget", ASCENDING)], name="owners_one_budget", unique=True, partialFilterExpression={"budget": True}
+        )
 
 
 def _cents(value: Decimal | None) -> Decimal | None:
@@ -99,6 +106,74 @@ def _decimal(value: Decimal128 | None) -> Decimal | None:
 
 def _date(value: datetime | None) -> date | None:
     return None if value is None else value.date()
+
+
+def _instant(value: datetime | None) -> datetime | None:
+    """A naive UTC datetime: an aware one is converted, a naive one is taken as UTC already (db._naive_utc)."""
+    if value is None or value.tzinfo is None:
+        return value
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
+# Column order per input collection (the table's columns), with the codec of each column that needs one.
+_INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
+    "owners": (("id", None), ("display", None), ("counterparty_strings", None), ("budget", None)),
+    "accounts": (
+        ("id", None), ("name", None), ("currency", None), ("owner", None), ("role", None), ("include", None),
+        ("cash_from", "day"), ("fx_income_floor_step", "money"), ("cash_opening", "money"),
+    ),
+    "transactions": (
+        ("id", None), ("account_id", None), ("date", "day"), ("time", "instant"), ("amount", "money"),
+        ("currency", None), ("direction", None), ("mcc", None), ("description", None), ("comment", None),
+        ("source", None),
+    ),
+    "rules": (
+        ("id", None), ("kind", None), ("priority", None), ("ordinal", None), ("match", None), ("result", None),
+        ("active", None), ("note", None), ("created_by", None), ("created_at", "instant"),
+    ),
+    "rulings": (
+        ("id", None), ("transaction_id", None), ("kind", None), ("payload", None), ("created_by", None),
+        ("created_at", "instant"),
+    ),
+    "categories": (("name", None), ("created_by", None)),
+    "people": (("id", None), ("display", None), ("opening_balance", "money"), ("note", None)),
+    "fx_rates": (
+        ("id", None), ("date", "day"), ("rate", "rate"), ("kind", None), ("method", None), ("source_ids", None),
+        ("observed_at", "instant"), ("note", None),
+    ),
+    "plan_lines": (
+        ("id", None), ("budget_month", None), ("category", None), ("subcategory", None), ("currency", None),
+        ("amount", "money"), ("source", None), ("handed_over", None),
+    ),
+}
+_ENCODE = {
+    "money": _money, "rate": _rate, "day": _day, "instant": _instant,
+}
+_DECODE = {"money": _decimal, "rate": _decimal, "day": _date, "instant": lambda v: v}
+
+
+def _primary_key(collection: str) -> str:
+    return "name" if collection == "categories" else "id"
+
+
+def _to_document(collection: str, row: dict) -> dict:
+    """The stored document of one input row: _id is the primary key, the key field stays, codecs per column.
+
+    A column the row does not carry is not written.
+    """
+    doc: dict = {"_id": row[_primary_key(collection)]}
+    for name, codec in _INPUT_COLUMNS[collection]:
+        if name in row:
+            doc[name] = row[name] if codec is None else _ENCODE[codec](row[name])
+    return doc
+
+
+def _from_document(collection: str, doc: dict) -> dict:
+    """The row of one stored input document: every column of the table, None where the document has none."""
+    return {
+        name: doc.get(name) if codec is None else _DECODE[codec](doc.get(name))
+        for name, codec in _INPUT_COLUMNS[collection]
+    }
 
 
 def _entry_doc(e: LedgerEntry) -> dict:
@@ -188,6 +263,257 @@ def load_ledger(store: MongoStore) -> Ledger:
     """
     docs = store.db.ledger_entries.find().sort([("transaction_id", ASCENDING), ("part", ASCENDING)])
     return tuple(_entry(d) for d in docs)
+
+
+def _read_rows(store: MongoStore, collection: str, session: ClientSession) -> list[dict]:
+    return [_from_document(collection, d) for d in store.db[collection].find({}, session=session)]
+
+
+def _sorted_by(rows: Iterable[dict], *keys: str) -> list[dict]:
+    return sorted(rows, key=lambda r: tuple(r[k] for k in keys))
+
+
+def load_inputs(store: MongoStore, *, today: date) -> Inputs:
+    """Everything the core needs, read in one transaction; only active rules, sorted by binary order.
+
+    The order is the one `db.load_inputs` asks Postgres for, compared as bytes, not by the database collation
+    (the same ruling as `load_ledger`: load order is not a contract shared between backends).
+    """
+    with store.client.start_session() as session, session.start_transaction():
+        rows = {c: _read_rows(store, c, session) for c in INPUT_COLLECTIONS if c != "plan_lines"}
+    return Inputs(
+        owners=tuple(
+            Owner(r["id"], r["display"], tuple(r["counterparty_strings"]), r["budget"]) for r in _sorted_by(rows["owners"], "id")
+        ),
+        accounts=tuple(
+            Account(
+                r["id"], r["name"], r["currency"], r["owner"], r["role"], r["include"], r["cash_from"],
+                r["fx_income_floor_step"], r["cash_opening"],
+            )
+            for r in _sorted_by(rows["accounts"], "id")
+        ),
+        transactions=tuple(
+            Transaction(
+                id=r["id"], account_id=r["account_id"], date=r["date"], time=r["time"], amount=r["amount"],
+                currency=r["currency"], direction=r["direction"], mcc=r["mcc"], description=r["description"],
+                comment=r["comment"], source=r["source"],
+            )
+            for r in _sorted_by(rows["transactions"], "id")
+        ),
+        rules=tuple(
+            Rule(r["id"], r["kind"], r["priority"], r["ordinal"], r["match"], r["result"], r["active"], r["created_by"])
+            for r in _sorted_by((r for r in rows["rules"] if r["active"]), "priority", "ordinal", "id")
+        ),
+        rulings=tuple(
+            Ruling(r["id"], r["transaction_id"], r["kind"], r["payload"], r["created_by"])
+            for r in _sorted_by(rows["rulings"], "id")
+        ),
+        categories=frozenset(r["name"] for r in rows["categories"]),
+        people=tuple(Person(r["id"], r["display"], r["opening_balance"], r["note"]) for r in _sorted_by(rows["people"], "id")),
+        fx_rates=tuple(
+            FxRate(r["id"], r["date"], r["rate"], r["kind"], r["method"]) for r in _sorted_by(rows["fx_rates"], "id")
+        ),
+        today=today,
+    )
+
+
+def stale_transaction_ids(store: MongoStore, source_ids: Iterable[str]) -> list[str]:
+    """Stored transaction ids not in `source_ids`, sorted; reported by the import, never deleted."""
+    stale = store.db.transactions.find({"_id": {"$nin": list(source_ids)}}, {"_id": 1})
+    return sorted(d["_id"] for d in stale)
+
+
+@dataclass(frozen=True)
+class _Plan:
+    """One collection's import: the compared fields, the scope the import owns, and what it writes."""
+
+    collection: str
+    fields: tuple[str, ...]
+    rows: dict[str, dict]
+    extras: Mapping[str, object] = field(default_factory=dict)  # written on insert only, never compared
+    owned: bool = False  # scope: rows created by the import
+    whole: bool = False  # scope: the whole collection, so a stored row that is not incoming is deleted
+    transaction_ids: frozenset[str] | None = None  # rulings: only those of an incoming transaction are in scope
+
+
+def _in_scope(plan: _Plan, row: dict) -> bool:
+    if plan.owned and row["created_by"] != "import":
+        return False
+    return plan.transaction_ids is None or row["transaction_id"] in plan.transaction_ids
+
+
+@dataclass
+class _Outcome:
+    new: set[str]
+    changed: set[str]
+    gone: set[str]
+    final: list[dict]  # the collection as it will be stored
+    merged: dict[str, dict]  # the final row of every new or changed id
+
+
+def _changed_ids(plan: _Plan, scoped: dict[str, dict]) -> set[str]:
+    return {i for i, row in plan.rows.items() if i in scoped and any(scoped[i][f] != row[f] for f in plan.fields)}
+
+
+def _merged_rows(plan: _Plan, scoped: dict[str, dict], new: set[str], changed: set[str]) -> dict[str, dict]:
+    merged = {i: scoped[i] | {f: plan.rows[i][f] for f in plan.fields} for i in changed}
+    return merged | {i: plan.rows[i] | dict(plan.extras) for i in new}
+
+
+def _kept_rows(plan: _Plan, stored: list[dict], gone: set[str]) -> list[dict]:
+    key = _primary_key(plan.collection)
+    return [r for r in stored if r[key] not in gone and not (_in_scope(plan, r) and r[key] in plan.rows)]
+
+
+def _diff(plan: _Plan, stored: list[dict]) -> _Outcome:
+    key = _primary_key(plan.collection)
+    scoped = {r[key]: r for r in stored if _in_scope(plan, r)}
+    new = {i for i in plan.rows if i not in scoped}
+    changed = _changed_ids(plan, scoped)
+    gone = {i for i in scoped if i not in plan.rows} if plan.owned or plan.whole else set()
+    kept = _kept_rows(plan, stored, gone)
+    merged = _merged_rows(plan, scoped, new, changed)
+    unchanged = [scoped[i] for i in plan.rows if i in scoped and i not in changed]
+    return _Outcome(new, changed, gone, [*kept, *unchanged, *merged.values()], merged)
+
+
+def _refuse_operator_collision(store: MongoStore, rulings: tuple[Ruling, ...], session: ClientSession) -> None:
+    held = {
+        d["_id"]
+        for d in store.db.rulings.find(
+            {"created_by": {"$ne": "import"}, "_id": {"$in": [g.id for g in rulings]}}, {"_id": 1}, session=session
+        )
+    }
+    for g in rulings:
+        if g.id in held:
+            raise ImportCollision(g.id)
+
+
+_COMPARED = {
+    "owners": ("id", "display", "counterparty_strings", "budget"),
+    "accounts": (
+        "id", "name", "currency", "owner", "role", "include", "cash_from", "fx_income_floor_step", "cash_opening",
+    ),
+    "transactions": (
+        "id", "account_id", "date", "time", "amount", "currency", "direction", "mcc", "description", "comment",
+        "source",
+    ),
+    "rules": ("id", "kind", "priority", "ordinal", "match", "result", "active"),
+    "rulings": ("id", "transaction_id", "kind", "payload"),
+    "categories": ("name",),
+    "people": ("id", "display", "opening_balance", "note"),
+    "fx_rates": ("id", "date", "rate", "kind", "method"),
+    "plan_lines": (
+        "id", "budget_month", "category", "subcategory", "currency", "amount", "source", "handed_over",
+    ),
+}
+_MONEY_COLUMNS = {
+    "accounts": ("fx_income_floor_step", "cash_opening"), "transactions": ("amount",), "people": ("opening_balance",),
+    "plan_lines": ("amount",),
+}
+
+
+def _incoming_rows(collection: str, objects: Iterable[object]) -> dict[str, dict]:
+    """Rows keyed by primary key, money at column scale (a refusal raises here) and times as naive UTC."""
+    key = _primary_key(collection)
+    rows = {}
+    for obj in objects:
+        row = (
+            {"name": obj} if collection == "categories"
+            else {f: getattr(obj, f) for f in _COMPARED[collection]}
+        )
+        if collection == "owners":
+            row["counterparty_strings"] = list(row["counterparty_strings"])
+        if collection in ("rules", "rulings"):
+            row |= {f: dict(row[f]) for f in ("match", "result", "payload") if f in row}
+        if collection == "transactions":
+            row["time"] = _instant(row["time"])
+        rows[row[key]] = _rounded(row, _MONEY_COLUMNS.get(collection, ()))
+    return rows
+
+
+def _import_plans(**incoming) -> dict[str, _Plan]:
+    now = datetime.now(UTC).replace(tzinfo=None)
+    by = {"created_by": "import"}
+    transaction_ids = frozenset(t.id for t in incoming["transactions"])
+    specs = {
+        "owners": {}, "accounts": {}, "transactions": {},
+        "rules": {"owned": True, "extras": by | {"created_at": now}},
+        "rulings": {"owned": True, "extras": by | {"created_at": now}, "transaction_ids": transaction_ids},
+        "categories": {"owned": True, "extras": by}, "people": {"whole": True}, "fx_rates": {"whole": True},
+        "plan_lines": {"whole": True},
+    }
+    return {
+        c: _Plan(c, _COMPARED[c], _incoming_rows(c, objs), **specs[c])
+        for c, objs in incoming.items()
+        if objs is not None
+    }
+
+
+def _write_outcome(store: MongoStore, plan: _Plan, outcome: _Outcome, session: ClientSession) -> None:
+    key = _primary_key(plan.collection)
+    collection = store.db[plan.collection]
+    if outcome.gone:
+        collection.delete_many({"_id": {"$in": sorted(outcome.gone)}}, session=session)
+    # Demotions first: a changed budget owner never meets the one-budget index mid-write.
+    for i in sorted(outcome.changed, key=lambda i: outcome.merged[i].get("budget") is True):
+        doc = _to_document(plan.collection, {key: i, **{f: outcome.merged[i][f] for f in plan.fields if f != key}})
+        collection.update_one({"_id": i}, {"$set": {k: v for k, v in doc.items() if k not in ("_id", key)}}, session=session)
+    if outcome.new:
+        docs = [_to_document(plan.collection, outcome.merged[i]) for i in sorted(outcome.new)]
+        collection.insert_many(docs, session=session)
+
+
+def _demote_owners(plan: _Plan, stored: list[dict], outcome: _Outcome) -> None:
+    """Owners that lose `budget` because they are not an incoming budget owner; they are merged into the outcome."""
+    keep = {i for i, r in plan.rows.items() if r["budget"]}
+    demoted = {r["id"] for r in stored if r["budget"] and r["id"] not in keep}
+    for r in stored:
+        if r["id"] in demoted and r["id"] not in outcome.merged:
+            outcome.merged[r["id"]] = r | {"budget": False}
+    outcome.final = [
+        outcome.merged.get(r["id"], r) if r["id"] in demoted else r for r in outcome.final
+    ]
+    outcome.changed |= demoted
+
+
+def replace_imported(
+    store: MongoStore,
+    *,
+    owners: Iterable[Owner],
+    accounts: Iterable[Account],
+    transactions: Iterable[Transaction],
+    rules: Iterable[Rule],
+    rulings: Iterable[Ruling],
+    categories: Iterable[str],
+    people: Iterable[Person],
+    fx_rates: Iterable[FxRate],
+    plan_lines: Iterable[PlanLine] | None = None,
+) -> dict[str, Counts]:
+    """As `db.replace_imported`: one transaction, only what changed is written, Counts per collection.
+
+    Order: build the incoming documents (a codec refusal raises before any write), open the transaction, refuse an
+    operator ruling the import collides with, diff each collection against what is stored, check the final state of all
+    nine collections (`check_inputs`), then write only the diff. Any exception aborts the transaction.
+    """
+    transactions, rulings = tuple(transactions), tuple(rulings)
+    plans = _import_plans(
+        owners=owners, accounts=accounts, transactions=transactions, rules=rules, rulings=rulings,
+        categories=categories, people=people, fx_rates=fx_rates, plan_lines=plan_lines,
+    )
+    with store.client.start_session() as session, session.start_transaction():
+        _refuse_operator_collision(store, rulings, session)
+        stored = {c: _read_rows(store, c, session) for c in INPUT_COLLECTIONS}
+        outcomes = {c: _diff(plan, stored[c]) for c, plan in plans.items()}
+        _demote_owners(plans["owners"], stored["owners"], outcomes["owners"])
+        check_inputs({c: outcomes[c].final if c in outcomes else stored[c] for c in INPUT_COLLECTIONS})
+        for c, plan in plans.items():
+            _write_outcome(store, plan, outcomes[c], session)
+    counts = {
+        c: Counts(len(o.new), len(o.changed), len(o.gone), len(plans[c].rows) - len(o.new) - len(o.changed))
+        for c, o in outcomes.items()
+    }
+    return {c: counts[c] for c in _TABLE_ORDER if c in counts}
 
 
 def counts(store: MongoStore) -> dict[str, int]:

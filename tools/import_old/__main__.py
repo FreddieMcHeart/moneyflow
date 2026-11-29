@@ -5,10 +5,8 @@ import os
 from dataclasses import replace
 from pathlib import Path
 
-import psycopg
-
 from moneyflow.core.model import Ruling
-from moneyflow.storage import db
+from moneyflow.storage import store
 from tools.import_old.read import (
     read_accounts,
     read_attribute_rulings,
@@ -42,7 +40,7 @@ def _report_absent(label: str, rulings: tuple[Ruling, ...], known: set[str]) -> 
     return kept
 
 
-def run(old_repo: Path, conn: psycopg.Connection) -> dict[str, int]:
+def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
     """Import the old repo into the database.
 
     A10's old regex read the description only; the new `description_contains` rule reads description and
@@ -81,14 +79,14 @@ def run(old_repo: Path, conn: psycopg.Connection) -> dict[str, int]:
     if absent:
         raise ValueError(f"attribution entries for {len(absent)} transactions not in the raw files: {', '.join(absent)}")
     rulings += attribution
-    stale = db.stale_transaction_ids(conn, known)
+    stale = store.stale_transaction_ids(conn, known)
     print(f"not in source: {len(stale)} stored transactions")
     for tid in stale:
         print(f"  {tid}")
     exclude_rules = read_exclude_rules(source / "exclusions.py")
     reclassify_rules = read_reclassify_rules(source)
     plan_lines = read_plan(Path(old_repo))
-    counts = db.replace_imported(
+    counts = store.replace_imported(
         conn,
         owners=read_owners(data / "accounts.yaml"),
         accounts=accounts,
@@ -119,7 +117,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if not args.db:
         parser.error("--db or MONEYFLOW_DATABASE_URL is required")
-    with db.connect(args.db) as conn:
+    with store.connect(args.db) as conn:
         run(args.old_repo, conn)
 
 

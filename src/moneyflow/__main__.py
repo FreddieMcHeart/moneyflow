@@ -9,7 +9,7 @@ from datetime import date
 
 from moneyflow.core.model import BuildRefused
 from moneyflow.services.rebuild import rebuild
-from moneyflow.storage import db
+from moneyflow.storage import store
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -32,7 +32,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         create_server(args.db).run(transport="stdio")
         return 0
     try:
-        with db.connect(args.db) as conn:
+        with store.connect(args.db) as conn:
             ledger = rebuild(conn, today=date.today())
     except BuildRefused as refusal:
         print(f"refused: {refusal.reason}, transaction {refusal.transaction_id}", file=sys.stderr)

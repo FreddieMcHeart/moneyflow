@@ -1,19 +1,26 @@
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
+import psycopg
 import pytest
 
 from moneyflow.__main__ import main
 from moneyflow.core.model import BuildRefused, LedgerEntry
 from moneyflow.services.rebuild import rebuild
-from moneyflow.storage import db
+from moneyflow.storage import db, mongo, store
+from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import TODAY, account, attribute_ruling, owner, rule, ruling, tx
+from tests.store_rows import insert_row
+
+_BAD_RULING = {
+    "id": "bad", "transaction_id": "t1", "kind": "category", "payload": {"category": "nope"}, "created_by": "operator",
+    "created_at": datetime(2026, 1, 1)}
 
 
-def _seed(conn, rulings=()):
-    db.replace_imported(
-        conn,
+def _seed(store_conn, rulings=()):
+    store.replace_imported(
+        store_conn,
         owners=(owner(),),
         accounts=(account(),),
         transactions=(tx("t1", description="cafe"), tx("t2", description="other")),
@@ -22,23 +29,20 @@ def _seed(conn, rulings=()):
         categories=("food",), people=(), fx_rates=())
 
 
-def test_rebuild_saves_ledger(conn):
-    _seed(conn)
-    ledger = rebuild(conn, today=TODAY)
-    assert db.load_ledger(conn) == ledger
+def test_rebuild_saves_ledger(store_conn):
+    _seed(store_conn)
+    ledger = rebuild(store_conn, today=TODAY)
+    assert store.load_ledger(store_conn) == ledger
     assert sorted((e.transaction_id, e.status) for e in ledger) == [("t1", "kept"), ("t2", "unresolved")]
 
 
-def test_refusal_saves_nothing(conn):
-    _seed(conn)
-    prior = rebuild(conn, today=TODAY)
-    conn.execute(
-        "insert into rulings (id, transaction_id, kind, payload, created_by)"
-        " values ('bad', 't1', 'category', '{\"category\": \"nope\"}', 'operator')"
-    )
+def test_refusal_saves_nothing(store_conn):
+    _seed(store_conn)
+    prior = rebuild(store_conn, today=TODAY)
+    insert_row(store_conn, "rulings", {**_BAD_RULING, "transaction_id": "t1"})
     with pytest.raises(BuildRefused):
-        rebuild(conn, today=TODAY)
-    assert db.load_ledger(conn) == prior
+        rebuild(store_conn, today=TODAY)
+    assert store.load_ledger(store_conn) == prior
     assert prior
 
 
@@ -72,24 +76,24 @@ def test_cli_prints_counts(conn, db_url, capsys):
     assert capsys.readouterr().out.strip() == "kept 1, unresolved 1, excluded 0"
 
 
-def test_rebuild_passes_today(conn, monkeypatch):
-    _seed(conn)
+def test_rebuild_passes_today(store_conn, monkeypatch):
+    _seed(store_conn)
     seen = []
-    real = db.load_inputs
+    real = store.load_inputs
 
     def spy(c, *, today):
         seen.append(today)
         return real(c, today=today)
 
-    monkeypatch.setattr(db, "load_inputs", spy)
-    rebuild(conn, today=date(2030, 5, 17))
+    monkeypatch.setattr(store, "load_inputs", spy)
+    rebuild(store_conn, today=date(2030, 5, 17))
     assert seen == [date(2030, 5, 17)]
 
 
-def test_rebuild_requires_today(conn):
-    _seed(conn)
+def test_rebuild_requires_today(store_conn):
+    _seed(store_conn)
     with pytest.raises(TypeError):
-        rebuild(conn)  # type: ignore[call-arg]
+        rebuild(store_conn)  # type: ignore[call-arg]
 
 
 def test_cli_passes_the_clock_to_rebuild(conn, db_url, monkeypatch):
@@ -105,10 +109,10 @@ NOW = date(2026, 2, 10)
 
 # --- month_summaries: written with the ledger, same transaction, values from core.reports ---
 
-def _seed_cycle(conn):
+def _seed_cycle(store_conn):
     """Two attributed salaries and one expense each: cycle 2026-01 closed (has days), 2026-02 open, UAH only."""
-    db.replace_imported(
-        conn, owners=(owner(),), accounts=(account("inc", role="income"), account()),
+    store.replace_imported(
+        store_conn, owners=(owner(),), accounts=(account("inc", role="income"), account()),
         transactions=(tx("pay", account_id="inc", amount="1000.00", direction="income", day=1),
                       tx("t2", description="bus", day=5),
                       tx("pay2", account_id="inc", amount="2000.00", direction="income", day=1, month=2),
@@ -117,24 +121,30 @@ def _seed_cycle(conn):
         rulings=(attribute_ruling("pay", "2026-01"), attribute_ruling("pay2", "2026-02")), categories=("Cafe", "Income"), people=(), fx_rates=())
 
 
-def _core_summaries(conn, today):
+def _core_summaries(store_conn, today):
     from moneyflow.core.cycles import build_cycles
     from moneyflow.core.reports import month_summaries
 
-    inputs = db.load_inputs(conn, today=today)
-    ledger = db.load_ledger(conn)
+    inputs = store.load_inputs(store_conn, today=today)
+    ledger = store.load_ledger(store_conn)
     return month_summaries(ledger, build_cycles(list(ledger), inputs), inputs)
 
 
-def _stored(conn):
-    return conn.execute("select * from month_summaries order by budget_month, currency").fetchall()
+def _stored(store_conn):
+    if isinstance(store_conn, mongo.MongoStore):
+        docs = sorted(store_conn.db.month_summaries.find(), key=lambda d: (d["budget_month"], d["currency"]))
+        money = ("income", "total_actual", "cash_in_hand")
+        day = ("cycle_start", "cycle_end", "built_for")
+        return [{k: mongo._decimal(v) if k in money else mongo._date(v) if k in day else v
+                 for k, v in d.items() if k != "_id"} for d in docs]
+    return store_conn.execute("select * from month_summaries order by budget_month, currency").fetchall()
 
 
-def test_rebuild_writes_one_row_per_month_and_currency_equal_to_core(conn):
-    _seed_cycle(conn)
-    rebuild(conn, today=NOW)
+def test_rebuild_writes_one_row_per_month_and_currency_equal_to_core(store_conn):
+    _seed_cycle(store_conn)
+    rebuild(store_conn, today=NOW)
     expected = []
-    for s in _core_summaries(conn, NOW):
+    for s in _core_summaries(store_conn, NOW):
         for currency in sorted(set(s.income) | set(s.total_actual)):
             expected.append((s.budget_month, currency, s.income.get(currency, Decimal(0)),
                              s.total_actual.get(currency, Decimal(0)), s.cycle_start, s.cycle_end, s.cycle_open,
@@ -142,49 +152,50 @@ def test_rebuild_writes_one_row_per_month_and_currency_equal_to_core(conn):
     assert expected
     got = [(r["budget_month"], r["currency"], r["income"], r["total_actual"], r["cycle_start"], r["cycle_end"],
             r["cycle_open"], r["days_total"], r["days_left"], r["cash_in_hand"], r["built_for"])
-           for r in _stored(conn)]
+           for r in _stored(store_conn)]
     assert got == expected
-    assert [(r["budget_month"], r["currency"]) for r in _stored(conn)] == [("2026-01", "UAH"), ("2026-02", "UAH")]
-    first = _stored(conn)[0]
+    assert [(r["budget_month"], r["currency"]) for r in _stored(store_conn)] == [("2026-01", "UAH"), ("2026-02", "UAH")]
+    first = _stored(store_conn)[0]
     assert (first["income"], first["total_actual"]) == (Decimal("1000.00"), Decimal("-10.00"))
     assert first["days_total"] is not None and first["days_left"] is not None  # closed cycle: the day columns are set
 
 
-def test_rebuild_replaces_summaries(conn):
-    _seed_cycle(conn)
-    rebuild(conn, today=NOW)
-    conn.execute("update month_summaries set income = 1")
-    rebuild(conn, today=NOW)
-    assert _stored(conn)[0]["income"] == Decimal("1000.00")
+def test_rebuild_replaces_summaries(store_conn):
+    _seed_cycle(store_conn)
+    ledger = rebuild(store_conn, today=NOW)
+    store.save_ledger(store_conn, ledger, summaries=(), built_for=NOW)  # the stored summaries are gone
+    assert not _stored(store_conn)
+    rebuild(store_conn, today=NOW)
+    assert _stored(store_conn)[0]["income"] == Decimal("1000.00")
 
 
-def test_refusal_leaves_both_tables_as_they_were(conn):
-    _seed_cycle(conn)
-    rebuild(conn, today=NOW)
-    before_summaries, before_ledger = _stored(conn), db.load_ledger(conn)
+def test_refusal_leaves_both_tables_as_they_were(store_conn):
+    _seed_cycle(store_conn)
+    rebuild(store_conn, today=NOW)
+    before_summaries, before_ledger = _stored(store_conn), store.load_ledger(store_conn)
     assert before_summaries and before_ledger
-    conn.execute(
-        "insert into rulings (id, transaction_id, kind, payload, created_by)"
-        " values ('bad', 't2', 'category', '{\"category\": \"nope\"}', 'operator')"
-    )
+    insert_row(store_conn, "rulings", {**_BAD_RULING, "transaction_id": "t2"})
     with pytest.raises(BuildRefused):
-        rebuild(conn, today=date(2026, 2, 20))
-    assert _stored(conn) == before_summaries
-    assert db.load_ledger(conn) == before_ledger
+        rebuild(store_conn, today=date(2026, 2, 20))
+    assert _stored(store_conn) == before_summaries
+    assert store.load_ledger(store_conn) == before_ledger
 
 
-def test_failed_summary_insert_rolls_the_ledger_back(conn):
+def test_failed_summary_insert_rolls_the_ledger_back(store_conn):
     """Both tables are written in one transaction: a bad summary row must not leave a replaced ledger behind."""
-    _seed_cycle(conn)
-    ledger = rebuild(conn, today=NOW)
-    stored_ledger, old = db.load_ledger(conn), _stored(conn)
-    one = _core_summaries(conn, NOW)[0]
+    _seed_cycle(store_conn)
+    ledger = rebuild(store_conn, today=NOW)
+    stored_ledger, old = store.load_ledger(store_conn), _stored(store_conn)
+    one = _core_summaries(store_conn, NOW)[0]
     duplicated = (one, one)  # same (budget_month, currency) twice: the primary key refuses the second
     new_ledger = tuple(e for e in ledger if e.transaction_id != "t2")
-    with pytest.raises(Exception):
-        db.save_ledger(conn, new_ledger, summaries=duplicated, built_for=NOW)
-    assert db.load_ledger(conn) == stored_ledger
-    assert _stored(conn) == old
+    on_postgres = isinstance(store_conn, psycopg.Connection)
+    with pytest.raises(psycopg.errors.UniqueViolation if on_postgres else StoreRefused) as refusal:
+        store.save_ledger(store_conn, new_ledger, summaries=duplicated, built_for=NOW)
+    if not on_postgres:
+        assert refusal.value.constraint == "month_summaries_pkey"
+    assert store.load_ledger(store_conn) == stored_ledger
+    assert _stored(store_conn) == old
 
 
 def test_stored_summary_equals_the_on_demand_query_for_the_same_today(conn):

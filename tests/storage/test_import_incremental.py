@@ -5,8 +5,9 @@ from datetime import date
 from decimal import Decimal
 
 from moneyflow.core.model import FxRate, PlanLine
-from moneyflow.storage import db
+from moneyflow.storage import store
 from tests.core._builders import account, owner, person, rule, ruling, tx
+from tests.store_rows import insert_row, read_rows
 
 _KEYS = {
     "owners": "id", "accounts": "id", "transactions": "id", "rules": "id", "rulings": "id",
@@ -46,8 +47,8 @@ def _input(**over):
     return base
 
 
-def _write(conn, **over):
-    return db.replace_imported(conn, **_input(**over))
+def _write(store_conn, **over):
+    return store.replace_imported(store_conn, **_input(**over))
 
 
 def _xmins(conn) -> dict:
@@ -75,29 +76,29 @@ def test_second_import_of_same_input_writes_nothing(conn):
     assert _xmins(conn) == before  # xmin unchanged on every row: no write happened, not just equal values
 
 
-def test_counts_are_inserted_updated_deleted_unchanged(conn):
-    _write(conn)
-    got = _write(conn, transactions=(tx("t1", amount="10.00"), tx("t2", amount="21.00")))
+def test_counts_are_inserted_updated_deleted_unchanged(store_conn):
+    _write(store_conn)
+    got = _write(store_conn, transactions=(tx("t1", amount="10.00"), tx("t2", amount="21.00")))
     assert got["transactions"] == (0, 1, 0, 1)
 
 
-def test_one_changed_amount_is_the_only_write(conn):
-    _write(conn)
-    got = _write(conn, transactions=(tx("t1", amount="10.00"), tx("t2", amount="21.00")))
+def test_one_changed_amount_is_the_only_write(store_conn):
+    _write(store_conn)
+    got = _write(store_conn, transactions=(tx("t1", amount="10.00"), tx("t2", amount="21.00")))
     assert _iud(got, "transactions") == (0, 1, 0)
     assert all(_iud(got, t) == _ZERO for t in _KEYS if t != "transactions")
 
 
-def test_new_category_is_one_insert(conn):
-    _write(conn)
-    got = _write(conn, categories=("food", "misc", "travel"))
+def test_new_category_is_one_insert(store_conn):
+    _write(store_conn)
+    got = _write(store_conn, categories=("food", "misc", "travel"))
     assert _iud(got, "categories") == (1, 0, 0)
     assert all(_iud(got, t) == _ZERO for t in _KEYS if t != "categories")
 
 
-def test_removed_import_rule_is_one_delete(conn):
-    _write(conn)
-    got = _write(conn, rules=())
+def test_removed_import_rule_is_one_delete(store_conn):
+    _write(store_conn)
+    got = _write(store_conn, rules=())
     assert _iud(got, "rules") == (0, 0, 1)
     assert all(_iud(got, t) == _ZERO for t in _KEYS if t != "rules")
 
@@ -119,18 +120,18 @@ def test_changed_rule_ruling_person_and_fx_rate_are_updates_not_replacements(con
         ("rules", "r1"), ("rulings", "g1"), ("people", "alice"), ("fx_rates", "x1")}
 
 
-def test_changed_owner_budget_flag_moves_without_touching_other_rows(conn):
-    _write(conn, owners=(owner("a", budget=True), owner("b", budget=False)),
+def test_changed_owner_budget_flag_moves_without_touching_other_rows(store_conn):
+    _write(store_conn, owners=(owner("a", budget=True), owner("b", budget=False)),
            accounts=(replace(account(), owner="a"),))
-    got = _write(conn, owners=(owner("a", budget=False), owner("b", budget=True)),
+    got = _write(store_conn, owners=(owner("a", budget=False), owner("b", budget=True)),
                  accounts=(replace(account(), owner="a"),))
     assert _iud(got, "owners") == (0, 2, 0)
     assert got["owners"][3] == 0
 
 
-def test_import_removed_person_and_fx_rate_are_deleted(conn):
-    _write(conn)
-    got = _write(conn, people=(), fx_rates=())
+def test_import_removed_person_and_fx_rate_are_deleted(store_conn):
+    _write(store_conn)
+    got = _write(store_conn, people=(), fx_rates=())
     assert _iud(got, "people") == (0, 0, 1)
     assert _iud(got, "fx_rates") == (0, 0, 1)
 
@@ -157,38 +158,45 @@ def test_operator_rule_ruling_and_category_survive_an_import_that_drops_import_o
     assert {k[1] for k in after if k[0] in ("rules", "rulings", "categories")} == {"oprule", "op1", "opcat"}
 
 
-def test_agent_rows_are_never_compared_or_deleted(conn):
-    _write(conn)
-    conn.execute("insert into categories (name, created_by) values ('agentcat', 'agent')")
-    got = _write(conn)
+def test_agent_rows_are_never_compared_or_deleted(store_conn):
+    _write(store_conn)
+    insert_row(store_conn, "categories", {"name": "agentcat", "created_by": "agent"})
+    got = _write(store_conn)
     assert _iud(got, "categories") == _ZERO
-    assert conn.execute("select count(*) as n from categories where name = 'agentcat'").fetchone()["n"] == 1  # type: ignore[index]
+    assert [r["name"] for r in read_rows(store_conn, "categories") if r["name"] == "agentcat"] == ["agentcat"]
 
 
-def test_stale_transaction_and_its_ruling_are_kept(conn):
-    _write(conn)
-    got = _write(conn, transactions=(tx("t2", amount="20.00"),), rulings=())
+def test_stale_transaction_and_its_ruling_are_kept(store_conn):
+    _write(store_conn)
+    got = _write(store_conn, transactions=(tx("t2", amount="20.00"),), rulings=())
     assert _iud(got, "transactions") == _ZERO
     assert _iud(got, "rulings") == _ZERO  # g1 belongs to stale t1: kept, as before
-    assert db.stale_transaction_ids(conn, ["t2"]) == ["t1"]
+    assert store.stale_transaction_ids(store_conn, ["t2"]) == ["t1"]
 
 
-def test_second_plan_lines_import_is_zero_zero_zero_and_one_dropped_line_is_one_delete(conn):
-    assert _iud(_write(conn), "plan_lines") == (2, 0, 0)
-    assert _iud(_write(conn), "plan_lines") == _ZERO
-    counts = _write(conn, plan_lines=(_plan("food"),))
+def test_second_plan_lines_import_is_zero_zero_zero_and_one_dropped_line_is_one_delete(store_conn):
+    assert _iud(_write(store_conn), "plan_lines") == (2, 0, 0)
+    assert _iud(_write(store_conn), "plan_lines") == _ZERO
+    counts = _write(store_conn, plan_lines=(_plan("food"),))
     assert _iud(counts, "plan_lines") == (0, 0, 1)
-    assert [r["id"] for r in conn.execute("select id from plan_lines").fetchall()] == ["2026-01|food||UAH"]
+    assert [r["id"] for r in read_rows(store_conn, "plan_lines")] == ["2026-01|food||UAH"]
 
 
-def test_changed_plan_amount_is_one_update(conn):
-    _write(conn)
-    counts = _write(conn, plan_lines=(_plan("food", amount="150.00"), _plan("misc", "x")))
+def test_changed_plan_amount_is_one_update(store_conn):
+    _write(store_conn)
+    counts = _write(store_conn, plan_lines=(_plan("food", amount="150.00"), _plan("misc", "x")))
     assert _iud(counts, "plan_lines") == (0, 1, 0)
 
 
-def test_plan_lines_none_leaves_the_table_alone_and_returns_no_entry(conn):
-    _write(conn)
-    counts = _write(conn, plan_lines=None)
+def test_plan_lines_none_leaves_the_table_alone_and_returns_no_entry(store_conn):
+    _write(store_conn)
+    counts = _write(store_conn, plan_lines=None)
     assert "plan_lines" not in counts
-    assert conn.execute("select count(*) as n from plan_lines").fetchone()["n"] == 2
+    assert len(read_rows(store_conn, "plan_lines")) == 2
+
+
+def test_second_identical_import_reports_zero_changes(store_conn):
+    _write(store_conn)
+    second = _write(store_conn)
+    assert set(second) == set(_KEYS)
+    assert all(tuple(c[:3]) == _ZERO for c in second.values())

@@ -10,8 +10,9 @@ import pytest
 import yaml
 
 from moneyflow.services.rebuild import rebuild
-from moneyflow.storage import db
+from moneyflow.storage import db, store
 from tests.core._builders import TODAY
+from tests.store_rows import insert_row, read_rows
 from tools.import_old.__main__ import main, run
 from tools.import_old.read import (
     read_accounts,
@@ -333,19 +334,19 @@ def _db_repo(tmp_path, n_absent: int = 1):
     )
 
 
-def test_override_for_absent_transaction_is_reported_not_imported(conn, tmp_path, capsys):
+def test_override_for_absent_transaction_is_reported_not_imported(store_conn, tmp_path, capsys):
     repo = _db_repo(tmp_path)
-    counts = run(repo, conn)
+    counts = run(repo, store_conn)
     out = capsys.readouterr().out
     assert "not imported: 1 overrides for transactions outside phase 0 input" in out
     assert "manual-0" in out
     assert counts["rulings"].inserted == 2
-    assert [r.transaction_id for r in db.load_inputs(conn, today=TODAY).rulings] == ["t1", "t2"]
+    assert [r.transaction_id for r in store.load_inputs(store_conn, today=TODAY).rulings] == ["t1", "t2"]
 
 
-def test_imported_ruling_count_matches_overrides(conn, tmp_path, capsys):
+def test_imported_ruling_count_matches_overrides(store_conn, tmp_path, capsys):
     repo = _db_repo(tmp_path, n_absent=3)
-    counts = run(repo, conn)
+    counts = run(repo, store_conn)
     out = capsys.readouterr().out
     overrides = read_overrides(repo / "data" / "manual.yaml")
     assert len(overrides) == 5
@@ -353,39 +354,38 @@ def test_imported_ruling_count_matches_overrides(conn, tmp_path, capsys):
     assert counts["rulings"].inserted == len(overrides) - 3
 
 
-def test_reimport_is_idempotent_and_keeps_non_import_rows(conn, tmp_path):
+def test_reimport_is_idempotent_and_keeps_non_import_rows(store_conn, tmp_path):
     repo = _db_repo(tmp_path)
-    first = run(repo, conn)
-    conn.execute(
-        "insert into rulings (id, transaction_id, kind, payload, created_by)"
-        " values ('op1', 't1', 'category', '{\"category\": \"misc\", \"subcategory\": null}', 'operator')"
-    )
-    second = run(repo, conn)
+    first = run(repo, store_conn)
+    insert_row(store_conn, "rulings", {
+        "id": "op1", "transaction_id": "t1", "kind": "category",
+        "payload": {"category": "misc", "subcategory": None}, "created_by": "operator", "created_at": datetime(2026, 1, 1)})
+    second = run(repo, store_conn)
     assert {t: c.inserted for t, c in first.items()} == {
         "owners": 1, "accounts": 2, "transactions": 2, "rules": 13, "rulings": 2, "categories": 2, "people": 0,
         "fx_rates": 0}
     assert second == {t: (0, 0, 0, c.inserted) for t, c in first.items()}  # the operator ruling is not counted
-    assert {r.id for r in db.load_inputs(conn, today=TODAY).rulings} == {"override:t1", "override:t2", "op1"}
+    assert {r.id for r in store.load_inputs(store_conn, today=TODAY).rulings} == {"override:t1", "override:t2", "op1"}
 
 
-def test_stored_transaction_gone_from_source_is_reported_not_deleted(conn, tmp_path, capsys):
+def test_stored_transaction_gone_from_source_is_reported_not_deleted(store_conn, tmp_path, capsys):
     repo = _db_repo(tmp_path)
-    run(repo, conn)
+    run(repo, store_conn)
     (repo / "data" / "monobank_import" / "acc1_2026-01-01_2026-01-31.csv").write_text(_csv(_row("t1")))
     capsys.readouterr()
-    counts = run(repo, conn)
+    counts = run(repo, store_conn)
     out = capsys.readouterr().out
     assert "not in source: 1 stored transactions\n  t2\n" in out
     assert counts["transactions"] == (0, 0, 0, 1)  # t1 only; t2 is stale, untouched
-    assert [t.id for t in db.load_inputs(conn, today=TODAY).transactions] == ["t1", "t2"]
+    assert [t.id for t in store.load_inputs(store_conn, today=TODAY).transactions] == ["t1", "t2"]
 
 
-def test_stale_transaction_ruling_survives_import_cli(conn, tmp_path):
+def test_stale_transaction_ruling_survives_import_cli(store_conn, tmp_path):
     repo = _db_repo(tmp_path)
-    run(repo, conn)
+    run(repo, store_conn)
     (repo / "data" / "monobank_import" / "acc1_2026-01-01_2026-01-31.csv").write_text(_csv(_row("t2", "3.00", "income")))
-    run(repo, conn)
-    assert {r.id for r in db.load_inputs(conn, today=TODAY).rulings} == {"override:t1", "override:t2"}
+    run(repo, store_conn)
+    assert {r.id for r in store.load_inputs(store_conn, today=TODAY).rulings} == {"override:t1", "override:t2"}
 
 
 def _times(tmp_path, time: str):
@@ -405,12 +405,12 @@ def test_unparsable_time_refuses(tmp_path):
         _times(tmp_path, "not a time")
 
 
-def _by_id(conn, kind: str) -> dict:
-    inputs = db.load_inputs(conn, today=TODAY)
+def _by_id(store_conn, kind: str) -> dict:
+    inputs = store.load_inputs(store_conn, today=TODAY)
     return {x.id: x for x in (inputs.rulings if kind == "rulings" else inputs.rules)}
 
 
-def test_imports_owners_and_budget_owner(conn, tmp_path):
+def test_imports_owners_and_budget_owner(store_conn, tmp_path):
     owners = {
         "o": {"display": "Owner O", "counterparty_strings": ["o-card"]},
         "p": {"display": "Owner P", "counterparty_strings": ["p-card", "p-name"]},
@@ -419,21 +419,21 @@ def test_imports_owners_and_budget_owner(conn, tmp_path):
         tmp_path, accounts=(("acc1", "UAH", True),), owners=owners, budget_owner="p",
         files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))},
     )
-    run(repo, conn)
-    stored = {o.id: o for o in db.load_inputs(conn, today=TODAY).owners}
+    run(repo, store_conn)
+    stored = {o.id: o for o in store.load_inputs(store_conn, today=TODAY).owners}
     assert [(o.id, o.display, o.counterparty_strings, o.budget) for o in stored.values()] == [
         ("o", "Owner O", ("o-card",), False),
         ("p", "Owner P", ("p-card", "p-name"), True),
     ]
 
 
-def test_imports_cash_from(conn, tmp_path):
+def test_imports_cash_from(store_conn, tmp_path):
     repo = _old_repo(
         tmp_path, accounts=(("acc1", "UAH", True), ("cash-test", "UAH", True)),
         files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))},
     )
-    run(repo, conn)
-    assert {a.id: a.cash_from for a in db.load_inputs(conn, today=TODAY).accounts} == {
+    run(repo, store_conn)
+    assert {a.id: a.cash_from for a in store.load_inputs(store_conn, today=TODAY).accounts} == {
         "acc1": None, "cash-test": date(2026, 11, 1),
     }
 
@@ -445,41 +445,41 @@ def _manual_repo(tmp_path, *, overrides=None, manual=None, rows=("t1", "t2", "t3
     )
 
 
-def test_imports_unpaired_and_white_card_rulings(conn, tmp_path):
+def test_imports_unpaired_and_white_card_rulings(store_conn, tmp_path):
     repo = _manual_repo(
         tmp_path,
         overrides={"t3": {"category": "food", "note": "n"}},
         manual={"unpaired_transfers": {"t1": "note a"}, "unpaired_internal": {"t2": "note b"}, "white_card_spending": {"t3": "wc"}},
     )
-    run(repo, conn)
-    rulings = _by_id(conn, "rulings")
+    run(repo, store_conn)
+    rulings = _by_id(store_conn, "rulings")
     assert rulings["exclude:cross-owner-unpaired:t1"].payload == {"reason": "cross-owner-unpaired", "note": "note a"}
     assert rulings["exclude:internal-transfer:t2"].payload == {"reason": "internal-transfer", "note": "note b"}
     assert (rulings["white_card:t3"].kind, dict(rulings["white_card:t3"].payload)) == ("white_card", {})
 
 
-def test_white_card_with_override_gets_both_rulings_with_distinct_ids(conn, tmp_path):
+def test_white_card_with_override_gets_both_rulings_with_distinct_ids(store_conn, tmp_path):
     repo = _manual_repo(
         tmp_path, overrides={"t1": {"category": "food", "note": "n"}}, manual={"white_card_spending": {"t1": "wc"}}
     )
-    run(repo, conn)
-    stored = [(g.id, g.kind) for g in db.load_inputs(conn, today=TODAY).rulings if g.transaction_id == "t1"]
+    run(repo, store_conn)
+    stored = [(g.id, g.kind) for g in store.load_inputs(store_conn, today=TODAY).rulings if g.transaction_id == "t1"]
     assert sorted(stored) == [("override:t1", "category"), ("white_card:t1", "white_card")]
 
 
 _SPLIT = {"t1": {"note": "n", "parts": [{"amount": "2.00", "category": "food", "subcategory": "sub"}]}}
 
 
-def test_white_card_with_split_writes_no_split_pending(conn, tmp_path, capsys):
+def test_white_card_with_split_writes_no_split_pending(store_conn, tmp_path, capsys):
     repo = _manual_repo(tmp_path, manual={"white_card_spending": {"t1": "wc"}, "splits": _SPLIT})
-    run(repo, conn)
-    rulings = _by_id(conn, "rulings")
+    run(repo, store_conn)
+    rulings = _by_id(store_conn, "rulings")
     assert not [i for i in rulings if i.startswith("split_pending")]
     assert (rulings["white_card:t1"].kind, rulings["split:t1:1"].kind) == ("white_card", "split")
     assert "split_pending" not in capsys.readouterr().out
 
 
-def test_white_card_split_leg_builds_in_rebuild(conn, tmp_path):
+def test_white_card_split_leg_builds_in_rebuild(store_conn, tmp_path):
     owners = {
         "o": {"display": "Owner O", "counterparty_strings": ["o-name"]},
         "p": {"display": "Owner P", "counterparty_strings": ["p-name"]},
@@ -502,8 +502,8 @@ def test_white_card_split_leg_builds_in_rebuild(conn, tmp_path):
             ],
         })
     )
-    run(repo, conn)
-    parts = sorted((e.part, e.status, e.category, e.amount) for e in rebuild(conn, today=TODAY) if e.transaction_id == "t1")
+    run(repo, store_conn)
+    parts = sorted((e.part, e.status, e.category, e.amount) for e in rebuild(store_conn, today=TODAY) if e.transaction_id == "t1")
     assert parts == [
         (0, "excluded", "misc", Decimal("-30.00")),
         (1, "kept", "food", Decimal("-2.00")),
@@ -511,13 +511,13 @@ def test_white_card_split_leg_builds_in_rebuild(conn, tmp_path):
     ]
 
 
-def test_split_becomes_split_rulings(conn, tmp_path):
+def test_split_becomes_split_rulings(store_conn, tmp_path):
     split = {"t1": {"note": "n", "parts": [
         {"amount": "2.00", "category": "food", "subcategory": "sub"},
         {"amount": "3.00", "category": "misc", "description": "lunch", "date": "2026-01-06"},
     ]}}
-    run(_manual_repo(tmp_path, manual={"splits": split}), conn)
-    rulings = _by_id(conn, "rulings")
+    run(_manual_repo(tmp_path, manual={"splits": split}), store_conn)
+    rulings = _by_id(store_conn, "rulings")
     assert (rulings["split:t1:1"].kind, dict(rulings["split:t1:1"].payload)) == (
         "split", {"amount": "2.00", "category": "food", "subcategory": "sub", "label": None, "date": None},
     )
@@ -526,21 +526,21 @@ def test_split_becomes_split_rulings(conn, tmp_path):
     }
 
 
-def test_reimbursements_become_rulings(conn, tmp_path):
-    run(_manual_repo(tmp_path, manual={"reimbursements": {"t1": "food"}}), conn)
-    ruling = _by_id(conn, "rulings")["reimbursement:t1"]
+def test_reimbursements_become_rulings(store_conn, tmp_path):
+    run(_manual_repo(tmp_path, manual={"reimbursements": {"t1": "food"}}), store_conn)
+    ruling = _by_id(store_conn, "rulings")["reimbursement:t1"]
     assert (ruling.kind, ruling.transaction_id, dict(ruling.payload)) == ("reimbursement", "t1", {"category": "food"})
 
 
-def test_debts_and_people_imported(conn, tmp_path):
+def test_debts_and_people_imported(store_conn, tmp_path):
     manual = {
         "debt_people": {"alice": {"opening_balance": "10.00", "note": "start"}},
         "debts": {"t1": {"person": "alice", "kind": "lent", "note": "loan"}},
     }
-    run(_manual_repo(tmp_path, manual=manual), conn)
-    (person,) = db.load_inputs(conn, today=TODAY).people
+    run(_manual_repo(tmp_path, manual=manual), store_conn)
+    (person,) = store.load_inputs(store_conn, today=TODAY).people
     assert (person.id, person.display, person.opening_balance, person.note) == ("alice", "alice", Decimal("10.00"), "start")
-    ruling = _by_id(conn, "rulings")["debt:t1"]
+    ruling = _by_id(store_conn, "rulings")["debt:t1"]
     assert (ruling.kind, dict(ruling.payload)) == ("debt", {"person": "alice", "kind": "lent", "note": "loan"})
 
 
@@ -561,9 +561,9 @@ def _manual_expense_repo(tmp_path):
     return repo
 
 
-def test_manual_expenses_become_manual_transactions(conn, tmp_path):
-    run(_manual_expense_repo(tmp_path), conn)
-    inputs = db.load_inputs(conn, today=TODAY)
+def test_manual_expenses_become_manual_transactions(store_conn, tmp_path):
+    run(_manual_expense_repo(tmp_path), store_conn)
+    inputs = store.load_inputs(store_conn, today=TODAY)
     manual = {t.id: t for t in inputs.transactions if t.source == "manual"}
     first, second = manual["manual-1"], manual["manual-2"]
     assert (first.account_id, first.date, first.time, first.amount, first.currency, first.direction) == (
@@ -571,24 +571,24 @@ def test_manual_expenses_become_manual_transactions(conn, tmp_path):
     )
     assert (first.mcc, first.description, first.comment) == (None, "paid cash", "n1")
     assert second.direction == "income" and {t.source for t in inputs.transactions if t.id == "t1"} == {"bank"}
-    rulings = _by_id(conn, "rulings")
+    rulings = _by_id(store_conn, "rulings")
     assert (rulings["manual:manual-1"].kind, dict(rulings["manual:manual-1"].payload)) == (
         "category", {"category": "food", "subcategory": "sub", "note": "n1"},
     )
     assert rulings["manual:manual-2"].payload["subcategory"] is None
 
 
-def test_manual_transactions_land_kept_in_rebuild_and_survive_reimport(conn, tmp_path):
+def test_manual_transactions_land_kept_in_rebuild_and_survive_reimport(store_conn, tmp_path):
     repo = _manual_expense_repo(tmp_path)
-    run(repo, conn)
-    run(repo, conn)
-    kept = {e.transaction_id: (e.status, e.category, e.amount) for e in rebuild(conn, today=TODAY) if e.transaction_id.startswith("manual-")}
+    run(repo, store_conn)
+    run(repo, store_conn)
+    kept = {e.transaction_id: (e.status, e.category, e.amount) for e in rebuild(store_conn, today=TODAY) if e.transaction_id.startswith("manual-")}
     assert kept == {"manual-1": ("kept", "food", Decimal("-12.30")), "manual-2": ("kept", "Income", Decimal("50.00"))}
 
 
-def test_reclassify_rules_imported(conn, tmp_path, capsys):
-    run(_manual_repo(tmp_path), conn)
-    rules = {r.id: r for r in db.load_inputs(conn, today=TODAY).rules if r.kind != "categorize" and r.kind != "exclude"}
+def test_reclassify_rules_imported(store_conn, tmp_path, capsys):
+    run(_manual_repo(tmp_path), store_conn)
+    rules = {r.id: r for r in store.load_inputs(store_conn, today=TODAY).rules if r.kind != "categorize" and r.kind != "exclude"}
     assert sorted((r.kind, r.id, dict(r.match), dict(r.result)) for r in rules.values()) == [
         ("cancellation", "import-cancellation", {"description_prefix": "Скасування."}, {}),
         ("credit_repayment", "import-credit-repayment", {"description_prefix": "Погашення "}, {}),
@@ -599,38 +599,38 @@ def test_reclassify_rules_imported(conn, tmp_path, capsys):
     assert "imported reclassify rules: 5" in capsys.readouterr().out
 
 
-def test_atm_cash_rule_is_imported(conn, tmp_path):
+def test_atm_cash_rule_is_imported(store_conn, tmp_path):
     rule = {"name": "atm-cash", "priority": 5, "match": {"description_contains": "atm"}, "category": "misc", "subcategory": "Cash"}
-    run(_old_repo(tmp_path, rules=[rule], files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))}), conn)
-    stored = _by_id(conn, "rules")["atm-cash"]
+    run(_old_repo(tmp_path, rules=[rule], files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))}), store_conn)
+    stored = _by_id(store_conn, "rules")["atm-cash"]
     assert (stored.kind, dict(stored.match), dict(stored.result)) == (
         "categorize", {"description_contains": "atm"}, {"category": "misc", "subcategory": "Cash"},
     )
 
 
-def test_missing_owners_key_raises_import_error(conn, tmp_path):
+def test_missing_owners_key_raises_import_error(store_conn, tmp_path):
     repo = _manual_repo(tmp_path)
     (repo / "data" / "accounts.yaml").write_text(yaml.safe_dump({"budget_owner": "o", "accounts": []}))
     with pytest.raises(ValueError, match="owners: missing in accounts.yaml"):
         read_owners(repo / "data" / "accounts.yaml")
 
 
-def test_unknown_cash_account_refuses(conn, tmp_path):
+def test_unknown_cash_account_refuses(store_conn, tmp_path):
     repo = _old_repo(tmp_path, with_cash_account=False, files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))})
     with pytest.raises(ValueError, match="cash account 'cash-test' is not among the imported accounts"):
-        run(repo, conn)
+        run(repo, store_conn)
 
 
-def test_imports_instalment_exception_ruling(conn, tmp_path):
+def test_imports_instalment_exception_ruling(store_conn, tmp_path):
     repo = _manual_repo(tmp_path, rows=("inst-1", "t2"))
-    run(repo, conn)
-    ruling = _by_id(conn, "rulings")["exclude:credit-drawdown:inst-1"]
+    run(repo, store_conn)
+    ruling = _by_id(store_conn, "rulings")["exclude:credit-drawdown:inst-1"]
     assert (ruling.kind, ruling.payload["reason"]) == ("exclude", "credit-drawdown")
 
 
-def test_imports_exclude_rules_per_alternative(conn, tmp_path, capsys):
-    run(_manual_repo(tmp_path), conn)
-    rules = {r.id: r for r in db.load_inputs(conn, today=TODAY).rules if r.kind == "exclude"}
+def test_imports_exclude_rules_per_alternative(store_conn, tmp_path, capsys):
+    run(_manual_repo(tmp_path), store_conn)
+    rules = {r.id: r for r in store.load_inputs(store_conn, today=TODAY).rules if r.kind == "exclude"}
     assert sorted((r.id, r.match["description_contains"], r.result["reason"]) for r in rules.values()) == [
         ("import-exclude-cashback-roundup-1", "кешбек", "cashback-roundup"),
         ("import-exclude-cashback-roundup-2", "кешбэк", "cashback-roundup"),
@@ -643,35 +643,35 @@ def test_imports_exclude_rules_per_alternative(conn, tmp_path, capsys):
     assert "imported exclude rules: 7" in capsys.readouterr().out
 
 
-def test_instalment_alternative_is_not_a_rule(conn, tmp_path):
-    run(_manual_repo(tmp_path), conn)
-    assert not [r for r in db.load_inputs(conn, today=TODAY).rules if "розстрочка" in str(r.match.get("description_contains"))]
+def test_instalment_alternative_is_not_a_rule(store_conn, tmp_path):
+    run(_manual_repo(tmp_path), store_conn)
+    assert not [r for r in store.load_inputs(store_conn, today=TODAY).rules if "розстрочка" in str(r.match.get("description_contains"))]
 
 
-def test_optional_letter_alternative_expands_to_two_literals(conn, tmp_path):
-    run(_manual_repo(tmp_path), conn)
-    literals = {r.match["description_contains"] for r in db.load_inputs(conn, today=TODAY).rules if r.kind == "exclude"}
+def test_optional_letter_alternative_expands_to_two_literals(store_conn, tmp_path):
+    run(_manual_repo(tmp_path), store_conn)
+    literals = {r.match["description_contains"] for r in store.load_inputs(store_conn, today=TODAY).rules if r.kind == "exclude"}
     assert {"округлення балансу", "округленя балансу"} <= literals
     assert not any("?" in str(x) or "\\" in str(x) for x in literals)
 
 
-def test_regex_metacharacter_alternative_refuses(conn, tmp_path):
+def test_regex_metacharacter_alternative_refuses(store_conn, tmp_path):
     source = _EXCLUSIONS_SOURCE.replace("кешбек|", "кеш.бек|")
     repo = _old_repo(tmp_path, exclusions_source=source, files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))})
     with pytest.raises(ValueError, match="metacharacter"):
-        run(repo, conn)
+        run(repo, store_conn)
 
 
-def test_drawdown_rule_has_direction_income(conn, tmp_path):
-    run(_manual_repo(tmp_path), conn)
-    by_id = _by_id(conn, "rules")
+def test_drawdown_rule_has_direction_income(store_conn, tmp_path):
+    run(_manual_repo(tmp_path), store_conn)
+    by_id = _by_id(store_conn, "rules")
     assert by_id["import-exclude-credit-drawdown-2"].match == {"description_contains": "кредит готівкою", "direction": "income"}
     assert by_id["import-exclude-miles-to-charity-1"].match["direction"] == "income"
     assert by_id["import-exclude-miles-to-charity-1"].result["paired"] is True
     assert "direction" not in by_id["import-exclude-cashback-roundup-1"].match
 
 
-def test_expense_row_with_drawdown_text_not_excluded_after_import_and_rebuild(conn, tmp_path):
+def test_expense_row_with_drawdown_text_not_excluded_after_import_and_rebuild(store_conn, tmp_path):
     drawdown = "2026-01-05,2026-01-05T12:00:00+02:00,{amount},UAH,{direction},5411,кредит готівкою,,,{tid}"
     repo = _old_repo(
         tmp_path,
@@ -680,25 +680,25 @@ def test_expense_row_with_drawdown_text_not_excluded_after_import_and_rebuild(co
             drawdown.format(amount="500.00", direction="expense", tid="ex1"),
         )},
     )
-    run(repo, conn)
-    entries = {e.transaction_id: e for e in rebuild(conn, today=TODAY)}
+    run(repo, store_conn)
+    entries = {e.transaction_id: e for e in rebuild(store_conn, today=TODAY)}
     assert (entries["in1"].status, entries["in1"].reason, entries["in1"].decided_by) == (
         "excluded", "credit-drawdown", "rule:import-exclude-credit-drawdown-2",
     )
     assert entries["ex1"].status != "excluded"
 
 
-def test_reimport_of_exclude_inputs_is_idempotent(conn, tmp_path):
+def test_reimport_of_exclude_inputs_is_idempotent(store_conn, tmp_path):
     repo = _manual_repo(
         tmp_path,
         overrides={"t3": {"category": "food", "note": "n"}},
         manual={"unpaired_transfers": {"t1": "a"}, "white_card_spending": {"t3": "wc"}, "splits": _SPLIT},
     )
-    first = run(repo, conn)
-    stored = {(g.id, g.kind) for g in db.load_inputs(conn, today=TODAY).rulings}
-    second = run(repo, conn)
+    first = run(repo, store_conn)
+    stored = {(g.id, g.kind) for g in store.load_inputs(store_conn, today=TODAY).rulings}
+    second = run(repo, store_conn)
     assert second == {t: (0, 0, 0, c.inserted) for t, c in first.items()}
-    assert {(g.id, g.kind) for g in db.load_inputs(conn, today=TODAY).rulings} == stored
+    assert {(g.id, g.kind) for g in store.load_inputs(store_conn, today=TODAY).rulings} == stored
 
 
 _INCOME = "2026-01-{day:02d},2026-01-{day:02d}T12:00:00+02:00,{amount},UAH,income,5411,salary,,,{tid}"
@@ -712,17 +712,17 @@ def _attribution_repo(tmp_path, attribution):
     )
 
 
-def test_attribution_becomes_attribute_rulings(conn, tmp_path):
-    run(_attribution_repo(tmp_path, {"t1": "2026-01"}), conn)
-    got = [r for r in db.load_inputs(conn, today=TODAY).rulings if r.kind == "attribute"]
+def test_attribution_becomes_attribute_rulings(store_conn, tmp_path):
+    run(_attribution_repo(tmp_path, {"t1": "2026-01"}), store_conn)
+    got = [r for r in store.load_inputs(store_conn, today=TODAY).rulings if r.kind == "attribute"]
     assert [(r.id, r.transaction_id, r.payload, r.created_by) for r in got] == [
         ("attribute:t1", "t1", {"budget_month": "2026-01"}, "import"),
     ]
 
 
-def test_attribution_on_unknown_tx_refuses(conn, tmp_path):
+def test_attribution_on_unknown_tx_refuses(store_conn, tmp_path):
     with pytest.raises(ValueError, match="attribution.*ghost"):
-        run(_attribution_repo(tmp_path, {"t1": "2026-01", "ghost": "2026-02"}), conn)
+        run(_attribution_repo(tmp_path, {"t1": "2026-01", "ghost": "2026-02"}), store_conn)
 
 
 def _fx_repo(tmp_path, *rows):
@@ -733,45 +733,45 @@ _RATE_A = "aaaaaaaaaaaa,,2026-01-07,41.0000,official,test-a,s1,,"
 _RATE_B = "bbbbbbbbbbbb,,2026-01-07,41.2500,sell,test-b,,2026-01-07T10:00:00,note"
 
 
-def test_fx_rates_imported_with_row_id(conn, tmp_path):
-    run(_fx_repo(tmp_path, _RATE_A, _RATE_B), conn)
-    got = sorted((x.id, x.date, x.rate, x.kind, x.method) for x in db.load_inputs(conn, today=TODAY).fx_rates)
+def test_fx_rates_imported_with_row_id(store_conn, tmp_path):
+    run(_fx_repo(tmp_path, _RATE_A, _RATE_B), store_conn)
+    got = sorted((x.id, x.date, x.rate, x.kind, x.method) for x in store.load_inputs(store_conn, today=TODAY).fx_rates)
     assert got == [
         ("aaaaaaaaaaaa", date(2026, 1, 7), Decimal("41.0000"), "official", "test-a"),
         ("bbbbbbbbbbbb", date(2026, 1, 7), Decimal("41.2500"), "sell", "test-b"),
     ]
 
 
-def test_duplicate_fx_row_id_refuses(conn, tmp_path):
+def test_duplicate_fx_row_id_refuses(store_conn, tmp_path):
     with pytest.raises(ValueError, match="duplicate.*aaaaaaaaaaaa"):
-        run(_fx_repo(tmp_path, _RATE_A, _RATE_A), conn)
+        run(_fx_repo(tmp_path, _RATE_A, _RATE_A), store_conn)
 
 
-def test_reimport_replaces_fx_rates(conn, tmp_path):
-    run(_fx_repo(tmp_path, _RATE_A, _RATE_B), conn)
+def test_reimport_replaces_fx_rates(store_conn, tmp_path):
+    run(_fx_repo(tmp_path, _RATE_A, _RATE_B), store_conn)
     other = tmp_path / "second"
     other.mkdir()
-    run(_fx_repo(other, _RATE_B), conn)
-    assert [x.id for x in db.load_inputs(conn, today=TODAY).fx_rates] == ["bbbbbbbbbbbb"]
+    run(_fx_repo(other, _RATE_B), store_conn)
+    assert [x.id for x in store.load_inputs(store_conn, today=TODAY).fx_rates] == ["bbbbbbbbbbbb"]
 
 
-def _accounts_after_import(conn, tmp_path):
+def _accounts_after_import(store_conn, tmp_path):
     repo = _old_repo(tmp_path, accounts=(("acc1", "UAH", True), ("fop-test", "USD", True)))
-    run(repo, conn)
-    return {a.id: a for a in db.load_inputs(conn, today=TODAY).accounts}
+    run(repo, store_conn)
+    return {a.id: a for a in store.load_inputs(store_conn, today=TODAY).accounts}
 
 
-def test_fop_account_gets_floor_step_100(conn, tmp_path):
-    assert _accounts_after_import(conn, tmp_path)["fop-test"].fx_income_floor_step == Decimal("100")
+def test_fop_account_gets_floor_step_100(store_conn, tmp_path):
+    assert _accounts_after_import(store_conn, tmp_path)["fop-test"].fx_income_floor_step == Decimal("100")
 
 
-def test_other_accounts_get_floor_step_5(conn, tmp_path):
-    got = _accounts_after_import(conn, tmp_path)
+def test_other_accounts_get_floor_step_5(store_conn, tmp_path):
+    got = _accounts_after_import(store_conn, tmp_path)
     assert {i: a.fx_income_floor_step for i, a in got.items() if i != "fop-test"} == {"acc1": Decimal("5"), "cash-test": Decimal("5")}
 
 
-def test_cash_opening_imported_on_cash_account(conn, tmp_path):
-    got = _accounts_after_import(conn, tmp_path)
+def test_cash_opening_imported_on_cash_account(store_conn, tmp_path):
+    got = _accounts_after_import(store_conn, tmp_path)
     assert got["cash-test"].cash_opening == Decimal("250.50")
     assert got["cash-test"].cash_from == date(2026, 11, 1)
     assert got["acc1"].cash_opening is None
@@ -845,19 +845,19 @@ def test_read_plan_refuses_a_row_without_a_month_and_never_prints_the_token(tmp_
     assert "tok-test" not in str(caught.value)
 
 
-def test_run_prints_the_skipped_line_without_a_token_and_leaves_plan_lines_alone(conn, tmp_path, capsys):
-    counts = run(_plan_repo(tmp_path), conn)
+def test_run_prints_the_skipped_line_without_a_token_and_leaves_plan_lines_alone(store_conn, tmp_path, capsys):
+    counts = run(_plan_repo(tmp_path), store_conn)
     assert "plan_lines" not in counts
     assert capsys.readouterr().out.rstrip().endswith("plan_lines: skipped (no NOTION_TOKEN)")
-    assert conn.execute("select count(*) as n from plan_lines").fetchone()["n"] == 0
+    assert read_rows(store_conn, "plan_lines") == []
 
 
-def test_run_imports_the_plan_lines_and_a_second_run_changes_nothing(conn, tmp_path, monkeypatch, capsys):
+def test_run_imports_the_plan_lines_and_a_second_run_changes_nothing(store_conn, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("NOTION_TOKEN", "tok-test")
     repo = _plan_repo(tmp_path)
-    assert run(repo, conn)["plan_lines"] == (2, 0, 0, 0)
+    assert run(repo, store_conn)["plan_lines"] == (2, 0, 0, 0)
     assert "plan_lines: 2 inserted, 0 updated, 0 deleted, 0 unchanged" in capsys.readouterr().out
-    assert run(repo, conn)["plan_lines"] == (0, 0, 0, 2)
+    assert run(repo, store_conn)["plan_lines"] == (0, 0, 0, 2)
     assert "skipped" not in capsys.readouterr().out
 
 
