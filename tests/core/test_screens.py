@@ -413,6 +413,18 @@ def test_meta_counts_unresolved_rows_of_every_currency():
     assert meta(make_data(ledger=ledger, summaries=summaries)).to_review_count == 2
 
 
+def test_meta_counts_every_unresolved_row_of_any_month_and_not_the_kept_ones():
+    summaries = (summary("2026-01", date(2026, 1, 1), date(2026, 1, 31), False, 31, None),
+                 summary("2026-02", date(2026, 2, 1), None, True, 28, 5))
+    ledger = (
+        entry("a", month="2026-02", status="unresolved"),
+        entry("b", month="2026-02", status="unresolved"),
+        entry("c", month="2026-01", status="unresolved"),
+        entry("d", month="2026-02"),
+    )
+    assert meta(make_data(ledger=ledger, summaries=summaries)).to_review_count == 3
+
+
 # ---------------------------------------------------------------- This cycle
 
 
@@ -464,6 +476,13 @@ def test_cycle_headline_comes_from_the_summary_of_the_month():
     assert (opened.days_total, opened.days_left) == (31, 10)
     assert (closed.month, closed.start, closed.end, closed.open) == ("2026-02", date(2026, 1, 27), date(2026, 2, 23), False)
     assert (closed.days_total, closed.days_left) == (28, None)
+
+
+def test_cycle_headline_day_is_days_total_minus_days_left_and_none_when_either_is_unknown():
+    data = make_data(summaries=(jan(),))
+    assert cycle_screen(data, "2026-01", "UAH").headline.day == 21
+    closed = make_data(summaries=(jan(open_=False),))
+    assert cycle_screen(closed, "2026-01", "UAH").headline.day is None
 
 
 def test_cycle_stats_in_the_uah_view():
@@ -769,6 +788,13 @@ def test_months_averages_over_fewer_than_six_closed_cycles_count_only_those():
         D("1500.00"), D("300.00"), D("150.00"), D("1350.00"))
 
 
+def test_months_averages_with_no_closed_cycle_are_zero_for_every_figure():
+    data = make_data(ledger=(entry("s1"),), plan=(pl("p1", "2026-01", "Food", "Groceries", "50.00"),), summaries=(jan(),))
+    averages = months_screen(data, "UAH").averages
+    assert averages.cycles_counted == 0
+    assert (averages.income, averages.plan, averages.spent, averages.balance) == (D("0"), D("0"), D("0"), D("0"))
+
+
 def test_months_overview_is_newest_first_with_open_flag_and_days_left():
     overview = months_screen(months_data(), "UAH").overview
     assert [row.month for row in overview] == [f"2026-0{k}" for k in range(9, 0, -1)]
@@ -987,6 +1013,45 @@ def test_plan_ahead_usd_view_takes_only_usd_lines():
     found = {c.category: {cell.month: cell.amount for cell in c.cells} for c in screen.categories}
     assert set(found) == {"Food"}
     assert found["Food"]["2026-03"] == D("5.00")
+
+
+def test_plan_ahead_with_several_plan_months_none_after_the_open_one_shows_only_the_latest():
+    lines = (
+        pl("a", "2026-01", "Food", "Groceries", "100.00"),
+        pl("b", "2026-02", "Food", "Groceries", "200.00"),
+        pl("c", "2026-03", "Food", "Groceries", "300.00"),
+    )
+    data = make_data(plan=lines, summaries=(summary("2026-04", date(2026, 4, 1), None, True, 30, 5),))
+    screen = plan_screen(data, "UAH")
+    assert screen.months == ("2026-03",)
+    assert {cell.month: cell.amount for cell in screen.total} == {"2026-03": D("300.00")}
+
+
+def test_plan_ahead_rate_day_of_a_plan_month_without_a_summary_is_the_first_of_that_month():
+    lines = (pl("u", "2026-03", "Food", "Groceries", "10.00", "USD"),)
+    data = make_data(plan=lines, fx=(fx_rate(1, "40", month=3),), summaries=(jan(),))
+    screen = plan_screen(data, "ALL")
+    assert screen.months == ("2026-03",)
+    assert {cell.month: cell.amount for cell in screen.total} == {"2026-03": D("400.00")}
+
+
+def test_plan_ahead_subcategory_without_a_name_comes_first_among_named_ones():
+    lines = (
+        pl("n", "2026-03", "Food", "Mango", "10.00"),
+        pl("x", "2026-03", "Food", None, "20.00"),  # type: ignore[arg-type]
+        pl("a", "2026-03", "Food", "Apple", "30.00"),
+    )
+    screen = plan_screen(plan_ahead_data(lines), "UAH")
+    assert [s.subcategory for s in screen.categories[0].subcategories] == [None, "Apple", "Mango"]
+
+
+def test_plan_ahead_subcategories_of_a_category_follow_name_order_whatever_the_line_order():
+    names = ["Pear", "Kiwi", "Fig", "Plum", "Apple", "Lime", "Date", "Mango", "Zebra"]
+    lines = tuple(pl(f"f{i}", "2026-03", "Food", name, "1.00") for i, name in enumerate(names))
+    lines += (pl("r1", "2026-03", "Rent", "Flat", "5.00"),)
+    screen = plan_screen(plan_ahead_data(lines), "UAH")
+    food = next(c for c in screen.categories if c.category == "Food")
+    assert [s.subcategory for s in food.subcategories] == sorted(names)
 
 
 # ---------------------------------------------------------------- Categories
