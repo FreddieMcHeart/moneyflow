@@ -869,6 +869,22 @@ def test_transactions_groups_are_by_category_then_subcategory_null_first_with_sp
     assert (found[("Rent", "Flat")].count, found[("Rent", "Flat")].total) == (1, D("500.00"))
 
 
+def test_transactions_group_total_counts_only_spent_rows():
+    ledger = (
+        entry("e1", amount="-100.00", category="Food"),
+        entry("i1", amount="1000.00", category="Income", direction="income"),
+        entry("n1", amount="-7.00", category=None),
+    )
+    screen = transactions_screen(make_data(ledger=ledger, summaries=(jan(),)), "2026-01", "UAH", None, None)
+    found = groups(screen)
+    assert found[("Income", None)].count == 1
+    assert found[(None, None)].count == 1
+    assert found[("Food", None)].total == D("100.00")
+    assert found[("Income", None)].total == D("0")
+    assert found[(None, None)].total == D("0")
+    assert sum((g.total for g in screen.groups), D("0")) == D("100.00")
+
+
 def test_transactions_rows_are_ordered_date_desc_then_id_then_part():
     found = groups(transactions_screen(tx_data(), "2026-01", "UAH", None, None))
     assert ("Food", "Groceries") in found
