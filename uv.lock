@@ -913,6 +913,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "coverage" },
+    { name = "httpx" },
     { name = "import-linter" },
     { name = "pytest" },
     { name = "pyyaml" },
@@ -932,6 +933,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "coverage", specifier = ">=7.17.2" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "import-linter", specifier = ">=2" },
     { name = "pytest", specifier = ">=8" },
     { name = "pyyaml", specifier = ">=6.0.3" },
