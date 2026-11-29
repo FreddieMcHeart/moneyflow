@@ -189,15 +189,38 @@ export interface TransactionsScreen {
   groups: TxGroup[]
 }
 
-export async function getMonths(_currency: Currency): Promise<MonthsScreen> {
-  throw new Error('not implemented')
+export async function getMonths(currency: Currency): Promise<MonthsScreen> {
+  if (isMock()) {
+    const mod =
+      currency === 'USD'
+        ? await import('./mocks/months.USD.json')
+        : currency === 'ALL'
+          ? await import('./mocks/months.ALL.json')
+          : await import('./mocks/months.json')
+    return mod.default as unknown as MonthsScreen
+  }
+  return request<MonthsScreen>('/api/months', { currency })
 }
 
-export async function getTransactions(_q: {
+export async function getTransactions(q: {
   month: string
   category?: string
   text?: string
   currency: Currency
 }): Promise<TransactionsScreen> {
-  throw new Error('not implemented')
+  if (isMock()) {
+    const mod =
+      q.currency === 'USD'
+        ? await import('./mocks/transactions.USD.json')
+        : q.currency === 'ALL'
+          ? await import('./mocks/transactions.ALL.json')
+          : await import('./mocks/transactions.json')
+    return mod.default as unknown as TransactionsScreen
+  }
+  return request<TransactionsScreen>('/api/transactions', {
+    month: q.month,
+    currency: q.currency,
+    category: q.category,
+    text: q.text === '' ? undefined : q.text,
+  })
 }
