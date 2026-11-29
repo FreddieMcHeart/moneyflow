@@ -1,0 +1,39 @@
+/* MoneyFlow UI tokens, taken from the "hilos" reference (Mobbin), see rules.md.
+   Use only these variables in screens. */
+:root {
+  /* ink */
+  --ink: #18181b;
+  --ink-2: #5f5f66;
+  --ink-3: #8a8a91;
+  --line: #ececea;
+  --bg: #ffffff;
+  --bg-side: #fafaf8;
+  --row: rgba(255,255,255,.72);
+
+  /* stat card pairs: fill / border */
+  --salmon: #f7b6a3;  --salmon-b: #e9927d;
+  --butter: #f6e08e;  --butter-b: #e3c763;
+  --rose:   #f3cde1;  --rose-b:   #e2a7c6;
+  --sky:    #b5d4f2;  --sky-b:    #8db8e6;
+
+  /* panel tints: fill / border */
+  --t-sky: #f3f7fc;    --t-sky-b: #dce7f5;
+  --t-salmon: #fdf2ef; --t-salmon-b: #f6dcd5;
+  --t-butter: #fefbee; --t-butter-b: #f3ebc8;
+
+  /* status: the only colour that carries meaning */
+  --over: #b4441f;  --over-bg: #fde6dd;
+  --ok:   #3c6a4c;  --ok-bg:   #e3efe6;
+
+  /* chart series, in order */
+  --c1: #e9927d; --c2: #8db8e6; --c3: #e3c763; --c4: #e2a7c6; --c5: #9cc5a6; --c6: #c9c4bb;
+
+  /* type */
+  --f-ui: "DM Sans", -apple-system, system-ui, sans-serif;
+  --f-num: "JetBrains Mono", ui-monospace, monospace;
+  --fs-h1: 56px; --fs-h2: 19px; --fs-body: 15px; --fs-small: 13px; --fs-eyebrow: 12px; --fs-stat: 44px;
+
+  /* shape and space (4px grid) */
+  --r-card: 24px; --r-row: 14px; --r-pill: 999px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s8: 48px;
+}
