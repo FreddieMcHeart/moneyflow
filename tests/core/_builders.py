@@ -30,6 +30,7 @@ def tx(
     source: str = "bank",
     month: int = 1,
     hour: int = 12,
+    comment: str = "",
 ) -> Transaction:
     return Transaction(
         id=id,
@@ -41,7 +42,7 @@ def tx(
         direction=direction,  # type: ignore[arg-type]
         mcc=None,
         description=description,
-        comment="",
+        comment=comment,
         source=source,  # type: ignore[arg-type]
     )
 

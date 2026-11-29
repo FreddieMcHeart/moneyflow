@@ -59,6 +59,11 @@ def load_inputs(conn, *, today: date) -> Inputs:
     return _module(conn).load_inputs(conn, today=today)
 
 
+def find_transactions(conn, **kw) -> list[dict]:
+    """Facts joined to ledger entries, newest first; see `db.find_transactions`, the keyword arguments are the same."""
+    return _module(conn).find_transactions(conn, **kw)
+
+
 def stale_transaction_ids(conn, source_ids: Iterable[str]) -> list[str]:
     return _module(conn).stale_transaction_ids(conn, source_ids)
 

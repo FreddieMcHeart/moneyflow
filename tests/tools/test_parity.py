@@ -212,9 +212,9 @@ def test_main_hands_compare_excluded_the_real_allowlists(monkeypatch, tmp_path):
         transactions=(NS(id="t-on", account_id="on", source="bank"), NS(id="t-off", account_id="off", source="bank"),
                       NS(id="manual-1", account_id="on", source="manual")),
     )
-    monkeypatch.setattr(parity_main.db, "connect", lambda url: nullcontext(None))
-    monkeypatch.setattr(parity_main.db, "load_ledger", lambda conn: ())
-    monkeypatch.setattr(parity_main.db, "load_inputs", lambda conn, *, today: inputs)
+    monkeypatch.setattr(parity_main.store, "connect", lambda url: nullcontext(None))
+    monkeypatch.setattr(parity_main.store, "load_ledger", lambda conn: ())
+    monkeypatch.setattr(parity_main.store, "load_inputs", lambda conn, *, today: inputs)
     for name in ("_raw_ids", "_old_ledger", "_rule_names", "_read_csv", "compare"):
         monkeypatch.setattr(parity_main, name, lambda *a: [])
     seen = {}
@@ -577,9 +577,9 @@ def _stub_main(monkeypatch, tmp_path, cycle_pass):
     data = tmp_path / "data"
     data.mkdir(exist_ok=True)
     (data / "excluded.csv").write_text("id,rule\n", encoding="utf-8")
-    monkeypatch.setattr(parity_main.db, "connect", lambda url: nullcontext(None))
-    monkeypatch.setattr(parity_main.db, "load_ledger", lambda conn: ())
-    monkeypatch.setattr(parity_main.db, "load_inputs", lambda conn, *, today: NS(accounts=(), transactions=()))
+    monkeypatch.setattr(parity_main.store, "connect", lambda url: nullcontext(None))
+    monkeypatch.setattr(parity_main.store, "load_ledger", lambda conn: ())
+    monkeypatch.setattr(parity_main.store, "load_inputs", lambda conn, *, today: NS(accounts=(), transactions=()))
     for name in ("_raw_ids", "_old_ledger", "_rule_names"):
         monkeypatch.setattr(parity_main, name, lambda *a: [])
     monkeypatch.setattr(parity_main, "compare", lambda *a: _result())
