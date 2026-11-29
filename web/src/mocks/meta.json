@@ -1,0 +1,13 @@
+{
+  "months": [
+    "2099-01",
+    "2098-12"
+  ],
+  "open_month": "2099-01",
+  "categories": [
+    "Food",
+    "Rent"
+  ],
+  "to_review_count": 1,
+  "today": "2099-01-10"
+}
