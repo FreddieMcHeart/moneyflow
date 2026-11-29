@@ -22,12 +22,17 @@ function at(path: string) {
 describe('App routes', () => {
   // T3 builds Months and Transactions, T4 builds Plan and Categories (tasks.json)
   it.each([
-    ['/months', 'Coming in MF-10/T3'],
     ['/transactions', 'Coming in MF-10/T3'],
     ['/plan', 'Coming in MF-10/T4'],
     ['/categories', 'Coming in MF-10/T4'],
   ])('%s shows the headline "%s"', (path, text) => {
     at(path);
     expect(screen.queryByRole('heading', { name: text })).toBeInTheDocument();
+  });
+
+  it('/months renders the Months screen', async () => {
+    at('/months');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Months' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Coming in MF-10/T3' })).toBeNull();
   });
 });
