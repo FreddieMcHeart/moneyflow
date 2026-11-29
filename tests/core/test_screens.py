@@ -597,7 +597,7 @@ def test_pie_share_rounds_half_up():
 
 
 def test_pie_keeps_a_category_whose_spent_is_between_zero_and_one():
-    assert pie({"Big": "100.00", "Tiny": "0.50"}) == [("Big", D("100.00"), 99), ("Tiny", D("0.50"), 0)]
+    assert pie({"Big": "100.00", "Tiny": "0.50"}) == [("Big", D("100.00"), 100), ("Tiny", D("0.50"), 0)]
 
 
 def pie_entries(ledger: tuple[LedgerEntry, ...]) -> list[tuple[str, D, int]]:
