@@ -518,7 +518,7 @@ def _wanted(data: Data, e: LedgerEntry, category: str | None, text: str | None) 
 
 def _group(data: Data, key: Key | tuple[None, str | None], rows: list[tuple[LedgerEntry, Decimal]]) -> TxGroup:
     ordered = sorted(rows, key=lambda r: _row_order(r[0]))
-    return TxGroup(category=key[0], subcategory=key[1], count=len(rows), total=-sum((v for _, v in rows), ZERO),
+    return TxGroup(category=key[0], subcategory=key[1], count=len(rows), total=-sum((v for e, v in rows if _counts_as_spent(e)), ZERO),
                    rows=tuple(_tx_row(data, e) for e, _ in ordered))
 
 
