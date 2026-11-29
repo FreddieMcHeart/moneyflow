@@ -445,3 +445,14 @@ def find_transactions(
     """Facts joined to ledger entries; `text` is a case-insensitive substring of description and comment."""
     params = {"text": text, "date_from": date_from, "date_to": date_to, "account_id": account_id, "limit": limit}
     return conn.execute(_FIND, params).fetchall()  # type: ignore[arg-type,return-value]
+
+
+def _plan_line(r: dict) -> PlanLine:
+    return PlanLine(
+        r["id"], r["budget_month"], r["category"], r["subcategory"], r["currency"], r["amount"], r["source"],
+        r["handed_over"],
+    )
+
+
+def load_plan_lines(conn: psycopg.Connection) -> tuple[PlanLine, ...]:
+    return tuple(_plan_line(r) for r in _rows(conn, "select * from plan_lines order by id"))
