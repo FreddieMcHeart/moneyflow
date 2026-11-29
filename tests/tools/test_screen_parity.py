@@ -85,7 +85,7 @@ def _facts():
     return (
         tx("pay1", account_id="inc", amount="1000.00", direction="income", description="Salary Jan", day=1),
         tx("pay2", account_id="inc", amount="2000.00", direction="income", description="Salary Feb", day=1, month=2),
-        tx("usdpay", account_id="acc_usd", amount="100.00", currency="USD", direction="income",
+        tx("usdpay", account_id="inc_usd", amount="100.00", currency="USD", direction="income",
            description="Contract USD", day=3, month=2),
         tx("k1", amount="30.00", description="Grocery Alpha", day=6, month=1),
         tx("j1", amount="120.50", description="Grocery Beta", day=5, month=2),
@@ -99,7 +99,7 @@ def _ledger():
     return (
         _e("pay1", "Income", None, "1000.00", 1, 1, account_id="inc", direction="income"),
         _e("pay2", "Income", None, "2000.00", 1, account_id="inc", direction="income"),
-        _e("usdpay", "Income", None, "100.00", 3, currency="USD", account_id="acc_usd", direction="income",
+        _e("usdpay", "Income", None, "100.00", 3, currency="USD", account_id="inc_usd", direction="income",
            uah="4200.00"),
         _e("k1", "Food", "Groceries", "-30.00", 6, 1),
         _e("j1", "Food", "Groceries", "-120.50", 5),
@@ -122,7 +122,8 @@ def _seed(conn):
         conn, owners=(owner(),),
         accounts=(dataclasses.replace(account("inc", role="income"), name="Salary"),
                   dataclasses.replace(account("acc1"), name="Card Main"),
-                  dataclasses.replace(account("acc_usd", "USD"), name="Card USD")),
+                  dataclasses.replace(account("acc_usd", "USD"), name="Card USD"),
+                  dataclasses.replace(account("inc_usd", "USD", role="income"), name="Salary USD")),
         transactions=_facts(), rules=(),
         rulings=(attribute_ruling("pay1", "2026-01"), attribute_ruling("pay2", "2026-02"),
                  attribute_ruling("usdpay", "2026-02")),
