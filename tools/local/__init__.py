@@ -10,6 +10,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from urllib.parse import quote
 
+from moneyflow.storage import store
+
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = "deploy/compose.yml"
 PLACEHOLDER_OLD_REPO = "/path/to/old/repo"
@@ -77,6 +79,11 @@ def local_url(env: dict[str, str], *, mask: bool = False) -> str:
     return f"postgresql://postgres:{password}@localhost:{env.get('MF_PG_PORT', '5434')}/moneyflow_dev"
 
 
+def mongo_url(env: dict[str, str]) -> str:
+    """`MF_MONGO_URL` when set and non-empty, else the compose service on `MF_MONGO_PORT`. No password in it."""
+    return env.get("MF_MONGO_URL") or f"mongodb://127.0.0.1:{env.get('MF_MONGO_PORT', '27018')}/moneyflow_dev?directConnection=true"
+
+
 def _compose_cmd(compose: list[str], root: Path, *args: str) -> list[str]:
     return [*compose, "-f", str(root / COMPOSE_FILE), "--env-file", str(root / ".env"), *args]
 
@@ -86,9 +93,13 @@ def _py(*args: str) -> list[str]:
 
 
 def import_and_rebuild(env: dict[str, str], runner: Runner) -> int:
-    url_env = {"MONEYFLOW_DATABASE_URL": local_url(env)}
-    code = runner(_py("tools.import_old", "--old-repo", env["MF_OLD_REPO"]), env=url_env)
-    return code or runner(_py("moneyflow", "rebuild"), env=url_env)
+    """Import and rebuild Postgres, then MongoDB; the first non-zero exit stops everything after it."""
+    for url in (local_url(env), mongo_url(env)):
+        url_env = {"MONEYFLOW_DATABASE_URL": url}
+        code = runner(_py("tools.import_old", "--old-repo", env["MF_OLD_REPO"]), env=url_env) or runner(_py("moneyflow", "rebuild"), env=url_env)
+        if code:
+            return code
+    return 0
 
 
 def check_old_repo(env: dict[str, str]) -> str:
@@ -117,6 +128,7 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
     steps: list[tuple[str, Callable[[], int]]] = [
         ("containers", lambda: runner(_compose_cmd(compose, root, "up", "-d", "--wait"))),
         ("migrations", lambda: runner(_py("alembic", "upgrade", "head"), env={"MONEYFLOW_DATABASE_URL": local_url(env)})),
+        ("mongo migrate", lambda: runner(_py("moneyflow", "migrate"), env={"MONEYFLOW_DATABASE_URL": mongo_url(env)})),
         ("import and rebuild", lambda: import_and_rebuild(env, runner)),
         ("metabase", lambda: runner(_py("tools.metabase"))),
     ]
@@ -127,6 +139,7 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
             out(f"failed at step '{name}', exit {code}")
             return code
     out(f"postgres: {local_url(env, mask=True)}")
+    out(f"mongodb: {mongo_url(env)}")
     out(f"metabase: http://localhost:{env.get('MF_MB_PORT', '3000')}")
     return 0
 
@@ -169,8 +182,15 @@ def _query(url: str) -> dict:
     return {"counts": counts, "revision": revision[0] if revision else None, "built_for": built[0] if built else None}
 
 
+def _mongo_counts(url: str) -> dict[str, int]:
+    url += ("&" if "?" in url else "?") + "serverSelectionTimeoutMS=3000"
+    with store.connect(url) as conn:
+        return store.counts(conn)
+
+
 def status(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict[str, str] | None = None,
-           query: Callable[[str], dict] = _query, health: Callable[[str], str] = _health, out=print) -> int:
+           query: Callable[[str], dict] = _query, health: Callable[[str], str] = _health,
+           mongo_query: Callable[[str], dict[str, int]] = _mongo_counts, out=print) -> int:
     try:
         compose = detect_compose(runner, which, (environ or {}).get("MF_COMPOSE"))
         env = read_env(root / ".env")
@@ -186,6 +206,13 @@ def status(root: Path, runner: Runner, *, which: Which = shutil.which, environ: 
             out(f"  {table}: {count}")
     except Exception as error:  # status reports, it does not crash on a down database
         out(f"database: unreachable ({type(error).__name__})")
+    try:
+        counts = mongo_query(mongo_url(env))
+        out("mongodb collections:")
+        for name, count in counts.items():
+            out(f"  {name}: {count}")
+    except Exception as error:  # status reports, it does not crash on a down database
+        out(f"mongodb: unreachable ({type(error).__name__})")
     out(f"metabase /api/health: {health(env.get('MF_MB_PORT', '3000'))}")
     return 0
 
@@ -195,12 +222,12 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner
     import os
     import subprocess
 
-    parser = argparse.ArgumentParser(prog="local.sh", description="Local Postgres + Metabase environment")
+    parser = argparse.ArgumentParser(prog="local.sh", description="Local Postgres, MongoDB and Metabase environment")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("up", help="start containers, migrate, import, rebuild, provision Metabase")
-    sub.add_parser("refresh", help="import and rebuild only")
+    sub.add_parser("up", help="start containers, migrate, import and rebuild both stores, provision Metabase")
+    sub.add_parser("refresh", help="import and rebuild Postgres and MongoDB only")
     sub.add_parser("stop", help="stop the containers")
-    sub.add_parser("status", help="containers, revision, row counts, built_for, Metabase health")
+    sub.add_parser("status", help="containers, revision, row counts, MongoDB collection counts, built_for, Metabase health")
     args = parser.parse_args(argv)
 
     def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
