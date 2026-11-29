@@ -5,6 +5,12 @@ import cycleAll from './mocks/cycle.ALL.json'
 import cycleUah from './mocks/cycle.json'
 import cycleUsd from './mocks/cycle.USD.json'
 import meta from './mocks/meta.json'
+import monthsAll from './mocks/months.ALL.json'
+import monthsUah from './mocks/months.json'
+import monthsUsd from './mocks/months.USD.json'
+import txAll from './mocks/transactions.ALL.json'
+import txUah from './mocks/transactions.json'
+import txUsd from './mocks/transactions.USD.json'
 
 function okResponse(body: unknown) {
   return { ok: true, status: 200, json: async () => body }
@@ -155,6 +161,28 @@ describe('VITE_MOCK', () => {
     vi.stubEnv('VITE_MOCK', '1')
     const fetchMock = stubFetch(okResponse({}))
     await expect(getCycle(undefined, currency)).resolves.toEqual(expected)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['UAH', monthsUah],
+    ['USD', monthsUsd],
+    ['ALL', monthsAll],
+  ] as const)('answers getMonths for %s from the mock file without fetch', async (currency, expected) => {
+    vi.stubEnv('VITE_MOCK', '1')
+    const fetchMock = stubFetch(okResponse({}))
+    await expect(getMonths(currency)).resolves.toEqual(expected)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['UAH', txUah],
+    ['USD', txUsd],
+    ['ALL', txAll],
+  ] as const)('answers getTransactions for %s from the mock file without fetch', async (currency, expected) => {
+    vi.stubEnv('VITE_MOCK', '1')
+    const fetchMock = stubFetch(okResponse({}))
+    await expect(getTransactions({ month: '2099-01', currency })).resolves.toEqual(expected)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

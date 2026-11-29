@@ -1,0 +1,75 @@
+{
+  "month": "2099-01",
+  "to_review": [
+    {
+      "transaction_id": "tx-1",
+      "part": 0,
+      "date": "2099-01-05",
+      "description": "Sample purchase",
+      "account": "Main card",
+      "category": null,
+      "subcategory": null,
+      "amount": "-120.50",
+      "currency": "UAH",
+      "amount_uah": null,
+      "mcc": null
+    }
+  ],
+  "groups": [
+    {
+      "category": "Food",
+      "subcategory": "Groceries",
+      "count": 2,
+      "total": "-150.50",
+      "rows": [
+        {
+          "transaction_id": "tx-2",
+          "part": 0,
+          "date": "2099-01-03",
+          "description": "Sample groceries",
+          "account": "Main card",
+          "category": "Food",
+          "subcategory": "Groceries",
+          "amount": "-120.50",
+          "currency": "UAH",
+          "amount_uah": null,
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-3",
+          "part": 0,
+          "date": "2099-01-07",
+          "description": "Sample market",
+          "account": "Main card",
+          "category": "Food",
+          "subcategory": "Groceries",
+          "amount": "-30.00",
+          "currency": "UAH",
+          "amount_uah": null,
+          "mcc": null
+        }
+      ]
+    },
+    {
+      "category": "Rent",
+      "subcategory": null,
+      "count": 1,
+      "total": "-100.00",
+      "rows": [
+        {
+          "transaction_id": "tx-4",
+          "part": 0,
+          "date": "2099-01-01",
+          "description": "Sample rent",
+          "account": "Main card",
+          "category": "Rent",
+          "subcategory": null,
+          "amount": "-100.00",
+          "currency": "UAH",
+          "amount_uah": null,
+          "mcc": null
+        }
+      ]
+    }
+  ]
+}

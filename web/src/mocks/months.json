@@ -1,0 +1,109 @@
+{
+  "averages": {
+    "income": "1000.00",
+    "plan": "800.00",
+    "spent": "330.00",
+    "balance": "670.00",
+    "cycles_counted": 3
+  },
+  "overview": [
+    {
+      "month": "2099-04",
+      "open": true,
+      "income": "1000.00",
+      "plan": "800.00",
+      "spent": "150.00",
+      "balance": "850.00",
+      "days_left": 12
+    },
+    {
+      "month": "2099-03",
+      "open": false,
+      "income": "1000.00",
+      "plan": "800.00",
+      "spent": "330.00",
+      "balance": "670.00",
+      "days_left": null
+    },
+    {
+      "month": "2099-02",
+      "open": false,
+      "income": "1000.00",
+      "plan": "800.00",
+      "spent": "360.00",
+      "balance": "640.00",
+      "days_left": null
+    },
+    {
+      "month": "2099-01",
+      "open": false,
+      "income": "1000.00",
+      "plan": "800.00",
+      "spent": "300.00",
+      "balance": "700.00",
+      "days_left": null
+    }
+  ],
+  "history": {
+    "months": [
+      "2099-01",
+      "2099-02",
+      "2099-03",
+      "2099-04"
+    ],
+    "rows": [
+      {
+        "category": "Food",
+        "cells": [
+          {
+            "month": "2099-01",
+            "spent": "200.00",
+            "plan": "300.00",
+            "count": 5
+          },
+          {
+            "month": "2099-02",
+            "spent": "360.00",
+            "plan": "300.00",
+            "count": 6
+          },
+          {
+            "month": "2099-03",
+            "spent": "230.00",
+            "plan": "300.00",
+            "count": 4
+          },
+          {
+            "month": "2099-04",
+            "spent": "50.00",
+            "plan": "300.00",
+            "count": 2
+          }
+        ]
+      },
+      {
+        "category": "Rent",
+        "cells": [
+          {
+            "month": "2099-01",
+            "spent": "100.00",
+            "plan": "500.00",
+            "count": 1
+          },
+          {
+            "month": "2099-03",
+            "spent": "100.00",
+            "plan": "500.00",
+            "count": 1
+          },
+          {
+            "month": "2099-04",
+            "spent": "100.00",
+            "plan": "500.00",
+            "count": 1
+          }
+        ]
+      }
+    ]
+  }
+}
