@@ -1,0 +1,139 @@
+{
+  "month": "2099-01",
+  "categories": [
+    {
+      "category": "Eating out",
+      "subcategory_count": 0,
+      "spent": "76.83",
+      "plan": "85.37",
+      "count": 5,
+      "subcategories": []
+    },
+    {
+      "category": "Food",
+      "subcategory_count": 3,
+      "spent": "252.44",
+      "plan": "280.49",
+      "count": 7,
+      "subcategories": [
+        {
+          "subcategory": "Groceries",
+          "spent": "197.56",
+          "plan": "219.51",
+          "count": 3
+        },
+        {
+          "subcategory": "Markets",
+          "spent": "54.88",
+          "plan": "60.98",
+          "count": 4
+        },
+        {
+          "subcategory": null,
+          "spent": "11.22",
+          "plan": "0.00",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "category": "Fun",
+      "subcategory_count": 2,
+      "spent": "26.34",
+      "plan": "29.27",
+      "count": 9,
+      "subcategories": [
+        {
+          "subcategory": "Cinema",
+          "spent": "15.37",
+          "plan": "17.07",
+          "count": 3
+        },
+        {
+          "subcategory": "Games",
+          "spent": "10.98",
+          "plan": "12.20",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "category": "Health",
+      "subcategory_count": 3,
+      "spent": "59.27",
+      "plan": "65.85",
+      "count": 11,
+      "subcategories": [
+        {
+          "subcategory": "Pharmacy",
+          "spent": "19.76",
+          "plan": "21.95",
+          "count": 3
+        },
+        {
+          "subcategory": "Clinic",
+          "spent": "39.51",
+          "plan": "43.90",
+          "count": 4
+        },
+        {
+          "subcategory": null,
+          "spent": "2.63",
+          "plan": "0.00",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "category": "Kids",
+      "subcategory_count": 0,
+      "spent": "131.71",
+      "plan": "146.34",
+      "count": 13,
+      "subcategories": []
+    },
+    {
+      "category": "Rent",
+      "subcategory_count": 0,
+      "spent": "395.12",
+      "plan": "439.02",
+      "count": 15,
+      "subcategories": []
+    },
+    {
+      "category": "Subscriptions",
+      "subcategory_count": 0,
+      "spent": "24.15",
+      "plan": "26.83",
+      "count": 17,
+      "subcategories": []
+    },
+    {
+      "category": "Transport",
+      "subcategory_count": 3,
+      "spent": "105.37",
+      "plan": "117.07",
+      "count": 19,
+      "subcategories": [
+        {
+          "subcategory": "Fuel",
+          "spent": "65.85",
+          "plan": "73.17",
+          "count": 3
+        },
+        {
+          "subcategory": "Taxi",
+          "spent": "26.34",
+          "plan": "29.27",
+          "count": 4
+        },
+        {
+          "subcategory": "Transit",
+          "spent": "13.17",
+          "plan": "14.63",
+          "count": 5
+        }
+      ]
+    }
+  ]
+}

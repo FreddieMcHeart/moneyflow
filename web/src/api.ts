@@ -225,10 +225,71 @@ export async function getTransactions(q: {
   })
 }
 
-export async function getPlan(_c: Currency): Promise<never> {
-  throw new Error('not implemented')
+export interface PlanCell {
+  month: string
+  amount: Money
 }
 
-export async function getCategories(_q: { month: string; currency: Currency }): Promise<never> {
-  throw new Error('not implemented')
+export interface PlanSub {
+  subcategory: string | null
+  cells: PlanCell[]
+}
+
+export interface PlanCategory {
+  category: string
+  cells: PlanCell[]
+  subcategories: PlanSub[]
+}
+
+export interface PlanScreen {
+  months: string[]
+  categories: PlanCategory[]
+  total: PlanCell[]
+}
+
+export interface CatSub {
+  subcategory: string | null
+  spent: Money
+  plan: Money
+  count: number
+}
+
+export interface CatLine {
+  category: string
+  subcategory_count: number
+  spent: Money
+  plan: Money
+  count: number
+  subcategories: CatSub[]
+}
+
+export interface CategoriesScreen {
+  month: string
+  categories: CatLine[]
+}
+
+export async function getPlan(currency: Currency): Promise<PlanScreen> {
+  if (isMock()) {
+    const mod =
+      currency === 'USD'
+        ? await import('./mocks/plan.USD.json')
+        : currency === 'ALL'
+          ? await import('./mocks/plan.ALL.json')
+          : await import('./mocks/plan.json')
+    return mod.default as unknown as PlanScreen
+  }
+  return request<PlanScreen>('/api/plan', { currency })
+}
+
+export async function getCategories(q: { month?: string; currency: Currency }): Promise<CategoriesScreen> {
+  if (isMock()) {
+    const mod =
+      q.currency === 'USD'
+        ? await import('./mocks/categories.USD.json')
+        : q.currency === 'ALL'
+          ? await import('./mocks/categories.ALL.json')
+          : await import('./mocks/categories.json')
+    return mod.default as unknown as CategoriesScreen
+  }
+  return request<CategoriesScreen>('/api/categories', { month: q.month, currency: q.currency })
 }
