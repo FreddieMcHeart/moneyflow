@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getCycle, type CycleScreen } from '../api';
 import type { View } from '../format';
@@ -18,21 +18,22 @@ import { ThisCycleMobile } from './ThisCycleMobile';
 export type ThisCycleProps = {
   data: CycleScreen;
   view: View;
+  toolbar?: ReactNode;
 };
 
 // Desktop layout, given data.
-export function ThisCycle({ data, view }: ThisCycleProps) {
+export function ThisCycle({ data, view, toolbar }: ThisCycleProps) {
   return (
     <div className="cycle" data-layout="desktop">
-      <CycleHeadline data={data} view={view} />
+      <CycleHeadline data={data} view={view} aside={toolbar} />
       <StatCards data={data} view={view} />
       <div className="cycle-cols">
         <CategoriesPanel data={data} view={view} />
         <DonutPanel data={data} view={view} />
       </div>
       <div className="cycle-cols">
-        <ComingUpPanel data={data} view={view} />
         <ToReviewPanel data={data} view={view} />
+        <ComingUpPanel data={data} view={view} />
       </div>
     </div>
   );
@@ -57,6 +58,10 @@ function parseView(raw: string | null): View {
 
 // Data wrapper: reads ?currency=, fetches /api/cycle through react-query, renders QueryState,
 // picks the mobile layout when (max-width: 639px) matches.
+function isEmptyCycle(d: CycleScreen): boolean {
+  return d.categories.length === 0 && d.pie.length === 0 && d.coming_up.length === 0 && d.to_review.length === 0;
+}
+
 export function ThisCycleScreen() {
   const [params] = useSearchParams();
   const view = parseView(params.get('currency'));
@@ -68,20 +73,26 @@ export function ThisCycleScreen() {
   });
   return (
     <>
-      <div className="cycle-toolbar">
-        <CurrencyToggle />
-      </div>
+      {query.data && !isEmptyCycle(query.data) ? null : (
+        <div className="cycle-toolbar">
+          <CurrencyToggle />
+        </div>
+      )}
       <QueryState
         isPending={query.isPending}
         isError={query.isError}
         error={query.error}
         data={query.data}
         refetch={query.refetch}
-        isEmpty={(d) =>
-          d.categories.length === 0 && d.pie.length === 0 && d.coming_up.length === 0 && d.to_review.length === 0
-        }
+        isEmpty={isEmptyCycle}
       >
-        {(d) => (mobile ? <ThisCycleMobile data={d} view={view} /> : <ThisCycle data={d} view={view} />)}
+        {(d) =>
+          mobile ? (
+            <ThisCycleMobile data={d} view={view} toolbar={<CurrencyToggle />} />
+          ) : (
+            <ThisCycle data={d} view={view} toolbar={<CurrencyToggle />} />
+          )
+        }
       </QueryState>
     </>
   );

@@ -1,61 +1,101 @@
-import type { CycleScreen, State } from '../api';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
 import { approx, money, signed, type View } from '../format';
+import { CardIcon, type CardIconName } from '../shell/icons';
 import { ComingUp } from './ComingUp';
 
 type Props = { data: CycleScreen; view: View };
 
-const STATE_LABEL: Record<State, string> = {
-  unplanned: 'Unplanned',
-  over: 'Over',
-  near: 'Near limit',
-  ok: 'On track',
-};
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+// ISO date "YYYY-MM-DD" -> "10 Nov", read from the string so no timezone applies.
+function dayMonth(iso: string): string {
+  const [, m = '1', d = '1'] = iso.split('-');
+  return Number(d) + ' ' + (MONTHS[Number(m) - 1] ?? '');
+}
+
+// "YYYY-MM" (headline.month) -> "November"
+function monthName(iso: string): string {
+  const [, m = '1'] = iso.split('-');
+  return MONTH_NAMES[Number(m) - 1] ?? iso;
+}
 
 export function planText(value: string, view: View): string {
   const text = money(value, view);
   return view === 'ALL' ? approx(text) : text;
 }
 
-export function CycleHeadline({ data }: Props) {
+type HeadlineProps = Props & { aside?: ReactNode };
+
+export function CycleHeadline({ data, aside }: HeadlineProps) {
   const h = data.headline;
-  const parts = [h.end ? h.start + ' – ' + h.end : h.start];
+  const parts = [h.end ? dayMonth(h.start) + ' – ' + dayMonth(h.end) : 'from ' + dayMonth(h.start)];
   if (h.day !== null && h.days_total !== null) parts.push('day ' + h.day + ' of ' + h.days_total);
   return (
-    <header className="headline">
-      <h1>{h.month}</h1>
-      <p className="headline-sub">{parts.join(' · ')}</p>
+    <header className="headline head">
+      <div>
+        <h1>{monthName(h.month)} cycle</h1>
+        <p className="headline-sub">{parts.join(' · ')}</p>
+      </div>
+      {aside}
     </header>
   );
 }
 
-export function StatCards({ data, view }: Props) {
-  const s = data.stats;
+type StatProps = Props & { mobile?: boolean };
+
+function StatCard(props: { cls: string; icon: CardIconName; label: string; value: string; children?: ReactNode }) {
   return (
-    <div className="stat-grid">
-      <section className="stat stat-income">
-        <p className="eyebrow">Income</p>
-        <p className="stat-value num">{money(s.income, view)}</p>
-        <p className="stat-note">{s.income_count} payments</p>
-      </section>
-      <section className="stat stat-plan">
-        <p className="eyebrow">Plan</p>
-        <p className="stat-value num">{planText(s.plan, view)}</p>
-        <p className="stat-note">{s.plan_categories} categories</p>
-      </section>
-      <section className="stat stat-spent">
-        <p className="eyebrow">Spent</p>
-        <p className="stat-value num">{money(s.spent, view)}</p>
-        {s.spent_pct_of_plan !== null ? <p className="stat-note">{s.spent_pct_of_plan}% of plan</p> : null}
-      </section>
-      <section className="stat stat-left">
-        <p className="eyebrow">Left</p>
-        <p className="stat-value num">{money(s.left, view)}</p>
-        {s.per_day_left !== null ? (
-          <p className="stat-note">
-            <span className="num">{money(s.per_day_left, view)}</span> <span>per day left</span>
-          </p>
+    <section className={'scard ' + props.cls}>
+      <div className="scard-top">
+        <CardIcon name={props.icon} size={20} />
+        <span className="scard-lab">{props.label}</span>
+      </div>
+      <p className="scard-big num">{props.value}</p>
+      {props.children ? <p className="scard-cap">{props.children}</p> : null}
+    </section>
+  );
+}
+
+export function StatCards({ data, view, mobile = false }: StatProps) {
+  const s = data.stats;
+  const daysLeft = data.headline.days_left;
+  const perDay = s.per_day_left;
+  return (
+    <div className="stats-grid">
+      <StatCard cls="stat-income" icon="income" label="Income" value={money(s.income, view)}>
+        {s.income_count + (mobile ? ' deposits' : ' deposits so far')}
+      </StatCard>
+      <StatCard cls="stat-plan" icon="planned" label="Planned" value={planText(s.plan, view)}>
+        {(mobile ? '' : 'across ') + s.plan_categories + ' categories'}
+      </StatCard>
+      <StatCard cls="stat-spent" icon="spent" label="Spent" value={money(s.spent, view)}>
+        {s.spent_pct_of_plan !== null ? s.spent_pct_of_plan + '% of plan' : null}
+      </StatCard>
+      <StatCard cls="stat-left" icon="left" label="Left in plan" value={money(s.left, view)}>
+        {daysLeft !== null ? daysLeft + ' days to go' : null}
+        {!mobile && daysLeft !== null && perDay !== null ? ' · ' : null}
+        {!mobile && perDay !== null ? (
+          <>
+            <span className="num">{money(perDay, view)}</span> a day
+          </>
         ) : null}
-      </section>
+      </StatCard>
     </div>
   );
 }
@@ -66,25 +106,104 @@ function barPct(spent: string, plan: string): number {
   return Math.max(0, Math.min(100, Math.round((Number(spent) / p) * 100)));
 }
 
-export function CategoriesPanel({ data, view }: Props) {
+type Line = { plan: string; spent: string; left: string; state: State };
+
+function chipOf(l: Line, view: View): { text: string; cls: string } {
+  if (l.state === 'unplanned') return { text: 'unplanned', cls: '' };
+  if (l.state === 'over') return { text: 'over ' + money(l.left.replace(/^-/, ''), view), cls: ' cchip-over' };
+  if (Number(l.left) === 0 && Number(l.plan) > 0) return { text: 'paid', cls: ' cchip-paid' };
+  return { text: money(l.left, view) + ' left', cls: '' };
+}
+
+function Bar({ line }: { line: Line }) {
   return (
-    <section className="panel">
-      <h2>Categories</h2>
-      <ul className="cat-list">
-        {data.categories.map((c) => (
-          <li key={c.category} className="cat-row">
-            <span className="cat-name">{c.category}</span>
-            <span className="cat-amounts">
-              <span className="num">{money(c.spent, view)}</span> <span className="of">of</span>{' '}
-              <span className="num">{planText(c.plan, view)}</span>
-            </span>
-            <span className="bar" aria-hidden="true">
-              <span className={'bar-fill bar-' + c.state} style={{ width: barPct(c.spent, c.plan) + '%' }} />
-            </span>
-            <span className={'chip chip-' + c.state}>{STATE_LABEL[c.state]}</span>
-          </li>
-        ))}
+    <div className="bar" aria-hidden="true">
+      <i className={line.state === 'over' ? 'o' : ''} style={{ width: barPct(line.spent, line.plan) + '%' }} />
+    </div>
+  );
+}
+
+function Amounts({ line, view }: { line: Line; view: View }) {
+  return (
+    <div className="num cat-amounts">
+      <span>{money(line.spent, view)}</span> <span className="muted">/</span>{' '}
+      <span className="muted">{planText(line.plan, view)}</span>
+    </div>
+  );
+}
+
+function SubRow({ sub, view }: { sub: SubLine; view: View }) {
+  const chip = chipOf(sub, view);
+  return (
+    <li className="row cat sub">
+      <div className="cname">
+        <span>{sub.subcategory ?? 'Other'}</span> <span className="muted small">{sub.count} tx</span>
+      </div>
+      <Bar line={sub} />
+      <Amounts line={sub} view={view} />
+      <span className={'cchip' + chip.cls}>{chip.text}</span>
+    </li>
+  );
+}
+
+function PanelHead(props: { icon: CardIconName; title: string; count?: number; right?: ReactNode }) {
+  return (
+    <div className="ph">
+      <CardIcon name={props.icon} size={18} />
+      <h2>{props.title}</h2>
+      {props.count !== undefined ? <span className="cnt">{props.count}</span> : null}
+      {props.right ? <span className="va">{props.right}</span> : null}
+    </div>
+  );
+}
+
+const MOBILE_CATEGORY_LIMIT = 6;
+
+function MobileCategoryRow({ c, view }: { c: CategoryLine; view: View }) {
+  const chip = chipOf(c, view);
+  return (
+    <li className="row">
+      <div className="l1">
+        <span className="cname">{c.category}</span>
+        <span className={'cchip' + chip.cls}>{chip.text}</span>
+      </div>
+      <div className="l2 num">
+        <span>{money(c.spent, view)}</span>
+        <span>
+          <span className="muted">of</span> <span className="muted">{planText(c.plan, view)}</span>
+        </span>
+      </div>
+      <Bar line={c} />
+    </li>
+  );
+}
+
+export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
+  const cats = data.categories;
+  const shown = mobile ? cats.slice(0, MOBILE_CATEGORY_LIMIT) : cats;
+  const more = cats.length - shown.length;
+  return (
+    <section className="panel p-sky">
+      <PanelHead icon="planned" title="Plan vs actual" count={cats.length} right={mobile ? undefined : 'By category'} />
+      <ul className="row-list">
+        {mobile
+          ? shown.map((c) => <MobileCategoryRow key={c.category} c={c} view={view} />)
+          : shown.flatMap((c) => {
+              const chip = chipOf(c, view);
+              return [
+                <li key={c.category} className="row cat">
+                  <div className="cname">
+                    <span>{c.category}</span> <span className="muted small">{c.count} tx</span>
+                  </div>
+                  <Bar line={c} />
+                  <Amounts line={c} view={view} />
+                  <span className={'cchip' + chip.cls}>{chip.text}</span>
+                </li>,
+                ...c.subcategories.map((sub, i) => <SubRow key={c.category + ':' + i} sub={sub} view={view} />),
+              ];
+            })}
       </ul>
+      {more > 0 ? <p className="more">{more} more categories</p> : null}
     </section>
   );
 }
@@ -106,12 +225,12 @@ function slicePath(startPct: number, sharePct: number): string {
   return 'M ' + start + ' A ' + R + ' ' + R + ' 0 ' + large + ' 1 ' + arcPoint((startPct + sharePct) / 100);
 }
 
-export function DonutPanel({ data }: Props) {
+export function DonutPanel({ data, view }: Props) {
   const starts = data.pie.map((_, i) => data.pie.slice(0, i).reduce((sum, s) => sum + s.share_pct, 0));
   return (
-    <section className="panel">
-      <h2>Spending share</h2>
-      <div className="donut-wrap">
+    <section className="panel p-salmon">
+      <PanelHead icon="pie" title="Where the money went" />
+      <div className="donut-box">
         <svg className="donut" viewBox="0 0 42 42" role="img" aria-label="Spending share donut chart">
           <circle className="donut-track" cx="21" cy="21" r={R} fill="none" />
           {data.pie.map((slice, i) =>
@@ -125,24 +244,31 @@ export function DonutPanel({ data }: Props) {
             ) : null,
           )}
         </svg>
-        <ul className="legend">
-          {data.pie.map((slice, i) => (
-            <li key={slice.label} className="legend-row">
-              <span className={'swatch donut-c' + ((i % 6) + 1)} aria-hidden="true" />
-              <span>{slice.label}</span>
-              <span className="num">{slice.share_pct}%</span>
-            </li>
-          ))}
-        </ul>
+        <div className="donut-hole">
+          <span>
+            <b className="num">{money(data.stats.spent, view)}</b>
+            <span className="muted small">spent</span>
+          </span>
+        </div>
       </div>
+      <ul className="legend">
+        {data.pie.map((slice, i) => (
+          <li key={slice.label} className="leg">
+            <span className={'swatch donut-c' + ((i % 6) + 1)} aria-hidden="true" />
+            <span>{slice.label}</span>
+            <span className="num">{money(slice.spent, view)}</span>
+            <span className="muted pc">{slice.share_pct}%</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
 export function ComingUpPanel({ data, view }: Props) {
   return (
-    <section className="panel">
-      <h2>Coming up</h2>
+    <section className="panel p-plain">
+      <PanelHead icon="calendar" title="Coming up" count={data.coming_up.length} />
       <ComingUp items={data.coming_up} view={view} />
     </section>
   );
@@ -150,12 +276,21 @@ export function ComingUpPanel({ data, view }: Props) {
 
 export function ToReviewPanel({ data, view }: Props) {
   return (
-    <section className="panel">
-      <h2>To review</h2>
-      <ul className="review-list">
+    <section className="panel p-butter">
+      <PanelHead
+        icon="alert"
+        title="To review"
+        count={data.to_review.length}
+        right={<Link to="/transactions">View all</Link>}
+      />
+      <ul className="row-list">
         {data.to_review.map((t) => (
-          <li key={t.transaction_id + ':' + t.part} className="review-row">
-            <span className="review-desc">{t.description}</span>
+          <li key={t.transaction_id + ':' + t.part} className="row review-row">
+            <span className="muted small">{dayMonth(t.date)}</span>
+            <div className="tname">
+              <span className="review-desc">{t.description}</span>
+              {t.mcc !== null ? <div className="muted small">MCC {t.mcc}</div> : null}
+            </div>
             <span className="num">{signed(view === 'ALL' && t.amount_uah != null ? t.amount_uah : t.amount, view)}</span>
           </li>
         ))}

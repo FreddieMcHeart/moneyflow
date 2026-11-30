@@ -1,22 +1,36 @@
 import { NavLink } from 'react-router-dom';
+import { NavIcon, type NavIconName } from './icons';
 import { navClass } from './nav';
 
-const ITEMS = [
-  { name: 'This cycle', to: '/' },
-  { name: 'Months', to: '/months' },
-  { name: 'Transactions', to: '/transactions' },
-  { name: 'Plan', to: '/plan' },
-  { name: 'Categories', to: '/categories' },
+const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
+  { name: 'This cycle', to: '/', icon: 'cycle' },
+  { name: 'Months', to: '/months', icon: 'months' },
+  { name: 'Transactions', to: '/transactions', icon: 'transactions' },
+  { name: 'Plan', to: '/plan', icon: 'plan' },
+  { name: 'Categories', to: '/categories', icon: 'categories' },
 ];
 
-export function Sidebar() {
+export type SidebarProps = { toReviewCount?: number };
+
+export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
   return (
     <aside className="sidebar">
-      <div className="brand">MoneyFlow</div>
+      <div className="brand">
+        <span className="logo" aria-hidden="true">
+          m
+        </span>
+        MoneyFlow
+      </div>
       <nav aria-label="Main" className="nav-list">
         {ITEMS.map((i) => (
           <NavLink key={i.to} to={i.to} end={i.to === '/'} className={navClass}>
+            <NavIcon name={i.icon} />
             {i.name}
+            {i.to === '/transactions' && toReviewCount > 0 ? (
+              <span className="k">
+                <span className="cnt">{toReviewCount}</span>
+              </span>
+            ) : null}
           </NavLink>
         ))}
       </nav>
