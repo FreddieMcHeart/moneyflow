@@ -99,7 +99,7 @@ export function TransactionsScreen() {
         <Filters meta={meta.data} month={month} category={category} text={text} update={update} />
       ) : null}
       <QueryState
-        isPending={metaFailed ? false : meta.isPending || tx.isPending}
+        isPending={metaFailed ? false : meta.isPending || (month !== undefined && tx.isPending)}
         isError={metaFailed || tx.isError}
         error={metaFailed ? meta.error : tx.error}
         data={tx.data}

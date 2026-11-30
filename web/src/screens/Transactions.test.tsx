@@ -106,6 +106,13 @@ describe('TransactionsScreen currency toggle', () => {
 });
 
 describe('TransactionsScreen states', () => {
+  it('shows the empty state when meta has no months', async () => {
+    stubFetch({ meta: () => json({ ...META, months: [], open_month: null }) });
+    renderScreen();
+    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
   it('renders the Transactions heading even when the fetch fails', async () => {
     stubFetch({ meta: () => json({ detail: 'down' }, 503) });
     renderScreen();
