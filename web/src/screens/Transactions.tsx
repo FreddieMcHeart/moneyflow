@@ -20,11 +20,20 @@ const COLUMNS: Column[] = [
   { key: 'amount', label: 'Amount', align: 'right' },
 ];
 
+const REVIEW_COLUMNS: Column[] = [
+  { key: 'date', label: 'Date' },
+  { key: 'description', label: 'Description' },
+  { key: 'account', label: 'Account' },
+  { key: 'mcc', label: 'MCC' },
+  { key: 'amount', label: 'Amount', align: 'right' },
+];
+
 function toRows(rows: TxRow[], view: View) {
   return rows.map((r) => ({
     date: r.date,
     description: r.description,
     account: r.account,
+    mcc: r.mcc ?? '—',
     amount: money(view === 'ALL' ? (r.amount_uah ?? r.amount) : r.amount, view),
   }));
 }
@@ -43,7 +52,7 @@ function Filters(props: {
 }) {
   const { meta, month, category, text, update } = props;
   return (
-    <div className="cycle-toolbar">
+    <div className="tx-toolbar">
       <MonthSelect months={meta.months} value={month} onChange={(m) => update('month', m)} />
       <CategorySelect categories={meta.categories} value={category} onChange={(c) => update('category', c)} />
       <SearchBox key={text} value={text} onSubmit={(t) => update('text', t === '' ? undefined : t)} />
@@ -75,8 +84,15 @@ export function TransactionsScreen() {
   const metaFailed = meta.isError;
   return (
     <>
-      <header className="headline">
-        <h1>Transactions</h1>
+      <header className="headline page-head">
+        <div>
+          <h1>Transactions</h1>
+          {tx.data ? (
+            <p className="headline-sub">
+              {tx.data.month} · {tx.data.groups.reduce((n, g) => n + g.count, 0) + tx.data.to_review.length} transactions
+            </p>
+          ) : null}
+        </div>
         <CurrencyToggle />
       </header>
       {meta.data && month !== undefined ? (
@@ -93,17 +109,21 @@ export function TransactionsScreen() {
         {(d) => (
           <div className="cycle">
             {d.to_review.length > 0 ? (
-              <section className="panel" aria-labelledby="tx-review">
-                <h2 id="tx-review">To review</h2>
-                <span className="chip">{d.to_review.length}</span>
-                <DataTable columns={COLUMNS} rows={toRows(d.to_review, view)} />
+              <section className="panel panel-review card-rows" aria-labelledby="tx-review">
+                <div className="panel-head">
+                  <h2 id="tx-review">To review</h2>
+                  <span className="count-pill">{d.to_review.length}</span>
+                </div>
+                <DataTable columns={REVIEW_COLUMNS} rows={toRows(d.to_review, view)} />
               </section>
             ) : null}
             {d.groups.map((g, i) => (
-              <section key={i} className="panel" aria-labelledby={'tx-group-' + i}>
-                <h2 id={'tx-group-' + i}>{groupName(g)}</h2>
-                <span className="chip">{g.count}</span>
-                <span className="num">{money(g.total, view)}</span>
+              <section key={i} className="panel panel-plain card-rows" aria-labelledby={'tx-group-' + i}>
+                <div className="panel-head">
+                  <h2 id={'tx-group-' + i}>{groupName(g)}</h2>
+                  <span className="count-pill">{g.count}</span>
+                  <span className="num panel-head-end">{money(g.total, view)}</span>
+                </div>
                 <DataTable columns={COLUMNS} rows={toRows(g.rows, view)} />
               </section>
             ))}
