@@ -289,3 +289,44 @@ def test_up_prints_mongo_url_without_its_password(tmp_path):
     assert local.up(root, Runner(), which=_which("docker"), out=lines.append) == 0
     assert not any("pw" in line for line in lines)
     assert "mongodb: mongodb://u:***@h:9/d" in lines
+
+
+WEB_CI = ["npm", "--prefix", "web", "ci"]
+
+
+def test_web_builds_the_ui_then_serves_it_with_the_api_on_the_port_vite_proxies_to(tmp_path):
+    root, r = _root(tmp_path), Runner()
+    assert local.main(["web"], root=root, runner=r) == 0
+    assert [c for c, _ in r.calls[:2]] == [WEB_CI, ["npm", "--prefix", "web", "run", "build"]]
+    serve, env = r.calls[2]
+    assert serve[1:] == ["-m", "uvicorn", "--factory", "moneyflow.api.web:create_app",
+                         "--host", "127.0.0.1", "--port", local.WEB_PORT]
+    assert env == {"MONEYFLOW_DATABASE_URL": local_url(read_env(root / ".env"))}
+    assert len(r.calls) == 3
+    assert f"127.0.0.1:{local.WEB_PORT}" in (local.ROOT / "web" / "vite.config.ts").read_text()
+
+
+def test_web_mock_runs_the_vite_dev_server_on_fake_data_without_env(tmp_path):
+    r = Runner()
+    assert local.main(["web", "--mock"], root=_root(tmp_path, old_repo=False), runner=r) == 0
+    assert r.calls == [(WEB_CI, None), (["npm", "--prefix", "web", "run", "dev"], {"VITE_MOCK": "1"})]
+
+
+def test_web_skips_npm_ci_when_node_modules_exists(tmp_path):
+    root, r = _root(tmp_path, old_repo=False), Runner()
+    (root / "web" / "node_modules").mkdir(parents=True)
+    assert local.main(["web", "--mock"], root=root, runner=r) == 0
+    assert [c for c, _ in r.calls] == [["npm", "--prefix", "web", "run", "dev"]]
+
+
+def test_web_without_env_refuses_before_any_call(tmp_path):
+    r, lines = Runner(), []
+    assert local.web(_root(tmp_path, old_repo=False), r, out=lines.append) == 2
+    assert r.calls == []
+    assert lines and lines[0].startswith("refused:")
+
+
+def test_web_stops_at_first_non_zero(tmp_path):
+    r = Runner(fail_at=1)
+    assert local.main(["web"], root=_root(tmp_path), runner=r) == 7
+    assert [c for c, _ in r.calls] == [WEB_CI]
