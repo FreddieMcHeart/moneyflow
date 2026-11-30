@@ -42,9 +42,9 @@ function CategoryRows({ cat, months, view }: { cat: PlanData['categories'][numbe
         <Cells months={months} cells={cat.cells} view={view} />
       </tr>
       {open
-        ? cat.subcategories.map((s) => (
-            <tr key={s.subcategory} className="plan-sub">
-              <td>{s.subcategory}</td>
+        ? cat.subcategories.map((s, i) => (
+            <tr key={s.subcategory ?? 'none-' + i} className="plan-sub">
+              <td>{s.subcategory ?? 'No subcategory'}</td>
               <Cells months={months} cells={s.cells} view={view} />
             </tr>
           ))
