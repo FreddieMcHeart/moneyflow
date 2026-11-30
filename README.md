@@ -79,7 +79,7 @@ cp .env.example .env     # optional: `./local.sh up` creates .env with random pa
 | `./local.sh refresh` | import and rebuild into both stores only (containers must be running) |
 | `./local.sh status` | containers, schema revision, row counts (Postgres and MongoDB), Metabase health |
 | `./local.sh stop` | stop the containers; data stays in `.local/` |
-| `./local.sh web` | build the web UI and serve it with the JSON API on `127.0.0.1:8765`, over `moneyflow_dev` |
+| `./local.sh web` | build the web UI and serve it with the JSON API on `127.0.0.1:8765`, over the local MongoDB (`MF_MONGO_URL` in `.env`) |
 | `./local.sh web --mock` | the web UI on fake data in the Vite dev server, no database |
 
 - **URLs.** Postgres on `localhost:5434` (database `moneyflow_dev`), Metabase on `http://localhost:3000`. Both ports are set in `.env` (`MF_PG_PORT`, `MF_MB_PORT`).

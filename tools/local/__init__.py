@@ -158,7 +158,7 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
     out(f"postgres: {local_url(env, mask=True)}")
     out(f"mongodb: {mongo_url(env, mask=True)}")
     out(f"metabase: http://localhost:{env.get('MF_MB_PORT', '3000')}")
-    return web(root, runner, out=out)
+    return web(root, runner, environ=environ, out=out)
 
 
 def refresh(root: Path, runner: Runner, *, environ: dict[str, str] | None = None, out=print) -> int:
@@ -241,13 +241,13 @@ def _npm(*args: str) -> list[str]:
     return ["npm", "--prefix", "web", *args]
 
 
-def web(root: Path, runner: Runner, *, mock: bool = False, out=print) -> int:
+def web(root: Path, runner: Runner, *, mock: bool = False, environ: dict[str, str] | None = None, out=print) -> int:
     """`mock`: the Vite dev server on fake data, no database. Otherwise build the UI and serve it together with the
     JSON API on one port, over the local MongoDB from .env. `npm ci` runs only when web/node_modules is missing."""
     env: dict[str, str] = {}
     if not mock:
         try:
-            env = read_env(root / ".env")
+            env = _lay_environ(read_env(root / ".env"), environ)
             check_passwords(env)
         except (Refused, FileNotFoundError) as refusal:
             out(f"refused: {refusal}")

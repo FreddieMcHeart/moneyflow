@@ -361,7 +361,7 @@ def _outcome(call: Callable[[], object]) -> object:
     try:
         return call()
     except Exception as error:  # a refusal on both stores is a match; a refusal on one is a difference
-        return ("raised", type(error).__name__)
+        return ("raised", type(error).__name__, str(error))
 
 
 def compare_stores(left, right, today: date) -> dict[str, list[int]]:
@@ -374,8 +374,17 @@ def compare_stores(left, right, today: date) -> dict[str, list[int]]:
         row[1] += _outcome(lambda: fn(left, today=today, **kw)) != _outcome(lambda: fn(right, today=today, **kw))
 
     check("meta", service.meta)
-    months = _outcome(lambda: service.meta(left, today=today).months)
-    months = months if isinstance(months, tuple) and months and not months[0] == "raised" else ()
+    found: set = set()
+    answered = 0
+    for store in (left, right):
+        try:
+            found.update(service.meta(store, today=today).months)
+            answered += 1
+        except Exception:
+            pass
+    if not answered:
+        result["meta"][1] += 1  # a refusal on both stores must not read as a clean run
+    months = sorted(found)
     for view in _VIEWS:
         check("months", service.months, view=view)
         check("plan", service.plan, view=view)
