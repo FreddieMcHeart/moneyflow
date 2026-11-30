@@ -90,34 +90,40 @@ export function CategoriesPanel({ data, view }: Props) {
 }
 
 const R = 15.915;
-const CIRC = 2 * Math.PI * R;
+const CX = 21;
+
+function arcPoint(turns: number): string {
+  const a = turns * 2 * Math.PI;
+  return (CX + R * Math.sin(a)) + ' ' + (CX - R * Math.cos(a));
+}
+
+function slicePath(startPct: number, sharePct: number): string {
+  const start = arcPoint(startPct / 100);
+  if (sharePct >= 100) {
+    return 'M ' + start + ' A ' + R + ' ' + R + ' 0 1 1 ' + arcPoint(0.5) + ' A ' + R + ' ' + R + ' 0 1 1 ' + start;
+  }
+  const large = sharePct > 50 ? 1 : 0;
+  return 'M ' + start + ' A ' + R + ' ' + R + ' 0 ' + large + ' 1 ' + arcPoint((startPct + sharePct) / 100);
+}
 
 export function DonutPanel({ data }: Props) {
-  const starts = data.pie.map((_, i) =>
-    data.pie.slice(0, i).reduce((sum, s) => sum + (s.share_pct / 100) * CIRC, 0),
-  );
+  const starts = data.pie.map((_, i) => data.pie.slice(0, i).reduce((sum, s) => sum + s.share_pct, 0));
   return (
     <section className="panel">
       <h2>Spending share</h2>
       <div className="donut-wrap">
         <svg className="donut" viewBox="0 0 42 42" role="img" aria-label="Spending share donut chart">
           <circle className="donut-track" cx="21" cy="21" r={R} fill="none" />
-          {data.pie.map((slice, i) => {
-            const len = (slice.share_pct / 100) * CIRC;
-            return (
-              <circle
+          {data.pie.map((slice, i) =>
+            slice.share_pct > 0 ? (
+              <path
                 key={slice.label}
                 className={'donut-slice donut-c' + ((i % 6) + 1)}
-                cx="21"
-                cy="21"
-                r={R}
+                d={slicePath(starts[i] ?? 0, slice.share_pct)}
                 fill="none"
-                strokeDasharray={len + ' ' + (CIRC - len)}
-                strokeDashoffset={-(starts[i] ?? 0)}
-                transform="rotate(-90 21 21)"
               />
-            );
-          })}
+            ) : null,
+          )}
         </svg>
         <ul className="legend">
           {data.pie.map((slice, i) => (

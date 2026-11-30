@@ -138,3 +138,89 @@ export async function getCycle(month: string | undefined, currency: Currency): P
   }
   return request<CycleScreen>('/api/cycle', { month, currency })
 }
+
+export interface MonthsAverages {
+  income: Money
+  plan: Money
+  spent: Money
+  balance: Money
+  cycles_counted: number
+}
+
+export interface OverviewRow {
+  month: string
+  open: boolean
+  income: Money
+  plan: Money
+  spent: Money
+  balance: Money
+  days_left: number | null
+}
+
+export interface HistoryCell {
+  month: string
+  spent: Money
+  plan: Money
+  count: number
+}
+
+export interface HistoryRow {
+  category: string
+  cells: HistoryCell[]
+}
+
+export interface MonthsScreen {
+  averages: MonthsAverages
+  overview: OverviewRow[]
+  history: { months: string[]; rows: HistoryRow[] }
+}
+
+export interface TxGroup {
+  category: string | null
+  subcategory: string | null
+  count: number
+  total: Money
+  rows: TxRow[]
+}
+
+export interface TransactionsScreen {
+  month: string
+  to_review: TxRow[]
+  groups: TxGroup[]
+}
+
+export async function getMonths(currency: Currency): Promise<MonthsScreen> {
+  if (isMock()) {
+    const mod =
+      currency === 'USD'
+        ? await import('./mocks/months.USD.json')
+        : currency === 'ALL'
+          ? await import('./mocks/months.ALL.json')
+          : await import('./mocks/months.json')
+    return mod.default as unknown as MonthsScreen
+  }
+  return request<MonthsScreen>('/api/months', { currency })
+}
+
+export async function getTransactions(q: {
+  month: string
+  category?: string
+  text?: string
+  currency: Currency
+}): Promise<TransactionsScreen> {
+  if (isMock()) {
+    const mod =
+      q.currency === 'USD'
+        ? await import('./mocks/transactions.USD.json')
+        : q.currency === 'ALL'
+          ? await import('./mocks/transactions.ALL.json')
+          : await import('./mocks/transactions.json')
+    return mod.default as unknown as TransactionsScreen
+  }
+  return request<TransactionsScreen>('/api/transactions', {
+    month: q.month,
+    currency: q.currency,
+    category: q.category,
+    text: q.text === '' ? undefined : q.text,
+  })
+}

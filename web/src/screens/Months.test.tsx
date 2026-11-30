@@ -1,0 +1,243 @@
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MonthsScreen as MonthsData } from '../api';
+import { approx, money } from '../format';
+import monthsAll from '../mocks/months.ALL.json';
+import monthsUah from '../mocks/months.json';
+import { MonthsScreen } from './Months';
+
+const UAH = monthsUah as unknown as MonthsData;
+const ALL = monthsAll as unknown as MonthsData;
+
+function leafText(text: string) {
+  // smallest element whose whole text is exactly `text`
+  return (_: string, el: Element | null) =>
+    el !== null &&
+    el.textContent?.trim() === text &&
+    !Array.from(el.children).some((c) => c.textContent?.trim() === text);
+}
+
+function stubFetch(handler: (url: string) => Response | Promise<Response>) {
+  const fn = vi.fn((input: RequestInfo | URL) => Promise.resolve(handler(String(input))));
+  vi.stubGlobal('fetch', fn);
+  return fn;
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+function renderScreen(search = '') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/months' + search]}>
+        <MonthsScreen />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const rowOf = (scope: HTMLElement, text: string) =>
+  within(scope)
+    .getAllByRole('row')
+    .find((r) => within(r).queryByText(leafText(text)) !== null) as HTMLElement;
+
+afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    media: '',
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }));
+});
+
+// Label texts the green step must use: heading "Months" (h1); regions named "Averages", "Overview",
+// "History"; stat labels Income / Plan / Spent / Balance; chips "Open" / "Closed"; "N days left";
+// history toggle buttons Spent / Plan / Count (aria-pressed); missing cell "—"; "Retry".
+describe('MonthsScreen (fetch through react-query, QueryState)', () => {
+  it('shows the loading state while the fetch is pending', () => {
+    stubFetch(() => new Promise<Response>(() => undefined) as unknown as Response);
+    renderScreen();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+  });
+
+  it('shows the error and a Retry button on HTTP 503, and refetches on click', async () => {
+    let calls = 0;
+    const fetchFn = stubFetch(() => {
+      calls += 1;
+      return calls === 1 ? json({ detail: 'store unavailable' }, 503) : json(UAH);
+    });
+    renderScreen();
+    expect(await screen.findByText('store unavailable')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('region', { name: 'Overview' })).toBeInTheDocument();
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders the Months heading and requests /api/months with currency UAH by default', async () => {
+    const fetchFn = stubFetch(() => json(UAH));
+    renderScreen();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Months' })).toBeInTheDocument();
+    const urls = fetchFn.mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.startsWith('/api/months') && u.includes('currency=UAH'))).toBe(true);
+  });
+
+  it('sends currency=USD when ?currency=USD', async () => {
+    const fetchFn = stubFetch(() => json(UAH));
+    renderScreen('?currency=USD');
+    await screen.findByRole('heading', { level: 1, name: 'Months' });
+    const urls = fetchFn.mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.startsWith('/api/months') && u.includes('currency=USD'))).toBe(true);
+  });
+});
+
+describe('MonthsScreen currency toggle', () => {
+  it('renders the Currency toggle in the screen', async () => {
+    renderScreen();
+    expect(await screen.findByRole('group', { name: 'Currency' })).toBeInTheDocument();
+  });
+});
+
+describe('MonthsScreen averages', () => {
+  it('shows four stat cards labelled Income, Plan, Spent, Balance with the average values', async () => {
+    stubFetch(() => json(UAH));
+    renderScreen();
+    const avg = await screen.findByRole('region', { name: 'Averages' });
+    const a = UAH.averages;
+    const pairs: [string, string][] = [
+      ['Income', a.income],
+      ['Plan', a.plan],
+      ['Spent', a.spent],
+      ['Balance', a.balance],
+    ];
+    for (const [label, value] of pairs) {
+      const el = within(avg).getByText(leafText(label));
+      expect(el.parentElement?.textContent).toContain(money(value, 'UAH'));
+    }
+  });
+
+  it('still renders four stat cards for cycles_counted 0 and zero strings', async () => {
+    const zero: MonthsData = {
+      ...UAH,
+      averages: { income: '0.00', plan: '0.00', spent: '0.00', balance: '0.00', cycles_counted: 0 },
+    };
+    stubFetch(() => json(zero));
+    renderScreen();
+    const avg = await screen.findByRole('region', { name: 'Averages' });
+    for (const label of ['Income', 'Plan', 'Spent', 'Balance']) {
+      const el = within(avg).getByText(leafText(label));
+      expect(el.parentElement?.textContent).toContain(money('0.00', 'UAH'));
+    }
+  });
+});
+
+describe('MonthsScreen overview', () => {
+  it('has one row per month in the given order, with Open / Closed chips and days left', async () => {
+    stubFetch(() => json(UAH));
+    renderScreen();
+    const ov = await screen.findByRole('region', { name: 'Overview' });
+    const bodyRows = within(ov)
+      .getAllByRole('row')
+      .filter((r) => within(r).queryAllByRole('columnheader').length === 0);
+    expect(bodyRows).toHaveLength(UAH.overview.length);
+    UAH.overview.forEach((m, i) => {
+      const row = bodyRows[i] as HTMLElement;
+      expect(row).toHaveTextContent(m.month);
+      if (m.open) {
+        expect(within(row).getByText('Open')).toBeInTheDocument();
+        expect(row.textContent).toContain(String(m.days_left) + ' days left');
+        expect(within(row).queryByText('Closed')).toBeNull();
+      } else {
+        expect(within(row).getByText('Closed')).toBeInTheDocument();
+        expect(within(row).queryByText('Open')).toBeNull();
+        expect(row.textContent).not.toMatch(/days? left/);
+      }
+    });
+  });
+});
+
+describe('MonthsScreen history', () => {
+  it('has a Spent / Plan / Count toggle, Spent pressed by default, one row per category, no Total row', async () => {
+    stubFetch(() => json(UAH));
+    renderScreen();
+    const hist = await screen.findByRole('region', { name: 'History' });
+    expect(within(hist).getByRole('button', { name: 'Spent' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(hist).getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(hist).getByRole('button', { name: 'Count' })).toHaveAttribute('aria-pressed', 'false');
+    for (const r of UAH.history.rows) {
+      expect(within(hist).getByText(leafText(r.category))).toBeInTheDocument();
+    }
+    expect(within(hist).queryByText(/^total$/i)).toBeNull();
+    const food = UAH.history.rows[0];
+    const foodRow = rowOf(hist, 'Food');
+    expect(foodRow.textContent).toContain(money(food?.cells[0]?.spent as string, 'UAH'));
+  });
+
+  it('switches to Plan and Count values', async () => {
+    stubFetch(() => json(UAH));
+    renderScreen();
+    const hist = await screen.findByRole('region', { name: 'History' });
+    const cell = UAH.history.rows[0]?.cells[0] as MonthsData['history']['rows'][number]['cells'][number];
+    await userEvent.click(within(hist).getByRole('button', { name: 'Plan' }));
+    expect(within(hist).getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(hist).getByRole('button', { name: 'Spent' })).toHaveAttribute('aria-pressed', 'false');
+    expect(rowOf(hist, 'Food').textContent).toContain(money(cell.plan, 'UAH'));
+    await userEvent.click(within(hist).getByRole('button', { name: 'Count' }));
+    expect(within(hist).getByRole('button', { name: 'Count' })).toHaveAttribute('aria-pressed', 'true');
+    const cells = within(rowOf(hist, 'Food')).getAllByRole('cell');
+    expect(cells.map((c) => c.textContent)).toContain(String(cell.count));
+  });
+
+  it('shows — for a month missing from a row, and only there', async () => {
+    stubFetch(() => json(UAH));
+    renderScreen();
+    const hist = await screen.findByRole('region', { name: 'History' });
+    const rent = UAH.history.rows.find((r) => r.category === 'Rent');
+    const missing = UAH.history.months.filter((m) => !rent?.cells.some((c) => c.month === m));
+    expect(missing.length).toBeGreaterThanOrEqual(1); // positive control on the mock
+    const rentCells = within(rowOf(hist, 'Rent')).getAllByRole('cell');
+    const dashes = rentCells.filter((c) => c.textContent === '—');
+    expect(dashes).toHaveLength(missing.length);
+    const foodCells = within(rowOf(hist, 'Food')).getAllByRole('cell');
+    expect(foodCells.filter((c) => c.textContent === '—')).toHaveLength(0);
+  });
+});
+
+describe('MonthsScreen ≈ on plan figures', () => {
+  it('prefixes ≈ on every plan figure in ALL: average, overview and history Plan mode', async () => {
+    stubFetch(() => json(ALL));
+    renderScreen('?currency=ALL');
+    const avg = await screen.findByRole('region', { name: 'Averages' });
+    expect(within(avg).getByText(leafText(approx(money(ALL.averages.plan, 'ALL'))))).toBeInTheDocument();
+    expect(within(avg).getByText(leafText(money(ALL.averages.spent, 'ALL')))).toBeInTheDocument();
+    const ov = screen.getByRole('region', { name: 'Overview' });
+    expect(within(ov).getAllByText(leafText(approx(money(ALL.overview[0]?.plan as string, 'ALL')))).length).toBeGreaterThanOrEqual(1);
+    expect(ov.textContent?.split('≈').length).toBe(ALL.overview.length + 1); // plan column only
+    const hist = screen.getByRole('region', { name: 'History' });
+    expect(hist.textContent).not.toContain('≈'); // Spent mode
+    await userEvent.click(within(hist).getByRole('button', { name: 'Plan' }));
+    const food = ALL.history.rows[0];
+    for (const c of food?.cells ?? []) {
+      expect(within(rowOf(hist, 'Food')).getAllByText(leafText(approx(money(c.plan, 'ALL')))).length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('shows no ≈ anywhere in UAH, including history Plan mode', async () => {
+    stubFetch(() => json(UAH));
+    renderScreen();
+    const avg = await screen.findByRole('region', { name: 'Averages' });
+    expect(within(avg).getByText(leafText(money(UAH.averages.plan, 'UAH')))).toBeInTheDocument(); // positive control
+    const hist = screen.getByRole('region', { name: 'History' });
+    await userEvent.click(within(hist).getByRole('button', { name: 'Plan' }));
+    expect(document.body.textContent).not.toContain('≈');
+  });
+});

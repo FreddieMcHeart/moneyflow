@@ -1,0 +1,224 @@
+{
+  "month": "2099-01",
+  "to_review": [
+    {
+      "transaction_id": "tx-1",
+      "part": 0,
+      "date": "2099-01-05",
+      "description": "Sample purchase",
+      "account": "Main card",
+      "category": null,
+      "subcategory": null,
+      "amount": "-3.00",
+      "currency": "USD",
+      "amount_uah": null,
+      "mcc": "5411"
+    }
+  ],
+  "groups": [
+    {
+      "category": "Food",
+      "subcategory": "Groceries",
+      "count": 2,
+      "total": "-3.75",
+      "rows": [
+        {
+          "transaction_id": "tx-2",
+          "part": 0,
+          "date": "2099-01-03",
+          "description": "Sample groceries",
+          "account": "Main card",
+          "category": "Food",
+          "subcategory": "Groceries",
+          "amount": "-3.00",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-3",
+          "part": 0,
+          "date": "2099-01-07",
+          "description": "Sample market",
+          "account": "Main card",
+          "category": "Food",
+          "subcategory": "Groceries",
+          "amount": "-0.75",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        }
+      ]
+    },
+    {
+      "category": "Rent",
+      "subcategory": null,
+      "count": 1,
+      "total": "-2.50",
+      "rows": [
+        {
+          "transaction_id": "tx-4",
+          "part": 0,
+          "date": "2099-01-01",
+          "description": "Sample rent",
+          "account": "Main card",
+          "category": "Rent",
+          "subcategory": null,
+          "amount": "-2.50",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        }
+      ]
+    },
+    {
+      "category": "Food",
+      "subcategory": "Market",
+      "count": 2,
+      "total": "-1.75",
+      "rows": [
+        {
+          "transaction_id": "tx-6",
+          "part": 0,
+          "date": "2099-01-12",
+          "description": "Sample market stall",
+          "account": "Main card",
+          "category": "Food",
+          "subcategory": "Market",
+          "amount": "-1.00",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-7",
+          "part": 0,
+          "date": "2099-01-15",
+          "description": "Sample bakery",
+          "account": "Main card",
+          "category": "Food",
+          "subcategory": "Market",
+          "amount": "-0.75",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        }
+      ]
+    },
+    {
+      "category": "Transport",
+      "subcategory": "Fuel",
+      "count": 3,
+      "total": "-4.00",
+      "rows": [
+        {
+          "transaction_id": "tx-8",
+          "part": 0,
+          "date": "2099-01-04",
+          "description": "Sample fuel",
+          "account": "Main card",
+          "category": "Transport",
+          "subcategory": "Fuel",
+          "amount": "-1.50",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-9",
+          "part": 0,
+          "date": "2099-01-11",
+          "description": "Sample fuel",
+          "account": "Main card",
+          "category": "Transport",
+          "subcategory": "Fuel",
+          "amount": "-1.25",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-10",
+          "part": 0,
+          "date": "2099-01-18",
+          "description": "Sample fuel",
+          "account": "Main card",
+          "category": "Transport",
+          "subcategory": "Fuel",
+          "amount": "-1.25",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        }
+      ]
+    },
+    {
+      "category": "Transport",
+      "subcategory": "Taxi",
+      "count": 2,
+      "total": "-1.00",
+      "rows": [
+        {
+          "transaction_id": "tx-11",
+          "part": 0,
+          "date": "2099-01-09",
+          "description": "Sample ride",
+          "account": "Main card",
+          "category": "Transport",
+          "subcategory": "Taxi",
+          "amount": "-0.50",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-12",
+          "part": 0,
+          "date": "2099-01-20",
+          "description": "Sample ride",
+          "account": "Main card",
+          "category": "Transport",
+          "subcategory": "Taxi",
+          "amount": "-0.50",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        }
+      ]
+    },
+    {
+      "category": "Health",
+      "subcategory": "Pharmacy",
+      "count": 2,
+      "total": "-1.00",
+      "rows": [
+        {
+          "transaction_id": "tx-13",
+          "part": 0,
+          "date": "2099-01-06",
+          "description": "Sample pharmacy",
+          "account": "Main card",
+          "category": "Health",
+          "subcategory": "Pharmacy",
+          "amount": "-0.50",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-14",
+          "part": 0,
+          "date": "2099-01-22",
+          "description": "Sample pharmacy",
+          "account": "Main card",
+          "category": "Health",
+          "subcategory": "Pharmacy",
+          "amount": "-0.50",
+          "currency": "USD",
+          "amount_uah": null,
+          "mcc": null
+        }
+      ]
+    }
+  ]
+}
