@@ -5,6 +5,7 @@ import { getMonths, type HistoryCell, type MonthsScreen as MonthsData } from '..
 import { DataTable, type Column } from '../components/DataTable';
 import { money, type View } from '../format';
 import { QueryState } from '../QueryState';
+import { CurrencyToggle } from '../shell/CurrencyToggle';
 import { planText } from './cyclePanels';
 
 type Mode = 'spent' | 'plan' | 'count';
@@ -28,7 +29,7 @@ function Averages({ data, view }: { data: MonthsData; view: View }) {
     { cls: 'stat-left', label: 'Balance', value: money(a.balance, view) },
   ];
   return (
-    <section className="stat-grid" aria-label="Averages">
+    <section className="stat-grid months-stats" aria-label="Averages">
       {cards.map((c) => (
         <div key={c.label} className={'stat ' + c.cls}>
           <p className="eyebrow">{c.label}</p>
@@ -42,30 +43,38 @@ function Averages({ data, view }: { data: MonthsData; view: View }) {
 
 const OVERVIEW_COLUMNS: Column[] = [
   { key: 'month', label: 'Month' },
-  { key: 'status', label: 'Status' },
   { key: 'income', label: 'Income', align: 'right' },
   { key: 'plan', label: 'Plan', align: 'right' },
   { key: 'spent', label: 'Spent', align: 'right' },
   { key: 'balance', label: 'Balance', align: 'right' },
+  { key: 'days', label: 'Days left', align: 'right' },
+  { key: 'status', label: 'Cycle', align: 'right' },
 ];
 
 function Overview({ data, view }: { data: MonthsData; view: View }) {
   const rows = data.overview.map((m) => ({
     month: m.month,
-    status: (
-      <>
-        <span className={m.open ? 'chip chip-ok' : 'chip'}>{m.open ? 'Open' : 'Closed'}</span>
-        {m.open && m.days_left !== null ? <span className="stat-note"> {m.days_left} days left</span> : null}
-      </>
-    ),
+    days:
+      m.days_left !== null ? (
+        <>
+          {m.days_left}
+          <span className="days-unit"> days left</span>
+        </>
+      ) : (
+        '–'
+      ),
+    status: <span className={m.open ? 'chip chip-ok months-chip' : 'chip months-chip'}>{m.open ? 'Open' : 'Closed'}</span>,
     income: money(m.income, view),
     plan: planText(m.plan, view),
     spent: money(m.spent, view),
     balance: money(m.balance, view),
   }));
   return (
-    <section className="panel" aria-labelledby="months-overview">
-      <h2 id="months-overview">Overview</h2>
+    <section className="panel card-rows" aria-labelledby="months-overview">
+      <div className="panel-head">
+        <h2 id="months-overview">Overview</h2>
+        <span className="count-pill">{data.overview.length}</span>
+      </div>
       <DataTable columns={OVERVIEW_COLUMNS} rows={rows} />
     </section>
   );
@@ -93,14 +102,17 @@ function History({ data, view }: { data: MonthsData; view: View }) {
     return row;
   });
   return (
-    <section className="panel" aria-labelledby="months-history">
-      <h2 id="months-history">History</h2>
-      <div className="toggle" role="group" aria-label="History value">
-        {MODES.map((o) => (
-          <button key={o.value} type="button" aria-pressed={mode === o.value} onClick={() => setMode(o.value)}>
-            {o.label}
-          </button>
-        ))}
+    <section className="panel panel-cream card-rows" aria-labelledby="months-history">
+      <div className="panel-head">
+        <h2 id="months-history">History</h2>
+        <span className="count-pill">{rows.length}</span>
+        <div className="toggle panel-head-end" role="group" aria-label="History value">
+          {MODES.map((o) => (
+            <button key={o.value} type="button" aria-pressed={mode === o.value} onClick={() => setMode(o.value)}>
+              {o.label}
+            </button>
+          ))}
+        </div>
       </div>
       <DataTable columns={columns} rows={tableRows} />
     </section>
@@ -114,10 +126,19 @@ export function MonthsScreen() {
     queryKey: ['months', view],
     queryFn: () => getMonths(view),
   });
+  const ov = query.data?.overview ?? [];
   return (
     <>
-      <header className="headline">
-        <h1>Months</h1>
+      <header className="headline page-head">
+        <div>
+          <h1>Months</h1>
+          {ov.length > 0 ? (
+            <p className="headline-sub">
+              {ov.length} cycles · {ov[ov.length - 1]?.month} – {ov[0]?.month}
+            </p>
+          ) : null}
+        </div>
+        <CurrencyToggle />
       </header>
       <QueryState
         isPending={query.isPending}

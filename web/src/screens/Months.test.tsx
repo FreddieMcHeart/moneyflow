@@ -100,6 +100,13 @@ describe('MonthsScreen (fetch through react-query, QueryState)', () => {
   });
 });
 
+describe('MonthsScreen currency toggle', () => {
+  it('renders the Currency toggle in the screen', async () => {
+    renderScreen();
+    expect(await screen.findByRole('group', { name: 'Currency' })).toBeInTheDocument();
+  });
+});
+
 describe('MonthsScreen averages', () => {
   it('shows four stat cards labelled Income, Plan, Spent, Balance with the average values', async () => {
     stubFetch(() => json(UAH));
