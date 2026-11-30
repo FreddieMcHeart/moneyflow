@@ -33,7 +33,7 @@ describe('shell has no write controls', () => {
     expect(await screen.findByRole('region', { name: 'Plan ahead' })).toBeInTheDocument();
     // positive control: the shell is really there, so the absences below mean something
     expect(screen.queryAllByRole('navigation').length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByRole('button', { name: /USD/ })).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: /USD/ }).length).toBeGreaterThanOrEqual(1);
 
     expect(container.querySelector('form')).toBeNull();
     expect(container.querySelector('input[type="text"], input:not([type]), textarea')).toBeNull();
