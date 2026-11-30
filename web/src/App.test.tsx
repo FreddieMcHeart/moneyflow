@@ -20,12 +20,10 @@ function at(path: string) {
 }
 
 describe('App routes', () => {
-  // T3 builds Months and Transactions, T4 builds Plan and Categories (tasks.json)
-  it.each([
-    ['/categories', 'Coming in MF-10/T4'],
-  ])('%s shows the headline "%s"', (path, text) => {
-    at(path);
-    expect(screen.queryByRole('heading', { name: text })).toBeInTheDocument();
+  it('/categories renders the Categories screen, not the placeholder', async () => {
+    at('/categories');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Categories' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Coming in MF-10/T4' })).toBeNull();
   });
 
   it('/plan renders the Plan screen, not the placeholder', async () => {
