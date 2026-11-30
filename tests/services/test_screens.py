@@ -1,7 +1,7 @@
 """services/screens: one snapshot per request, one function per route (MF-10/T1, spec 3.1 and 3.2).
 
 The pure arithmetic is tested in tests/core/test_screens.py; here the seeded database goes in and the numbers
-come out through the real storage reads. Mock data only.
+come out through the real storage reads, on both backends (MF-10/T5). Mock data only.
 """
 
 import dataclasses
@@ -13,7 +13,7 @@ import pytest
 from moneyflow.core import screens as core
 from moneyflow.core.model import BuildRefused, LedgerEntry, PlanLine
 from moneyflow.services import screens
-from moneyflow.storage import db
+from moneyflow.storage import store
 from tests.core._builders import account, attribute_ruling, fx_rate, owner, tx
 
 TODAY = date(2026, 2, 10)
@@ -82,10 +82,10 @@ def _rates():
     return (fx_rate(1, "40"), fx_rate(1, "42", month=2), fx_rate(2, "99", month=2), fx_rate(1, "45", month=3))
 
 
-def seed(conn, *, plan=None, rates=None, ledger=None):
+def seed(store_conn, *, plan=None, rates=None, ledger=None):
     """Two cycles: 2026-01 closed (01-01..01-31), 2026-02 open from 02-01; today is 2026-02-10."""
-    db.replace_imported(
-        conn, owners=(owner(),),
+    store.replace_imported(
+        store_conn, owners=(owner(),),
         accounts=(dataclasses.replace(account("inc", role="income"), name="Salary"),
                   dataclasses.replace(account("acc1"), name="Card Main"),
                   dataclasses.replace(account("acc_usd", "USD"), name="Card USD")),
@@ -93,7 +93,7 @@ def seed(conn, *, plan=None, rates=None, ledger=None):
         rulings=(attribute_ruling("pay1", "2026-01"), attribute_ruling("pay2", "2026-02")),
         categories=CATEGORIES, people=(), fx_rates=_rates() if rates is None else rates,
         plan_lines=_plan() if plan is None else plan)
-    db.save_ledger(conn, _ledger() if ledger is None else ledger, summaries=(), built_for=TODAY)
+    store.save_ledger(store_conn, _ledger() if ledger is None else ledger, summaries=(), built_for=TODAY)
 
 
 def _cat(c):
@@ -108,20 +108,20 @@ def _ids(rows):
     return [r.transaction_id for r in rows]
 
 
-def _cycle(conn, month=None, view="UAH"):
-    return screens.cycle(conn, today=TODAY, month=month, view=view)
+def _cycle(store_conn, month=None, view="UAH"):
+    return screens.cycle(store_conn, today=TODAY, month=month, view=view)
 
 
-def _txs(conn, month=None, view="UAH", category=None, text=None):
-    return screens.transactions(conn, today=TODAY, month=month, view=view, category=category, text=text)
+def _txs(store_conn, month=None, view="UAH", category=None, text=None):
+    return screens.transactions(store_conn, today=TODAY, month=month, view=view, category=category, text=text)
 
 
 # ---------------------------------------------------------------- load and meta
 
 
-def test_load_reads_every_stored_table_into_one_snapshot(conn):
-    seed(conn)
-    data = screens.load(conn, today=TODAY)
+def test_load_reads_every_stored_table_into_one_snapshot(store_conn):
+    seed(store_conn)
+    data = screens.load(store_conn, today=TODAY)
     assert isinstance(data, core.Data)
     assert len(data.ledger) == 13 and len(data.plan_lines) == 10 and len(data.fx_rates) == 4
     assert sorted(data.transactions) == sorted(t.id for t in _facts())
@@ -132,23 +132,23 @@ def test_load_reads_every_stored_table_into_one_snapshot(conn):
     assert data.today == TODAY
 
 
-def test_meta_lists_months_newest_first_and_counts_every_unresolved_row(conn):
-    seed(conn)
-    assert screens.meta(conn, today=TODAY) == core.Meta(
+def test_meta_lists_months_newest_first_and_counts_every_unresolved_row(store_conn):
+    seed(store_conn)
+    assert screens.meta(store_conn, today=TODAY) == core.Meta(
         months=("2026-02", "2026-01"), open_month="2026-02", categories=CATEGORIES, to_review_count=3, today=TODAY)
 
 
-def test_meta_of_an_empty_store(conn):
-    assert screens.meta(conn, today=TODAY) == core.Meta(
+def test_meta_of_an_empty_store(store_conn):
+    assert screens.meta(store_conn, today=TODAY) == core.Meta(
         months=(), open_month=None, categories=(), to_review_count=0, today=TODAY)
 
 
-def test_every_request_reads_the_store_afresh(conn):
-    seed(conn)
-    assert screens.meta(conn, today=TODAY).to_review_count == 3
+def test_every_request_reads_the_store_afresh(store_conn):
+    seed(store_conn)
+    assert screens.meta(store_conn, today=TODAY).to_review_count == 3
     again = _ledger() + (_e("g2", None, None, "-1.00", 21, status="unresolved"),)
-    db.save_ledger(conn, again, summaries=(), built_for=TODAY)
-    assert screens.meta(conn, today=TODAY).to_review_count == 4
+    store.save_ledger(store_conn, again, summaries=(), built_for=TODAY)
+    assert screens.meta(store_conn, today=TODAY).to_review_count == 4
 
 
 @pytest.mark.parametrize("call", [
@@ -156,29 +156,29 @@ def test_every_request_reads_the_store_afresh(conn):
     lambda c: _txs(c, "2099-01"),
     lambda c: screens.categories(c, today=TODAY, month="2099-01", view="UAH"),
 ], ids=["cycle", "transactions", "categories"])
-def test_unknown_month_raises_no_such_month(conn, call):
-    seed(conn)
+def test_unknown_month_raises_no_such_month(store_conn, call):
+    seed(store_conn)
     with pytest.raises(screens.NoSuchMonth):
-        call(conn)
+        call(store_conn)
 
 
-def test_no_month_given_and_no_open_cycle_raises_no_such_month(conn):
+def test_no_month_given_and_no_open_cycle_raises_no_such_month(store_conn):
     with pytest.raises(screens.NoSuchMonth):
-        _cycle(conn)
+        _cycle(store_conn)
 
 
 # ---------------------------------------------------------------- This cycle
 
 
-def test_cycle_defaults_to_the_open_month(conn):
-    seed(conn)
-    assert _cycle(conn).headline == core.Headline(
+def test_cycle_defaults_to_the_open_month(store_conn):
+    seed(store_conn)
+    assert _cycle(store_conn).headline == core.Headline(
         "2026-02", date(2026, 2, 1), None, True, day=10, days_total=31, days_left=21)
 
 
-def test_cycle_named_closed_month_headline_and_stats(conn):
-    seed(conn)
-    screen = _cycle(conn, "2026-01")
+def test_cycle_named_closed_month_headline_and_stats(store_conn):
+    seed(store_conn)
+    screen = _cycle(store_conn, "2026-01")
     assert screen.headline == core.Headline(
         "2026-01", date(2026, 1, 1), date(2026, 1, 31), False, day=31, days_total=31, days_left=0)
     assert screen.stats == core.Stats(
@@ -186,16 +186,16 @@ def test_cycle_named_closed_month_headline_and_stats(conn):
         spent_pct_of_plan=93, left=D("49.50"), per_day_left=None)
 
 
-def test_cycle_stats_of_the_open_month(conn):
-    seed(conn)
-    assert _cycle(conn).stats == core.Stats(
+def test_cycle_stats_of_the_open_month(store_conn):
+    seed(store_conn)
+    assert _cycle(store_conn).stats == core.Stats(
         income=D("2000.00"), income_count=1, plan=D("1260.00"), plan_categories=3, spent=D("1050.25"),
         spent_pct_of_plan=83, left=D("209.75"), per_day_left=D("9.99"))
 
 
-def test_cycle_categories_by_spent_with_their_subcategories(conn):
-    seed(conn)
-    cats = _cycle(conn).categories
+def test_cycle_categories_by_spent_with_their_subcategories(store_conn):
+    seed(store_conn)
+    cats = _cycle(store_conn).categories
     assert [_cat(c) for c in cats] == [
         ("Rent", D("800.00"), D("800.00"), D("0.00"), "near", 1),
         ("Food", D("400.00"), D("250.25"), D("149.75"), "ok", 2),
@@ -205,31 +205,31 @@ def test_cycle_categories_by_spent_with_their_subcategories(conn):
         ("Cafe", D("100.00"), D("50.25"), D("49.75"), "ok", 1)]
 
 
-def test_cycle_pie_has_a_slice_per_category_that_spent(conn):
-    seed(conn)
-    assert _cycle(conn).pie == (core.PieSlice("Rent", D("800.00"), 76), core.PieSlice("Food", D("250.25"), 24))
+def test_cycle_pie_has_a_slice_per_category_that_spent(store_conn):
+    seed(store_conn)
+    assert _cycle(store_conn).pie == (core.PieSlice("Rent", D("800.00"), 76), core.PieSlice("Food", D("250.25"), 24))
 
 
-def test_cycle_coming_up_is_plan_left_largest_first(conn):
-    seed(conn)
-    assert [(c.category, c.subcategory, c.plan, c.spent, c.left) for c in _cycle(conn).coming_up] == [
+def test_cycle_coming_up_is_plan_left_largest_first(store_conn):
+    seed(store_conn)
+    assert [(c.category, c.subcategory, c.plan, c.spent, c.left) for c in _cycle(store_conn).coming_up] == [
         ("Food", "Groceries", D("300.00"), D("200.00"), D("100.00")),
         ("Transport", "Bus", D("60.00"), D("0"), D("60.00")),
         ("Food", "Cafe", D("100.00"), D("50.25"), D("49.75"))]
 
 
-def test_cycle_to_review_lists_unresolved_rows_of_every_currency_newest_first(conn):
-    seed(conn)
-    assert _cycle(conn).to_review == (
+def test_cycle_to_review_lists_unresolved_rows_of_every_currency_newest_first(store_conn):
+    seed(store_conn)
+    assert _cycle(store_conn).to_review == (
         core.TxRow("f7", 0, date(2026, 2, 8), "Mystery USD", "Card USD", None, None, D("-3.00"), "USD", None, None),
         core.TxRow("f4", 0, date(2026, 2, 5), "Mystery Feb", "Card Main", None, None, D("-75.00"), "UAH", D("-75.00"),
                    None))
-    assert _ids(_cycle(conn, "2026-01").to_review) == ["g1"]
+    assert _ids(_cycle(store_conn, "2026-01").to_review) == ["g1"]
 
 
-def test_cycle_usd_view_counts_only_dollar_rows(conn):
-    seed(conn)
-    screen = _cycle(conn, view="USD")
+def test_cycle_usd_view_counts_only_dollar_rows(store_conn):
+    seed(store_conn)
+    screen = _cycle(store_conn, view="USD")
     assert screen.stats == core.Stats(
         income=D("0"), income_count=0, plan=D("10.00"), plan_categories=1, spent=D("5.00"), spent_pct_of_plan=50,
         left=D("5.00"), per_day_left=D("0.24"))
@@ -237,57 +237,57 @@ def test_cycle_usd_view_counts_only_dollar_rows(conn):
     assert _ids(screen.to_review) == ["f7", "f4"]
 
 
-def test_cycle_all_view_sums_hryvnia_values_and_converts_plan_at_the_cycle_start_rate(conn):
-    seed(conn)
-    stats = _cycle(conn, view="ALL").stats
+def test_cycle_all_view_sums_hryvnia_values_and_converts_plan_at_the_cycle_start_rate(store_conn):
+    seed(store_conn)
+    stats = _cycle(store_conn, view="ALL").stats
     # spent 200 + 50.25 + 800 + 210 (the USD row's amount_uah); plan 1260 + 10 USD x 42 (the rate on 2026-02-01, not 99)
     assert (stats.spent, stats.plan, stats.left, stats.income) == (D("1260.25"), D("1680.00"), D("419.75"), D("2000.00"))
     assert (stats.spent_pct_of_plan, stats.per_day_left) == (75, D("19.99"))
 
 
-def test_cycle_all_view_uses_the_rate_of_each_cycles_own_start(conn):
-    seed(conn)
+def test_cycle_all_view_uses_the_rate_of_each_cycles_own_start(store_conn):
+    seed(store_conn)
     # 2026-01: plan 700 + 5 USD x 40 (the rate on 2026-01-01)
-    assert _cycle(conn, "2026-01", "ALL").stats.plan == D("900.00")
+    assert _cycle(store_conn, "2026-01", "ALL").stats.plan == D("900.00")
 
 
-def test_all_view_refuses_a_kept_row_not_converted_to_hryvnia(conn):
+def test_all_view_refuses_a_kept_row_not_converted_to_hryvnia(store_conn):
     ledger = _ledger() + (_e("f8", "Food", "Cafe", "-2.00", 9, 2, currency="USD", account_id="acc_usd", uah=None),)
-    seed(conn, ledger=ledger)
+    seed(store_conn, ledger=ledger)
     with pytest.raises(BuildRefused, match="not converted to UAH"):
-        _cycle(conn, view="ALL")
+        _cycle(store_conn, view="ALL")
 
 
-def test_all_view_refuses_a_usd_plan_line_with_no_official_rate_on_the_cycle_start(conn):
-    seed(conn, rates=(fx_rate(2, "99", month=2),))
+def test_all_view_refuses_a_usd_plan_line_with_no_official_rate_on_the_cycle_start(store_conn):
+    seed(store_conn, rates=(fx_rate(2, "99", month=2),))
     with pytest.raises(BuildRefused, match="no official rate"):
-        _cycle(conn, view="ALL")
+        _cycle(store_conn, view="ALL")
 
 
-def test_uah_view_needs_no_rate(conn):
-    seed(conn, rates=())
-    assert _cycle(conn).stats.plan == D("1260.00")
+def test_uah_view_needs_no_rate(store_conn):
+    seed(store_conn, rates=())
+    assert _cycle(store_conn).stats.plan == D("1260.00")
 
 
 # ---------------------------------------------------------------- Months
 
 
-def test_months_averages_cover_closed_cycles_only(conn):
-    seed(conn)
-    assert screens.months(conn, today=TODAY, view="UAH").averages == core.Averages(
+def test_months_averages_cover_closed_cycles_only(store_conn):
+    seed(store_conn)
+    assert screens.months(store_conn, today=TODAY, view="UAH").averages == core.Averages(
         income=D("1000.00"), plan=D("700.00"), spent=D("650.50"), balance=D("349.50"), cycles_counted=1)
 
 
-def test_months_overview_newest_first(conn):
-    seed(conn)
-    assert screens.months(conn, today=TODAY, view="UAH").overview == (
+def test_months_overview_newest_first(store_conn):
+    seed(store_conn)
+    assert screens.months(store_conn, today=TODAY, view="UAH").overview == (
         core.OverviewRow("2026-02", True, D("2000.00"), D("1260.00"), D("1050.25"), D("949.75"), 21),
         core.OverviewRow("2026-01", False, D("1000.00"), D("700.00"), D("650.50"), D("349.50"), 0))
 
 
-def test_months_history_has_a_row_per_category_and_a_cell_per_month(conn):
-    seed(conn)
-    history = screens.months(conn, today=TODAY, view="UAH").history
+def test_months_history_has_a_row_per_category_and_a_cell_per_month(store_conn):
+    seed(store_conn)
+    history = screens.months(store_conn, today=TODAY, view="UAH").history
     assert history.months == ("2026-01", "2026-02")
     assert [r.category for r in history.rows] == ["Food", "Rent", "Transport"]
     assert history.rows[0].cells == (
@@ -296,9 +296,9 @@ def test_months_history_has_a_row_per_category_and_a_cell_per_month(conn):
         core.HistoryCell("2026-01", D("0"), D("0"), 0), core.HistoryCell("2026-02", D("0"), D("60.00"), 0))
 
 
-def test_months_all_view(conn):
-    seed(conn)
-    screen = screens.months(conn, today=TODAY, view="ALL")
+def test_months_all_view(store_conn):
+    seed(store_conn)
+    screen = screens.months(store_conn, today=TODAY, view="ALL")
     assert screen.averages == core.Averages(
         income=D("1000.00"), plan=D("900.00"), spent=D("1070.50"), balance=D("-70.50"), cycles_counted=1)
     assert len(screen.overview) == 2 and len(screen.history.rows) == 3
@@ -313,9 +313,9 @@ def _groups(screen):
     return [(g.category, g.subcategory, g.count, g.total, _ids(g.rows)) for g in screen.groups if g.category != "Income"]
 
 
-def test_transactions_default_to_the_open_month_grouped_by_category_and_subcategory(conn):
-    seed(conn)
-    screen = _txs(conn)
+def test_transactions_default_to_the_open_month_grouped_by_category_and_subcategory(store_conn):
+    seed(store_conn)
+    screen = _txs(store_conn)
     assert screen.month == "2026-02"
     assert _groups(screen) == [
         ("Food", "Cafe", 1, D("50.25"), ["f2"]), ("Food", "Groceries", 1, D("200.00"), ["f1"]),
@@ -323,52 +323,52 @@ def test_transactions_default_to_the_open_month_grouped_by_category_and_subcateg
     assert _ids(screen.to_review) == ["f7", "f4"]
 
 
-def test_transactions_row_carries_account_name_and_mcc(conn):
-    seed(conn)
-    groups = _txs(conn).groups
+def test_transactions_row_carries_account_name_and_mcc(store_conn):
+    seed(store_conn)
+    groups = _txs(store_conn).groups
     assert len(groups) == 4 and len(groups[0].rows) == 1
     assert groups[0].rows[0] == core.TxRow("f2", 0, date(2026, 2, 4), "Latte Shop", "Card Main", "Food", "Cafe", D("-50.25"), "UAH",
                              D("-50.25"), "5812")
 
 
-def test_transactions_all_view_adds_the_dollar_rows_newest_first(conn):
-    seed(conn)
-    groups = _groups(_txs(conn, view="ALL"))
+def test_transactions_all_view_adds_the_dollar_rows_newest_first(store_conn):
+    seed(store_conn)
+    groups = _groups(_txs(store_conn, view="ALL"))
     assert len(groups) == 3
     assert groups[0] == ("Food", "Cafe", 2, D("260.25"), ["f6", "f2"])
 
 
-def test_transactions_usd_view_keeps_dollar_rows_only(conn):
-    seed(conn)
-    assert _groups(_txs(conn, view="USD")) == [("Food", "Cafe", 1, D("5.00"), ["f6"])]
+def test_transactions_usd_view_keeps_dollar_rows_only(store_conn):
+    seed(store_conn)
+    assert _groups(_txs(store_conn, view="USD")) == [("Food", "Cafe", 1, D("5.00"), ["f6"])]
 
 
-def test_transactions_named_month(conn):
-    seed(conn)
-    screen = _txs(conn, "2026-01")
+def test_transactions_named_month(store_conn):
+    seed(store_conn)
+    screen = _txs(store_conn, "2026-01")
     assert (screen.month, _ids(screen.to_review)) == ("2026-01", ["g1"])
     assert _groups(screen) == [("Food", "Groceries", 2, D("150.50"), ["j2", "j1"]), ("Rent", "Housing", 1, D("500.00"), ["j3"])]
 
 
 @pytest.mark.parametrize("text, ids", [("coffee", ["f1"]), ("LATTE", ["f2"]), ("shop", ["f2"]), ("nothing like it", [])])
-def test_transactions_text_is_a_case_insensitive_substring_of_description_and_comment(conn, text, ids):
-    seed(conn)
-    screen = _txs(conn, text=text)
+def test_transactions_text_is_a_case_insensitive_substring_of_description_and_comment(store_conn, text, ids):
+    seed(store_conn)
+    screen = _txs(store_conn, text=text)
     assert screen.month == "2026-02"
     assert [r for g in screen.groups for r in _ids(g.rows)] == ids
 
 
-def test_transactions_category_filter(conn):
-    seed(conn)
-    assert _groups(_txs(conn, category="Rent")) == [("Rent", "Housing", 1, D("800.00"), ["f3"])]
+def test_transactions_category_filter(store_conn):
+    seed(store_conn)
+    assert _groups(_txs(store_conn, category="Rent")) == [("Rent", "Housing", 1, D("800.00"), ["f3"])]
 
 
 # ---------------------------------------------------------------- Plan and Categories
 
 
-def test_plan_ahead_lists_months_after_the_open_one(conn):
-    seed(conn)
-    screen = screens.plan(conn, today=TODAY, view="UAH")
+def test_plan_ahead_lists_months_after_the_open_one(store_conn):
+    seed(store_conn)
+    screen = screens.plan(store_conn, today=TODAY, view="UAH")
     assert screen.months == ("2026-03",)
     assert [(c.category, c.cells) for c in screen.categories] == [("Food", (core.PlanCell("2026-03", D("310.00")),))]
     assert [(s.subcategory, s.cells) for s in screen.categories[0].subcategories] == [
@@ -376,22 +376,22 @@ def test_plan_ahead_lists_months_after_the_open_one(conn):
     assert screen.total == (core.PlanCell("2026-03", D("310.00")),)
 
 
-def test_plan_ahead_all_view_converts_at_the_rate_on_the_first_of_a_month_with_no_cycle(conn):
-    seed(conn)
-    assert screens.plan(conn, today=TODAY, view="ALL").total == (core.PlanCell("2026-03", D("490.00")),)  # 310 + 4 x 45
+def test_plan_ahead_all_view_converts_at_the_rate_on_the_first_of_a_month_with_no_cycle(store_conn):
+    seed(store_conn)
+    assert screens.plan(store_conn, today=TODAY, view="ALL").total == (core.PlanCell("2026-03", D("490.00")),)  # 310 + 4 x 45
 
 
-def test_plan_ahead_with_no_later_month_shows_the_latest_plan_month(conn):
-    seed(conn, plan=tuple(p for p in _plan() if p.budget_month != "2026-03"))
-    screen = screens.plan(conn, today=TODAY, view="UAH")
+def test_plan_ahead_with_no_later_month_shows_the_latest_plan_month(store_conn):
+    seed(store_conn, plan=tuple(p for p in _plan() if p.budget_month != "2026-03"))
+    screen = screens.plan(store_conn, today=TODAY, view="UAH")
     assert screen.months == ("2026-02",)
     assert screen.total == (core.PlanCell("2026-02", D("1260.00")),)
     assert [c.category for c in screen.categories] == ["Food", "Rent", "Transport"]
 
 
-def test_categories_of_the_open_month_by_name(conn):
-    seed(conn)
-    screen = screens.categories(conn, today=TODAY, month=None, view="UAH")
+def test_categories_of_the_open_month_by_name(store_conn):
+    seed(store_conn)
+    screen = screens.categories(store_conn, today=TODAY, month=None, view="UAH")
     assert screen.month == "2026-02"
     assert [(c.category, c.subcategory_count, c.spent, c.plan, c.count) for c in screen.categories] == [
         ("Food", 2, D("250.25"), D("400.00"), 2), ("Rent", 1, D("800.00"), D("800.00"), 1),
@@ -400,23 +400,23 @@ def test_categories_of_the_open_month_by_name(conn):
         ("Cafe", D("50.25"), D("100.00"), 1), ("Groceries", D("200.00"), D("300.00"), 1)]
 
 
-def test_categories_all_view_and_named_month(conn):
-    seed(conn)
-    all_view = screens.categories(conn, today=TODAY, month="2026-02", view="ALL")
+def test_categories_all_view_and_named_month(store_conn):
+    seed(store_conn)
+    all_view = screens.categories(store_conn, today=TODAY, month="2026-02", view="ALL")
     assert [c.category for c in all_view.categories] == ["Food", "Rent", "Transport"]
     food = all_view.categories[0]
     assert (food.spent, food.plan, food.count) == (D("460.25"), D("820.00"), 3)
-    jan = screens.categories(conn, today=TODAY, month="2026-01", view="UAH")
+    jan = screens.categories(store_conn, today=TODAY, month="2026-01", view="UAH")
     assert (jan.month, [c.category for c in jan.categories]) == ("2026-01", ["Food", "Rent"])
     assert jan.categories[0].spent == D("150.50")
 
 
-def test_one_spent_figure_on_every_screen(conn):
-    seed(conn)
+def test_one_spent_figure_on_every_screen(store_conn):
+    seed(store_conn)
     spent = D("1050.25")
-    months = screens.months(conn, today=TODAY, view="UAH")
-    cats = screens.categories(conn, today=TODAY, month=None, view="UAH")
-    txs = _txs(conn)
+    months = screens.months(store_conn, today=TODAY, view="UAH")
+    cats = screens.categories(store_conn, today=TODAY, month=None, view="UAH")
+    txs = _txs(store_conn)
     assert len(months.overview) == 2
-    assert _cycle(conn).stats.spent == months.overview[0].spent == sum(c.spent for c in cats.categories) == spent
+    assert _cycle(store_conn).stats.spent == months.overview[0].spent == sum(c.spent for c in cats.categories) == spent
     assert sum(g.total for g in txs.groups if g.category != "Income") == spent

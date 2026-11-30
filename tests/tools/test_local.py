@@ -43,14 +43,21 @@ def _kinds(runner):
         if cmd[-2:] == ["compose", "version"]:
             continue
         joined = " ".join(cmd)
-        out.append("compose" if "compose" in cmd else "alembic" if "alembic" in joined else "migrate" if "moneyflow migrate" in joined else "import" if "tools.import_old" in joined else "metabase" if "tools.metabase" in joined else "rebuild")
+        out.append("serve" if "uvicorn" in joined else "build" if cmd[-2:] == ["run", "build"] else "compose" if "compose" in cmd else "alembic" if "alembic" in joined else "migrate" if "moneyflow migrate" in joined else "import" if "tools.import_old" in joined else "metabase" if "tools.metabase" in joined else "rebuild")
     return out
+
+
+def _built_root(tmp_path):
+    root = _root(tmp_path)
+    (root / "web" / "node_modules").mkdir(parents=True)  # so `up` does not add an npm ci call
+    return root
 
 
 def test_up_runs_steps_in_order(tmp_path):
     r, lines = Runner(), []
-    assert local.up(_root(tmp_path), r, which=_which("docker"), out=lines.append) == 0
-    assert _kinds(r) == ["compose", "alembic", "migrate", "import", "rebuild", "import", "rebuild", "metabase"]
+    assert local.up(_built_root(tmp_path), r, which=_which("docker"), out=lines.append) == 0
+    assert _kinds(r) == ["compose", "alembic", "migrate", "import", "rebuild", "import", "rebuild", "metabase",
+                         "build", "serve"]
     assert "docker" == r.calls[0][0][0]
 
 
@@ -60,10 +67,13 @@ def test_up_runs_steps_in_order(tmp_path):
     (3, ["compose", "alembic", "migrate"]),
     (4, ["compose", "alembic", "migrate", "import"]),
     (6, ["compose", "alembic", "migrate", "import", "rebuild", "import"]),
+    (8, ["compose", "alembic", "migrate", "import", "rebuild", "import", "rebuild", "metabase"]),
+    (9, ["compose", "alembic", "migrate", "import", "rebuild", "import", "rebuild", "metabase", "build"]),
+    (10, ["compose", "alembic", "migrate", "import", "rebuild", "import", "rebuild", "metabase", "build", "serve"]),
 ])
 def test_up_stops_at_first_non_zero(tmp_path, fail_at, expected):
     r = Runner(fail_at=fail_at)
-    assert local.up(_root(tmp_path), r, which=_which("docker"), out=lambda s: None) == 7
+    assert local.up(_built_root(tmp_path), r, which=_which("docker"), out=lambda s: None) == 7
     assert _kinds(r) == expected
 
 
@@ -301,7 +311,7 @@ def test_web_builds_the_ui_then_serves_it_with_the_api_on_the_port_vite_proxies_
     serve, env = r.calls[2]
     assert serve[1:] == ["-m", "uvicorn", "--factory", "moneyflow.api.web:create_app",
                          "--host", "127.0.0.1", "--port", local.WEB_PORT]
-    assert env == {"MONEYFLOW_DATABASE_URL": local_url(read_env(root / ".env"))}
+    assert env == {"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env"))}
     assert len(r.calls) == 3
     assert f"127.0.0.1:{local.WEB_PORT}" in (local.ROOT / "web" / "vite.config.ts").read_text()
 
@@ -330,3 +340,22 @@ def test_web_stops_at_first_non_zero(tmp_path):
     r = Runner(fail_at=1)
     assert local.main(["web"], root=_root(tmp_path), runner=r) == 7
     assert [c for c, _ in r.calls] == [WEB_CI]
+
+
+def test_web_serves_on_the_mongo_url_not_the_postgres_one(tmp_path):
+    root, r = _root(tmp_path), Runner()
+    assert local.web(root, r, out=lambda s: None) == 0
+    env = read_env(root / ".env")
+    serve_env = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
+    assert serve_env == [{"MONEYFLOW_DATABASE_URL": local.mongo_url(env)}]
+    assert serve_env[0]["MONEYFLOW_DATABASE_URL"] != local_url(env)
+
+
+def test_up_ends_with_the_ui_build_and_the_serve_on_the_mongo_url(tmp_path):
+    root, r = _built_root(tmp_path), Runner()
+    assert local.up(root, r, which=_which("docker"), out=lambda s: None) == 0
+    assert _kinds(r)[-3:] == ["metabase", "build", "serve"]
+    assert r.calls[-2][0] == ["npm", "--prefix", "web", "run", "build"]
+    serve_cmd, serve_env = r.calls[-1]
+    assert "moneyflow.api.web:create_app" in serve_cmd
+    assert serve_env == {"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env"))}

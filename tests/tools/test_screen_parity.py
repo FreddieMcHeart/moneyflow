@@ -17,7 +17,7 @@ from decimal import Decimal as D
 import pytest
 
 from moneyflow.core.model import LedgerEntry, PlanLine
-from moneyflow.storage import db
+from moneyflow.storage import db, store
 from tests.core._builders import account, attribute_ruling, fx_rate, owner, tx
 from tools.screen_parity import __main__ as parity
 from tools.screen_parity import sql
@@ -212,8 +212,49 @@ def test_main_exits_1_when_a_non_info_check_differs(conn, db_url, monkeypatch, c
     assert differing and all(row.startswith("card.plan_ahead ") for row in differing)
 
 
-def test_compare_url_is_accepted_but_not_implemented_until_t5(capsys):
-    code = parity.main(["--database-url", "postgresql://nobody@127.0.0.1:1/none", "--compare-url", "mongodb://x/y"])
-    seen = capsys.readouterr()
-    assert code == 2
-    assert "not implemented until MF-10/T5" in seen.out + seen.err
+# ---------------------------------------------------------------- --compare-url (MF-10/T5)
+
+
+def _seed_via_store(target):
+    store.replace_imported(
+        target, owners=(owner(),),
+        accounts=(dataclasses.replace(account("inc", role="income"), name="Salary"),
+                  dataclasses.replace(account("acc1"), name="Card Main"),
+                  dataclasses.replace(account("acc_usd", "USD"), name="Card USD"),
+                  dataclasses.replace(account("inc_usd", "USD", role="income"), name="Salary USD")),
+        transactions=_facts(), rules=(),
+        rulings=(attribute_ruling("pay1", "2026-01"), attribute_ruling("pay2", "2026-02"),
+                 attribute_ruling("usdpay", "2026-02")),
+        categories=("Food", "Income", "Rent"), people=(),
+        fx_rates=(fx_rate(1, "40"), fx_rate(1, "42", month=2), fx_rate(1, "45", month=3)), plan_lines=_plan())
+
+
+def _changed_ledger():
+    return tuple(dataclasses.replace(e, amount=D("-121.50"), amount_uah=D("-121.50")) if e.transaction_id == "j1" else e
+                 for e in _ledger())
+
+
+def test_compare_url_on_the_same_seed_in_both_stores_exits_0_and_prints_counts_only(
+        conn, mongo_conn, db_url, mongo_db_url, capsys):
+    for target in (conn, mongo_conn):
+        _seed_via_store(target)
+        store.save_ledger(target, _ledger(), summaries=(), built_for=TODAY)
+    assert parity.main(["--database-url", db_url, "--compare-url", mongo_db_url]) == 0
+    out = capsys.readouterr().out
+    assert [row for row in out.splitlines() if "differ 0" in row]
+    assert not [row for row in out.splitlines() if re.search(r"differ [1-9]", row)]
+    for forbidden in ("Food", "Rent", "Groceries", "120.50", "pay1", "j1", "Salary", "Card Main"):
+        assert forbidden not in out
+
+
+def test_compare_url_exits_1_when_one_mongo_ledger_row_has_another_amount(
+        conn, mongo_conn, db_url, mongo_db_url, capsys):
+    for target in (conn, mongo_conn):
+        _seed_via_store(target)
+    store.save_ledger(conn, _ledger(), summaries=(), built_for=TODAY)
+    store.save_ledger(mongo_conn, _changed_ledger(), summaries=(), built_for=TODAY)
+    assert parity.main(["--database-url", db_url, "--compare-url", mongo_db_url]) == 1
+    out = capsys.readouterr().out
+    assert re.search(r"differ [1-9]", out)
+    for forbidden in ("Food", "Rent", "Groceries", "120.50", "121.50", "pay1", "j1", "Salary", "Card Main"):
+        assert forbidden not in out
