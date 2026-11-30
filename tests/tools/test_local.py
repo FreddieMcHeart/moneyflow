@@ -359,3 +359,22 @@ def test_up_ends_with_the_ui_build_and_the_serve_on_the_mongo_url(tmp_path):
     serve_cmd, serve_env = r.calls[-1]
     assert "moneyflow.api.web:create_app" in serve_cmd
     assert serve_env == {"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env"))}
+
+
+# ---------------------------------------------------------------- red tests for the T5 review findings
+
+
+def test_up_serves_on_the_environment_mongo_url_not_the_env_file_one(tmp_path):
+    root, r = _built_root(tmp_path), Runner()
+    override = "mongodb://override.invalid:9/x"
+    assert local.up(root, r, which=_which("docker"), environ={"MF_MONGO_URL": override}, out=lambda s: None) == 0
+    serve = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
+    assert [e["MONEYFLOW_DATABASE_URL"] for e in serve] == [override]
+
+
+def test_web_serves_on_the_environment_mongo_url_when_given(tmp_path):
+    root, r = _built_root(tmp_path), Runner()
+    override = "mongodb://override.invalid:9/x"
+    assert local.web(root, r, environ={"MF_MONGO_URL": override}, out=lambda s: None) == 0
+    serve = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
+    assert [e["MONEYFLOW_DATABASE_URL"] for e in serve] == [override]

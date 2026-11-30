@@ -258,3 +258,72 @@ def test_compare_url_exits_1_when_one_mongo_ledger_row_has_another_amount(
     assert re.search(r"differ [1-9]", out)
     for forbidden in ("Food", "Rent", "Groceries", "120.50", "121.50", "pay1", "j1", "Salary", "Card Main"):
         assert forbidden not in out
+
+
+# ---------------------------------------------------------------- red tests for the T5 review findings (compare_stores)
+
+
+@dataclasses.dataclass(frozen=True)
+class _Meta:
+    months: tuple
+
+
+def _stub_services(monkeypatch, left, right, left_months, right_months, calls):
+    def meta(target, today):
+        months = left_months if target is left else right_months
+        if months is None:
+            raise RuntimeError("down")
+        return _Meta(months)
+
+    def recorder(name):
+        def fn(target, today, **kw):
+            if "month" in kw:
+                calls.append((name, kw["month"], target is left))
+            return name
+        return fn
+
+    monkeypatch.setattr(parity.service, "meta", meta)
+    for name in ("months", "plan", "cycle", "transactions", "categories"):
+        monkeypatch.setattr(parity.service, name, recorder(name))
+
+
+def test_compare_stores_counts_a_difference_when_meta_raises_on_both_stores():
+    result = parity.compare_stores(object(), object(), date(2026, 1, 15))
+    assert sum(differ for _, differ in result.values()) >= 1
+
+
+def test_compare_stores_compares_a_month_only_the_right_store_has(monkeypatch):
+    left, right, calls = object(), object(), []
+    _stub_services(monkeypatch, left, right, ("2026-01",), ("2026-01", "2026-02"), calls)
+    parity.compare_stores(left, right, date(2026, 2, 15))
+    assert ("cycle", "2026-02", True) in calls
+
+
+def test_compare_stores_uses_the_union_of_both_stores_months(monkeypatch):
+    left, right, calls = object(), object(), []
+    _stub_services(monkeypatch, left, right, ("2026-01",), ("2026-02",), calls)
+    parity.compare_stores(left, right, date(2026, 2, 15))
+    assert {m for name, m, _ in calls if name == "cycle"} == {"2026-01", "2026-02"}
+
+
+def test_outcome_tells_two_errors_of_one_class_apart():
+    def boom(message):
+        def call():
+            raise ValueError(message)
+        return call
+    assert parity._outcome(boom("a")) != parity._outcome(boom("b"))
+
+
+def test_differing_error_messages_count_as_a_difference_and_are_never_printed(monkeypatch, capsys):
+    left, right = object(), object()
+
+    def months(target, today, view):
+        raise ValueError("secret-left" if target is left else "secret-right")
+
+    monkeypatch.setattr(parity.service, "meta", lambda target, today: _Meta(()))
+    monkeypatch.setattr(parity.service, "months", months)
+    monkeypatch.setattr(parity.service, "plan", lambda target, today, view: "same")
+    counts = parity.compare_stores(left, right, date(2026, 2, 15))
+    assert parity._compare_report(counts) >= 1
+    out = capsys.readouterr().out
+    assert "secret" not in out
