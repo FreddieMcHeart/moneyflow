@@ -158,7 +158,7 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
     out(f"postgres: {local_url(env, mask=True)}")
     out(f"mongodb: {mongo_url(env, mask=True)}")
     out(f"metabase: http://localhost:{env.get('MF_MB_PORT', '3000')}")
-    return 0
+    return web(root, runner, out=out)
 
 
 def refresh(root: Path, runner: Runner, *, environ: dict[str, str] | None = None, out=print) -> int:
@@ -243,7 +243,7 @@ def _npm(*args: str) -> list[str]:
 
 def web(root: Path, runner: Runner, *, mock: bool = False, out=print) -> int:
     """`mock`: the Vite dev server on fake data, no database. Otherwise build the UI and serve it together with the
-    JSON API on one port, over the local Postgres from .env. `npm ci` runs only when web/node_modules is missing."""
+    JSON API on one port, over the local MongoDB from .env. `npm ci` runs only when web/node_modules is missing."""
     env: dict[str, str] = {}
     if not mock:
         try:
@@ -258,7 +258,7 @@ def web(root: Path, runner: Runner, *, mock: bool = False, out=print) -> int:
     else:
         serve = _py("uvicorn", "--factory", "moneyflow.api.web:create_app", "--host", "127.0.0.1", "--port", WEB_PORT)
         steps += [lambda: runner(_npm("run", "build")),
-                  lambda: runner(serve, env={"MONEYFLOW_DATABASE_URL": local_url(env)})]
+                  lambda: runner(serve, env={"MONEYFLOW_DATABASE_URL": mongo_url(env)})]
     for step in steps:
         if code := step():
             return code
@@ -272,11 +272,11 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner
 
     parser = argparse.ArgumentParser(prog="local.sh", description="Local Postgres, MongoDB and Metabase environment")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("up", help="start containers, migrate, import and rebuild both stores, provision Metabase")
+    sub.add_parser("up", help="start containers, migrate, import and rebuild both stores, provision Metabase, build the UI and serve the app on MongoDB")
     sub.add_parser("refresh", help="import and rebuild Postgres and MongoDB only")
     sub.add_parser("stop", help="stop the containers")
     sub.add_parser("status", help="containers, revision, row counts, MongoDB collection counts, built_for, Metabase health")
-    sub.add_parser("web", help="run the web UI on the local Postgres; --mock runs it on fake data, no database").add_argument(
+    sub.add_parser("web", help="build and serve the app on the local MongoDB; --mock runs it on fake data, no database").add_argument(
         "--mock", action="store_true", help="fake data from web/src/mocks, no database, no .env needed")
     args = parser.parse_args(argv)
 

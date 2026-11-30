@@ -6,7 +6,7 @@ from types import ModuleType
 
 import psycopg
 
-from moneyflow.core.model import Inputs, Ledger
+from moneyflow.core.model import Inputs, Ledger, PlanLine
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import db, mongo
 from moneyflow.storage.db import Counts, ImportCollision
@@ -57,6 +57,10 @@ def counts(conn) -> dict[str, int]:
 
 def load_inputs(conn, *, today: date) -> Inputs:
     return _module(conn).load_inputs(conn, today=today)
+
+
+def load_plan_lines(conn) -> tuple[PlanLine, ...]:
+    return _module(conn).load_plan_lines(conn)
 
 
 def find_transactions(conn, **kw) -> list[dict]:

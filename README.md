@@ -33,11 +33,23 @@ uv run python -m moneyflow rebuild --db "$MONEYFLOW_DATABASE_URL"
 uv run python -m moneyflow mcp --db "$MONEYFLOW_DATABASE_URL"
 ```
 
-## Run the web UI locally
+## Run the app locally
 
-Needs Node 22 with npm, and uv. Run from the repo root.
+Needs Node 22 with npm, uv, and Docker or Podman. Run from the repo root.
 
-Fake data, no database and no `.env` needed:
+```
+./local.sh up
+```
+
+It brings up Postgres, MongoDB and Metabase, imports both stores, builds the UI and serves the app on `http://127.0.0.1:8765` over MongoDB (see "Local environment" below). The database URL comes from `.env`, so there is no password to type. `Ctrl+C` stops it.
+
+To serve again without the import:
+
+```
+./local.sh web
+```
+
+For fake data, with no database and no `.env`:
 
 ```
 ./local.sh web --mock
@@ -45,15 +57,7 @@ Fake data, no database and no `.env` needed:
 
 Open the URL Vite prints (`http://localhost:5173` by default).
 
-Real data from `moneyflow_dev` (run `./local.sh up` once first, see "Local environment" below):
-
-```
-./local.sh web
-```
-
-It builds the UI into `web/dist` and serves it together with the JSON API on `http://127.0.0.1:8765`. The database URL comes from `.env`, so there is no password to type. `Ctrl+C` stops it.
-
-Both commands run `npm ci` in `web/` first when `web/node_modules` is missing.
+Both `up` and `web` run `npm ci` in `web/` first when `web/node_modules` is missing.
 
 ## Local environment
 
@@ -67,7 +71,7 @@ cp .env.example .env     # optional: `./local.sh up` creates .env with random pa
 ```
 
 1. In `.env`, set `MF_OLD_REPO` to the path of the old repo (it is only read, never copied or changed). local.sh refuses to run without it.
-2. `./local.sh up` starts the containers, migrates both stores, imports and rebuilds into Postgres and MongoDB, and provisions Metabase. Run it again at any time: the import is incremental and prints inserted / updated / deleted / unchanged counts per table.
+2. `./local.sh up` starts the containers, migrates both stores, imports and rebuilds into Postgres and MongoDB, provisions Metabase, builds the UI and serves the app on MongoDB. Run it again at any time: the import is incremental and prints inserted / updated / deleted / unchanged counts per table.
 
 | Command | What it does |
 |---|---|
