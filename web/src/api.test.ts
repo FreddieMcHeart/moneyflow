@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getCycle, getMeta, getMonths, getTransactions } from './api'
+import { ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions } from './api'
 import type { MonthsScreen, TransactionsScreen } from './api'
 import cycleAll from './mocks/cycle.ALL.json'
 import cycleUah from './mocks/cycle.json'
@@ -190,6 +190,60 @@ describe('VITE_MOCK', () => {
     vi.stubEnv('VITE_MOCK', '1')
     const fetchMock = stubFetch(okResponse({}))
     await expect(getMeta()).resolves.toEqual(meta)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+const planMocks = import.meta.glob('./mocks/plan*.json', { eager: true, import: 'default' })
+const catMocks = import.meta.glob('./mocks/categories*.json', { eager: true, import: 'default' })
+
+describe('getPlan', () => {
+  it('sends currency as a query param', async () => {
+    const fetchMock = stubFetch(okResponse({ months: [], categories: [], total: [] }))
+    await getPlan('USD').catch(() => undefined)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const url = calledUrl(fetchMock)
+    expect(url.pathname).toBe('/api/plan')
+    expect(url.searchParams.get('currency')).toBe('USD')
+  })
+})
+
+describe('getCategories', () => {
+  it('sends month and currency as query params', async () => {
+    const fetchMock = stubFetch(okResponse({ month: '2099-01', categories: [] }))
+    await getCategories({ month: '2099-01', currency: 'USD' }).catch(() => undefined)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const url = calledUrl(fetchMock)
+    expect(url.pathname).toBe('/api/categories')
+    expect(url.searchParams.get('month')).toBe('2099-01')
+    expect(url.searchParams.get('currency')).toBe('USD')
+  })
+})
+
+describe('VITE_MOCK plan and categories', () => {
+  it.each([
+    ['UAH', './mocks/plan.json'],
+    ['USD', './mocks/plan.USD.json'],
+    ['ALL', './mocks/plan.ALL.json'],
+  ] as const)('answers getPlan for %s from the mock file without fetch', async (currency, path) => {
+    vi.stubEnv('VITE_MOCK', '1')
+    const fetchMock = stubFetch(okResponse({}))
+    const expected = planMocks[path]
+    expect(expected).toBeDefined()
+    await expect(getPlan(currency)).resolves.toEqual(expected)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['UAH', './mocks/categories.json'],
+    ['USD', './mocks/categories.USD.json'],
+    ['ALL', './mocks/categories.ALL.json'],
+  ] as const)('answers getCategories for %s from the mock file without fetch', async (currency, path) => {
+    vi.stubEnv('VITE_MOCK', '1')
+    const fetchMock = stubFetch(okResponse({}))
+    const expected = catMocks[path]
+    expect(expected).toBeDefined()
+    await expect(getCategories({ month: '2099-01', currency })).resolves.toEqual(expected)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

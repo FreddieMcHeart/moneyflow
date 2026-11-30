@@ -1,0 +1,543 @@
+{
+  "months": [
+    "2099-01",
+    "2099-02",
+    "2099-03",
+    "2099-04",
+    "2099-05",
+    "2099-06"
+  ],
+  "categories": [
+    {
+      "category": "Eating out",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "85.37"
+        },
+        {
+          "month": "2099-02",
+          "amount": "89.63"
+        },
+        {
+          "month": "2099-03",
+          "amount": "93.90"
+        },
+        {
+          "month": "2099-04",
+          "amount": "85.37"
+        },
+        {
+          "month": "2099-05",
+          "amount": "89.63"
+        },
+        {
+          "month": "2099-06",
+          "amount": "93.90"
+        }
+      ],
+      "subcategories": []
+    },
+    {
+      "category": "Food",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "294.51"
+        },
+        {
+          "month": "2099-02",
+          "amount": "308.54"
+        },
+        {
+          "month": "2099-03",
+          "amount": "280.49"
+        },
+        {
+          "month": "2099-04",
+          "amount": "294.51"
+        },
+        {
+          "month": "2099-05",
+          "amount": "308.54"
+        },
+        {
+          "month": "2099-06",
+          "amount": "280.49"
+        }
+      ],
+      "subcategories": [
+        {
+          "subcategory": "Groceries",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "230.49"
+            },
+            {
+              "month": "2099-02",
+              "amount": "241.46"
+            },
+            {
+              "month": "2099-03",
+              "amount": "219.51"
+            },
+            {
+              "month": "2099-04",
+              "amount": "230.49"
+            },
+            {
+              "month": "2099-05",
+              "amount": "241.46"
+            },
+            {
+              "month": "2099-06",
+              "amount": "219.51"
+            }
+          ]
+        },
+        {
+          "subcategory": "Markets",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "64.02"
+            },
+            {
+              "month": "2099-02",
+              "amount": "67.07"
+            },
+            {
+              "month": "2099-03",
+              "amount": "60.98"
+            },
+            {
+              "month": "2099-04",
+              "amount": "64.02"
+            },
+            {
+              "month": "2099-05",
+              "amount": "67.07"
+            },
+            {
+              "month": "2099-06",
+              "amount": "60.98"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "category": "Fun",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "32.20"
+        },
+        {
+          "month": "2099-02",
+          "amount": "29.27"
+        },
+        {
+          "month": "2099-03",
+          "amount": "30.73"
+        },
+        {
+          "month": "2099-04",
+          "amount": "32.20"
+        },
+        {
+          "month": "2099-05",
+          "amount": "29.27"
+        },
+        {
+          "month": "2099-06",
+          "amount": "30.73"
+        }
+      ],
+      "subcategories": [
+        {
+          "subcategory": "Cinema",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "18.78"
+            },
+            {
+              "month": "2099-02",
+              "amount": "17.07"
+            },
+            {
+              "month": "2099-03",
+              "amount": "17.93"
+            },
+            {
+              "month": "2099-04",
+              "amount": "18.78"
+            },
+            {
+              "month": "2099-05",
+              "amount": "17.07"
+            },
+            {
+              "month": "2099-06",
+              "amount": "17.93"
+            }
+          ]
+        },
+        {
+          "subcategory": "Games",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "13.41"
+            },
+            {
+              "month": "2099-02",
+              "amount": "12.20"
+            },
+            {
+              "month": "2099-03",
+              "amount": "12.80"
+            },
+            {
+              "month": "2099-04",
+              "amount": "13.41"
+            },
+            {
+              "month": "2099-05",
+              "amount": "12.20"
+            },
+            {
+              "month": "2099-06",
+              "amount": "12.80"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "category": "Health",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "65.85"
+        },
+        {
+          "month": "2099-02",
+          "amount": "69.15"
+        },
+        {
+          "month": "2099-03",
+          "amount": "72.44"
+        },
+        {
+          "month": "2099-04",
+          "amount": "65.85"
+        },
+        {
+          "month": "2099-05",
+          "amount": "69.15"
+        },
+        {
+          "month": "2099-06",
+          "amount": "72.44"
+        }
+      ],
+      "subcategories": [
+        {
+          "subcategory": "Pharmacy",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "21.95"
+            },
+            {
+              "month": "2099-02",
+              "amount": "23.05"
+            },
+            {
+              "month": "2099-03",
+              "amount": "24.15"
+            },
+            {
+              "month": "2099-04",
+              "amount": "21.95"
+            },
+            {
+              "month": "2099-05",
+              "amount": "23.05"
+            },
+            {
+              "month": "2099-06",
+              "amount": "24.15"
+            }
+          ]
+        },
+        {
+          "subcategory": "Clinic",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "43.90"
+            },
+            {
+              "month": "2099-02",
+              "amount": "46.10"
+            },
+            {
+              "month": "2099-03",
+              "amount": "48.29"
+            },
+            {
+              "month": "2099-04",
+              "amount": "43.90"
+            },
+            {
+              "month": "2099-05",
+              "amount": "46.10"
+            },
+            {
+              "month": "2099-06",
+              "amount": "48.29"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "category": "Kids",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "153.66"
+        },
+        {
+          "month": "2099-02",
+          "amount": "160.98"
+        },
+        {
+          "month": "2099-03",
+          "amount": "146.34"
+        },
+        {
+          "month": "2099-04",
+          "amount": "153.66"
+        },
+        {
+          "month": "2099-05",
+          "amount": "160.98"
+        },
+        {
+          "month": "2099-06",
+          "amount": "146.34"
+        }
+      ],
+      "subcategories": []
+    },
+    {
+      "category": "Rent",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "482.93"
+        },
+        {
+          "month": "2099-02",
+          "amount": "439.02"
+        },
+        {
+          "month": "2099-03",
+          "amount": "460.98"
+        },
+        {
+          "month": "2099-04",
+          "amount": "482.93"
+        },
+        {
+          "month": "2099-05",
+          "amount": "439.02"
+        },
+        {
+          "month": "2099-06",
+          "amount": "460.98"
+        }
+      ],
+      "subcategories": []
+    },
+    {
+      "category": "Subscriptions",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "26.83"
+        },
+        {
+          "month": "2099-02",
+          "amount": "28.17"
+        },
+        {
+          "month": "2099-03",
+          "amount": "29.51"
+        },
+        {
+          "month": "2099-04",
+          "amount": "26.83"
+        },
+        {
+          "month": "2099-05",
+          "amount": "28.17"
+        },
+        {
+          "month": "2099-06",
+          "amount": "29.51"
+        }
+      ],
+      "subcategories": []
+    },
+    {
+      "category": "Transport",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "122.93"
+        },
+        {
+          "month": "2099-02",
+          "amount": "128.78"
+        },
+        {
+          "month": "2099-03",
+          "amount": "117.07"
+        },
+        {
+          "month": "2099-04",
+          "amount": "122.93"
+        },
+        {
+          "month": "2099-05",
+          "amount": "128.78"
+        },
+        {
+          "month": "2099-06",
+          "amount": "117.07"
+        }
+      ],
+      "subcategories": [
+        {
+          "subcategory": "Fuel",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "76.83"
+            },
+            {
+              "month": "2099-02",
+              "amount": "80.49"
+            },
+            {
+              "month": "2099-03",
+              "amount": "73.17"
+            },
+            {
+              "month": "2099-04",
+              "amount": "76.83"
+            },
+            {
+              "month": "2099-05",
+              "amount": "80.49"
+            },
+            {
+              "month": "2099-06",
+              "amount": "73.17"
+            }
+          ]
+        },
+        {
+          "subcategory": "Taxi",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "30.73"
+            },
+            {
+              "month": "2099-02",
+              "amount": "32.20"
+            },
+            {
+              "month": "2099-03",
+              "amount": "29.27"
+            },
+            {
+              "month": "2099-04",
+              "amount": "30.73"
+            },
+            {
+              "month": "2099-05",
+              "amount": "32.20"
+            },
+            {
+              "month": "2099-06",
+              "amount": "29.27"
+            }
+          ]
+        },
+        {
+          "subcategory": "Transit",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "15.37"
+            },
+            {
+              "month": "2099-02",
+              "amount": "16.10"
+            },
+            {
+              "month": "2099-03",
+              "amount": "14.63"
+            },
+            {
+              "month": "2099-04",
+              "amount": "15.37"
+            },
+            {
+              "month": "2099-05",
+              "amount": "16.10"
+            },
+            {
+              "month": "2099-06",
+              "amount": "14.63"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "total": [
+    {
+      "month": "2099-01",
+      "amount": "1264.27"
+    },
+    {
+      "month": "2099-02",
+      "amount": "1253.54"
+    },
+    {
+      "month": "2099-03",
+      "amount": "1231.46"
+    },
+    {
+      "month": "2099-04",
+      "amount": "1264.27"
+    },
+    {
+      "month": "2099-05",
+      "amount": "1253.54"
+    },
+    {
+      "month": "2099-06",
+      "amount": "1231.46"
+    }
+  ]
+}

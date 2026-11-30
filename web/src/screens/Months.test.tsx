@@ -241,3 +241,15 @@ describe('MonthsScreen ≈ on plan figures', () => {
     expect(document.body.textContent).not.toContain('≈');
   });
 });
+
+describe('MonthsScreen is read-only', () => {
+  it('has no write controls', async () => {
+    stubFetch(() => json(UAH));
+    const { container } = renderScreen();
+    expect(await screen.findByRole('region', { name: 'Overview' })).toBeInTheDocument();
+    expect(container.querySelector('form')).toBeNull();
+    expect(container.querySelector('input[type="text"], input:not([type]), textarea')).toBeNull();
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: /save|delete|edit|add|new|change/i })).toHaveLength(0);
+  });
+});
