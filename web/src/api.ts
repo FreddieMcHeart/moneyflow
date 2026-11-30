@@ -224,3 +224,11 @@ export async function getTransactions(q: {
     text: q.text === '' ? undefined : q.text,
   })
 }
+
+export async function getPlan(_c: Currency): Promise<never> {
+  throw new Error('not implemented')
+}
+
+export async function getCategories(_q: { month: string; currency: Currency }): Promise<never> {
+  throw new Error('not implemented')
+}
