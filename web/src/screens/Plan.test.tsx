@@ -185,6 +185,30 @@ describe('PlanScreen subcategory toggle', () => {
     expect(within(g).queryByText('Groceries')).toBeNull();
     expect(within(g).queryByText('Markets')).toBeNull();
   });
+
+  it('renders a null subcategory as "No subcategory", one row per null entry', async () => {
+    const withNulls = {
+      months: ['2099-01'],
+      categories: [
+        {
+          category: 'Gadgets',
+          cells: [cell('2099-01', '500.00')],
+          subcategories: [
+            { subcategory: null, cells: [cell('2099-01', '100.00')] },
+            { subcategory: null, cells: [cell('2099-01', '150.00')] },
+            { subcategory: 'Phones', cells: [cell('2099-01', '250.00')] },
+          ],
+        },
+      ],
+      total: [cell('2099-01', '500.00')],
+    };
+    stubFetch(() => json(withNulls));
+    renderScreen();
+    const g = await grid();
+    await userEvent.click(within(g).getByRole('button', { name: /Gadgets/ }));
+    expect(within(g).getAllByText('No subcategory')).toHaveLength(2);
+    expect(within(g).getByText('Phones')).toBeInTheDocument();
+  });
 });
 
 describe('PlanScreen currency', () => {

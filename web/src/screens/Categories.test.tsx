@@ -90,7 +90,7 @@ beforeEach(() => {
 // Contract for the green step: h1 "Categories"; region named "Categories"; one row per category whose cells
 // hold subcategory_count (text starts with the number), spent, plan, count; a <button type="button"
 // aria-expanded> named by the category in its row; subcategory rows only while expanded, null shown as
-// "No subcategory"; "Retry"; Currency toggle; GET /api/categories?month&currency (month omitted when no ?month=).
+// "No subcategory"; "Retry"; Currency toggle; GET /api/categories?month&currency (month defaults to Meta open_month, else months[0]).
 describe('CategoriesScreen states', () => {
   it('shows the loading state while the fetch is pending', () => {
     stubFetch(() => new Promise<Response>(() => undefined) as unknown as Response);
