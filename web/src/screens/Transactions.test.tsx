@@ -327,3 +327,19 @@ describe('TransactionsScreen content', () => {
     expect(r.textContent).not.toContain(money('-999.00', 'UAH'));
   });
 });
+
+describe('TransactionsScreen is read-only', () => {
+  it('has no write controls beyond its one search form', async () => {
+    stubFetch();
+    const { container } = renderScreen('?month=2099-01');
+    expect(await screen.findByRole('searchbox')).toBeInTheDocument();
+    const forms = container.querySelectorAll('form');
+    expect(forms).toHaveLength(1);
+    expect(screen.getAllByRole('search')).toHaveLength(1);
+    expect(forms[0]).toHaveAttribute('role', 'search');
+    expect(screen.getAllByRole('searchbox')).toHaveLength(1);
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+    expect(container.querySelectorAll('textarea')).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: /save|delete|edit|add|new|change/i })).toHaveLength(0);
+  });
+});
