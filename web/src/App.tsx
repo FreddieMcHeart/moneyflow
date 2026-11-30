@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { getMeta } from './api';
 import { MonthsScreen } from './screens/Months';
+import { PlanScreen } from './screens/Plan';
 import { TransactionsScreen } from './screens/Transactions';
 import { ThisCycleScreen } from './screens/ThisCycle';
 import { Headline } from './shell/Headline';
@@ -20,7 +21,7 @@ function Shell() {
           <Route path="/" element={<ThisCycleScreen />} />
           <Route path="/months" element={<MonthsScreen />} />
           <Route path="/transactions" element={<TransactionsScreen />} />
-          <Route path="/plan" element={<Headline title="Coming in MF-10/T4" />} />
+          <Route path="/plan" element={<PlanScreen />} />
           <Route path="/categories" element={<Headline title="Coming in MF-10/T4" />} />
         </Routes>
       </main>
