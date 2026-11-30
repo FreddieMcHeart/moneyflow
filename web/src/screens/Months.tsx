@@ -5,6 +5,7 @@ import { getMonths, type HistoryCell, type MonthsScreen as MonthsData } from '..
 import { DataTable, type Column } from '../components/DataTable';
 import { money, type View } from '../format';
 import { QueryState } from '../QueryState';
+import { CurrencyToggle } from '../shell/CurrencyToggle';
 import { planText } from './cyclePanels';
 
 type Mode = 'spent' | 'plan' | 'count';
@@ -118,6 +119,7 @@ export function MonthsScreen() {
     <>
       <header className="headline">
         <h1>Months</h1>
+        <CurrencyToggle />
       </header>
       <QueryState
         isPending={query.isPending}
