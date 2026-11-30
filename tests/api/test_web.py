@@ -258,6 +258,19 @@ def test_unreachable_store_is_503_without_the_url(db_url):
     assert "hunter2" not in response.text and "127.0.0.1" not in response.text and "nowhere" not in response.text
 
 
+def test_a_mongo_url_serves_the_seeded_data(mongo_db_url, mongo_conn):
+    seed(mongo_conn)
+    body = _get(_client(mongo_db_url), "/api/meta")
+    assert (body["open_month"], body["to_review_count"], body["months"]) == ("2026-02", 3, ["2026-02", "2026-01"])
+
+
+def test_an_unreachable_mongo_url_is_503_without_the_url():
+    url = "mongodb://nobody:hunter2@127.0.0.1:1/nowhere?serverSelectionTimeoutMS=200"
+    response = _client(url).get("/api/meta")
+    assert (response.status_code, response.json()) == (503, {"detail": "store unavailable"})
+    assert "hunter2" not in response.text and "127.0.0.1" not in response.text and "nowhere" not in response.text
+
+
 @pytest.mark.parametrize("path", CURRENCY_ROUTES)
 @pytest.mark.parametrize("currency", ["EUR", "uah", ""])
 def test_bad_currency_is_422(client, path, currency):

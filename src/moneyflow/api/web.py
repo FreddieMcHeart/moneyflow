@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 import psycopg
+import pymongo.errors
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -14,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from moneyflow.api import web_models as m
 from moneyflow.core.model import BuildRefused
 from moneyflow.services import screens
-from moneyflow.storage import db
+from moneyflow.storage import store
 
 Currency = Literal["UAH", "USD", "ALL"]
 
@@ -52,7 +53,8 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
     @app.exception_handler(psycopg.OperationalError)
-    def _unavailable(request: Request, exc: psycopg.OperationalError) -> JSONResponse:
+    @app.exception_handler(pymongo.errors.PyMongoError)
+    def _unavailable(request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse({"detail": "store unavailable"}, status_code=503)
 
     @app.exception_handler(Exception)
@@ -61,35 +63,35 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
 
     @app.get("/api/meta", response_model=m.Meta)
     def meta():
-        with db.connect(url) as conn:
+        with store.connect(url) as conn:
             return screens.meta(conn, today=today())
 
     @app.get("/api/cycle", response_model=m.CycleScreen)
     def cycle(month: str | None = None, currency: Currency = "UAH"):
-        with db.connect(url) as conn:
+        with store.connect(url) as conn:
             return screens.cycle(conn, today=today(), month=month, view=currency)
 
     @app.get("/api/months", response_model=m.MonthsScreen)
     def months(currency: Currency = "UAH"):
-        with db.connect(url) as conn:
+        with store.connect(url) as conn:
             return screens.months(conn, today=today(), view=currency)
 
     @app.get("/api/transactions", response_model=m.TransactionsScreen)
     def transactions(
         month: str | None = None, category: str | None = None, text: str | None = None, currency: Currency = "UAH"
     ):
-        with db.connect(url) as conn:
+        with store.connect(url) as conn:
             return screens.transactions(
                 conn, today=today(), month=month, view=currency, category=category, text=text)
 
     @app.get("/api/plan", response_model=m.PlanScreen)
     def plan(currency: Currency = "UAH"):
-        with db.connect(url) as conn:
+        with store.connect(url) as conn:
             return screens.plan(conn, today=today(), view=currency)
 
     @app.get("/api/categories", response_model=m.CategoriesScreen)
     def categories(month: str | None = None, currency: Currency = "UAH"):
-        with db.connect(url) as conn:
+        with store.connect(url) as conn:
             return screens.categories(conn, today=today(), month=month, view=currency)
 
     _mount_ui(app)

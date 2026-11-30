@@ -71,3 +71,10 @@ def test_agents_does_not_use_the_admin_role_for_mcp() -> None:
     for line in AGENTS.splitlines():
         if "claude mcp add" in line:
             assert "POSTGRES_PASSWORD" not in line
+
+
+def test_readme_has_the_run_the_app_locally_section() -> None:
+    assert "## Run the app locally" in README
+    section = README.split("## Run the app locally", 1)[1].split("\n## ", 1)[0]
+    assert "./local.sh up" in section
+    assert "http://127.0.0.1:8765" in section

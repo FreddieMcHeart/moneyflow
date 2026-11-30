@@ -15,7 +15,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from moneyflow.core import screens
 from moneyflow.services import screens as service
-from moneyflow.storage import db
+from moneyflow.storage import db, store
 from tools.screen_parity import sql
 
 Z = Decimal(0)
@@ -357,6 +357,52 @@ def _format(line: Line) -> str:
     return text + (" (info)" if line.info else "")
 
 
+def _outcome(call: Callable[[], object]) -> object:
+    try:
+        return call()
+    except Exception as error:  # a refusal on both stores is a match; a refusal on one is a difference
+        return ("raised", type(error).__name__, str(error))
+
+
+def compare_stores(left, right, today: date) -> dict[str, list[int]]:
+    """Every `services.screens` function on both stores, per budget month and view; `{screen: [compared, differ]}`."""
+    result: dict[str, list[int]] = {}
+
+    def check(name: str, fn: Callable, **kw) -> None:
+        row = result.setdefault(name, [0, 0])
+        row[0] += 1
+        row[1] += _outcome(lambda: fn(left, today=today, **kw)) != _outcome(lambda: fn(right, today=today, **kw))
+
+    check("meta", service.meta)
+    found: set = set()
+    answered = 0
+    for store in (left, right):
+        try:
+            found.update(service.meta(store, today=today).months)
+            answered += 1
+        except Exception:
+            pass
+    if not answered:
+        result["meta"][1] += 1  # a refusal on both stores must not read as a clean run
+    months = sorted(found)
+    for view in _VIEWS:
+        check("months", service.months, view=view)
+        check("plan", service.plan, view=view)
+        for month in months:
+            check("cycle", service.cycle, month=month, view=view)
+            check("transactions", service.transactions, month=month, view=view, category=None, text=None)
+            check("categories", service.categories, month=month, view=view)
+    return result
+
+
+def _compare_report(counts: dict[str, list[int]]) -> int:
+    for name, (compared, differ) in counts.items():
+        print(f"{name}: compared {compared}, same {compared - differ}, differ {differ}")
+    compared, differ = sum(c for c, _ in counts.values()), sum(d for _, d in counts.values())
+    print(f"screens compared {compared}, same {compared - differ}, differ {differ}")
+    return differ
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m tools.screen_parity")
     parser.add_argument("--database-url", default=os.environ.get("MONEYFLOW_DATABASE_URL"))
@@ -367,12 +413,13 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    if args.compare_url:
-        print("--compare-url: not implemented until MF-10/T5", file=sys.stderr)
-        return 2
     if not args.database_url:
         print("no database URL: pass --database-url or set MONEYFLOW_DATABASE_URL", file=sys.stderr)
         return 2
+    if args.compare_url:
+        with store.connect(args.database_url) as left, store.connect(args.compare_url) as right:
+            if _compare_report(compare_stores(left, right, date.today())):
+                return 1
     with db.connect(args.database_url) as conn:
         lines = run(conn, date.today(), args.month)
     for line in lines:

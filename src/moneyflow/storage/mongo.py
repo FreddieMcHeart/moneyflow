@@ -270,6 +270,18 @@ def _read_rows(store: MongoStore, collection: str, session: ClientSession) -> li
     return [_from_document(collection, d) for d in store.db[collection].find({}, session=session)]
 
 
+def load_plan_lines(store: MongoStore) -> tuple[PlanLine, ...]:
+    """Every stored plan line, sorted by binary id (the order of `db.load_plan_lines`, compared as bytes)."""
+    rows = _sorted_by((_from_document("plan_lines", d) for d in store.db.plan_lines.find()), "id")
+    return tuple(
+        PlanLine(
+            r["id"], r["budget_month"], r["category"], r["subcategory"], r["currency"], r["amount"], r["source"],
+            r["handed_over"],
+        )
+        for r in rows
+    )
+
+
 def _sorted_by(rows: Iterable[dict], *keys: str) -> list[dict]:
     return sorted(rows, key=lambda r: tuple(r[k] for k in keys))
 

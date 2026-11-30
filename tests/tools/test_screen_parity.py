@@ -17,7 +17,7 @@ from decimal import Decimal as D
 import pytest
 
 from moneyflow.core.model import LedgerEntry, PlanLine
-from moneyflow.storage import db
+from moneyflow.storage import db, store
 from tests.core._builders import account, attribute_ruling, fx_rate, owner, tx
 from tools.screen_parity import __main__ as parity
 from tools.screen_parity import sql
@@ -212,8 +212,118 @@ def test_main_exits_1_when_a_non_info_check_differs(conn, db_url, monkeypatch, c
     assert differing and all(row.startswith("card.plan_ahead ") for row in differing)
 
 
-def test_compare_url_is_accepted_but_not_implemented_until_t5(capsys):
-    code = parity.main(["--database-url", "postgresql://nobody@127.0.0.1:1/none", "--compare-url", "mongodb://x/y"])
-    seen = capsys.readouterr()
-    assert code == 2
-    assert "not implemented until MF-10/T5" in seen.out + seen.err
+# ---------------------------------------------------------------- --compare-url (MF-10/T5)
+
+
+def _seed_via_store(target):
+    store.replace_imported(
+        target, owners=(owner(),),
+        accounts=(dataclasses.replace(account("inc", role="income"), name="Salary"),
+                  dataclasses.replace(account("acc1"), name="Card Main"),
+                  dataclasses.replace(account("acc_usd", "USD"), name="Card USD"),
+                  dataclasses.replace(account("inc_usd", "USD", role="income"), name="Salary USD")),
+        transactions=_facts(), rules=(),
+        rulings=(attribute_ruling("pay1", "2026-01"), attribute_ruling("pay2", "2026-02"),
+                 attribute_ruling("usdpay", "2026-02")),
+        categories=("Food", "Income", "Rent"), people=(),
+        fx_rates=(fx_rate(1, "40"), fx_rate(1, "42", month=2), fx_rate(1, "45", month=3)), plan_lines=_plan())
+
+
+def _changed_ledger():
+    return tuple(dataclasses.replace(e, amount=D("-121.50"), amount_uah=D("-121.50")) if e.transaction_id == "j1" else e
+                 for e in _ledger())
+
+
+def test_compare_url_on_the_same_seed_in_both_stores_exits_0_and_prints_counts_only(
+        conn, mongo_conn, db_url, mongo_db_url, capsys):
+    for target in (conn, mongo_conn):
+        _seed_via_store(target)
+        store.save_ledger(target, _ledger(), summaries=(), built_for=TODAY)
+    assert parity.main(["--database-url", db_url, "--compare-url", mongo_db_url]) == 0
+    out = capsys.readouterr().out
+    assert [row for row in out.splitlines() if "differ 0" in row]
+    assert not [row for row in out.splitlines() if re.search(r"differ [1-9]", row)]
+    for forbidden in ("Food", "Rent", "Groceries", "120.50", "pay1", "j1", "Salary", "Card Main"):
+        assert forbidden not in out
+
+
+def test_compare_url_exits_1_when_one_mongo_ledger_row_has_another_amount(
+        conn, mongo_conn, db_url, mongo_db_url, capsys):
+    for target in (conn, mongo_conn):
+        _seed_via_store(target)
+    store.save_ledger(conn, _ledger(), summaries=(), built_for=TODAY)
+    store.save_ledger(mongo_conn, _changed_ledger(), summaries=(), built_for=TODAY)
+    assert parity.main(["--database-url", db_url, "--compare-url", mongo_db_url]) == 1
+    out = capsys.readouterr().out
+    assert re.search(r"differ [1-9]", out)
+    for forbidden in ("Food", "Rent", "Groceries", "120.50", "121.50", "pay1", "j1", "Salary", "Card Main"):
+        assert forbidden not in out
+
+
+# ---------------------------------------------------------------- red tests for the T5 review findings (compare_stores)
+
+
+@dataclasses.dataclass(frozen=True)
+class _Meta:
+    months: tuple
+
+
+def _stub_services(monkeypatch, left, right, left_months, right_months, calls):
+    def meta(target, today):
+        months = left_months if target is left else right_months
+        if months is None:
+            raise RuntimeError("down")
+        return _Meta(months)
+
+    def recorder(name):
+        def fn(target, today, **kw):
+            if "month" in kw:
+                calls.append((name, kw["month"], target is left))
+            return name
+        return fn
+
+    monkeypatch.setattr(parity.service, "meta", meta)
+    for name in ("months", "plan", "cycle", "transactions", "categories"):
+        monkeypatch.setattr(parity.service, name, recorder(name))
+
+
+def test_compare_stores_counts_a_difference_when_meta_raises_on_both_stores():
+    result = parity.compare_stores(object(), object(), date(2026, 1, 15))
+    assert sum(differ for _, differ in result.values()) >= 1
+
+
+def test_compare_stores_compares_a_month_only_the_right_store_has(monkeypatch):
+    left, right, calls = object(), object(), []
+    _stub_services(monkeypatch, left, right, ("2026-01",), ("2026-01", "2026-02"), calls)
+    parity.compare_stores(left, right, date(2026, 2, 15))
+    assert ("cycle", "2026-02", True) in calls
+
+
+def test_compare_stores_uses_the_union_of_both_stores_months(monkeypatch):
+    left, right, calls = object(), object(), []
+    _stub_services(monkeypatch, left, right, ("2026-01",), ("2026-02",), calls)
+    parity.compare_stores(left, right, date(2026, 2, 15))
+    assert {m for name, m, _ in calls if name == "cycle"} == {"2026-01", "2026-02"}
+
+
+def test_outcome_tells_two_errors_of_one_class_apart():
+    def boom(message):
+        def call():
+            raise ValueError(message)
+        return call
+    assert parity._outcome(boom("a")) != parity._outcome(boom("b"))
+
+
+def test_differing_error_messages_count_as_a_difference_and_are_never_printed(monkeypatch, capsys):
+    left, right = object(), object()
+
+    def months(target, today, view):
+        raise ValueError("secret-left" if target is left else "secret-right")
+
+    monkeypatch.setattr(parity.service, "meta", lambda target, today: _Meta(()))
+    monkeypatch.setattr(parity.service, "months", months)
+    monkeypatch.setattr(parity.service, "plan", lambda target, today, view: "same")
+    counts = parity.compare_stores(left, right, date(2026, 2, 15))
+    assert parity._compare_report(counts) >= 1
+    out = capsys.readouterr().out
+    assert "secret" not in out
