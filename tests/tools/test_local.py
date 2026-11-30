@@ -228,7 +228,7 @@ def test_up_passes_no_password_or_url_in_any_argv(tmp_path):
 
 
 def test_up_hands_the_url_to_import_and_rebuild_through_the_environment(tmp_path):
-    root = _root(tmp_path)
+    root = _built_root(tmp_path)
     r = Runner()
     assert local.up(root, r, which=_which("docker"), out=lambda s: None) == 0
     env = read_env(root / ".env")
