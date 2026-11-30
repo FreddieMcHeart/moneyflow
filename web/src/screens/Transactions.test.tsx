@@ -97,6 +97,14 @@ beforeEach(() => {
 // region "To review" with a count pill whose whole text is the row count; one region per group named
 // "Category › Subcategory" (just "Category" when subcategory is null) holding the group count and
 // total as leaf texts; "Retry"; empty copy "Nothing here yet" (QueryState).
+describe('TransactionsScreen currency toggle', () => {
+  it('renders the Currency toggle in the screen', async () => {
+    stubFetch();
+    renderScreen();
+    expect(await screen.findByRole('group', { name: 'Currency' })).toBeInTheDocument();
+  });
+});
+
 describe('TransactionsScreen states', () => {
   it('renders the Transactions heading even when the fetch fails', async () => {
     stubFetch({ meta: () => json({ detail: 'down' }, 503) });
@@ -109,7 +117,7 @@ describe('TransactionsScreen states', () => {
   it('shows the loading state while the fetch is pending', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
     renderScreen();
-    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(screen.getByText('Loading…').closest('[role="status"]')).not.toBeNull();
   });
 
   it('shows the error and a Retry button on HTTP 503, and refetches on click', async () => {

@@ -9,7 +9,7 @@ import { Sidebar } from './Sidebar';
 describe('shell has no write controls', () => {
   it('renders no form, text input or write-named button (and does render the shell)', () => {
     const { container } = render(
-      <MemoryRouter initialEntries={['/months']}>
+      <MemoryRouter initialEntries={['/plan']}>
         <Sidebar />
         <CurrencyToggle />
         <MobileTabBar />
