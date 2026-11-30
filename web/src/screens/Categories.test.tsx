@@ -1,10 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CategoriesScreen as CategoriesData } from '../api';
+import type { CategoriesScreen as CategoriesData, Meta } from '../api';
 import { approx, money } from '../format';
 import { CategoriesScreen } from './Categories';
 
@@ -28,8 +28,20 @@ const DATA: CategoriesData = {
   ],
 };
 
-function stubFetch(handler: (url: string) => Response | Promise<Response>) {
-  const fn = vi.fn((input: RequestInfo | URL) => Promise.resolve(handler(String(input))));
+const META: Meta = {
+  months: ['2099-03', '2099-02', '2099-01'],
+  open_month: '2099-03',
+  categories: ['Food', 'Rent'],
+  to_review_count: 0,
+  today: '2099-03-05',
+};
+
+// routes /api/meta to `meta`, everything else to `handler`
+function stubFetch(handler: (url: string) => Response | Promise<Response>, meta: () => Response = () => json(META)) {
+  const fn = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input);
+    return Promise.resolve(url.startsWith('/api/meta') ? meta() : handler(url));
+  });
   vi.stubGlobal('fetch', fn);
   return fn;
 }
@@ -58,7 +70,8 @@ const cellTexts = (row: HTMLElement) => within(row).getAllByRole('cell').map((c)
 const subRow = (scope: HTMLElement, name: string) => within(scope).getByText(name).closest('tr, li') as HTMLElement;
 
 const region = () => screen.findByRole('region', { name: 'Categories' });
-const ok = () => stubFetch((u) => (u.startsWith('/api/categories') ? json(DATA) : json({}, 404)));
+const ok = (meta?: () => Response) =>
+  stubFetch((u) => (u.startsWith('/api/categories') ? json(DATA) : json({}, 404)), meta);
 
 afterEach(() => vi.unstubAllGlobals());
 beforeEach(() => {
@@ -95,7 +108,7 @@ describe('CategoriesScreen states', () => {
     expect(await screen.findByText('store unavailable')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await region()).toBeInTheDocument();
-    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(catCalls(fetchFn)).toHaveLength(2);
   });
 
   it('shows the empty state when there are no categories', async () => {
@@ -141,13 +154,34 @@ describe('CategoriesScreen request', () => {
     expect(catCalls(fn).some((u) => u.searchParams.get('month') === '2099-02')).toBe(true);
   });
 
-  it('without ?month= the request omits month', async () => {
-    const fn = ok();
+  it('without ?month= requests the open month from /api/meta', async () => {
+    const fn = ok(() => json({ ...META, open_month: '2099-02' }));
     renderScreen();
     await region();
     const calls = catCalls(fn);
     expect(calls.length).toBeGreaterThanOrEqual(1);
-    for (const u of calls) expect(u.searchParams.has('month')).toBe(false);
+    for (const u of calls) expect(u.searchParams.get('month')).toBe('2099-02'); // not the newest, 2099-03
+  });
+
+  it('without ?month= and with no open month requests months[0]', async () => {
+    const fn = ok(() => json({ ...META, open_month: null }));
+    renderScreen();
+    await region();
+    const calls = catCalls(fn);
+    expect(calls.length).toBeGreaterThanOrEqual(1);
+    for (const u of calls) expect(u.searchParams.get('month')).toBe(META.months[0]);
+  });
+
+  it('a Month select shows the month, and choosing another month requests it', async () => {
+    const fn = ok();
+    renderScreen('?month=2099-01');
+    const select = await screen.findByRole('combobox', { name: 'Month' });
+    expect(select).toHaveValue('2099-01');
+    await userEvent.selectOptions(select, '2099-02');
+    await waitFor(() => {
+      const calls = catCalls(fn);
+      expect(calls[calls.length - 1]?.searchParams.get('month')).toBe('2099-02');
+    });
   });
 
   it('?currency=USD requests currency USD, and the default is UAH', async () => {
