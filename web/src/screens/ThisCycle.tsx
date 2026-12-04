@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { getCycle, type CycleScreen } from '../api';
+import { ApiError, getCycle, type CycleScreen } from '../api';
 import type { View } from '../format';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
@@ -71,6 +71,8 @@ export function ThisCycleScreen() {
     queryKey: ['cycle', month, view],
     queryFn: () => getCycle(month, view),
   });
+  // No open cycle yet (404 without ?month=) is an empty state, not an error; an explicit month 404 stays an error.
+  const noOpenCycle = !month && query.error instanceof ApiError && query.error.status === 404;
   return (
     <>
       {query.data && !isEmptyCycle(query.data) ? null : (
@@ -80,7 +82,7 @@ export function ThisCycleScreen() {
       )}
       <QueryState
         isPending={query.isPending}
-        isError={query.isError}
+        isError={query.isError && !noOpenCycle}
         error={query.error}
         data={query.data}
         refetch={query.refetch}

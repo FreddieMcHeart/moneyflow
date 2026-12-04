@@ -184,6 +184,20 @@ describe('ThisCycleScreen (fetch through react-query, QueryState)', () => {
     expect((await screen.findAllByText(leafText(money(UAH.stats.income, 'UAH')))).length).toBeGreaterThanOrEqual(1);
   });
 
+  it('shows the empty state, not an error, when /api/cycle answers 404 and the URL has no ?month= (AC5, T7)', async () => {
+    stubFetch(() => json({ detail: 'no such month' }, 404));
+    renderScreen();
+    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('keeps the error state when /api/cycle answers 404 for an explicit ?month= (T7)', async () => {
+    stubFetch(() => json({ detail: 'no such month' }, 404));
+    renderScreen('?month=2026-01');
+    expect(await screen.findByText('no such month')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
   it('chooses the desktop layout when (max-width: 639px) does not match', async () => {
     stubMatchMedia(false);
     stubFetch(() => json(UAH));

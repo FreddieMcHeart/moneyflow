@@ -20,6 +20,18 @@ function at(path: string) {
 }
 
 describe('App routes', () => {
+  it('/ with no open cycle (404) shows the empty state at once: the app does not retry a 404 (T7 review)', async () => {
+    const fetchFn = vi.fn((input: RequestInfo | URL) =>
+      String(input).includes('/api/cycle')
+        ? Promise.resolve(new Response(JSON.stringify({ detail: 'no such month' }), { status: 404, headers: { 'content-type': 'application/json' } }))
+        : Promise.reject(new Error('no network in tests')),
+    );
+    vi.stubGlobal('fetch', fetchFn);
+    at('/');
+    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+    expect(fetchFn.mock.calls.filter(([u]) => String(u).includes('/api/cycle'))).toHaveLength(1);
+  });
+
   it('/categories renders the Categories screen, not the placeholder', async () => {
     at('/categories');
     expect(await screen.findByRole('heading', { level: 1, name: 'Categories' })).toBeInTheDocument();
