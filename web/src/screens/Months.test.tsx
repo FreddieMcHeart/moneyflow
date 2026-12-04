@@ -140,6 +140,17 @@ describe('MonthsScreen averages', () => {
   });
 });
 
+describe('MonthsScreen stat width hint', () => {
+  it('sets --chars on .months-stats to the longest average value length', async () => {
+    const wide: MonthsData = { ...UAH, averages: { ...UAH.averages, balance: '-1234567.89' } };
+    stubFetch(() => json(wide));
+    const { container } = renderScreen();
+    await screen.findByRole('region', { name: 'Averages' });
+    const grid = container.querySelector('.months-stats') as HTMLElement;
+    expect(grid.style.getPropertyValue('--chars')).toBe('15');
+  });
+});
+
 describe('MonthsScreen overview', () => {
   it('has one row per month in the given order, with Open / Closed chips and days left', async () => {
     stubFetch(() => json(UAH));
