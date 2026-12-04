@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
-import { getMeta } from './api';
+import { ApiError, getMeta } from './api';
 import { CategoriesScreen } from './screens/Categories';
 import { MonthsScreen } from './screens/Months';
 import { PlanScreen } from './screens/Plan';
@@ -30,8 +30,11 @@ function Shell() {
   );
 }
 
+// A 404 is an answer (no such month, no open cycle), not a transient fault: retry other errors up to 3 times, never a 404.
+const retry = (failures: number, error: Error) => !(error instanceof ApiError && error.status === 404) && failures < 3;
+
 export default function App() {
-  const [client] = useState(() => new QueryClient());
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry } } }));
   return (
     <QueryClientProvider client={client}>
       <Shell />
