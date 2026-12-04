@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
 import { approx, money, signed, type View } from '../format';
@@ -76,18 +76,20 @@ export function StatCards({ data, view, mobile = false }: StatProps) {
   const s = data.stats;
   const daysLeft = data.headline.days_left;
   const perDay = s.per_day_left;
+  const values = [money(s.income, view), planText(s.plan, view), money(s.spent, view), money(s.left, view)];
+  const chars = Math.max(...values.map((v) => [...v].length));
   return (
-    <div className="stats-grid">
-      <StatCard cls="stat-income" icon="income" label="Income" value={money(s.income, view)}>
+    <div className="stats-grid" style={{ '--chars': chars } as CSSProperties}>
+      <StatCard cls="stat-income" icon="income" label="Income" value={values[0]}>
         {s.income_count + (mobile ? ' deposits' : ' deposits so far')}
       </StatCard>
-      <StatCard cls="stat-plan" icon="planned" label="Planned" value={planText(s.plan, view)}>
+      <StatCard cls="stat-plan" icon="planned" label="Planned" value={values[1]}>
         {(mobile ? '' : 'across ') + s.plan_categories + ' categories'}
       </StatCard>
-      <StatCard cls="stat-spent" icon="spent" label="Spent" value={money(s.spent, view)}>
+      <StatCard cls="stat-spent" icon="spent" label="Spent" value={values[2]}>
         {s.spent_pct_of_plan !== null ? s.spent_pct_of_plan + '% of plan' : null}
       </StatCard>
-      <StatCard cls="stat-left" icon="left" label="Left in plan" value={money(s.left, view)}>
+      <StatCard cls="stat-left" icon="left" label="Left in plan" value={values[3]}>
         {daysLeft !== null ? daysLeft + ' days to go' : null}
         {!mobile && daysLeft !== null && perDay !== null ? ' · ' : null}
         {!mobile && perDay !== null ? (

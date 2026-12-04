@@ -36,7 +36,10 @@ a { color: inherit; text-decoration: none; }
 }
 .nav-link.active { background: #efefec; color: var(--ink); font-weight: 500; }
 .nav-link .k { margin-left: auto; font-size: var(--fs-small); color: var(--ink-3); }
-.main { flex: 1; min-width: 0; padding: var(--s6) var(--s8); }
+.main { flex: 1; min-width: 0; padding: var(--s6) var(--s8); container: main / inline-size; }
+@media (min-width: 640px) and (max-width: 1100px) {
+  .main { padding: var(--s6) var(--s5); }
+}
 
 .headline { margin-bottom: var(--s5); }
 .headline h1 {
@@ -125,7 +128,7 @@ a { color: inherit; text-decoration: none; }
 .scard-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .scard-lab { font-size: var(--fs-eyebrow); letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600; color: rgba(24, 24, 27, 0.72); }
 /* deliberate gap from the design: the design's fixed 44px overflows four cards at 1320px */
-.scard-big { margin: auto 0 0; font-size: min(var(--fs-stat), 12cqi); font-weight: 500; letter-spacing: -0.03em; white-space: nowrap; }
+.scard-big { margin: auto 0 0; font-size: min(var(--fs-stat), calc(100cqi / (var(--chars, 15) * 0.6))); font-weight: 500; letter-spacing: -0.03em; white-space: nowrap; }
 .scard-cap { margin: var(--s1) 0 0; color: rgba(24, 24, 27, 0.72); }
 
 .cycle-cols { display: grid; grid-template-columns: 1.55fr 1fr; gap: var(--s5); }
@@ -185,12 +188,6 @@ a { color: inherit; text-decoration: none; }
 .l1 .cchip { margin-left: auto; }
 .l2 { display: flex; justify-content: space-between; margin-top: 6px; color: var(--ink-2); font-size: 13px; }
 
-/* medium widths: two columns. The amount is sized by its card (12cqi on .scard-big), not by
-   the window: the sidebar takes part of the width, so a viewport rule cannot know how wide a card is */
-@media (min-width: 640px) and (max-width: 1100px) {
-  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 @media (max-width: 639px) {
   .cycle-toolbar { justify-content: flex-start; }
   .cycle { gap: var(--s4); }
@@ -235,8 +232,9 @@ a { color: inherit; text-decoration: none; }
 .panel-review { background: var(--t-salmon); border-color: var(--t-salmon-b); }
 .panel-plain { background: var(--bg); border-color: var(--line); }
 
-.months-stats .stat { min-height: 160px; display: flex; flex-direction: column; border-width: 1.5px; }
-.months-stats .stat-value { margin-top: auto; font-size: var(--fs-stat); letter-spacing: -0.03em; white-space: nowrap; }
+.months-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.months-stats .stat { min-height: 160px; display: flex; flex-direction: column; border-width: 1.5px; container-type: inline-size; }
+.months-stats .stat-value { margin-top: auto; font-size: min(var(--fs-stat), calc(100cqi / (var(--chars, 15) * 0.6))); letter-spacing: -0.03em; white-space: nowrap; }
 .months-stats .eyebrow { font-weight: 600; letter-spacing: 0.14em; }
 .days-unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .months-chip { background: var(--bg); border: 1px solid var(--line); padding: 3px var(--s3); }
@@ -262,7 +260,7 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 639px) {
   .page-head { align-items: flex-start; }
   .months-stats .stat { min-height: 120px; }
-  .months-stats .stat-value { font-size: var(--fs-h2); }
+  .months-stats .stat-value { font-size: var(--fs-h2); white-space: normal; overflow-wrap: anywhere; }
   .tx-toolbar .field, .tx-toolbar form.field { flex: 1 1 100%; max-width: none; }
   .tx-toolbar select { flex: 1; }
   .card-rows .data-table td { padding: var(--s3); }
@@ -277,3 +275,18 @@ a { color: inherit; text-decoration: none; }
 .plan-toggle { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .card-rows .data-table tr.plan-sub td:first-child { padding-left: var(--s6); font-weight: 400; color: var(--ink-3); }
 .card-rows .data-table tr.plan-total td { font-weight: 600; }
+
+/* medium widths: layout follows the content width (.main), so the 260px sidebar is already subtracted */
+@media (min-width: 640px) {
+  @container main (min-width: 460px) and (max-width: 959px) {
+    .stats-grid, .months-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container main (max-width: 459px) {
+    .stats-grid, .months-stats { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .cat { grid-template-columns: minmax(0, 1fr) auto; }
+    .cat .cname { grid-column: 1 / -1; }
+  }
+  @container main (max-width: 799px) {
+    .cycle-cols { grid-template-columns: minmax(0, 1fr); }
+  }
+}
