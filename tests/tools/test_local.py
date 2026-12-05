@@ -3,7 +3,7 @@
 import pytest
 
 from tools import local
-from tools.local import Refused, detect_compose, ensure_env, local_url, read_env
+from tools.local import Refused, detect_compose, ensure_env, read_env
 
 EXAMPLE = (local.ROOT / ".env.example").read_text()
 
@@ -43,7 +43,7 @@ def _kinds(runner):
         if cmd[-2:] == ["compose", "version"]:
             continue
         joined = " ".join(cmd)
-        out.append("serve" if "uvicorn" in joined else "build" if cmd[-2:] == ["run", "build"] else "compose" if "compose" in cmd else "alembic" if "alembic" in joined else "migrate" if "moneyflow migrate" in joined else "import" if "tools.import_old" in joined else "metabase" if "tools.metabase" in joined else "rebuild")
+        out.append("serve" if "uvicorn" in joined else "build" if cmd[-2:] == ["run", "build"] else "compose" if "compose" in cmd else "migrate" if "moneyflow migrate" in joined else "import" if "tools.import_old" in joined else "rebuild")
     return out
 
 
@@ -56,20 +56,18 @@ def _built_root(tmp_path):
 def test_up_runs_steps_in_order(tmp_path):
     r, lines = Runner(), []
     assert local.up(_built_root(tmp_path), r, which=_which("docker"), out=lines.append) == 0
-    assert _kinds(r) == ["compose", "alembic", "migrate", "import", "rebuild", "import", "rebuild", "metabase",
-                         "build", "serve"]
+    assert _kinds(r) == ["compose", "migrate", "import", "rebuild", "build", "serve"]
     assert "docker" == r.calls[0][0][0]
+    assert not any(line.startswith(("postgres:", "metabase:")) for line in lines)
 
 
 @pytest.mark.parametrize("fail_at,expected", [
     (1, ["compose"]),
-    (2, ["compose", "alembic"]),
-    (3, ["compose", "alembic", "migrate"]),
-    (4, ["compose", "alembic", "migrate", "import"]),
-    (6, ["compose", "alembic", "migrate", "import", "rebuild", "import"]),
-    (8, ["compose", "alembic", "migrate", "import", "rebuild", "import", "rebuild", "metabase"]),
-    (9, ["compose", "alembic", "migrate", "import", "rebuild", "import", "rebuild", "metabase", "build"]),
-    (10, ["compose", "alembic", "migrate", "import", "rebuild", "import", "rebuild", "metabase", "build", "serve"]),
+    (2, ["compose", "migrate"]),
+    (3, ["compose", "migrate", "import"]),
+    (4, ["compose", "migrate", "import", "rebuild"]),
+    (5, ["compose", "migrate", "import", "rebuild", "build"]),
+    (6, ["compose", "migrate", "import", "rebuild", "build", "serve"]),
 ])
 def test_up_stops_at_first_non_zero(tmp_path, fail_at, expected):
     r = Runner(fail_at=fail_at)
@@ -87,41 +85,24 @@ def test_up_without_old_repo_refuses_before_any_container_call(tmp_path):
 
 def test_existing_env_is_not_rewritten(tmp_path):
     (tmp_path / ".env.example").write_text(EXAMPLE)
-    (tmp_path / ".env").write_text("POSTGRES_PASSWORD=mine\n")
+    (tmp_path / ".env").write_text("MF_MONGO_PORT=1\n")
     assert ensure_env(tmp_path) is False
-    assert (tmp_path / ".env").read_text() == "POSTGRES_PASSWORD=mine\n"
+    assert (tmp_path / ".env").read_text() == "MF_MONGO_PORT=1\n"
 
 
-def test_generated_passwords_differ_across_fresh_envs(tmp_path):
-    a, b = tmp_path / "a", tmp_path / "b"
-    for d in (a, b):
-        d.mkdir()
-        (d / ".env.example").write_text(EXAMPLE)
-        assert ensure_env(d) is True
-    ea, eb = read_env(a / ".env"), read_env(b / ".env")
-    for key in local.GENERATED:
-        assert ea[key] != eb[key] and ea[key] != "change-me"
-    assert ea["MF_OLD_REPO"] == local.PLACEHOLDER_OLD_REPO
+def test_fresh_env_is_a_private_copy_of_the_example(tmp_path):
+    (tmp_path / ".env.example").write_text(EXAMPLE)
+    assert ensure_env(tmp_path) is True
+    assert (tmp_path / ".env").read_text() == EXAMPLE
+    assert (tmp_path / ".env").stat().st_mode & 0o777 == 0o600
 
 
-def test_nothing_printed_contains_a_password(tmp_path, capsys):
-    root = _root(tmp_path)
-    lines = []
-    local.up(root, Runner(), which=_which("docker"), out=lines.append)
-    local.status(root, Runner(), which=_which("docker"),
-                 query=lambda url: {"counts": {"t": 1}, "revision": "r", "built_for": None},
-                 mongo_query=lambda url: {"t": 1}, health=lambda p: "ok", out=lines.append)
-    printed = "\n".join(lines) + capsys.readouterr().out
-    env = read_env(root / ".env")
-    for key in local.GENERATED:
-        assert env[key] not in printed
-    assert "***" in printed
-
-
-def test_local_url_masks():
-    env = {"POSTGRES_PASSWORD": "s3cr3t", "MF_PG_PORT": "5434"}
-    assert "s3cr3t" not in local_url(env, mask=True)
-    assert local_url(env).endswith("@localhost:5434/moneyflow_dev")
+def test_there_is_no_postgres_or_metabase_machinery():
+    for name in ("GENERATED", "local_url", "new_password", "check_passwords", "_query", "_health"):
+        assert not hasattr(local, name), name
+    assert local.BIND_DIRS == (".local/mongo",)
+    keys = set(read_env(local.ROOT / ".env.example"))
+    assert not {k for k in keys if k.startswith(("MB_", "MF_MB_", "MF_PG_", "POSTGRES_", "MF_READER_"))}
 
 
 def test_detect_prefers_docker_then_podman():
@@ -160,27 +141,10 @@ def test_podman_is_used_for_compose(tmp_path):
 def test_refresh_and_stop(tmp_path):
     r = Runner()
     assert local.refresh(_root(tmp_path), r, out=lambda s: None) == 0
-    assert _kinds(r) == ["import", "rebuild", "import", "rebuild"]
+    assert _kinds(r) == ["import", "rebuild"]
     r2 = Runner()
     local.stop(tmp_path, r2, which=_which("docker"))
     assert r2.calls[-1][0][-1] == "stop"
-
-
-def test_password_generator_retries_until_digit_lower_and_upper(monkeypatch):
-    feed = iter(["NoDigitsHereAtAll", "alllower1234", "ALLUPPER1234", "Good1Value"])
-    monkeypatch.setattr(local.secrets, "token_urlsafe", lambda n: next(feed))
-    assert local.new_password() == "Good1Value"
-
-
-def test_generated_env_passwords_all_have_digit_lower_and_upper(tmp_path):
-    for i in range(30):
-        d = tmp_path / str(i)
-        d.mkdir()
-        (d / ".env.example").write_text(EXAMPLE)
-        ensure_env(d)
-        for key in local.GENERATED:
-            value = read_env(d / ".env")[key]
-            assert any(c.isdigit() for c in value) and value.lower() != value and value.upper() != value
 
 
 def test_up_creates_bind_dirs_before_the_compose_call(tmp_path):
@@ -205,26 +169,12 @@ def test_bind_dirs_cover_every_local_bind_mount_in_compose():
     assert mounts == {"../" + rel for rel in local.BIND_DIRS}
 
 
-@pytest.mark.parametrize("value", ["", "change-me"])
-def test_up_refuses_empty_or_placeholder_password_naming_only_the_key(tmp_path, value):
-    root = _root(tmp_path)
-    text = (root / ".env").read_text().replace(read_env(root / ".env")["MB_ADMIN_PASSWORD"], value)
-    (root / ".env").write_text(text)
-    r, lines = Runner(), []
-    assert local.up(root, r, which=_which("docker"), out=lines.append) == 2
-    assert _kinds(r) == []
-    assert any("MB_ADMIN_PASSWORD" in line for line in lines)
-    assert not any("change-me" in line for line in lines)
-
-
-def test_up_passes_no_password_or_url_in_any_argv(tmp_path):
-    root = _root(tmp_path)
-    password = read_env(root / ".env")["POSTGRES_PASSWORD"]
+def test_up_passes_no_url_in_any_argv(tmp_path):
     r = Runner()
-    assert local.up(root, r, which=_which("docker"), out=lambda s: None) == 0
+    assert local.up(_root(tmp_path), r, which=_which("docker"), out=lambda s: None) == 0
     for cmd, _ in r.calls:
         joined = " ".join(cmd)
-        assert password not in joined and "postgresql://" not in joined and "mongodb://" not in joined
+        assert "postgresql://" not in joined and "mongodb://" not in joined
 
 
 def test_up_hands_the_url_to_import_and_rebuild_through_the_environment(tmp_path):
@@ -233,9 +183,8 @@ def test_up_hands_the_url_to_import_and_rebuild_through_the_environment(tmp_path
     assert local.up(root, r, which=_which("docker"), out=lambda s: None) == 0
     env = read_env(root / ".env")
     pairs = list(zip(_kinds(r), [e for (cmd, e) in r.calls if cmd[-2:] != ["compose", "version"]], strict=True))
-    pg, mongo = {"MONEYFLOW_DATABASE_URL": local_url(env)}, {"MONEYFLOW_DATABASE_URL": local.mongo_url(env)}
-    assert [p for p in pairs if p[0] in ("import", "rebuild")] == [
-        ("import", pg), ("rebuild", pg), ("import", mongo), ("rebuild", mongo)]
+    mongo = {"MONEYFLOW_DATABASE_URL": local.mongo_url(env)}
+    assert [p for p in pairs if p[0] in ("import", "rebuild")] == [("import", mongo), ("rebuild", mongo)]
     assert [e for k, e in pairs if k == "migrate"] == [mongo]
 
 
@@ -245,23 +194,42 @@ def test_mongo_url_default_port_and_override():
     assert local.mongo_url({"MF_MONGO_URL": "mongodb://x:1/d"}) == "mongodb://x:1/d"
 
 
-def _status_fakes():
-    return dict(query=lambda url: {"counts": {}, "revision": "r", "built_for": None}, health=lambda p: "ok")
+def _no_network(monkeypatch, built_for=None):
+    """Keep the status tests off any real database or port, whatever the code under test still calls."""
+    def boom(*args):
+        raise AssertionError("status must not reach Postgres or Metabase")
+
+    monkeypatch.setattr(local, "_query", boom, raising=False)
+    monkeypatch.setattr(local, "_health", boom, raising=False)
+    monkeypatch.setattr(local, "_mongo_built_for", lambda url: built_for, raising=False)
 
 
-def test_status_prints_one_line_per_mongo_collection(tmp_path):
+def test_status_prints_one_line_per_mongo_collection(tmp_path, monkeypatch):
+    _no_network(monkeypatch)
     lines = []
     assert local.status(_root(tmp_path), Runner(), which=_which("docker"), mongo_query=lambda url: {"transactions": 2, "accounts": 1},
-                        out=lines.append, **_status_fakes()) == 0
+                        out=lines.append) == 0
     assert "  transactions: 2" in lines and "  accounts: 1" in lines
 
 
-def test_status_survives_a_down_mongo(tmp_path):
+def test_status_prints_built_for_and_no_postgres_or_metabase_line(tmp_path, monkeypatch):
+    _no_network(monkeypatch, built_for="2026-01-02")
+    lines = []
+    assert local.status(_root(tmp_path), Runner(), which=_which("docker"), mongo_query=lambda url: {"accounts": 1},
+                        out=lines.append) == 0
+    assert "built_for: 2026-01-02" in lines
+    text = "\n".join(lines).lower()
+    assert "metabase" not in text and "alembic" not in text and "database:" not in text
+
+
+def test_status_survives_a_down_mongo(tmp_path, monkeypatch):
+    _no_network(monkeypatch)
+
     def boom(url):
         raise RuntimeError("down")
 
     lines = []
-    assert local.status(_root(tmp_path), Runner(), which=_which("docker"), mongo_query=boom, out=lines.append, **_status_fakes()) == 0
+    assert local.status(_root(tmp_path), Runner(), which=_which("docker"), mongo_query=boom, out=lines.append) == 0
     assert "mongodb: unreachable (RuntimeError)" in lines
 
 
@@ -342,19 +310,18 @@ def test_web_stops_at_first_non_zero(tmp_path):
     assert [c for c, _ in r.calls] == [WEB_CI]
 
 
-def test_web_serves_on_the_mongo_url_not_the_postgres_one(tmp_path):
+def test_web_serves_on_the_mongo_url(tmp_path):
     root, r = _root(tmp_path), Runner()
     assert local.web(root, r, out=lambda s: None) == 0
     env = read_env(root / ".env")
     serve_env = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
     assert serve_env == [{"MONEYFLOW_DATABASE_URL": local.mongo_url(env)}]
-    assert serve_env[0]["MONEYFLOW_DATABASE_URL"] != local_url(env)
 
 
 def test_up_ends_with_the_ui_build_and_the_serve_on_the_mongo_url(tmp_path):
     root, r = _built_root(tmp_path), Runner()
     assert local.up(root, r, which=_which("docker"), out=lambda s: None) == 0
-    assert _kinds(r)[-3:] == ["metabase", "build", "serve"]
+    assert _kinds(r)[-2:] == ["build", "serve"]
     assert r.calls[-2][0] == ["npm", "--prefix", "web", "run", "build"]
     serve_cmd, serve_env = r.calls[-1]
     assert "moneyflow.api.web:create_app" in serve_cmd
