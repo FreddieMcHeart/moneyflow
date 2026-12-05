@@ -91,10 +91,10 @@
     },
     {
       "category": "Health",
-      "plan": "5000.00",
+      "plan": "1860.50",
       "spent": "1860.00",
-      "left": "3140.00",
-      "state": "ok",
+      "left": "0.50",
+      "state": "near",
       "count": 4,
       "subcategories": []
     },
@@ -109,9 +109,9 @@
     },
     {
       "category": "Fun",
-      "plan": "3000.00",
+      "plan": "6139.50",
       "spent": "300.00",
-      "left": "2700.00",
+      "left": "5839.50",
       "state": "ok",
       "count": 2,
       "subcategories": []

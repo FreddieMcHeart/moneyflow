@@ -51,7 +51,8 @@ describe('This cycle matches the MF-7 design (desktop, mock data)', () => {
     const p = within(panel('Plan vs actual'));
     expect(p.getByText(leafText(money('4580.00', 'UAH') + ' left'))).toBeInTheDocument();
     expect(p.getByText(leafText('over ' + money('1240.00', 'UAH')))).toBeInTheDocument();
-    expect(p.getByText('paid')).toBeInTheDocument();
+    expect(p.getAllByText('paid')).toHaveLength(2);
+    expect(p.queryByText(leafText(money('0.50', 'UAH') + ' left'))).toBeNull();
     expect(p.getByText('Groceries')).toBeInTheDocument();
     expect(p.getByText('Market')).toBeInTheDocument();
   });

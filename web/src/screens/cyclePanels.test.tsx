@@ -34,3 +34,24 @@ describe('chipOf with noSpendingYet', () => {
     expect(chipOf(line('100.00', '40.00', '60.00', 1), 'UAH')).toEqual({ text: money('60.00', 'UAH') + ' left', cls: '' });
   });
 });
+
+describe('chipOf paid within one hryvnia (MF-14)', () => {
+  it('exactly paid', () => {
+    expect(chipOf(line('100.00', '100.00', '0.00', 1), 'UAH')).toEqual({ text: 'paid', cls: ' cchip-paid' });
+  });
+  it('just under 1.00', () => {
+    expect(chipOf(line('100.00', '99.01', '0.99', 1), 'UAH')).toEqual({ text: 'paid', cls: ' cchip-paid' });
+  });
+  it('a few kopecks', () => {
+    expect(chipOf(line('100.00', '99.95', '0.05', 1), 'UAH')).toEqual({ text: 'paid', cls: ' cchip-paid' });
+  });
+  it('exactly 1.00', () => {
+    expect(chipOf(line('100.00', '99.00', '1.00', 1), 'UAH')).toEqual({ text: money('1.00', 'UAH') + ' left', cls: '' });
+  });
+  it('just over 1.00', () => {
+    expect(chipOf(line('100.00', '98.99', '1.01', 1), 'UAH')).toEqual({ text: money('1.01', 'UAH') + ' left', cls: '' });
+  });
+  it('net-zero refunds', () => {
+    expect(chipOf(line('0.50', '0.00', '0.50', 2), 'UAH')).toEqual({ text: money('0.50', 'UAH') + ' left', cls: '' });
+  });
+});
