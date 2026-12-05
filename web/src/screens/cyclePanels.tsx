@@ -108,13 +108,14 @@ function barPct(spent: string, plan: string): number {
   return Math.max(0, Math.min(100, Math.round((Number(spent) / p) * 100)));
 }
 
-type Line = { plan: string; spent: string; left: string; state: State };
+type Line = { plan: string; spent: string; left: string; state: State; count: number };
 
-export function noSpendingYet(_line: { plan: string; count: number }): boolean {
-  return false;
+export function noSpendingYet(line: { plan: string; count: number }): boolean {
+  return line.count === 0 && Number(line.plan) > 0;
 }
 
 export function chipOf(l: Line, view: View): { text: string; cls: string } {
+  if (noSpendingYet(l)) return { text: 'no spending yet', cls: ' cchip-none' };
   if (l.state === 'unplanned') return { text: 'unplanned', cls: '' };
   if (l.state === 'over') return { text: 'over ' + money(l.left.replace(/^-/, ''), view), cls: ' cchip-over' };
   if (Number(l.left) === 0 && Number(l.plan) > 0) return { text: 'paid', cls: ' cchip-paid' };
