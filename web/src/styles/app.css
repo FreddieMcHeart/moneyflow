@@ -283,10 +283,13 @@ a { color: inherit; text-decoration: none; }
   }
   @container main (max-width: 459px) {
     .stats-grid, .months-stats { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .cycle[data-layout] .head { flex-direction: column; align-items: flex-start; gap: var(--s3); }
+  }
+  /* below ~620px of content the name column of the three-column row is too narrow for one-line names */
+  @container main (max-width: 619px) {
     .cat { grid-template-columns: minmax(0, 1fr) auto; }
     .cat .cname { grid-column: 1 / -1; }
     .cat-amounts { white-space: normal; }
-    .cycle[data-layout] .head { flex-direction: column; align-items: flex-start; gap: var(--s3); }
   }
   @container main (max-width: 799px) {
     .cycle-cols { grid-template-columns: minmax(0, 1fr); }
