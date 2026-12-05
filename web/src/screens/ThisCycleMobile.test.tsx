@@ -58,6 +58,14 @@ describe('ThisCycleMobile (given data)', () => {
     expect(document.body.textContent).not.toContain('≈');
   });
 
+  it('marks a plan-only category row with the no-spending chip', () => {
+    const data = { ...UAH, categories: [...UAH.categories.slice(0, 5), UAH.categories[8]] } as CycleScreen;
+    const { container } = renderIn(<ThisCycleMobile data={data} view="UAH" />);
+    const row = screen.getByText('Savings').closest('li') as HTMLElement;
+    expect(row).toHaveTextContent('no spending yet');
+    expect(container.querySelectorAll('.cchip-none')).toHaveLength(1);
+  });
+
   it('has no write controls', () => {
     const { container } = renderIn(<ThisCycleMobile data={UAH} view="UAH" />);
     expect(screen.getAllByText(leafText(money(UAH.stats.income, 'UAH'))).length).toBeGreaterThanOrEqual(1); // positive control

@@ -29,9 +29,9 @@
       "subcategories": [
         {
           "subcategory": "Groceries",
-          "plan": "13500.00",
+          "plan": "12500.00",
           "spent": "10120.00",
-          "left": "3380.00",
+          "left": "2380.00",
           "state": "ok",
           "count": 29
         },
@@ -42,6 +42,14 @@
           "left": "1200.00",
           "state": "ok",
           "count": 12
+        },
+        {
+          "subcategory": "Bakery",
+          "plan": "1000.00",
+          "spent": "0.00",
+          "left": "1000.00",
+          "state": "ok",
+          "count": 0
         }
       ]
     },

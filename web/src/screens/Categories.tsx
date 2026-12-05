@@ -6,7 +6,7 @@ import { MonthSelect } from '../components/MonthSelect';
 import { money, type View } from '../format';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
-import { planText } from './cyclePanels';
+import { noSpendingYet, planText } from './cyclePanels';
 
 type Cat = CategoriesData['categories'][number];
 
@@ -28,6 +28,7 @@ function CategoryRows({ cat, view }: { cat: Cat; view: View }) {
             <span aria-hidden="true">{open ? '▾' : '▸'} </span>
             {cat.category}
           </button>
+          {noSpendingYet(cat) && <span className="cchip cchip-none">no spending yet</span>}
         </td>
         <td className="num">{subCount(cat.subcategory_count)}</td>
         <td className="num">{money(cat.spent, view)}</td>
@@ -37,7 +38,10 @@ function CategoryRows({ cat, view }: { cat: Cat; view: View }) {
       {open
         ? cat.subcategories.map((s, i) => (
             <tr key={s.subcategory ?? 'none-' + i} className="plan-sub">
-              <td>{s.subcategory ?? 'No subcategory'}</td>
+              <td>
+                {s.subcategory ?? 'No subcategory'}
+                {noSpendingYet(s) && <span className="cchip cchip-none">no spending yet</span>}
+              </td>
               <td className="num"></td>
               <td className="num">{money(s.spent, view)}</td>
               <td className="num">{planText(s.plan, view)}</td>

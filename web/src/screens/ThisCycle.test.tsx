@@ -105,6 +105,15 @@ describe('ThisCycle (desktop, given data)', () => {
     }
   });
 
+  it('marks plan-only lines with the no-spending chip and nothing else', () => {
+    const { container } = renderIn(<ThisCycle data={UAH} view="UAH" />);
+    const bakery = screen.getByText('Bakery').closest('li') as HTMLElement;
+    expect(bakery).toHaveTextContent('no spending yet');
+    const savings = screen.getByText('Savings').closest('li') as HTMLElement;
+    expect(savings).toHaveTextContent('no spending yet');
+    expect(container.querySelectorAll('.cchip-none')).toHaveLength(2);
+  });
+
   it('renders a donut for the pie (role img) with a legend row per slice', () => {
     renderIn(<ThisCycle data={UAH} view="UAH" />);
     expect(screen.getByRole('img', { name: /donut|pie|share/i })).toBeInTheDocument();
