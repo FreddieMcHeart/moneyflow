@@ -36,7 +36,10 @@ a { color: inherit; text-decoration: none; }
 }
 .nav-link.active { background: #efefec; color: var(--ink); font-weight: 500; }
 .nav-link .k { margin-left: auto; font-size: var(--fs-small); color: var(--ink-3); }
-.main { flex: 1; min-width: 0; padding: var(--s6) var(--s8); }
+.main { flex: 1; min-width: 0; padding: var(--s6) var(--s8); container: main / inline-size; }
+@media (min-width: 640px) and (max-width: 1100px) {
+  .main { padding: var(--s6) var(--s5); }
+}
 
 .headline { margin-bottom: var(--s5); }
 .headline h1 {
@@ -125,11 +128,11 @@ a { color: inherit; text-decoration: none; }
 .scard-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .scard-lab { font-size: var(--fs-eyebrow); letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600; color: rgba(24, 24, 27, 0.72); }
 /* deliberate gap from the design: the design's fixed 44px overflows four cards at 1320px */
-.scard-big { margin: auto 0 0; font-size: min(var(--fs-stat), 12cqi); font-weight: 500; letter-spacing: -0.03em; white-space: nowrap; }
+.scard-big { margin: auto 0 0; font-size: min(var(--fs-stat), calc(100cqi / (var(--chars, 15) * 0.6))); font-weight: 500; letter-spacing: -0.03em; white-space: nowrap; }
 .scard-cap { margin: var(--s1) 0 0; color: rgba(24, 24, 27, 0.72); }
 
 .cycle-cols { display: grid; grid-template-columns: 1.55fr 1fr; gap: var(--s5); }
-.panel { background: var(--t-sky); border: 1px solid var(--t-sky-b); border-radius: var(--r-card); padding: var(--s5); }
+.panel { background: var(--t-sky); border: 1px solid var(--t-sky-b); border-radius: var(--r-card); padding: var(--s5); container: panel / inline-size; }
 .p-sky { background: var(--t-sky); border-color: var(--t-sky-b); }
 .p-salmon { background: var(--t-salmon); border-color: var(--t-salmon-b); }
 .p-butter { background: var(--t-butter); border-color: var(--t-butter-b); }
@@ -185,12 +188,6 @@ a { color: inherit; text-decoration: none; }
 .l1 .cchip { margin-left: auto; }
 .l2 { display: flex; justify-content: space-between; margin-top: 6px; color: var(--ink-2); font-size: 13px; }
 
-/* medium widths: two columns. The amount is sized by its card (12cqi on .scard-big), not by
-   the window: the sidebar takes part of the width, so a viewport rule cannot know how wide a card is */
-@media (min-width: 640px) and (max-width: 1100px) {
-  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 @media (max-width: 639px) {
   .cycle-toolbar { justify-content: flex-start; }
   .cycle { gap: var(--s4); }
@@ -217,7 +214,7 @@ a { color: inherit; text-decoration: none; }
   .cycle[data-layout] .row .num { font-size: 13px; }
 }
 
-.data-table-wrap { overflow-x: auto; }
+.data-table-wrap { position: relative; overflow-x: auto; }
 .data-table { width: 100%; border-collapse: collapse; }
 .data-table th, .data-table td { padding: 6px 10px; text-align: left; white-space: nowrap; }
 .data-table th.num, .data-table td.num { text-align: right; }
@@ -235,8 +232,8 @@ a { color: inherit; text-decoration: none; }
 .panel-review { background: var(--t-salmon); border-color: var(--t-salmon-b); }
 .panel-plain { background: var(--bg); border-color: var(--line); }
 
-.months-stats .stat { min-height: 160px; display: flex; flex-direction: column; border-width: 1.5px; }
-.months-stats .stat-value { margin-top: auto; font-size: var(--fs-stat); letter-spacing: -0.03em; white-space: nowrap; }
+.months-stats .stat { min-height: 160px; display: flex; flex-direction: column; border-width: 1.5px; container-type: inline-size; }
+.months-stats .stat-value { margin-top: auto; font-size: min(var(--fs-stat), calc(100cqi / (var(--chars, 15) * 0.6))); letter-spacing: -0.03em; white-space: nowrap; }
 .months-stats .eyebrow { font-weight: 600; letter-spacing: 0.14em; }
 .days-unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .months-chip { background: var(--bg); border: 1px solid var(--line); padding: 3px var(--s3); }
@@ -262,63 +259,40 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 639px) {
   .page-head { align-items: flex-start; }
   .months-stats .stat { min-height: 120px; }
-  .months-stats .stat-value { font-size: var(--fs-h2); }
+  .months-stats .stat-value { font-size: var(--fs-h2); white-space: normal; overflow-wrap: anywhere; }
   .tx-toolbar .field, .tx-toolbar form.field { flex: 1 1 100%; max-width: none; }
   .tx-toolbar select { flex: 1; }
   .card-rows .data-table td { padding: var(--s3); }
 }
 
-.data-table-wrap { overflow-x: auto; }
+.data-table-wrap { position: relative; overflow-x: auto; }
 .data-table { width: 100%; border-collapse: collapse; }
 .data-table th, .data-table td { padding: 6px 10px; text-align: left; white-space: nowrap; }
 .data-table th.num, .data-table td.num { text-align: right; }
 .field { display: inline-flex; flex-direction: column; gap: 4px; }
-
-/* Months and Transactions: page header, card rows, tinted panels (MF-10/T3 visual pass) */
-.page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s4); flex-wrap: wrap; }
-.page-head .headline-sub { margin-top: var(--s2); }
-.page-head .toggle { margin-bottom: var(--s1); }
-.panel-head { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); flex-wrap: wrap; }
-.panel-head h2 { margin: 0; }
-.panel-head-end { margin-left: auto; }
-.count-pill { border: 1px solid var(--line); background: var(--bg); border-radius: var(--r-pill); font-size: var(--fs-eyebrow); padding: 1px var(--s2); color: var(--ink-2); }
-.panel-cream { background: var(--t-butter); border-color: var(--t-butter-b); }
-.panel-review { background: var(--t-salmon); border-color: var(--t-salmon-b); }
-.panel-plain { background: var(--bg); border-color: var(--line); }
-
-.months-stats .stat { min-height: 160px; display: flex; flex-direction: column; border-width: 1.5px; }
-.months-stats .stat-value { margin-top: auto; font-size: var(--fs-stat); letter-spacing: -0.03em; white-space: nowrap; }
-.months-stats .eyebrow { font-weight: 600; letter-spacing: 0.14em; }
-.days-unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.months-chip { background: var(--bg); border: 1px solid var(--line); padding: 3px var(--s3); }
-.months-chip.chip-ok { background: var(--ok-bg); border-color: transparent; color: var(--ok); font-weight: 500; }
-
-.card-rows .data-table { border-collapse: separate; border-spacing: 0 var(--s2); }
-.card-rows .data-table th { font-size: var(--fs-small); font-weight: 500; color: var(--ink-3); padding: 0 var(--s4); }
-.card-rows .data-table td { background: var(--row); padding: var(--s3) var(--s4); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.card-rows .data-table td:first-child { border-left: 1px solid var(--line); border-radius: var(--r-row) 0 0 var(--r-row); }
-.card-rows .data-table td:last-child { border-right: 1px solid var(--line); border-radius: 0 var(--r-row) var(--r-row) 0; }
-.card-rows .data-table td.num { font-size: 14px; }
-.card-rows .data-table td:first-child { font-weight: 500; }
-
-.tx-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s5); }
-.tx-toolbar .field { flex-direction: row; align-items: center; gap: var(--s3); border: 1px solid var(--line); border-radius: 12px; padding: 9px var(--s4); background: var(--bg); color: var(--ink-2); }
-.tx-toolbar .field:focus-within { border-color: var(--sky-b); }
-.tx-toolbar .field label { display: flex; align-items: center; gap: var(--s3); }
-.tx-toolbar select, .tx-toolbar input { border: 0; outline: 0; background: transparent; font: inherit; color: var(--ink); font-weight: 500; min-width: 0; }
-.tx-toolbar form.field { flex: 1; max-width: 340px; }
-.tx-toolbar form.field label { flex: 1; }
-.tx-toolbar form.field input { flex: 1; }
-
-@media (max-width: 639px) {
-  .page-head { align-items: flex-start; }
-  .months-stats .stat { min-height: 120px; }
-  .months-stats .stat-value { font-size: var(--fs-h2); }
-  .tx-toolbar .field, .tx-toolbar form.field { flex: 1 1 100%; max-width: none; }
-  .tx-toolbar select { flex: 1; }
-  .card-rows .data-table td { padding: var(--s3); }
-}
 
 .plan-toggle { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .card-rows .data-table tr.plan-sub td:first-child { padding-left: var(--s6); font-weight: 400; color: var(--ink-3); }
 .card-rows .data-table tr.plan-total td { font-weight: 600; }
+
+/* medium widths: layout follows the content width (.main), so the 260px sidebar is already subtracted */
+@media (min-width: 640px) {
+  .months-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @container main (min-width: 460px) and (max-width: 959px) {
+    .stats-grid, .months-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container main (max-width: 459px) {
+    .stats-grid, .months-stats { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .cycle[data-layout] .head { flex-direction: column; align-items: flex-start; gap: var(--s3); }
+  }
+  /* a panel under ~580px wide (one column below 620px of content, or the two-column layout up to ~1000px) is too narrow for one-line names in the three-column row */
+  @container panel (max-width: 579px) {
+    .cat { grid-template-columns: minmax(0, 1fr) auto; }
+    .cat .cname { grid-column: 1 / -1; }
+    .cat-amounts { white-space: normal; }
+    .cat-amounts span { white-space: nowrap; }
+  }
+  @container main (max-width: 799px) {
+    .cycle-cols { grid-template-columns: minmax(0, 1fr); }
+  }
+}

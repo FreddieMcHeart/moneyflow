@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getMonths, type HistoryCell, type MonthsScreen as MonthsData } from '../api';
 import { DataTable, type Column } from '../components/DataTable';
@@ -28,8 +28,9 @@ function Averages({ data, view }: { data: MonthsData; view: View }) {
     { cls: 'stat-spent', label: 'Spent', value: money(a.spent, view) },
     { cls: 'stat-left', label: 'Balance', value: money(a.balance, view) },
   ];
+  const chars = Math.max(...cards.map((c) => [...c.value].length));
   return (
-    <section className="stat-grid months-stats" aria-label="Averages">
+    <section className="stat-grid months-stats" aria-label="Averages" style={{ '--chars': chars } as CSSProperties}>
       {cards.map((c) => (
         <div key={c.label} className={'stat ' + c.cls}>
           <p className="eyebrow">{c.label}</p>

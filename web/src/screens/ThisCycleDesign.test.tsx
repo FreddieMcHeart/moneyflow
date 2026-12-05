@@ -92,6 +92,19 @@ describe('This cycle matches the MF-7 design (desktop, mock data)', () => {
   });
 });
 
+describe('This cycle stat width hint', () => {
+  it('sets --chars on .stats-grid to the longest stat value length', () => {
+    const data = { ...UAH, stats: { ...UAH.stats, left: '-1234567.89' } };
+    const { container } = render(
+      <MemoryRouter>
+        <ThisCycle data={data} view="UAH" />
+      </MemoryRouter>,
+    );
+    const grid = container.querySelector('.stats-grid') as HTMLElement;
+    expect(grid.style.getPropertyValue('--chars')).toBe('15');
+  });
+});
+
 describe('This cycle edge cases', () => {
   afterEach(() => vi.unstubAllGlobals());
 
