@@ -14,24 +14,26 @@ const DATA: CategoriesData = {
   categories: [
     {
       category: 'Food',
-      subcategory_count: 3,
+      subcategory_count: 4,
       spent: '1234.50',
       plan: '2000.00',
       count: 14,
       subcategories: [
         { subcategory: 'Groceries', spent: '800.25', plan: '1300.00', count: 9 },
         { subcategory: 'Markets', spent: '400.25', plan: '700.00', count: 4 },
+        { subcategory: 'Bakery', spent: '0.00', plan: '300.00', count: 0 },
         { subcategory: null, spent: '34.00', plan: '0.00', count: 1 },
       ],
     },
     { category: 'Rent', subcategory_count: 0, spent: '5555.00', plan: '6000.00', count: 2, subcategories: [] },
+    { category: 'Savings', subcategory_count: 0, spent: '0.00', plan: '7000.00', count: 0, subcategories: [] },
   ],
 };
 
 const META: Meta = {
   months: ['2099-03', '2099-02', '2099-01'],
   open_month: '2099-03',
-  categories: ['Food', 'Rent'],
+  categories: ['Food', 'Rent', 'Savings'],
   to_review_count: 0,
   today: '2099-03-05',
 };
@@ -254,8 +256,8 @@ describe('CategoriesScreen currency marks', () => {
     const m = subRow(r, 'Markets').textContent as string;
     expect(m).toContain(approx(money('700.00', 'ALL')));
     expect(m).toContain(money('400.25', 'ALL'));
-    // every plan figure: 2 categories + 3 subcategories; nothing else carries ≈
-    expect(r.textContent?.split('≈').length).toBe(5 + 1);
+    // every plan figure: 3 categories + 4 subcategories; nothing else carries ≈
+    expect(r.textContent?.split('≈').length).toBe(7 + 1);
   });
 
   it('shows no ≈ in UAH or USD', async () => {
@@ -270,6 +272,20 @@ describe('CategoriesScreen currency marks', () => {
     const r2 = await region();
     expect(rowWith(r2, 'Food').textContent).toContain(money('2000.00', 'USD'));
     expect(document.body.textContent).not.toContain('≈');
+  });
+});
+
+describe('CategoriesScreen no-spending chip', () => {
+  it('marks the plan-only category and, once expanded, the plan-only sub row, and no other row', async () => {
+    ok();
+    renderScreen();
+    const r = await region();
+    expect(rowWith(r, 'Savings')).toHaveTextContent('no spending yet');
+    await userEvent.click(within(rowWith(r, 'Food')).getByRole('button', { name: /Food/ }));
+    expect(subRow(r, 'Bakery')).toHaveTextContent('no spending yet');
+    const marked = rows(r).filter((x) => x.textContent?.includes('no spending yet'));
+    expect(marked).toHaveLength(2);
+    expect(r.querySelectorAll('.cchip-none')).toHaveLength(2);
   });
 });
 

@@ -110,7 +110,11 @@ function barPct(spent: string, plan: string): number {
 
 type Line = { plan: string; spent: string; left: string; state: State };
 
-function chipOf(l: Line, view: View): { text: string; cls: string } {
+export function noSpendingYet(_line: { plan: string; count: number }): boolean {
+  return false;
+}
+
+export function chipOf(l: Line, view: View): { text: string; cls: string } {
   if (l.state === 'unplanned') return { text: 'unplanned', cls: '' };
   if (l.state === 'over') return { text: 'over ' + money(l.left.replace(/^-/, ''), view), cls: ' cchip-over' };
   if (Number(l.left) === 0 && Number(l.plan) > 0) return { text: 'paid', cls: ' cchip-paid' };

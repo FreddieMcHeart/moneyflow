@@ -11,9 +11,9 @@
     },
     {
       "category": "Food",
-      "subcategory_count": 3,
+      "subcategory_count": 4,
       "spent": "10350.00",
-      "plan": "11500.00",
+      "plan": "12500.00",
       "count": 7,
       "subcategories": [
         {
@@ -27,6 +27,12 @@
           "spent": "2250.00",
           "plan": "2500.00",
           "count": 4
+        },
+        {
+          "subcategory": "Bakery",
+          "spent": "0.00",
+          "plan": "1000.00",
+          "count": 0
         },
         {
           "subcategory": null,
@@ -98,6 +104,14 @@
       "spent": "16200.00",
       "plan": "18000.00",
       "count": 15,
+      "subcategories": []
+    },
+    {
+      "category": "Savings",
+      "subcategory_count": 0,
+      "spent": "0.00",
+      "plan": "5000.00",
+      "count": 0,
       "subcategories": []
     },
     {
