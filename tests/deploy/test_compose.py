@@ -1,4 +1,4 @@
-"""deploy/compose.yml: both services, a pinned Metabase tag, data under .local/, no literal secrets."""
+"""deploy/compose.yml: the one MongoDB service, a pinned tag, data under .local/, no literal secrets."""
 
 import re
 from pathlib import Path
@@ -14,30 +14,17 @@ def _compose() -> dict:
     return yaml.safe_load(COMPOSE.read_text())
 
 
-def test_both_services_exist_and_project_name_is_fixed():
+def test_only_mongo_exists_and_project_name_is_fixed():
     compose = _compose()
-    assert set(compose["services"]) == {"postgres", "metabase", "mongo"}
+    assert set(compose["services"]) == {"mongo"}
     assert compose["name"] == "moneyflow-local"
+    assert "volumes" not in compose, "no named volumes"
 
 
 def test_images_are_pinned():
     for service in _compose()["services"].values():
-        image = service["image"]
-        _, _, tag = image.partition(":")
-        assert tag and tag != "latest", image
-    assert _compose()["services"]["metabase"]["image"].startswith("metabase/metabase:v")
-
-
-def test_postgres_data_is_a_bind_mount_under_local():
-    volumes = _compose()["services"]["postgres"]["volumes"]
-    assert "../.local/pg:/var/lib/postgresql/data" in volumes
-    assert "volumes" not in _compose(), "no named volumes"
-
-
-def test_app_database_is_moneyflow_dev_on_port_5434_by_default():
-    postgres = _compose()["services"]["postgres"]
-    assert postgres["environment"]["POSTGRES_DB"] == "moneyflow_dev"
-    assert postgres["ports"] == ["127.0.0.1:${MF_PG_PORT:-5434}:5432"]
+        _, _, tag = service["image"].partition(":")
+        assert tag and tag != "latest", service["image"]
 
 
 def test_no_literal_password_in_compose():
@@ -46,12 +33,15 @@ def test_no_literal_password_in_compose():
             assert "${" in line, line
 
 
+def test_compose_has_no_postgres_or_metabase_left():
+    text = (COMPOSE.read_text() + ENV_EXAMPLE.read_text()).lower()
+    for word in ("postgres", "metabase", "5434", "mf_pg_port", "mf_mb_port", "mf_reader", "mb_admin", "mb_db"):
+        assert word not in text, word
+
+
 def test_env_example_lists_every_variable():
     text = ENV_EXAMPLE.read_text()
-    for name in (
-        "MF_PG_PORT", "MF_MB_PORT", "POSTGRES_PASSWORD", "MF_READER_PASSWORD",
-        "MB_DB_PASSWORD", "MB_ADMIN_EMAIL", "MB_ADMIN_PASSWORD", "MF_OLD_REPO", "MF_MONGO_PORT",
-    ):
+    for name in ("MF_OLD_REPO", "MF_MONGO_PORT"):
         assert re.search(rf"^{name}=", text, re.M), name
 
 
@@ -59,26 +49,6 @@ def test_published_ports_are_bound_to_loopback_only():
     for name, service in _compose()["services"].items():
         for port in service.get("ports", []):
             assert port.startswith("127.0.0.1:"), (name, port)
-
-
-def test_metabase_heap_is_capped():
-    env = _compose()["services"]["metabase"]["environment"]
-    if isinstance(env, list):
-        env = dict(item.split("=", 1) for item in env)
-    flags = str(env.get("JAVA_OPTS", "")).split()
-    assert flags == [
-        "-Xmx384m", "-XX:+UseSerialGC", "-XX:ReservedCodeCacheSize=64m",
-        "-Xss512k", "-XX:TieredStopAtLevel=1",
-    ]
-
-
-def test_postgres_healthcheck_probes_over_tcp():
-    # The image's temporary init server listens only on the unix socket, so a TCP
-    # probe cannot pass before the init scripts (roles, metabase DB) finish.
-    test = _compose()["services"]["postgres"]["healthcheck"]["test"]
-    command = test if isinstance(test, str) else " ".join(test)
-    assert "pg_isready" in command
-    assert "-h 127.0.0.1" in command
 
 
 def _mongo() -> dict:
