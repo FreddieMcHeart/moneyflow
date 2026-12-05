@@ -9,11 +9,11 @@ const OPTIONS = [
 export function CurrencyToggle() {
   const [params, setParams] = useSearchParams();
   const raw = params.get('currency');
-  const current = OPTIONS.some((o) => o.value === raw) ? raw : 'UAH';
+  const current = OPTIONS.some((o) => o.value === raw) ? raw : 'ALL';
 
   function choose(value: string) {
     const next = new URLSearchParams(params);
-    if (value === 'UAH') next.delete('currency');
+    if (value === 'ALL') next.delete('currency');
     else next.set('currency', value);
     setParams(next);
   }

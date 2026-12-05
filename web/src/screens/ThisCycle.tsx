@@ -53,7 +53,7 @@ function isMobile(): boolean {
 }
 
 function parseView(raw: string | null): View {
-  return raw === 'USD' || raw === 'ALL' ? raw : 'UAH';
+  return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
 }
 
 // Data wrapper: reads ?currency=, fetches /api/cycle through react-query, renders QueryState,

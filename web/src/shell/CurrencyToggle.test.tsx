@@ -31,8 +31,8 @@ describe('CurrencyToggle', () => {
     expect(all()).toBeInTheDocument();
   });
 
-  it('selects UAH when the URL has no currency param', () => {
-    setup();
+  it('selects UAH when the URL names UAH', () => {
+    setup('/months?currency=UAH');
     expect(uah()).toHaveAttribute('aria-pressed', 'true');
     expect(usd()).toHaveAttribute('aria-pressed', 'false');
     expect(all()).toHaveAttribute('aria-pressed', 'false');
@@ -56,5 +56,27 @@ describe('CurrencyToggle', () => {
     await userEvent.click(uah()!);
     expect([null, 'UAH']).toContain(currencyParam());
     expect(uah()).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('CurrencyToggle default is All', () => {
+  it('selects All when the URL has no currency param', () => {
+    setup();
+    expect(all()).toHaveAttribute('aria-pressed', 'true');
+    expect(uah()).toHaveAttribute('aria-pressed', 'false');
+    expect(usd()).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('writes ?currency=UAH to the URL when UAH is clicked', async () => {
+    setup('/months?currency=ALL');
+    await userEvent.click(uah()!);
+    expect(currencyParam()).toBe('UAH');
+  });
+
+  it('removes the currency param when All is clicked', async () => {
+    setup('/months?currency=USD');
+    await userEvent.click(all()!);
+    expect(currencyParam()).toBeNull();
+    expect(all()).toHaveAttribute('aria-pressed', 'true');
   });
 });

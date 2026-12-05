@@ -17,7 +17,7 @@ const MODES: { value: Mode; label: string }[] = [
 ];
 
 function parseView(raw: string | null): View {
-  return raw === 'USD' || raw === 'ALL' ? raw : 'UAH';
+  return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
 }
 
 function Averages({ data, view }: { data: MonthsData; view: View }) {
