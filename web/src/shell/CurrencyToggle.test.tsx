@@ -51,10 +51,10 @@ describe('CurrencyToggle', () => {
     expect(usd()).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('goes back to UAH, as an absent param or currency=UAH, when UAH is clicked', async () => {
+  it('writes ?currency=UAH back to the URL when UAH is clicked after USD', async () => {
     setup('/months?currency=USD');
     await userEvent.click(uah()!);
-    expect([null, 'UAH']).toContain(currencyParam());
+    expect(currencyParam()).toBe('UAH');
     expect(uah()).toHaveAttribute('aria-pressed', 'true');
   });
 });

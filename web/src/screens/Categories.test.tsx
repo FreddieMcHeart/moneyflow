@@ -186,7 +186,7 @@ describe('CategoriesScreen request', () => {
     });
   });
 
-  it('?currency=USD requests currency USD, and the default is UAH', async () => {
+  it('?currency=USD requests currency USD', async () => {
     const fn = ok();
     renderScreen('?currency=USD');
     await region();
