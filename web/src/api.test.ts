@@ -209,14 +209,13 @@ describe('getPlan', () => {
 })
 
 describe('getCategories', () => {
-  it('sends month and currency as query params', async () => {
-    const fetchMock = stubFetch(okResponse({ month: '2099-01', categories: [] }))
-    await getCategories({ month: '2099-01', currency: 'USD' }).catch(() => undefined)
+  it('takes no arguments and sends no query params', async () => {
+    const fetchMock = stubFetch(okResponse({ categories: [] }))
+    await getCategories().catch(() => undefined)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const url = calledUrl(fetchMock)
     expect(url.pathname).toBe('/api/categories')
-    expect(url.searchParams.get('month')).toBe('2099-01')
-    expect(url.searchParams.get('currency')).toBe('USD')
+    expect(url.search).toBe('')
   })
 })
 
@@ -234,16 +233,12 @@ describe('VITE_MOCK plan and categories', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ['UAH', './mocks/categories.json'],
-    ['USD', './mocks/categories.USD.json'],
-    ['ALL', './mocks/categories.ALL.json'],
-  ] as const)('answers getCategories for %s from the mock file without fetch', async (currency, path) => {
+  it('answers getCategories from the one mock file without fetch', async () => {
     vi.stubEnv('VITE_MOCK', '1')
     const fetchMock = stubFetch(okResponse({}))
-    const expected = catMocks[path]
+    const expected = catMocks['./mocks/categories.json']
     expect(expected).toBeDefined()
-    await expect(getCategories({ month: '2099-01', currency })).resolves.toEqual(expected)
+    await expect(getCategories()).resolves.toEqual(expected)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

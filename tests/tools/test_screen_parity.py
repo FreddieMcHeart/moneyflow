@@ -145,8 +145,8 @@ def test_a_clean_run_compares_every_check_for_every_month_and_view_and_nothing_d
     names = {line.check for line in lines}
     assert {"card.plan_vs_actual", "card.where_money_went", "card.this_cycle_rows", "card.transactions_rows",
             "card.to_review", "card.plan_ahead", "card.overview.income", "card.overview.plan",
-            "card.overview.spent_balance", "sql.spent", "sql.balance", "sql.categories",
-            "sql.coming_up"} <= names
+            "card.overview.spent_balance", "sql.spent", "sql.balance", "sql.coming_up"} <= names
+    assert "sql.categories" not in names  # the Categories page has no money any more (MF-15/T2)
     spent = _named(lines, "sql.spent")
     assert {(line.month, line.view) for line in spent} == {
         (m, v) for m in ("2026-01", "2026-02") for v in ("UAH", "USD", "ALL")}
@@ -327,3 +327,14 @@ def test_differing_error_messages_count_as_a_difference_and_are_never_printed(mo
     assert parity._compare_report(counts) >= 1
     out = capsys.readouterr().out
     assert "secret" not in out
+
+
+def test_compare_stores_compares_categories_once_with_no_month_or_view(monkeypatch):
+    # MF-15/T2 review: categories() takes no month or view, so a call with them raises on both stores alike
+    left, right = object(), object()
+    monkeypatch.setattr(parity.service, "meta", lambda target, today: _Meta(("2026-01",)))
+    for name in ("months", "plan", "cycle", "transactions"):
+        monkeypatch.setattr(parity.service, name, lambda target, today, **kw: "same")
+    monkeypatch.setattr(parity.service, "categories", lambda target, today: "left" if target is left else "right")
+    counts = parity.compare_stores(left, right, date(2026, 1, 15))
+    assert counts["categories"] == [1, 1]
