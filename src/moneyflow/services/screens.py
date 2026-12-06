@@ -51,8 +51,5 @@ def plan(conn: store.Connection, *, today: date, view: screens.View) -> screens.
     return screens.plan_screen(load(conn, today=today), view)
 
 
-def categories(
-    conn: store.Connection, *, today: date, month: str | None, view: screens.View
-) -> screens.CategoriesScreen:
-    data = load(conn, today=today)
-    return screens.categories_screen(data, screens.resolve_month(data, month), view)
+def categories(conn: store.Connection, *, today: date) -> screens.CategoriesScreen:
+    return screens.categories_screen(load(conn, today=today))

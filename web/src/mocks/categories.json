@@ -1,152 +1,55 @@
 {
-  "month": "2099-01",
   "categories": [
     {
       "category": "Eating out",
-      "subcategory_count": 0,
-      "spent": "3150.00",
-      "plan": "3500.00",
-      "count": 5,
       "subcategories": []
     },
     {
       "category": "Food",
-      "subcategory_count": 4,
-      "spent": "10350.00",
-      "plan": "12500.00",
-      "count": 7,
       "subcategories": [
-        {
-          "subcategory": "Groceries",
-          "spent": "8100.00",
-          "plan": "9000.00",
-          "count": 3
-        },
-        {
-          "subcategory": "Markets",
-          "spent": "2250.00",
-          "plan": "2500.00",
-          "count": 4
-        },
-        {
-          "subcategory": "Bakery",
-          "spent": "0.00",
-          "plan": "1000.00",
-          "count": 0
-        },
-        {
-          "subcategory": null,
-          "spent": "460.00",
-          "plan": "0.00",
-          "count": 1
-        }
+        null,
+        "Bakery",
+        "Groceries",
+        "Markets"
       ]
     },
     {
       "category": "Fun",
-      "subcategory_count": 2,
-      "spent": "1080.00",
-      "plan": "1200.00",
-      "count": 9,
       "subcategories": [
-        {
-          "subcategory": "Cinema",
-          "spent": "630.00",
-          "plan": "700.00",
-          "count": 3
-        },
-        {
-          "subcategory": "Games",
-          "spent": "450.00",
-          "plan": "500.00",
-          "count": 4
-        }
+        "Cinema",
+        "Games"
       ]
     },
     {
       "category": "Health",
-      "subcategory_count": 3,
-      "spent": "2430.00",
-      "plan": "2700.00",
-      "count": 11,
       "subcategories": [
-        {
-          "subcategory": "Pharmacy",
-          "spent": "810.00",
-          "plan": "900.00",
-          "count": 3
-        },
-        {
-          "subcategory": "Clinic",
-          "spent": "1620.00",
-          "plan": "1800.00",
-          "count": 4
-        },
-        {
-          "subcategory": null,
-          "spent": "108.00",
-          "plan": "0.00",
-          "count": 1
-        }
+        null,
+        "Clinic",
+        "Pharmacy"
       ]
     },
     {
       "category": "Kids",
-      "subcategory_count": 0,
-      "spent": "5400.00",
-      "plan": "6000.00",
-      "count": 13,
       "subcategories": []
     },
     {
       "category": "Rent",
-      "subcategory_count": 0,
-      "spent": "16200.00",
-      "plan": "18000.00",
-      "count": 15,
       "subcategories": []
     },
     {
       "category": "Savings",
-      "subcategory_count": 0,
-      "spent": "0.00",
-      "plan": "5000.00",
-      "count": 0,
       "subcategories": []
     },
     {
       "category": "Subscriptions",
-      "subcategory_count": 0,
-      "spent": "990.00",
-      "plan": "1100.00",
-      "count": 17,
       "subcategories": []
     },
     {
       "category": "Transport",
-      "subcategory_count": 3,
-      "spent": "4320.00",
-      "plan": "4800.00",
-      "count": 19,
       "subcategories": [
-        {
-          "subcategory": "Fuel",
-          "spent": "2700.00",
-          "plan": "3000.00",
-          "count": 3
-        },
-        {
-          "subcategory": "Taxi",
-          "spent": "1080.00",
-          "plan": "1200.00",
-          "count": 4
-        },
-        {
-          "subcategory": "Transit",
-          "spent": "540.00",
-          "plan": "600.00",
-          "count": 5
-        }
+        "Fuel",
+        "Taxi",
+        "Transit"
       ]
     }
   ]

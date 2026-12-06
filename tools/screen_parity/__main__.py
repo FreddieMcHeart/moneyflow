@@ -150,12 +150,6 @@ def _own_cells(ctx: Context, month: str, view: str) -> dict[tuple, tuple]:
     return {k: (spent.get(k, (Z, 0))[0], plan.get(k, Z), spent.get(k, (Z, 0))[1]) for k in spent | plan}
 
 
-def _own_categories(ctx: Context, month: str, view: str) -> Line:
-    shown = screens.categories_screen(ctx.data, month, view)
-    left = {(c.category, s.subcategory): (s.spent, s.plan, s.count) for c in shown.categories for s in c.subcategories}
-    return _cells_line("sql.categories", month, view, left, _own_cells(ctx, month, view))
-
-
 def _name_key(name: str | None) -> tuple[bool, str]:
     return (name is not None, name or "")
 
@@ -183,7 +177,7 @@ def _own_review(ctx: Context, month: str) -> Line:
     return _cells_line("sql.to_review", month, "ALL", shown, stored)
 
 
-_OWN = (_own_spent, _own_balance, _own_categories, _own_coming_up, _own_transactions)
+_OWN = (_own_spent, _own_balance, _own_coming_up, _own_transactions)
 
 
 def _own_lines(ctx: Context) -> list[Line]:
@@ -374,6 +368,7 @@ def compare_stores(left, right, today: date) -> dict[str, list[int]]:
         row[1] += _outcome(lambda: fn(left, today=today, **kw)) != _outcome(lambda: fn(right, today=today, **kw))
 
     check("meta", service.meta)
+    check("categories", service.categories)
     found: set = set()
     answered = 0
     for store in (left, right):
@@ -391,7 +386,6 @@ def compare_stores(left, right, today: date) -> dict[str, list[int]]:
         for month in months:
             check("cycle", service.cycle, month=month, view=view)
             check("transactions", service.transactions, month=month, view=view, category=None, text=None)
-            check("categories", service.categories, month=month, view=view)
     return result
 
 

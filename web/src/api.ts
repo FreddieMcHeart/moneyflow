@@ -247,25 +247,13 @@ export interface PlanScreen {
   total: PlanCell[]
 }
 
-export interface CatSub {
-  subcategory: string | null
-  spent: Money
-  plan: Money
-  count: number
-}
-
-export interface CatLine {
+export interface CatEntry {
   category: string
-  subcategory_count: number
-  spent: Money
-  plan: Money
-  count: number
-  subcategories: CatSub[]
+  subcategories: (string | null)[]
 }
 
 export interface CategoriesScreen {
-  month: string
-  categories: CatLine[]
+  categories: CatEntry[]
 }
 
 export async function getPlan(currency: Currency): Promise<PlanScreen> {
@@ -281,15 +269,10 @@ export async function getPlan(currency: Currency): Promise<PlanScreen> {
   return request<PlanScreen>('/api/plan', { currency })
 }
 
-export async function getCategories(q: { month?: string; currency: Currency }): Promise<CategoriesScreen> {
+export async function getCategories(): Promise<CategoriesScreen> {
   if (isMock()) {
-    const mod =
-      q.currency === 'USD'
-        ? await import('./mocks/categories.USD.json')
-        : q.currency === 'ALL'
-          ? await import('./mocks/categories.ALL.json')
-          : await import('./mocks/categories.json')
+    const mod = await import('./mocks/categories.json')
     return mod.default as unknown as CategoriesScreen
   }
-  return request<CategoriesScreen>('/api/categories', { month: q.month, currency: q.currency })
+  return request<CategoriesScreen>('/api/categories', {})
 }

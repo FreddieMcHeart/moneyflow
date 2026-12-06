@@ -180,22 +180,10 @@ class PlanScreen(BaseModel):
     total: list[PlanCell]
 
 
-class CatSub(BaseModel):
-    subcategory: str | None
-    spent: Money
-    plan: Money
-    count: int
-
-
-class CatLine(BaseModel):
+class CatEntry(BaseModel):
     category: str
-    subcategory_count: int
-    spent: Money
-    plan: Money
-    count: int
-    subcategories: list[CatSub]
+    subcategories: list[str | None]
 
 
 class CategoriesScreen(BaseModel):
-    month: str
-    categories: list[CatLine]
+    categories: list[CatEntry]
