@@ -190,25 +190,13 @@ class PlanScreen:
     total: tuple[PlanCell, ...]
 
 @dataclass(frozen=True)
-class CatSub:
-    subcategory: str | None
-    spent: Decimal
-    plan: Decimal
-    count: int
-
-@dataclass(frozen=True)
-class CatLine:
+class CatEntry:
     category: str
-    subcategory_count: int
-    spent: Decimal
-    plan: Decimal
-    count: int
-    subcategories: tuple[CatSub, ...]
+    subcategories: tuple[str | None, ...]
 
 @dataclass(frozen=True)
 class CategoriesScreen:
-    month: str
-    categories: tuple[CatLine, ...]
+    categories: tuple[CatEntry, ...]
 
 @dataclass(frozen=True)
 class Meta:
@@ -572,13 +560,13 @@ def plan_screen(data: Data, view: View) -> PlanScreen:
 # ---------------------------------------------------------------- Categories
 
 
-def _cat_line(category: str, subs: dict[str | None, _Cell]) -> CatLine:
-    c = _total(subs.values())
-    lines = tuple(CatSub(sub, cell.spent, cell.plan, cell.count) for sub, cell in sorted(subs.items(), key=lambda i: _name_key(i[0])))
-    return CatLine(category, len(subs), c.spent, c.plan, c.count, lines)
-
-
-def categories_screen(data: Data, month: str, view: View) -> CategoriesScreen:
-    month = resolve_month(data, month)
-    grouped = _by_category(_cells(data, _summary(data, month), view))
-    return CategoriesScreen(month=month, categories=tuple(_cat_line(c, grouped[c]) for c in sorted(grouped)))
+def categories_screen(data: Data) -> CategoriesScreen:
+    subs: dict[str, set[str | None]] = {c: set() for c in data.categories}
+    for e in data.ledger:
+        if e.status == "kept" and e.category is not None:
+            subs.setdefault(e.category, set()).add(e.subcategory)
+    for p in data.plan_lines:
+        subs.setdefault(p.category, set()).add(p.subcategory or None)
+    return CategoriesScreen(
+        categories=tuple(CatEntry(c, tuple(sorted(subs[c], key=_name_key))) for c in sorted(subs))
+    )

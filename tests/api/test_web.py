@@ -14,8 +14,8 @@ from moneyflow.services import screens
 from tests.core._builders import fx_rate
 from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, seed
 
-MONTH_ROUTES = ("/api/cycle", "/api/transactions", "/api/categories")
-CURRENCY_ROUTES = ("/api/cycle", "/api/months", "/api/transactions", "/api/plan", "/api/categories")
+MONTH_ROUTES = ("/api/cycle", "/api/transactions")
+CURRENCY_ROUTES = ("/api/cycle", "/api/months", "/api/transactions", "/api/plan")
 ALL_ROUTES = ("/api/meta", "/api/cycle", "/api/months", "/api/transactions", "/api/plan", "/api/categories")
 
 
@@ -219,20 +219,17 @@ def test_plan_ahead_all_view(client):
     assert _get(client, "/api/plan", currency="ALL")["total"] == [{"month": "2026-03", "amount": "490.00"}]
 
 
-def test_categories_of_the_open_month(client):
-    body = _get(client, "/api/categories", currency="UAH")
-    assert body["month"] == "2026-02"
-    assert [(c["category"], c["subcategory_count"], c["spent"], c["plan"], c["count"]) for c in body["categories"]] == [
-        ("Food", 2, "250.25", "400.00", 2), ("Rent", 1, "800.00", "800.00", 1), ("Transport", 1, "0.00", "60.00", 0)]
-    assert body["categories"][0]["subcategories"] == [
-        {"subcategory": "Cafe", "spent": "50.25", "plan": "100.00", "count": 1},
-        {"subcategory": "Groceries", "spent": "200.00", "plan": "300.00", "count": 1}]
+def test_categories_list_every_category_with_its_subcategories_and_nothing_else(client):
+    body = _get(client, "/api/categories")
+    assert body == {"categories": [
+        {"category": "Food", "subcategories": ["Cafe", "Groceries"]}, {"category": "Income", "subcategories": [None]},
+        {"category": "Rent", "subcategories": ["Housing"]}, {"category": "Transport", "subcategories": ["Bus"]}]}
 
 
 # ---------------------------------------------------------------- default currency
 
 
-@pytest.mark.parametrize("path", ["/api/cycle", "/api/months", "/api/transactions", "/api/plan", "/api/categories"])
+@pytest.mark.parametrize("path", ["/api/cycle", "/api/months", "/api/transactions", "/api/plan"])
 def test_no_currency_param_behaves_as_all(client, path):
     assert _get(client, path, currency="ALL") != _get(client, path, currency="UAH")  # positive control
     assert _get(client, path) == _get(client, path, currency="ALL")

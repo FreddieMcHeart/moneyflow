@@ -298,3 +298,7 @@ a { color: inherit; text-decoration: none; }
     .cycle-cols { grid-template-columns: minmax(0, 1fr); }
   }
 }
+.cat-list, .cat-list ul { list-style: none; margin: 0; padding: 0; }
+.cat-entry { padding: var(--s3) var(--s4); background: var(--row); border: 1px solid var(--line); border-radius: var(--r-row); margin-bottom: var(--s2); }
+.cat-entry-name { font-weight: 500; }
+.cat-entry-sub { padding-left: var(--s4); color: var(--ink); }
