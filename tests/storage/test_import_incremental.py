@@ -41,6 +41,7 @@ def _input(**over):
         categories=("food", "misc"),
         people=(person("alice", "Alice", "12.50", "n"),),
         fx_rates=(FxRate("x1", date(2026, 1, 5), Decimal("41.2500"), "sell", "bank"),),
+        category_colours={},
         plan_lines=(_plan("food"), _plan("misc", "x")),
     )
     base.update(over)

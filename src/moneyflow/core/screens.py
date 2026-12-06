@@ -32,6 +32,7 @@ class Data:
     account_names: Mapping[str, str]
     summaries: tuple[MonthSummary, ...]
     categories: tuple[str, ...]
+    category_colours: Mapping[str, str]
     today: date
 
 @dataclass(frozen=True)
@@ -214,6 +215,7 @@ class Meta:
     months: tuple[str, ...]
     open_month: str | None
     categories: tuple[str, ...]
+    category_colours: dict[str, str]
     to_review_count: int
     today: date
 
@@ -401,6 +403,7 @@ def meta(data: Data) -> Meta:
         months=tuple(sorted((s.budget_month for s in data.summaries), reverse=True)),
         open_month=_open_month(data),
         categories=tuple(sorted(data.categories)),
+        category_colours=dict(data.category_colours),
         to_review_count=sum(1 for e in data.ledger if e.status == "unresolved"),
         today=data.today,
     )

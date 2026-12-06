@@ -89,7 +89,7 @@ def make_data(ledger=(), plan=(), fx=(), summaries=(), categories=(), transactio
     txs.update(transactions or {})
     return Data(ledger=tuple(ledger), plan_lines=tuple(plan), fx_rates=tuple(fx), transactions=txs,
                 account_names={"acc1": "Main card", "acc2": "Savings"}, summaries=tuple(summaries),
-                categories=tuple(categories), today=today)
+                categories=tuple(categories), category_colours={}, today=today)
 
 
 def ids(pairs) -> list[str]:

@@ -40,6 +40,7 @@ class Meta(BaseModel):
     months: list[str]
     open_month: str | None
     categories: list[str]
+    category_colours: dict[str, str]
     to_review_count: int
     today: date
 

@@ -128,7 +128,7 @@ def _seed(conn):
         rulings=(attribute_ruling("pay1", "2026-01"), attribute_ruling("pay2", "2026-02"),
                  attribute_ruling("usdpay", "2026-02")),
         categories=("Food", "Income", "Rent"), people=(),
-        fx_rates=(fx_rate(1, "40"), fx_rate(1, "42", month=2), fx_rate(1, "45", month=3)), plan_lines=_plan())
+        fx_rates=(fx_rate(1, "40"), fx_rate(1, "42", month=2), fx_rate(1, "45", month=3)), plan_lines=_plan(), category_colours={})
     db.save_ledger(conn, _ledger(), summaries=(), built_for=TODAY)
 
 
@@ -226,7 +226,7 @@ def _seed_via_store(target):
         rulings=(attribute_ruling("pay1", "2026-01"), attribute_ruling("pay2", "2026-02"),
                  attribute_ruling("usdpay", "2026-02")),
         categories=("Food", "Income", "Rent"), people=(),
-        fx_rates=(fx_rate(1, "40"), fx_rate(1, "42", month=2), fx_rate(1, "45", month=3)), plan_lines=_plan())
+        fx_rates=(fx_rate(1, "40"), fx_rate(1, "42", month=2), fx_rate(1, "45", month=3)), plan_lines=_plan(), category_colours={})
 
 
 def _changed_ledger():

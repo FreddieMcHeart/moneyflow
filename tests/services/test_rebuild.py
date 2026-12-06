@@ -26,7 +26,7 @@ def _seed(store_conn, rulings=()):
         transactions=(tx("t1", description="cafe"), tx("t2", description="other")),
         rules=(replace(rule("r1", 10, 0, "food", None, description_contains="cafe"), created_by="import"),),
         rulings=rulings,
-        categories=("food",), people=(), fx_rates=())
+        categories=("food",), people=(), fx_rates=(), category_colours={})
 
 
 def test_rebuild_saves_ledger(store_conn):
@@ -64,7 +64,7 @@ def test_cli_exit_1_on_broken_rule_value(conn, db_url, capsys):
     db.replace_imported(
         conn, owners=(owner(),), accounts=(account(),), transactions=(tx("t1"),),
         rules=(replace(rule("r1", 10, 0, "food", None, amount_lt="abc"), created_by="import"),),
-        rulings=(), categories=("food",), people=(), fx_rates=())
+        rulings=(), categories=("food",), people=(), fx_rates=(), category_colours={})
     assert main(["rebuild", "--db", db_url]) == 1
     err = capsys.readouterr().err
     assert err.startswith("refused: rule r1") and "Traceback" not in err
@@ -118,7 +118,7 @@ def _seed_cycle(store_conn):
                       tx("pay2", account_id="inc", amount="2000.00", direction="income", day=1, month=2),
                       tx("t3", description="bus", day=5, month=2, amount="30.00")),
         rules=(replace(rule("r1", 10, 0, "Cafe", None, description_contains="bus"), created_by="import"),),
-        rulings=(attribute_ruling("pay", "2026-01"), attribute_ruling("pay2", "2026-02")), categories=("Cafe", "Income"), people=(), fx_rates=())
+        rulings=(attribute_ruling("pay", "2026-01"), attribute_ruling("pay2", "2026-02")), categories=("Cafe", "Income"), people=(), fx_rates=(), category_colours={})
 
 
 def _core_summaries(store_conn, today):

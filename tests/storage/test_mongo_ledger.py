@@ -43,7 +43,7 @@ def seed(connection, transaction_ids, categories=("food",)) -> None:
         return
     db.replace_imported(
         connection, owners=(owner(),), accounts=(account(),), transactions=tuple(tx(t) for t in transaction_ids),
-        rules=(), rulings=(), categories=categories, people=(), fx_rates=(),
+        rules=(), rulings=(), categories=categories, people=(), fx_rates=(), category_colours={},
     )
 
 
@@ -156,3 +156,13 @@ def test_no_float_in_any_stored_document(mongo_conn):
     assert not [f for d in docs for f in _floats(d)]
     stored = mongo_conn.db.ledger_entries.find_one()
     assert isinstance(stored["amount"], Decimal128) and isinstance(stored["rate"], Decimal128)
+
+
+def test_mongo_stores_the_colour_on_the_category_document_and_null_when_it_has_none(mongo_conn):
+    store.replace_imported(
+        mongo_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"),
+        people=(), fx_rates=(), category_colours={"Food": "#e8a87c"},
+    )
+    assert mongo_conn.db.categories.find_one({"_id": "Food"}).get("colour", "missing") == "#e8a87c"
+    assert mongo_conn.db.categories.find_one({"_id": "Rent"}).get("colour", "missing") is None
+    assert mongo.load_category_colours(mongo_conn) == {"Food": "#e8a87c"}
