@@ -22,6 +22,7 @@ export interface Meta {
   categories: string[]
   to_review_count: number
   today: string
+  category_colours: Record<string, string>
 }
 
 export interface Headline {

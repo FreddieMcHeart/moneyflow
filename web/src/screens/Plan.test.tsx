@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -275,5 +276,68 @@ describe('PlanScreen default currency', () => {
     await grid();
     const urls = fetchFn.mock.calls.map((c) => String(c[0]));
     expect(urls.some((u) => u.startsWith('/api/plan') && u.includes('currency=ALL'))).toBe(true);
+  });
+});
+
+// --- MF-15/T3: Variant B colours ---
+const CAT_COLOURS = { Food: '#e8a87c' };
+const NONE = 'var(--cat-none)';
+const catOf = (el: Element | null | undefined): string =>
+  el ? ((el as HTMLElement).style.getPropertyValue('--cat') || '(unset)') : '(missing element)';
+const META_C = {
+  months: ['2099-01'],
+  open_month: '2099-01',
+  categories: ['Food', 'Kids'],
+  to_review_count: 0,
+  today: '2099-01-10',
+  category_colours: CAT_COLOURS,
+};
+const metaClient = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['meta'], META_C);
+  return client;
+};
+
+const routedFetch = (data: unknown) => {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) =>
+    Promise.resolve(
+      new Response(JSON.stringify(String(input).startsWith('/api/meta') ? META_C : data), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    ),
+  );
+};
+const renderColoured = (ui: ReactElement, path: string) =>
+  render(
+    <QueryClientProvider client={metaClient()}>
+      <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+describe('PlanScreen category colours (MF-15/T3)', () => {
+  const PLAN_C: PlanData = {
+    ...DATA,
+    categories: [...DATA.categories, { category: 'Kids', cells: [cell('2099-01', '5.00')], subcategories: [] }],
+  };
+
+  it('category row first cell carries cat-stripe: Food in its colour, Kids in the fallback', async () => {
+    routedFetch(PLAN_C);
+    renderColoured(<PlanScreen />, '/plan');
+    const g = await grid();
+    const first = (name: string) => rowWith(g, name)?.querySelector('td');
+    await waitFor(() => expect(catOf(first('Food'))).toBe('#e8a87c'));
+    expect(first('Food')?.classList.contains('cat-stripe')).toBe(true);
+    expect(catOf(first('Kids'))).toBe(NONE);
+    expect(first('Kids')?.classList.contains('cat-stripe')).toBe(true);
+  });
+
+  it('subcategory row has a cat-dot in the parent category colour', async () => {
+    routedFetch(PLAN_C);
+    renderColoured(<PlanScreen />, '/plan');
+    const g = await grid();
+    await userEvent.click(within(rowWith(g, 'Food')).getByRole('button'));
+    const sub = rowWith(g, 'Groceries');
+    await waitFor(() => expect(catOf(sub?.querySelector('td .cat-dot'))).toBe('#e8a87c'));
   });
 });
