@@ -25,7 +25,7 @@ def _seed(store_conn):
             tx("t3", description="x", comment="Big COFFEE", day=4),
             tx("t4", account_id="acc_usd", amount="1.00", currency="USD", description="50%_off", day=5),
         ),
-        rules=(), rulings=(), categories=("Cafe", "Transport"), people=(), fx_rates=())
+        rules=(), rulings=(), categories=("Cafe", "Transport"), people=(), fx_rates=(), category_colours={})
     ledger = (
         _entry("t1", "Cafe", "Coffee", "-10.50", day=2), _entry("t2", "Transport", None, "-3.00", day=3),
         _entry("t3", "Cafe", None, "-4.25", day=4), _entry("t4", "Cafe", "Coffee", "-1.00", "USD", day=5, account_id="acc_usd"),
@@ -78,7 +78,7 @@ def test_find_transactions_left_join_no_entry(store_conn):
     store.replace_imported(
         store_conn, owners=(owner(),), accounts=(account(), account("acc_usd", "USD")),
         transactions=(tx("t9", description="lonely", day=9),),
-        rules=(), rulings=(), categories=("Cafe", "Transport"), people=(), fx_rates=())
+        rules=(), rulings=(), categories=("Cafe", "Transport"), people=(), fx_rates=(), category_colours={})
     rows = queries.find_transactions(store_conn, text="lonely", limit=10, date_from=D1, date_to=D2, account_id=None)
     assert len(rows) == 1
     assert rows[0]["id"] == "t9" and rows[0]["fact_amount"] == Decimal("10.00") and rows[0]["fact_currency"] == "UAH"
@@ -88,7 +88,7 @@ def test_find_transactions_left_join_no_entry(store_conn):
 def test_find_transactions_limit_counts_joined_rows(store_conn):
     store.replace_imported(
         store_conn, owners=(owner(),), accounts=(account(),), transactions=(tx("t1", description="split", day=2),),
-        rules=(), rulings=(), categories=("Cafe", "Transport"), people=(), fx_rates=())
+        rules=(), rulings=(), categories=("Cafe", "Transport"), people=(), fx_rates=(), category_colours={})
     ledger = (
         _entry("t1", "Cafe", None, "-6.00", day=2, part=0), _entry("t1", "Transport", None, "-4.00", day=2, part=1),
     )
@@ -103,7 +103,7 @@ def test_find_transactions_order_is_date_desc_then_id_then_part(store_conn):
     store.replace_imported(
         store_conn, owners=(owner(),), accounts=(account(),),
         transactions=(tx("tc", day=2), tx("tb", day=3), tx("ta", day=3)),
-        rules=(), rulings=(), categories=("Cafe", "Transport"), people=(), fx_rates=())
+        rules=(), rulings=(), categories=("Cafe", "Transport"), people=(), fx_rates=(), category_colours={})
     ledger = (
         _entry("tc", "Transport", None, "-4.00", day=2, part=1), _entry("tc", "Cafe", None, "-6.00", day=2, part=0),
         _entry("tb", "Cafe", None, "-2.00", day=3), _entry("ta", "Cafe", None, "-1.00", day=3),
@@ -119,7 +119,7 @@ def test_find_transactions_same_date_ids_sort_by_code_point(store_conn, limit, e
     ids = ("a1", "B1", "_c")
     store.replace_imported(
         store_conn, owners=(owner(),), accounts=(account(),), transactions=tuple(tx(i, day=3) for i in ids),
-        rules=(), rulings=(), categories=("Cafe",), people=(), fx_rates=())
+        rules=(), rulings=(), categories=("Cafe",), people=(), fx_rates=(), category_colours={})
     ledger = tuple(_entry(i, "Cafe", None, "-1.00", day=3) for i in ids)
     store.save_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
     rows = queries.find_transactions(store_conn, text=None, limit=limit, date_from=D1, date_to=D2, account_id=None)
@@ -129,7 +129,7 @@ def test_find_transactions_same_date_ids_sort_by_code_point(store_conn, limit, e
 def test_find_transactions_cyrillic_case_insensitive(store_conn):
     store.replace_imported(
         store_conn, owners=(owner(),), accounts=(account(),), transactions=(tx("t1", description="Кава", day=2),),
-        rules=(), rulings=(), categories=("Cafe",), people=(), fx_rates=())
+        rules=(), rulings=(), categories=("Cafe",), people=(), fx_rates=(), category_colours={})
     for needle in ("КАВА", "кава"):
         rows = queries.find_transactions(store_conn, text=needle, limit=10, date_from=D1, date_to=D2, account_id=None)
         assert [r["id"] for r in rows] == ["t1"]
@@ -141,7 +141,7 @@ def _seed_cycle(store_conn):
         store_conn, owners=(owner(),), accounts=(account("inc", role="income"), account()),
         transactions=(tx("pay", account_id="inc", amount="1000.00", direction="income", day=1),
                       tx("t2", description="bus", day=5)),
-        rules=(), rulings=(attribute_ruling("pay", "2026-01"),), categories=("Cafe", "Income"), people=(), fx_rates=())
+        rules=(), rulings=(attribute_ruling("pay", "2026-01"),), categories=("Cafe", "Income"), people=(), fx_rates=(), category_colours={})
     pay = LedgerEntry("pay", 0, date(2026, 1, 1), "inc", "Income", None, Decimal("1000.00"), "UAH", "kept", None,
                       "rule:r", "income", None, "2026-01", None, None, None)
     spend = LedgerEntry("t2", 0, date(2026, 1, 5), "acc1", "Cafe", None, Decimal("-40.00"), "UAH", "kept", None,

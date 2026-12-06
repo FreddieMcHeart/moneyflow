@@ -59,6 +59,10 @@ def load_inputs(conn, *, today: date) -> Inputs:
     return _module(conn).load_inputs(conn, today=today)
 
 
+def load_category_colours(conn) -> dict[str, str]:
+    return _module(conn).load_category_colours(conn)
+
+
 def load_plan_lines(conn) -> tuple[PlanLine, ...]:
     return _module(conn).load_plan_lines(conn)
 
