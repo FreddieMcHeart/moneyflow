@@ -118,8 +118,8 @@ export function chipOf(l: Line, view: View): { text: string; cls: string } {
   if (noSpendingYet(l)) return { text: 'no spending yet', cls: ' cchip-none' };
   if (l.state === 'unplanned') return { text: 'unplanned', cls: '' };
   if (l.state === 'over') return { text: 'over ' + money(l.left.replace(/^-/, ''), view), cls: ' cchip-over' };
-  // A line under one unit short of its plan reads as paid (MF-14): kopecks left over are not money still to pay.
-  if (Number(l.plan) > 0 && Number(l.spent) > 0 && Number(l.left) >= 0 && Number(l.left) < 1) return { text: 'paid', cls: ' cchip-paid' };
+  // A line under two units short of its plan reads as paid (MF-14): kopecks left over are not money still to pay.
+  if (Number(l.plan) > 0 && Number(l.spent) > 0 && Number(l.left) >= 0 && Number(l.left) < 2) return { text: 'paid', cls: ' cchip-paid' };
   return { text: money(l.left, view) + ' left', cls: '' };
 }
 
