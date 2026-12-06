@@ -1,6 +1,6 @@
 """Postgres storage: connection, migration, Inputs/Ledger load and save."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import UTC, date
 from decimal import Decimal
 from pathlib import Path
@@ -342,7 +342,8 @@ def _replace_decisions(
     conn: psycopg.Connection,
     rules: Iterable[Rule],
     rulings: Iterable[Ruling],
-    categories: Iterable[str],
+    categories: tuple[str, ...],
+    category_colours: Mapping[str, str],
     people: Iterable[Person],
     transaction_ids: list[str],
 ) -> dict[str, Counts]:
@@ -354,7 +355,10 @@ def _replace_decisions(
     owned = "created_by = 'import'"
     by = ("created_by", "'import'")
     return {
-        "categories": _sync_owned(conn, "categories", ("name",), {c: (c,) for c in categories}, scope=owned, constant=by),
+        "categories": _sync_owned(
+            conn, "categories", ("name", "colour"), {c: (c, category_colours.get(c)) for c in categories},
+            scope=owned, constant=by,
+        ),
         "people": _sync_owned(
             conn, "people", ("id", "display", "opening_balance", "note"),
             {p.id: (p.id, p.display, p.opening_balance, p.note) for p in people},
@@ -402,6 +406,7 @@ def replace_imported(
     categories: Iterable[str],
     people: Iterable[Person],
     fx_rates: Iterable[FxRate],
+    category_colours: Mapping[str, str],
     plan_lines: Iterable[PlanLine] | None = None,
 ) -> dict[str, Counts]:
     """One transaction: write only what changed, return (inserted, updated, deleted, unchanged) per table.
@@ -415,10 +420,15 @@ def replace_imported(
     re-import. Such a ruling can name a category that a later `categories.yaml` drops; `categorize`
     then refuses `unknown category` (0 occurrences today).
     """
-    transactions = tuple(transactions)
+    transactions, categories = tuple(transactions), tuple(categories)
+    unknown = sorted(set(category_colours) - set(categories))
+    if unknown:
+        raise ValueError(f"colour for a category not in the categories list: {', '.join(unknown)}")
     with conn.transaction():
         counts = _upsert_facts(conn, owners, accounts, transactions)
-        counts |= _replace_decisions(conn, rules, rulings, categories, people, [t.id for t in transactions])
+        counts |= _replace_decisions(
+            conn, rules, rulings, categories, category_colours, people, [t.id for t in transactions]
+        )
         counts["fx_rates"] = _replace_fx_rates(conn, fx_rates)
         if plan_lines is not None:
             counts["plan_lines"] = _replace_plan_lines(conn, plan_lines)
@@ -452,6 +462,11 @@ def _plan_line(r: dict) -> PlanLine:
         r["id"], r["budget_month"], r["category"], r["subcategory"], r["currency"], r["amount"], r["source"],
         r["handed_over"],
     )
+
+
+def load_category_colours(conn: psycopg.Connection) -> dict[str, str]:
+    rows = _rows(conn, "select name, colour from categories where colour is not null")
+    return {r["name"]: r["colour"] for r in rows}
 
 
 def load_plan_lines(conn: psycopg.Connection) -> tuple[PlanLine, ...]:

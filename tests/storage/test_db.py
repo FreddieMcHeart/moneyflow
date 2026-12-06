@@ -16,7 +16,7 @@ def _entry(tid: str, category: str, amount: str = "-10.00") -> LedgerEntry:
     return LedgerEntry(tid, 0, t.date, "acc1", category, None, Decimal(amount), "UAH", "kept", None, "rule:r1", "expense", None, None, None, None, None)
 
 
-def _write(store_conn, rules=(), rulings=(), transactions=(), categories=("food",), people=(), accounts=None, fx_rates=()):
+def _write(store_conn, rules=(), rulings=(), transactions=(), categories=("food",), people=(), accounts=None, fx_rates=(), category_colours=None):
     return store.replace_imported(
         store_conn,
         owners=(owner(),),
@@ -26,7 +26,7 @@ def _write(store_conn, rules=(), rulings=(), transactions=(), categories=("food"
         rulings=rulings,
         categories=categories,
         people=people,
-        fx_rates=fx_rates,
+        fx_rates=fx_rates, category_colours={} if category_colours is None else category_colours,
     )
 
 
@@ -103,7 +103,7 @@ def test_load_inputs_reads_one_snapshot(conn, db_url, monkeypatch):
             calls.append(query)  # before the insert: replace_imported below calls _rows too
             with db.connect(db_url) as other:
                 db.replace_imported(other, owners=(owner(),), accounts=(account(),), transactions=(tx("t1"), tx("t2")),
-                                    rules=(), rulings=(), categories=("food",), people=(), fx_rates=())
+                                    rules=(), rulings=(), categories=("food",), people=(), fx_rates=(), category_colours={})
         return got
 
     monkeypatch.setattr(db, "_rows", rows_then_concurrent_insert)
@@ -132,7 +132,7 @@ def test_reimport_replaces_ruling_of_transaction_still_in_source(store_conn):
 def _replace(store_conn, owners, accounts, rules=(), rulings=(), transactions=()):
     return store.replace_imported(
         store_conn, owners=owners, accounts=accounts, transactions=transactions,
-        rules=rules, rulings=rulings, categories=("food",), people=(), fx_rates=())
+        rules=rules, rulings=rulings, categories=("food",), people=(), fx_rates=(), category_colours={})
 
 
 def test_owners_round_trip(store_conn):
@@ -298,3 +298,58 @@ def test_save_ledger_writes_cycle_and_fx_columns(store_conn):
 def test_load_inputs_carries_today(store_conn):
     _write(store_conn)
     assert store.load_inputs(store_conn, today=TODAY).today == TODAY
+
+
+# ---------------------------------------------------------------- category colours (MF-15/T1)
+
+_NAMES = ("Food", "Rent", "Transport")
+
+
+def _colours(store_conn, colours):
+    return _write(store_conn, categories=_NAMES, category_colours=colours)
+
+
+def test_category_colours_round_trip_leaves_out_a_category_with_none(store_conn):
+    _colours(store_conn, {"Food": "#e8a87c", "Rent": "#8fb8de"})
+    assert store.load_category_colours(store_conn) == {"Food": "#e8a87c", "Rent": "#8fb8de"}
+
+
+def test_a_colour_change_is_one_update_and_an_unchanged_reimport_writes_nothing(store_conn):
+    _colours(store_conn, {"Food": "#e8a87c"})
+    unchanged = _colours(store_conn, {"Food": "#e8a87c"})
+    assert unchanged["categories"].updated == 0
+    changed = _colours(store_conn, {"Food": "#9ccc9c"})
+    assert (changed["categories"].updated, changed["categories"].inserted) == (1, 0)
+    assert store.load_category_colours(store_conn) == {"Food": "#9ccc9c"}
+
+
+def test_a_colour_removed_from_the_yaml_becomes_null_on_reimport(store_conn):
+    _colours(store_conn, {"Food": "#e8a87c", "Rent": "#8fb8de"})
+    assert store.load_category_colours(store_conn) == {"Food": "#e8a87c", "Rent": "#8fb8de"}
+    removed = _colours(store_conn, {"Rent": "#8fb8de"})
+    assert (removed["categories"].updated, removed["categories"].inserted) == (1, 0)
+    assert store.load_category_colours(store_conn) == {"Rent": "#8fb8de"}
+
+
+def test_a_colour_for_an_unknown_category_is_refused_before_any_write(store_conn):
+    with pytest.raises(ValueError, match="Ghost"):
+        _colours(store_conn, {"Food": "#e8a87c", "Ghost": "#8fb8de"})
+    assert store.load_inputs(store_conn, today=TODAY).categories == frozenset()
+    assert store.load_category_colours(store_conn) == {}
+
+
+def test_postgres_has_a_nullable_colour_column_on_categories(conn):
+    row = conn.execute(
+        "select is_nullable from information_schema.columns where table_name = 'categories' and column_name = 'colour'"
+    ).fetchone()
+    assert row is not None and row["is_nullable"] == "YES"
+
+
+@pytest.mark.parametrize("bad", ["red", "#E8A87C", "#e8a87", "e8a87c", "#e8a87cc"])
+def test_postgres_refuses_a_bad_colour_by_the_column_constraint(conn, bad):
+    with pytest.raises(psycopg.errors.CheckViolation) as refusal:
+        db.replace_imported(
+            conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food",), people=(),
+            fx_rates=(), category_colours={"Food": bad},
+        )
+    assert refusal.value.diag.constraint_name == "categories_colour_check"

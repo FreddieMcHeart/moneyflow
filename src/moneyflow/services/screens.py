@@ -21,6 +21,7 @@ def load(conn: store.Connection, *, today: date) -> screens.Data:
         account_names={a.id: a.name for a in inputs.accounts},
         summaries=tuple(month_summaries(ledger, build_cycles(list(ledger), inputs), inputs)),
         categories=tuple(sorted(inputs.categories)),
+        category_colours=store.load_category_colours(conn),
         today=today,
     )
 

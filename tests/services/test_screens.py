@@ -82,7 +82,7 @@ def _rates():
     return (fx_rate(1, "40"), fx_rate(1, "42", month=2), fx_rate(2, "99", month=2), fx_rate(1, "45", month=3))
 
 
-def seed(store_conn, *, plan=None, rates=None, ledger=None):
+def seed(store_conn, *, plan=None, rates=None, ledger=None, colours=None):
     """Two cycles: 2026-01 closed (01-01..01-31), 2026-02 open from 02-01; today is 2026-02-10."""
     store.replace_imported(
         store_conn, owners=(owner(),),
@@ -92,7 +92,8 @@ def seed(store_conn, *, plan=None, rates=None, ledger=None):
         transactions=_facts(), rules=(),
         rulings=(attribute_ruling("pay1", "2026-01"), attribute_ruling("pay2", "2026-02")),
         categories=CATEGORIES, people=(), fx_rates=_rates() if rates is None else rates,
-        plan_lines=_plan() if plan is None else plan)
+        plan_lines=_plan() if plan is None else plan,
+        category_colours={} if colours is None else colours)
     store.save_ledger(store_conn, _ledger() if ledger is None else ledger, summaries=(), built_for=TODAY)
 
 
@@ -135,12 +136,26 @@ def test_load_reads_every_stored_table_into_one_snapshot(store_conn):
 def test_meta_lists_months_newest_first_and_counts_every_unresolved_row(store_conn):
     seed(store_conn)
     assert screens.meta(store_conn, today=TODAY) == core.Meta(
-        months=("2026-02", "2026-01"), open_month="2026-02", categories=CATEGORIES, to_review_count=3, today=TODAY)
+        months=("2026-02", "2026-01"), open_month="2026-02", categories=CATEGORIES, category_colours={}, to_review_count=3,
+        today=TODAY)
 
 
 def test_meta_of_an_empty_store(store_conn):
     assert screens.meta(store_conn, today=TODAY) == core.Meta(
-        months=(), open_month=None, categories=(), to_review_count=0, today=TODAY)
+        months=(), open_month=None, categories=(), category_colours={}, to_review_count=0, today=TODAY)
+
+
+_COLOURS = {"Food": "#e8a87c", "Rent": "#8fb8de"}
+
+
+def test_load_carries_the_stored_colours_and_leaves_out_a_category_with_none(store_conn):
+    seed(store_conn, colours=_COLOURS)
+    assert dict(screens.load(store_conn, today=TODAY).category_colours) == _COLOURS
+
+
+def test_meta_carries_the_colour_map(store_conn):
+    seed(store_conn, colours=_COLOURS)
+    assert screens.meta(store_conn, today=TODAY).category_colours == _COLOURS
 
 
 def test_every_request_reads_the_store_afresh(store_conn):

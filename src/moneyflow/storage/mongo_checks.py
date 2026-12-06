@@ -38,6 +38,7 @@ LEDGER_ENTRIES_SIGN_CHECK = LEDGER_ENTRIES_DIRECTION_CHECK  # the constraint nam
 LEDGER_ENTRIES_RATE_KIND_CHECK = frozenset({"sell", "official"})
 CURRENCY_PATTERN = "^[A-Z]{3}$"
 BUDGET_MONTH_PATTERN = "^[0-9]{4}-(0[1-9]|1[0-2])$"
+CATEGORY_COLOUR_PATTERN = "^#[0-9a-f]{6}$"
 
 TRANSACTIONS_DIRECTION_CHECK = frozenset({"income", "expense"})
 TRANSACTIONS_SOURCE_CHECK = frozenset({"bank", "manual"})
@@ -75,6 +76,7 @@ CHECK_VALUES = {
     "fx_rates_kind_check": FX_RATES_KIND_CHECK,
 }
 CHECK_PATTERNS = {
+    "categories_colour_check": CATEGORY_COLOUR_PATTERN,
     "ledger_entries_currency_check": CURRENCY_PATTERN,
     "ledger_entries_budget_month_check": BUDGET_MONTH_PATTERN,
     "month_summaries_currency_check": CURRENCY_PATTERN,
@@ -137,6 +139,7 @@ _SUMMARY_RULES = (
     ("month_summaries_currency_check", _field("currency", _matches(CURRENCY_PATTERN))),
     ("month_summaries_budget_month_check", _field("budget_month", _matches(BUDGET_MONTH_PATTERN))),
 )
+_COLOUR_MATCHES = _matches(CATEGORY_COLOUR_PATTERN)
 _INPUT_RULES = {
     "transactions": (
         ("transactions_amount_check", _field("amount", _non_negative)),
@@ -151,7 +154,11 @@ _INPUT_RULES = {
         ("rulings_created_by_check", _field("created_by", _one_of(RULINGS_CREATED_BY_CHECK))),
         ("rulings_kind_check", _field("kind", _one_of(RULINGS_KIND_CHECK))),
     ),
-    "categories": (("categories_created_by_check", _field("created_by", _one_of(CATEGORIES_CREATED_BY_CHECK))),),
+    "categories": (
+        ("categories_created_by_check", _field("created_by", _one_of(CATEGORIES_CREATED_BY_CHECK))),
+        # doc.get, not _field: a category written before 0009 has no colour key, and a missing colour is allowed
+        ("categories_colour_check", lambda doc: _COLOUR_MATCHES(doc.get("colour"))),
+    ),
     "fx_rates": (
         ("fx_rates_kind_check", _field("kind", _one_of(FX_RATES_KIND_CHECK))),
         ("fx_rates_rate_check", _field("rate", _positive)),
