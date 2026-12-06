@@ -83,9 +83,9 @@ describe('MonthsScreen (fetch through react-query, QueryState)', () => {
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
-  it('renders the Months heading and requests /api/months with currency UAH by default', async () => {
+  it('renders the Months heading and requests /api/months with currency UAH when ?currency=UAH', async () => {
     const fetchFn = stubFetch(() => json(UAH));
-    renderScreen();
+    renderScreen('?currency=UAH');
     expect(await screen.findByRole('heading', { level: 1, name: 'Months' })).toBeInTheDocument();
     const urls = fetchFn.mock.calls.map((c) => String(c[0]));
     expect(urls.some((u) => u.startsWith('/api/months') && u.includes('currency=UAH'))).toBe(true);
@@ -244,7 +244,7 @@ describe('MonthsScreen ≈ on plan figures', () => {
 
   it('shows no ≈ anywhere in UAH, including history Plan mode', async () => {
     stubFetch(() => json(UAH));
-    renderScreen();
+    renderScreen('?currency=UAH');
     const avg = await screen.findByRole('region', { name: 'Averages' });
     expect(within(avg).getByText(leafText(money(UAH.averages.plan, 'UAH')))).toBeInTheDocument(); // positive control
     const hist = screen.getByRole('region', { name: 'History' });
@@ -262,5 +262,15 @@ describe('MonthsScreen is read-only', () => {
     expect(container.querySelector('input[type="text"], input:not([type]), textarea')).toBeNull();
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
     expect(screen.queryAllByRole('button', { name: /save|delete|edit|add|new|change/i })).toHaveLength(0);
+  });
+});
+
+describe('MonthsScreen default currency', () => {
+  it('requests /api/months with currency=ALL when the URL has no ?currency=', async () => {
+    const fetchFn = stubFetch(() => json(UAH));
+    renderScreen();
+    await screen.findByRole('heading', { level: 1, name: 'Months' });
+    const urls = fetchFn.mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.startsWith('/api/months') && u.includes('currency=ALL'))).toBe(true);
   });
 });

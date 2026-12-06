@@ -136,7 +136,7 @@ describe('CategoriesScreen layout', () => {
 
   it('shows subcategory_count, spent, plan and count on each category row', async () => {
     ok();
-    renderScreen();
+    renderScreen('?currency=UAH');
     const r = await region();
     for (const c of DATA.categories) {
       const cells = cellTexts(rowWith(r, c.category));
@@ -186,16 +186,16 @@ describe('CategoriesScreen request', () => {
     });
   });
 
-  it('?currency=USD requests currency USD, and the default is UAH', async () => {
+  it('?currency=USD requests currency USD', async () => {
     const fn = ok();
     renderScreen('?currency=USD');
     await region();
     expect(catCalls(fn).some((u) => u.searchParams.get('currency') === 'USD')).toBe(true);
   });
 
-  it('sends currency=UAH by default', async () => {
+  it('sends currency=UAH when ?currency=UAH', async () => {
     const fn = ok();
-    renderScreen();
+    renderScreen('?currency=UAH');
     await region();
     expect(catCalls(fn).some((u) => u.searchParams.get('currency') === 'UAH')).toBe(true);
   });
@@ -262,7 +262,7 @@ describe('CategoriesScreen currency marks', () => {
 
   it('shows no ≈ in UAH or USD', async () => {
     ok();
-    const first = renderScreen();
+    const first = renderScreen('?currency=UAH');
     const r = await region();
     await userEvent.click(within(r).getByRole('button', { name: /Food/ }));
     expect(subRow(r, 'Markets').textContent).toContain(money('700.00', 'UAH')); // positive control
@@ -302,5 +302,14 @@ describe('CategoriesScreen is read-only', () => {
     const toggles = within(r).getAllByRole('button');
     expect(toggles).toHaveLength(DATA.categories.length);
     for (const t of toggles) expect(t).toHaveAttribute('aria-expanded');
+  });
+});
+
+describe('CategoriesScreen default currency', () => {
+  it('requests currency=ALL when the URL has no ?currency=', async () => {
+    const fn = ok();
+    renderScreen();
+    await region();
+    expect(catCalls(fn).some((u) => u.searchParams.get('currency') === 'ALL')).toBe(true);
   });
 });

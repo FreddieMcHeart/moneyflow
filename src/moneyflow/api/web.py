@@ -67,30 +67,30 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
             return screens.meta(conn, today=today())
 
     @app.get("/api/cycle", response_model=m.CycleScreen)
-    def cycle(month: str | None = None, currency: Currency = "UAH"):
+    def cycle(month: str | None = None, currency: Currency = "ALL"):
         with store.connect(url) as conn:
             return screens.cycle(conn, today=today(), month=month, view=currency)
 
     @app.get("/api/months", response_model=m.MonthsScreen)
-    def months(currency: Currency = "UAH"):
+    def months(currency: Currency = "ALL"):
         with store.connect(url) as conn:
             return screens.months(conn, today=today(), view=currency)
 
     @app.get("/api/transactions", response_model=m.TransactionsScreen)
     def transactions(
-        month: str | None = None, category: str | None = None, text: str | None = None, currency: Currency = "UAH"
+        month: str | None = None, category: str | None = None, text: str | None = None, currency: Currency = "ALL"
     ):
         with store.connect(url) as conn:
             return screens.transactions(
                 conn, today=today(), month=month, view=currency, category=category, text=text)
 
     @app.get("/api/plan", response_model=m.PlanScreen)
-    def plan(currency: Currency = "UAH"):
+    def plan(currency: Currency = "ALL"):
         with store.connect(url) as conn:
             return screens.plan(conn, today=today(), view=currency)
 
     @app.get("/api/categories", response_model=m.CategoriesScreen)
-    def categories(month: str | None = None, currency: Currency = "UAH"):
+    def categories(month: str | None = None, currency: Currency = "ALL"):
         with store.connect(url) as conn:
             return screens.categories(conn, today=today(), month=month, view=currency)
 

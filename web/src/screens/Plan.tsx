@@ -10,7 +10,7 @@ import { planText } from './cyclePanels';
 type Cell = { month: string; amount: string };
 
 function parseView(raw: string | null): View {
-  return raw === 'USD' || raw === 'ALL' ? raw : 'UAH';
+  return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
 }
 
 function Cells({ months, cells, view }: { months: string[]; cells: Cell[]; view: View }) {

@@ -10,7 +10,7 @@ import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 
 function parseView(raw: string | null): View {
-  return raw === 'USD' || raw === 'ALL' ? raw : 'UAH';
+  return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
 }
 
 const COLUMNS: Column[] = [

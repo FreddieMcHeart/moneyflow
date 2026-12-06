@@ -225,3 +225,13 @@ describe('ThisCycleScreen (fetch through react-query, QueryState)', () => {
     expect(container.querySelector('[data-layout="desktop"]')).toBeNull();
   });
 });
+
+describe('ThisCycleScreen default currency', () => {
+  it('requests /api/cycle with currency=ALL when the URL has no ?currency=', async () => {
+    const fetchFn = stubFetch(() => json(ALL));
+    renderScreen();
+    await screen.findAllByText(leafText(money(ALL.stats.income, 'ALL')));
+    const urls = fetchFn.mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.startsWith('/api/cycle') && u.includes('currency=ALL'))).toBe(true);
+  });
+});

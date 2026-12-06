@@ -320,7 +320,7 @@ describe('TransactionsScreen content', () => {
       ],
     };
     stubFetch({ tx: () => json(data) });
-    renderScreen('?month=2099-01');
+    renderScreen('?month=2099-01&currency=UAH');
     const grp = await screen.findByRole('region', { name: 'Food › Groceries' });
     const r = within(grp).getAllByRole('row').find((x) => within(x).queryByText('Row u1') !== null) as HTMLElement;
     expect(r.textContent).toContain(money('-120.50', 'UAH'));
@@ -341,5 +341,14 @@ describe('TransactionsScreen is read-only', () => {
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
     expect(container.querySelectorAll('textarea')).toHaveLength(0);
     expect(screen.queryAllByRole('button', { name: /save|delete|edit|add|new|change/i })).toHaveLength(0);
+  });
+});
+
+describe('TransactionsScreen default currency', () => {
+  it('requests /api/transactions with currency=ALL when the URL has no ?currency=', async () => {
+    const fn = stubFetch();
+    renderScreen('?month=2099-01');
+    await waitFor(() => expect(txUrls(fn).length).toBeGreaterThanOrEqual(1));
+    expect(lastTx(fn).searchParams.get('currency')).toBe('ALL');
   });
 });

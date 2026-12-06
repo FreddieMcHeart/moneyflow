@@ -11,7 +11,7 @@ import { noSpendingYet, planText } from './cyclePanels';
 type Cat = CategoriesData['categories'][number];
 
 function parseView(raw: string | null): View {
-  return raw === 'USD' || raw === 'ALL' ? raw : 'UAH';
+  return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
 }
 
 function subCount(n: number): string {

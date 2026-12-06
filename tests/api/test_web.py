@@ -85,7 +85,7 @@ def test_the_url_comes_from_the_environment_when_none_is_given(db_url, conn, mon
 
 
 def test_cycle_defaults_to_the_open_month(client):
-    body = _get(client, "/api/cycle")
+    body = _get(client, "/api/cycle", currency="UAH")
     assert body["headline"] == {"month": "2026-02", "start": "2026-02-01", "end": None, "open": True, "day": 10,
                                 "days_total": 31, "days_left": 21}
     assert body["stats"] == {"income": "2000.00", "income_count": 1, "plan": "1260.00", "plan_categories": 3,
@@ -94,7 +94,7 @@ def test_cycle_defaults_to_the_open_month(client):
 
 
 def test_cycle_named_closed_month(client):
-    body = _get(client, "/api/cycle", month="2026-01")
+    body = _get(client, "/api/cycle", month="2026-01", currency="UAH")
     assert body["headline"] == {"month": "2026-01", "start": "2026-01-01", "end": "2026-01-31", "open": False,
                                 "day": 31, "days_total": 31, "days_left": 0}
     assert body["stats"]["spent"] == "650.50" and body["stats"]["per_day_left"] is None
@@ -102,7 +102,7 @@ def test_cycle_named_closed_month(client):
 
 
 def test_cycle_categories_by_spent_with_subcategories(client):
-    cats = _get(client, "/api/cycle")["categories"]
+    cats = _get(client, "/api/cycle", currency="UAH")["categories"]
     assert [(c["category"], c["plan"], c["spent"], c["left"], c["state"], c["count"]) for c in cats] == [
         ("Rent", "800.00", "800.00", "0.00", "near", 1), ("Food", "400.00", "250.25", "149.75", "ok", 2),
         ("Transport", "60.00", "0.00", "60.00", "ok", 0)]
@@ -112,7 +112,7 @@ def test_cycle_categories_by_spent_with_subcategories(client):
 
 
 def test_cycle_pie_and_coming_up(client):
-    body = _get(client, "/api/cycle")
+    body = _get(client, "/api/cycle", currency="UAH")
     assert body["pie"] == [{"label": "Rent", "spent": "800.00", "share_pct": 76},
                            {"label": "Food", "spent": "250.25", "share_pct": 24}]
     assert body["coming_up"] == [
@@ -142,7 +142,7 @@ def test_cycle_all_view(client):
 
 
 def test_months(client):
-    body = _get(client, "/api/months")
+    body = _get(client, "/api/months", currency="UAH")
     assert body["averages"] == {"income": "1000.00", "plan": "700.00", "spent": "650.50", "balance": "349.50",
                                 "cycles_counted": 1}
     assert body["overview"] == [
@@ -167,7 +167,7 @@ def test_months_all_view(client):
 
 
 def test_transactions_default_month_groups(client):
-    body = _get(client, "/api/transactions")
+    body = _get(client, "/api/transactions", currency="UAH")
     assert body["month"] == "2026-02"
     assert _groups(body) == [("Food", "Cafe", 1, "50.25", ["f2"]), ("Food", "Groceries", 1, "200.00", ["f1"]),
                              ("Rent", "Housing", 1, "800.00", ["f3"])]
@@ -176,7 +176,7 @@ def test_transactions_default_month_groups(client):
 
 
 def test_transactions_named_month(client):
-    body = _get(client, "/api/transactions", month="2026-01")
+    body = _get(client, "/api/transactions", month="2026-01", currency="UAH")
     assert (body["month"], _ids(body["to_review"])) == ("2026-01", ["g1"])
     assert _groups(body) == [("Food", "Groceries", 2, "150.50", ["j2", "j1"]), ("Rent", "Housing", 1, "500.00", ["j3"])]
 
@@ -200,7 +200,7 @@ def test_transactions_category_filter(client):
 
 
 def test_plan_ahead(client):
-    body = _get(client, "/api/plan")
+    body = _get(client, "/api/plan", currency="UAH")
     cell = {"month": "2026-03", "amount": "310.00"}
     assert body == {"months": ["2026-03"],
                     "categories": [{"category": "Food", "cells": [cell],
@@ -213,13 +213,22 @@ def test_plan_ahead_all_view(client):
 
 
 def test_categories_of_the_open_month(client):
-    body = _get(client, "/api/categories")
+    body = _get(client, "/api/categories", currency="UAH")
     assert body["month"] == "2026-02"
     assert [(c["category"], c["subcategory_count"], c["spent"], c["plan"], c["count"]) for c in body["categories"]] == [
         ("Food", 2, "250.25", "400.00", 2), ("Rent", 1, "800.00", "800.00", 1), ("Transport", 1, "0.00", "60.00", 0)]
     assert body["categories"][0]["subcategories"] == [
         {"subcategory": "Cafe", "spent": "50.25", "plan": "100.00", "count": 1},
         {"subcategory": "Groceries", "spent": "200.00", "plan": "300.00", "count": 1}]
+
+
+# ---------------------------------------------------------------- default currency
+
+
+@pytest.mark.parametrize("path", ["/api/cycle", "/api/months", "/api/transactions", "/api/plan", "/api/categories"])
+def test_no_currency_param_behaves_as_all(client, path):
+    assert _get(client, path, currency="ALL") != _get(client, path, currency="UAH")  # positive control
+    assert _get(client, path) == _get(client, path, currency="ALL")
 
 
 # ---------------------------------------------------------------- errors

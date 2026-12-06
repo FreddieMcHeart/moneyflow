@@ -212,9 +212,9 @@ describe('PlanScreen subcategory toggle', () => {
 });
 
 describe('PlanScreen currency', () => {
-  it('sends currency=UAH by default', async () => {
+  it('sends currency=UAH when ?currency=UAH', async () => {
     const fetchFn = stubFetch(() => json(DATA));
-    renderScreen();
+    renderScreen('?currency=UAH');
     await grid();
     const urls = fetchFn.mock.calls.map((c) => String(c[0]));
     expect(urls.some((u) => u.startsWith('/api/plan') && u.includes('currency=UAH'))).toBe(true);
@@ -245,7 +245,7 @@ describe('PlanScreen currency', () => {
 
   it('shows no ≈ in UAH, Total and expanded subcategories included', async () => {
     stubFetch(() => json(DATA));
-    renderScreen();
+    renderScreen('?currency=UAH');
     const g = await grid();
     expect(rowWith(g, 'Total').textContent).toContain(money('7777.00', 'UAH')); // positive control
     await userEvent.click(within(g).getByRole('button', { name: /Food/ }));
@@ -265,5 +265,15 @@ describe('PlanScreen is read-only', () => {
     const toggles = within(g).getAllByRole('button');
     expect(toggles).toHaveLength(DATA.categories.length);
     for (const t of toggles) expect(t).toHaveAttribute('aria-expanded');
+  });
+});
+
+describe('PlanScreen default currency', () => {
+  it('requests /api/plan with currency=ALL when the URL has no ?currency=', async () => {
+    const fetchFn = stubFetch(() => json(DATA));
+    renderScreen();
+    await grid();
+    const urls = fetchFn.mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.startsWith('/api/plan') && u.includes('currency=ALL'))).toBe(true);
   });
 });
