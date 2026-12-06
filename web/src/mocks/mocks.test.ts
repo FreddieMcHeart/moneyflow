@@ -6,6 +6,8 @@ import cycleUsd from './cycle.USD.json'
 import monthsAll from './months.ALL.json'
 import monthsUah from './months.json'
 import monthsUsd from './months.USD.json'
+import categoriesMock from './categories.json'
+import metaMock from './meta.json'
 import txAll from './transactions.ALL.json'
 import txUah from './transactions.json'
 import txUsd from './transactions.USD.json'
@@ -121,5 +123,26 @@ describe.each([
     expect(months).toEqual([...months].sort())
     expect(data.history.rows.map((r) => r.category)).toEqual(expect.arrayContaining(['Food', 'Rent']))
     expect(data.history.rows.some((r) => r.cells.length < months.length)).toBe(true)
+  })
+})
+
+// MF-15: meta.json carries category_colours for 9 of the 10 mock categories (Kids has none).
+describe('meta.json category_colours', () => {
+  const colours = ((metaMock as unknown as { category_colours?: Record<string, string> }).category_colours ?? {})
+  const names = (categoriesMock as { categories: { category: string }[] }).categories.map((c) => c.category)
+
+  it('has only keys that are mock categories', () => {
+    expect(Object.keys(colours).length).toBeGreaterThan(0)
+    for (const k of Object.keys(colours)) expect(names).toContain(k)
+  })
+
+  it('has only six-digit hex values', () => {
+    expect(Object.keys(colours).length).toBeGreaterThan(0)
+    for (const v of Object.values(colours)) expect(v).toMatch(/^#[0-9a-f]{6}$/i)
+  })
+
+  it('has 9 entries and no colour for Kids', () => {
+    expect(Object.keys(colours)).toHaveLength(9)
+    expect(colours).not.toHaveProperty('Kids')
   })
 })

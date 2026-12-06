@@ -24,7 +24,7 @@ function leafText(text: string) {
 }
 
 function renderIn(ui: React.ReactElement) {
-  return render(<MemoryRouter>{ui}</MemoryRouter>);
+  return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
 }
 
 const MOBILE_QUERY = '(max-width: 639px)';

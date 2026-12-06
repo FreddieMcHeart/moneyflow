@@ -25,8 +25,8 @@
   --over: #b4441f;  --over-bg: #fde6dd;
   --ok:   #3c6a4c;  --ok-bg:   #e3efe6;
 
-  /* chart series, in order */
-  --c1: #e9927d; --c2: #8db8e6; --c3: #e3c763; --c4: #e2a7c6; --c5: #9cc5a6; --c6: #c9c4bb;
+  /* category colour fallback: no colour in the meta, or the donut's Other slice */
+  --cat-none: #bdbdbd;
 
   /* type */
   --f-ui: "DM Sans", -apple-system, system-ui, sans-serif;
