@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { CycleScreen, PieSlice } from '../api'
@@ -11,7 +12,7 @@ const TOL = 0.01
 
 function renderPie(pie: PieSlice[]) {
   const data = { ...(cycleUah as unknown as CycleScreen), pie }
-  const { container } = render(<DonutPanel data={data} view="UAH" />)
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><DonutPanel data={data} view="UAH" /></QueryClientProvider>)
   return container
 }
 

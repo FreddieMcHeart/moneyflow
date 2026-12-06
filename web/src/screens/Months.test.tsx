@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -272,5 +273,57 @@ describe('MonthsScreen default currency', () => {
     await screen.findByRole('heading', { level: 1, name: 'Months' });
     const urls = fetchFn.mock.calls.map((c) => String(c[0]));
     expect(urls.some((u) => u.startsWith('/api/months') && u.includes('currency=ALL'))).toBe(true);
+  });
+});
+
+// --- MF-15/T3: Variant B colours ---
+const CAT_COLOURS = { Food: '#e8a87c' };
+const NONE = 'var(--cat-none)';
+const catOf = (el: Element | null | undefined): string =>
+  el ? ((el as HTMLElement).style.getPropertyValue('--cat') || '(unset)') : '(missing element)';
+const META_C = {
+  months: ['2099-01'],
+  open_month: '2099-01',
+  categories: ['Food', 'Kids'],
+  to_review_count: 0,
+  today: '2099-01-10',
+  category_colours: CAT_COLOURS,
+};
+const metaClient = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['meta'], META_C);
+  return client;
+};
+
+const routedFetch = (data: unknown) => {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) =>
+    Promise.resolve(
+      new Response(JSON.stringify(String(input).startsWith('/api/meta') ? META_C : data), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    ),
+  );
+};
+const renderColoured = (ui: ReactElement, path: string) =>
+  render(
+    <QueryClientProvider client={metaClient()}>
+      <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+describe('MonthsScreen history category dots (MF-15/T3)', () => {
+  it('puts a cat-dot in the category cell: Food in its colour, Kids in the fallback', async () => {
+    routedFetch(UAH);
+    renderColoured(<MonthsScreen />, '/months?currency=UAH');
+    const hist = await screen.findByRole('region', { name: 'History' });
+    const firstCell = (name: string) =>
+      within(hist)
+        .getAllByRole('row')
+        .map((r) => r.querySelector('td'))
+        .find((td) => td?.textContent?.trim() === name);
+    await waitFor(() => expect(catOf(firstCell('Food')?.querySelector('.cat-dot'))).toBe('#e8a87c'));
+    expect(catOf(firstCell('Kids')?.querySelector('.cat-dot'))).toBe(NONE);
+    expect(firstCell('Food')?.querySelector('.cat-dot')?.getAttribute('aria-hidden')).toBe('true');
   });
 });

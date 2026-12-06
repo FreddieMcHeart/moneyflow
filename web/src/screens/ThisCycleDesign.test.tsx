@@ -12,9 +12,9 @@ const UAH = cycleUah as unknown as CycleScreen;
 
 function renderDesktop() {
   return render(
-    <MemoryRouter>
+    <QueryClientProvider client={new QueryClient()}><MemoryRouter>
       <ThisCycle data={UAH} view="UAH" />
-    </MemoryRouter>,
+    </MemoryRouter></QueryClientProvider>,
   );
 }
 
@@ -97,9 +97,9 @@ describe('This cycle stat width hint', () => {
   it('sets --chars on .stats-grid to the longest stat value length', () => {
     const data = { ...UAH, stats: { ...UAH.stats, left: '-1234567.89' } };
     const { container } = render(
-      <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}><MemoryRouter>
         <ThisCycle data={data} view="UAH" />
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     );
     const grid = container.querySelector('.stats-grid') as HTMLElement;
     expect(grid.style.getPropertyValue('--chars')).toBe('15');
@@ -132,9 +132,9 @@ describe('This cycle edge cases', () => {
   it('names the cycle after headline.month, not headline.start', () => {
     const data = { ...UAH, headline: { ...UAH.headline, month: '2099-11', start: '2099-10-31' } };
     render(
-      <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}><MemoryRouter>
         <ThisCycle data={data} view="UAH" />
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     );
     expect(screen.getByRole('heading', { level: 1, name: 'November cycle' })).toBeInTheDocument();
   });
@@ -147,9 +147,9 @@ describe('This cycle edge cases', () => {
       to_review: [row],
     };
     render(
-      <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}><MemoryRouter>
         <ThisCycle data={data} view="UAH" />
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     );
     expect(screen.getByText('from 10 Nov')).toBeInTheDocument();
     expect(screen.queryByText(/MCC/)).toBeNull();

@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getPlan, type PlanScreen as PlanData } from '../api';
+import { useCategoryColour } from '../categoryColour';
 import { type View } from '../format';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
@@ -30,10 +31,11 @@ function Cells({ months, cells, view }: { months: string[]; cells: Cell[]; view:
 
 function CategoryRows({ cat, months, view }: { cat: PlanData['categories'][number]; months: string[]; view: View }) {
   const [open, setOpen] = useState(false);
+  const colour = useCategoryColour()(cat.category);
   return (
     <>
       <tr>
-        <td>
+        <td className="cat-stripe" style={{ '--cat': colour } as CSSProperties}>
           <button type="button" className="plan-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
             <span aria-hidden="true">{open ? '▾' : '▸'} </span>
             {cat.category}
@@ -44,7 +46,10 @@ function CategoryRows({ cat, months, view }: { cat: PlanData['categories'][numbe
       {open
         ? cat.subcategories.map((s, i) => (
             <tr key={s.subcategory ?? 'none-' + i} className="plan-sub">
-              <td>{s.subcategory ?? 'No subcategory'}</td>
+              <td>
+                <span className="cat-dot" aria-hidden="true" style={{ '--cat': colour } as CSSProperties} />
+                {s.subcategory ?? 'No subcategory'}
+              </td>
               <Cells months={months} cells={s.cells} view={view} />
             </tr>
           ))

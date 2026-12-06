@@ -352,3 +352,35 @@ describe('TransactionsScreen default currency', () => {
     expect(lastTx(fn).searchParams.get('currency')).toBe('ALL');
   });
 });
+
+const NONE = 'var(--cat-none)';
+const catOf = (el: Element | null | undefined): string =>
+  el ? ((el as HTMLElement).style.getPropertyValue('--cat') || '(unset)') : '(missing element)';
+
+describe('TransactionsScreen group colours (MF-15/T3)', () => {
+  const colours = { ...META, category_colours: { Food: '#e8a87c' } } as Meta;
+  const grp = UAH.groups[0] as TxData['groups'][number];
+  const DATA_C = {
+    ...UAH,
+    groups: [
+      { ...grp, category: 'Food', subcategory: 'Groceries' },
+      { ...grp, category: 'Kids', subcategory: null },
+    ],
+  } as TxData;
+  const dotOf = async (name: string) => {
+    const region = await screen.findByRole('region', { name });
+    return region.querySelector('.cat-dot');
+  };
+
+  it('puts a cat-dot before the group label: Food in its colour', async () => {
+    stubFetch({ meta: () => json(colours), tx: () => json(DATA_C) });
+    renderScreen();
+    await waitFor(async () => expect(catOf(await dotOf('Food ' + String.fromCharCode(0x203a) + ' Groceries'))).toBe('#e8a87c'));
+  });
+
+  it('uses the fallback for a category without a colour', async () => {
+    stubFetch({ meta: () => json(colours), tx: () => json(DATA_C) });
+    renderScreen();
+    await waitFor(async () => expect(catOf(await dotOf('Kids'))).toBe(NONE));
+  });
+});
