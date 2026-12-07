@@ -425,6 +425,8 @@ def replace_imported(
     if unknown:
         raise ValueError(f"colour for a category not in the categories list: {', '.join(unknown)}")
     with conn.transaction():
+        # ponytail: read at READ COMMITTED, so an app save landing between this read and the write is lost.
+        # Single local user; upgrade with select ... for update if writers ever run concurrently.
         stored = load_category_colours(conn)
         # A stored colour wins over the yaml seed; the yaml fills only a category with no colour.
         merged = {**category_colours, **{c: v for c, v in stored.items() if c in categories}}
