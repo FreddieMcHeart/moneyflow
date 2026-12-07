@@ -314,21 +314,62 @@ def test_category_colours_round_trip_leaves_out_a_category_with_none(store_conn)
     assert store.load_category_colours(store_conn) == {"Food": "#e8a87c", "Rent": "#8fb8de"}
 
 
-def test_a_colour_change_is_one_update_and_an_unchanged_reimport_writes_nothing(store_conn):
+def test_a_different_yaml_colour_over_a_stored_one_is_unchanged_and_the_stored_colour_stays(store_conn):
     _colours(store_conn, {"Food": "#e8a87c"})
     unchanged = _colours(store_conn, {"Food": "#e8a87c"})
     assert unchanged["categories"].updated == 0
-    changed = _colours(store_conn, {"Food": "#9ccc9c"})
-    assert (changed["categories"].updated, changed["categories"].inserted) == (1, 0)
-    assert store.load_category_colours(store_conn) == {"Food": "#9ccc9c"}
+    differs = _colours(store_conn, {"Food": "#9ccc9c"})
+    assert (differs["categories"].updated, differs["categories"].inserted) == (0, 0)
+    assert store.load_category_colours(store_conn) == {"Food": "#e8a87c"}
 
 
-def test_a_colour_removed_from_the_yaml_becomes_null_on_reimport(store_conn):
+def test_a_colour_removed_from_the_yaml_keeps_the_stored_colour(store_conn):
     _colours(store_conn, {"Food": "#e8a87c", "Rent": "#8fb8de"})
     assert store.load_category_colours(store_conn) == {"Food": "#e8a87c", "Rent": "#8fb8de"}
     removed = _colours(store_conn, {"Rent": "#8fb8de"})
-    assert (removed["categories"].updated, removed["categories"].inserted) == (1, 0)
+    assert (removed["categories"].updated, removed["categories"].inserted) == (0, 0)
+    assert store.load_category_colours(store_conn) == {"Food": "#e8a87c", "Rent": "#8fb8de"}
+
+
+def test_a_saved_colour_survives_a_reimport_with_a_different_yaml_colour(store_conn):
+    _colours(store_conn, {"Food": "#e8a87c"})
+    store.set_category_colour(store_conn, "Food", "#112233")
+    _colours(store_conn, {"Food": "#e8a87c", "Rent": "#8fb8de"})
+    assert store.load_category_colours(store_conn) == {"Food": "#112233", "Rent": "#8fb8de"}
+
+
+def test_a_null_stored_colour_takes_the_yaml_colour_on_reimport(store_conn):
+    _colours(store_conn, {})
+    assert store.load_category_colours(store_conn) == {}
+    filled = _colours(store_conn, {"Food": "#e8a87c"})
+    assert filled["categories"].updated == 1
+    assert store.load_category_colours(store_conn) == {"Food": "#e8a87c"}
+
+
+def test_a_new_category_takes_the_yaml_colour_while_a_stored_one_keeps_its_own(store_conn):
+    _write(store_conn, categories=("Food",), category_colours={"Food": "#e8a87c"})
+    _write(store_conn, categories=("Food", "Rent"), category_colours={"Food": "#9ccc9c", "Rent": "#8fb8de"})
+    assert store.load_category_colours(store_conn) == {"Food": "#e8a87c", "Rent": "#8fb8de"}
+
+
+def test_a_category_removed_from_the_yaml_is_deleted_with_its_colour_and_a_kept_one_keeps_its_own(store_conn):
+    _write(store_conn, categories=("Food", "Rent"), category_colours={"Food": "#e8a87c", "Rent": "#8fb8de"})
+    _write(store_conn, categories=("Rent",), category_colours={})
     assert store.load_category_colours(store_conn) == {"Rent": "#8fb8de"}
+
+
+def test_set_category_colour_round_trips_through_load_category_colours(store_conn):
+    _colours(store_conn, {"Food": "#e8a87c"})
+    assert store.set_category_colour(store_conn, "Food", "#112233") is None
+    store.set_category_colour(store_conn, "Rent", "#445566")
+    assert store.load_category_colours(store_conn) == {"Food": "#112233", "Rent": "#445566"}
+
+
+def test_set_category_colour_for_an_unknown_name_raises_key_error_and_writes_nothing(store_conn):
+    _colours(store_conn, {"Food": "#e8a87c"})
+    with pytest.raises(KeyError):
+        store.set_category_colour(store_conn, "Ghost", "#112233")
+    assert store.load_category_colours(store_conn) == {"Food": "#e8a87c"}
 
 
 def test_a_colour_for_an_unknown_category_is_refused_before_any_write(store_conn):

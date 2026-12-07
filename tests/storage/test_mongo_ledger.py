@@ -166,3 +166,36 @@ def test_mongo_stores_the_colour_on_the_category_document_and_null_when_it_has_n
     assert mongo_conn.db.categories.find_one({"_id": "Food"}).get("colour", "missing") == "#e8a87c"
     assert mongo_conn.db.categories.find_one({"_id": "Rent"}).get("colour", "missing") is None
     assert mongo.load_category_colours(mongo_conn) == {"Food": "#e8a87c"}
+
+
+
+def test_mongo_set_category_colour_leaves_the_import_record_as_it_was(mongo_conn):
+    store.replace_imported(
+        mongo_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food",),
+        people=(), fx_rates=(), category_colours={"Food": "#e8a87c"},
+    )
+    before = mongo_conn.db.categories.find_one({"_id": "Food"})
+    mongo.set_category_colour(mongo_conn, "Food", "#112233")
+    after = mongo_conn.db.categories.find_one({"_id": "Food"})
+    assert after["colour"] == "#112233"
+    assert {k: v for k, v in after.items() if k != "colour"} == {k: v for k, v in before.items() if k != "colour"}
+
+
+def test_mongo_set_category_colour_for_an_unknown_name_raises_key_error(mongo_conn):
+    with pytest.raises(KeyError):
+        mongo.set_category_colour(mongo_conn, "Ghost", "#112233")
+    assert mongo_conn.db.categories.count_documents({}) == 0
+
+
+def test_mongo_reimport_keeps_a_saved_colour_and_fills_a_null_one(mongo_conn):
+    def run(colours):
+        store.replace_imported(
+            mongo_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"),
+            people=(), fx_rates=(), category_colours=colours,
+        )
+
+    run({"Food": "#e8a87c"})
+    mongo.set_category_colour(mongo_conn, "Food", "#112233")
+    run({"Food": "#9ccc9c", "Rent": "#8fb8de"})
+    assert mongo.load_category_colours(mongo_conn) == {"Food": "#112233", "Rent": "#8fb8de"}
+    assert mongo_conn.db.categories.find_one({"_id": "Food"})["colour"] == "#112233"

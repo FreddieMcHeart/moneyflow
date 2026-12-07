@@ -279,7 +279,7 @@ def test_web_builds_the_ui_then_serves_it_with_the_api_on_the_port_vite_proxies_
     serve, env = r.calls[2]
     assert serve[1:] == ["-m", "uvicorn", "--factory", "moneyflow.api.web:create_app",
                          "--host", "127.0.0.1", "--port", local.WEB_PORT]
-    assert env == {"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env"))}
+    assert env == {"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env")), "MONEYFLOW_WRITE_TOKEN": ""}
     assert len(r.calls) == 3
     assert f"127.0.0.1:{local.WEB_PORT}" in (local.ROOT / "web" / "vite.config.ts").read_text()
 
@@ -315,7 +315,7 @@ def test_web_serves_on_the_mongo_url(tmp_path):
     assert local.web(root, r, out=lambda s: None) == 0
     env = read_env(root / ".env")
     serve_env = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
-    assert serve_env == [{"MONEYFLOW_DATABASE_URL": local.mongo_url(env)}]
+    assert serve_env == [{"MONEYFLOW_DATABASE_URL": local.mongo_url(env), "MONEYFLOW_WRITE_TOKEN": ""}]
 
 
 def test_up_ends_with_the_ui_build_and_the_serve_on_the_mongo_url(tmp_path):
@@ -325,7 +325,7 @@ def test_up_ends_with_the_ui_build_and_the_serve_on_the_mongo_url(tmp_path):
     assert r.calls[-2][0] == ["npm", "--prefix", "web", "run", "build"]
     serve_cmd, serve_env = r.calls[-1]
     assert "moneyflow.api.web:create_app" in serve_cmd
-    assert serve_env == {"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env"))}
+    assert serve_env == {"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env")), "MONEYFLOW_WRITE_TOKEN": ""}
 
 
 # ---------------------------------------------------------------- red tests for the T5 review findings
@@ -345,3 +345,40 @@ def test_web_serves_on_the_environment_mongo_url_when_given(tmp_path):
     assert local.web(root, r, environ={"MF_MONGO_URL": override}, out=lambda s: None) == 0
     serve = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
     assert [e["MONEYFLOW_DATABASE_URL"] for e in serve] == [override]
+
+
+
+# ---------------------------------------------------------------- the write token (MF-17/T1, spec 6.4)
+
+
+def _with_token(root, token):
+    with (root / ".env").open("a") as handle:
+        handle.write(f"MF_WRITE_TOKEN={token}\n")
+
+
+def test_web_passes_the_write_token_from_the_env_file_to_the_serve_step(tmp_path):
+    root, r = _root(tmp_path), Runner()
+    _with_token(root, "tok-for-tests")
+    assert local.web(root, r, out=lambda s: None) == 0
+    serve_env = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
+    assert serve_env == [{"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env")),
+                          "MONEYFLOW_WRITE_TOKEN": "tok-for-tests"}]
+
+
+def test_up_passes_the_write_token_from_the_env_file_to_the_serve_step(tmp_path):
+    root, r = _built_root(tmp_path), Runner()
+    _with_token(root, "tok-for-tests")
+    assert local.up(root, r, which=_which("docker"), out=lambda s: None) == 0
+    serve_env = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
+    assert [e["MONEYFLOW_WRITE_TOKEN"] for e in serve_env] == ["tok-for-tests"]
+
+
+def test_the_serve_env_is_two_keys_with_an_empty_token_when_the_key_is_absent(tmp_path):
+    root, r = _root(tmp_path), Runner()
+    text = "".join(line for line in (root / ".env").read_text().splitlines(keepends=True)
+                   if not line.startswith("MF_WRITE_TOKEN"))
+    (root / ".env").write_text(text)
+    assert local.web(root, r, out=lambda s: None) == 0
+    serve_env = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
+    assert [sorted(e) for e in serve_env] == [["MONEYFLOW_DATABASE_URL", "MONEYFLOW_WRITE_TOKEN"]]
+    assert serve_env[0]["MONEYFLOW_WRITE_TOKEN"] == ""

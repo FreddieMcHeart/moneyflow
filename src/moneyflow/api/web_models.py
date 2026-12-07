@@ -187,3 +187,8 @@ class CatEntry(BaseModel):
 
 class CategoriesScreen(BaseModel):
     categories: list[CatEntry]
+
+
+class ColourOut(BaseModel):
+    category: str
+    colour: str
