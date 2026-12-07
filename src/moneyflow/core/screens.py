@@ -5,7 +5,7 @@ Pure: stdlib and moneyflow.core only. Money leaves this module unrounded.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, cast
 
@@ -560,6 +560,26 @@ def plan_screen(data: Data, view: View) -> PlanScreen:
 # ---------------------------------------------------------------- Categories
 
 
+HIDE_SUBCATEGORY_AFTER_DAYS = 64
+
+
+def _in_use(data: Data) -> set[tuple[str, str | None]]:
+    cutoff = data.today - timedelta(days=HIDE_SUBCATEGORY_AFTER_DAYS)
+    keys: set[tuple[str, str | None]] = {
+        (e.category, e.subcategory)
+        for e in data.ledger
+        if e.status == "kept" and e.category is not None and e.date >= cutoff
+    }
+    open_month = _open_month(data)
+    if open_month is not None:
+        keys |= {
+            (p.category, p.subcategory or None)
+            for p in data.plan_lines
+            if p.amount > 0 and p.budget_month >= open_month
+        }
+    return keys
+
+
 def categories_screen(data: Data) -> CategoriesScreen:
     subs: dict[str, set[str | None]] = {c: set() for c in data.categories}
     for e in data.ledger:
@@ -567,6 +587,7 @@ def categories_screen(data: Data) -> CategoriesScreen:
             subs.setdefault(e.category, set()).add(e.subcategory)
     for p in data.plan_lines:
         subs.setdefault(p.category, set()).add(p.subcategory or None)
+    in_use = _in_use(data)
     return CategoriesScreen(
-        categories=tuple(CatEntry(c, tuple(sorted(subs[c], key=_name_key))) for c in sorted(subs))
+        categories=tuple(CatEntry(c, tuple(sorted((s for s in subs[c] if (c, s) in in_use), key=_name_key))) for c in sorted(subs))
     )
