@@ -10,22 +10,14 @@ interface PlanMock {
   total: Cell[]
 }
 interface CatMock {
-  month: string
-  categories: {
-    category: string
-    subcategory_count: number
-    spent: string
-    plan: string
-    count: number
-    subcategories: { subcategory: string | null; spent: string; plan: string; count: number }[]
-  }[]
+  categories: { category: string; subcategories: (string | null)[] }[]
 }
 
 const planFiles = import.meta.glob('./plan*.json', { eager: true, import: 'default' }) as Record<string, PlanMock>
 const catFiles = import.meta.glob('./categories*.json', { eager: true, import: 'default' }) as Record<string, CatMock>
 
 const planNames = ['./plan.json', './plan.USD.json', './plan.ALL.json']
-const catNames = ['./categories.json', './categories.USD.json', './categories.ALL.json']
+const catNames = ['./categories.json']
 
 describe('plan mock files', () => {
   it('has the three expected files', () => {
@@ -56,36 +48,26 @@ describe('plan mock files', () => {
 })
 
 describe('categories mock files', () => {
-  it('has the three expected files', () => {
+  it('has the one expected file', () => {
     expect(Object.keys(catFiles).sort()).toEqual([...catNames].sort())
   })
 
-  it.each(catNames)('%s has the API shape, matching counts and sorted names', (name) => {
-    const data = catFiles[name]
+  it('has the API shape: categories with subcategory names only, no month and no money, sorted names', () => {
+    const data = catFiles['./categories.json']
     expect(data).toBeDefined()
-    expect(typeof data.month).toBe('string')
+    expect(Object.keys(data)).toEqual(['categories'])
     expect(data.categories.length).toBeGreaterThan(0)
     for (const c of data.categories) {
+      expect(Object.keys(c).sort()).toEqual(['category', 'subcategories'])
       expect(typeof c.category).toBe('string')
-      expect(c.subcategory_count).toBe(c.subcategories.length)
-      expect(typeof c.spent).toBe('string')
-      expect(typeof c.plan).toBe('string')
-      expect(typeof c.count).toBe('number')
-      for (const s of c.subcategories) {
-        expect(s.subcategory === null || typeof s.subcategory === 'string').toBe(true)
-        expect(typeof s.spent).toBe('string')
-        expect(typeof s.plan).toBe('string')
-        expect(typeof s.count).toBe('number')
-      }
+      for (const s of c.subcategories) expect(s === null || typeof s === 'string').toBe(true)
     }
     const names = data.categories.map((c) => c.category)
     expect(names).toEqual([...names].sort())
   })
 
-  it('has a null subcategory in at least one file', () => {
-    const any = Object.values(catFiles).some((d) =>
-      d.categories.some((c) => c.subcategories.some((s) => s.subcategory === null)),
-    )
-    expect(any).toBe(true)
+  it('has a null subcategory in at least one category', () => {
+    const data = catFiles['./categories.json']
+    expect(data.categories.some((c) => c.subcategories.includes(null))).toBe(true)
   })
 })

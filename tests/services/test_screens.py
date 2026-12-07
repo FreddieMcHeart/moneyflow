@@ -169,8 +169,7 @@ def test_every_request_reads_the_store_afresh(store_conn):
 @pytest.mark.parametrize("call", [
     lambda c: _cycle(c, "2099-01"),
     lambda c: _txs(c, "2099-01"),
-    lambda c: screens.categories(c, today=TODAY, month="2099-01", view="UAH"),
-], ids=["cycle", "transactions", "categories"])
+], ids=["cycle", "transactions"])
 def test_unknown_month_raises_no_such_month(store_conn, call):
     seed(store_conn)
     with pytest.raises(screens.NoSuchMonth):
@@ -404,34 +403,19 @@ def test_plan_ahead_with_no_later_month_shows_the_latest_plan_month(store_conn):
     assert [c.category for c in screen.categories] == ["Food", "Rent", "Transport"]
 
 
-def test_categories_of_the_open_month_by_name(store_conn):
+def test_categories_are_every_category_seen_with_every_subcategory_seen(store_conn):
     seed(store_conn)
-    screen = screens.categories(store_conn, today=TODAY, month=None, view="UAH")
-    assert screen.month == "2026-02"
-    assert [(c.category, c.subcategory_count, c.spent, c.plan, c.count) for c in screen.categories] == [
-        ("Food", 2, D("250.25"), D("400.00"), 2), ("Rent", 1, D("800.00"), D("800.00"), 1),
-        ("Transport", 1, D("0"), D("60.00"), 0)]
-    assert [(s.subcategory, s.spent, s.plan, s.count) for s in screen.categories[0].subcategories] == [
-        ("Cafe", D("50.25"), D("100.00"), 1), ("Groceries", D("200.00"), D("300.00"), 1)]
-
-
-def test_categories_all_view_and_named_month(store_conn):
-    seed(store_conn)
-    all_view = screens.categories(store_conn, today=TODAY, month="2026-02", view="ALL")
-    assert [c.category for c in all_view.categories] == ["Food", "Rent", "Transport"]
-    food = all_view.categories[0]
-    assert (food.spent, food.plan, food.count) == (D("460.25"), D("820.00"), 3)
-    jan = screens.categories(store_conn, today=TODAY, month="2026-01", view="UAH")
-    assert (jan.month, [c.category for c in jan.categories]) == ("2026-01", ["Food", "Rent"])
-    assert jan.categories[0].spent == D("150.50")
+    screen = screens.categories(store_conn, today=TODAY)
+    assert screen == core.CategoriesScreen(categories=(
+        core.CatEntry("Food", ("Cafe", "Groceries")), core.CatEntry("Income", (None,)),
+        core.CatEntry("Rent", ("Housing",)), core.CatEntry("Transport", ("Bus",))))
 
 
 def test_one_spent_figure_on_every_screen(store_conn):
     seed(store_conn)
     spent = D("1050.25")
     months = screens.months(store_conn, today=TODAY, view="UAH")
-    cats = screens.categories(store_conn, today=TODAY, month=None, view="UAH")
     txs = _txs(store_conn)
     assert len(months.overview) == 2
-    assert _cycle(store_conn).stats.spent == months.overview[0].spent == sum(c.spent for c in cats.categories) == spent
+    assert _cycle(store_conn).stats.spent == months.overview[0].spent == spent
     assert sum(g.total for g in txs.groups if g.category != "Income") == spent

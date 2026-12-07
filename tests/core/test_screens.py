@@ -1076,49 +1076,73 @@ def test_plan_ahead_subcategories_of_a_category_follow_name_order_whatever_the_l
 def categories_data() -> Data:
     ledger = (
         entry("g1", amount="-60.00", subcategory="Groceries"),
-        entry("g2", amount="-40.00", subcategory="Groceries"),
+        entry("g2", amount="-40.00", subcategory="Groceries", month="2026-02"),
         entry("s1", amount="-20.00"),
         entry("r1", amount="-500.00", category="Rent", subcategory="Flat"),
-        entry("a1", amount="-10.00", category="Auto"),
-        entry("u1", amount="-99.00", subcategory="Groceries", status="unresolved"),
-        entry("i1", amount="300.00", direction="income"),
-        usd("d1", "-10.00", "-410.00", subcategory="Groceries"),
+        entry("a1", amount="-10.00", category="Transport"),
+        entry("u1", amount="-99.00", category="Gym", subcategory="Pool", status="unresolved"),
+        entry("x1", amount="-5.00", category="Cafe", subcategory="Coffee", status="excluded"),
+        entry("i1", amount="300.00", direction="income", category="Salary"),
     )
     plan = (
-        pl("p1", "2026-01", "Food", "Groceries", "200.00"),
-        pl("p2", "2026-01", "Rent", "Flat", "500.00"),
-        pl("p3", "2026-02", "Rent", "Flat", "1.00"),
+        pl("p1", "2026-01", "Food", "Bakery", "200.00"),
+        pl("p3", "2026-02", "Travel", "Train", "1.00"),
     )
-    return make_data(ledger=ledger, plan=plan, summaries=(jan(),))
+    return make_data(ledger=ledger, plan=plan, categories=("Savings", "Food"), summaries=(jan(),))
 
 
-def test_categories_are_listed_by_name_with_spent_plan_and_count():
-    screen = categories_screen(categories_data(), "2026-01", "UAH")
-    assert screen.month == "2026-01"
-    assert [c.category for c in screen.categories] == ["Auto", "Food", "Rent"]
-    food = screen.categories[1]
-    assert (food.spent, food.plan, food.count, food.subcategory_count) == (D("120.00"), D("200.00"), 3, 2)
-    assert screen.categories[0].subcategory_count == 1
-    assert (screen.categories[2].spent, screen.categories[2].plan) == (D("500.00"), D("500.00"))
+def test_categories_are_the_union_of_stored_kept_and_plan_categories_sorted_by_name():
+    screen = categories_screen(categories_data())
+    assert [c.category for c in screen.categories] == ["Food", "Rent", "Salary", "Savings", "Transport", "Travel"]
 
 
-def test_categories_subcategory_lines_carry_spent_plan_and_count():
-    screen = categories_screen(categories_data(), "2026-01", "UAH")
-    assert [c.category for c in screen.categories] == ["Auto", "Food", "Rent"]
-    food = screen.categories[1]
-    subs = {s.subcategory: s for s in food.subcategories}
-    assert set(subs) == {"Groceries", None}
-    assert (subs["Groceries"].spent, subs["Groceries"].plan, subs["Groceries"].count) == (D("100.00"), D("200.00"), 2)
-    assert (subs[None].spent, subs[None].plan, subs[None].count) == (D("20.00"), D("0"), 1)
+def test_categories_screen_carries_no_month_and_no_money():
+    screen = categories_screen(categories_data())
+    assert not hasattr(screen, "month")
+    assert all(not hasattr(c, name) for c in screen.categories for name in ("spent", "plan", "count"))
 
 
-def test_categories_usd_view_counts_only_usd_rows():
-    screen = categories_screen(categories_data(), "2026-01", "USD")
-    assert [(c.category, c.spent, c.count) for c in screen.categories] == [("Food", D("10.00"), 1)]
+def _subs(data: Data) -> dict[str, tuple[str | None, ...]]:
+    return {c.category: c.subcategories for c in categories_screen(data).categories}
 
 
-def test_categories_all_view_uses_amount_uah():
-    screen = categories_screen(categories_data(), "2026-01", "ALL")
-    assert [c.category for c in screen.categories] == ["Auto", "Food", "Rent"]
-    food = screen.categories[1]
-    assert (food.spent, food.count) == (D("530.00"), 4)
+def test_categories_subcategories_are_the_union_of_kept_entries_and_plan_lines_in_name_order():
+    assert _subs(categories_data()).get("Food") == (None, "Bakery", "Groceries")
+
+
+def test_categories_subcategory_seen_only_in_plan_lines_is_listed():
+    assert _subs(categories_data()).get("Travel") == ("Train",)
+
+
+def test_categories_subcategory_seen_only_in_kept_entries_is_listed():
+    assert _subs(categories_data()).get("Rent") == ("Flat",)
+
+
+def test_categories_without_a_subcategory_keep_none_as_an_entry():
+    subs = _subs(categories_data())
+    assert (subs.get("Transport"), subs.get("Salary")) == ((None,), (None,))
+
+
+def test_categories_only_in_the_stored_list_have_no_subcategories():
+    assert _subs(categories_data()).get("Savings") == ()
+
+
+def test_categories_unresolved_and_excluded_entries_add_no_category_and_no_subcategory():
+    assert not {"Gym", "Cafe"} & set(_subs(categories_data()))
+    data = make_data(
+        ledger=(entry("x2", category="Food", subcategory="Coffee", status="excluded"),
+                entry("u2", category="Food", subcategory="Pool", status="unresolved")),
+        plan=(pl("p9", "2026-01", "Food", "Bakery", "1.00"),), categories=("Food",))
+    assert _subs(data) == {"Food": ("Bakery",)}
+
+
+def test_categories_subcategories_follow_name_order_with_none_first_whatever_the_source_order():
+    ledger = (entry("a", subcategory="Mango"), entry("b", subcategory=None), entry("c", subcategory="Apple"))
+    data = make_data(ledger=ledger, plan=(pl("p", "2026-01", "Food", "Cherry", "1.00"),), categories=("Food",))
+    assert _subs(data) == {"Food": (None, "Apple", "Cherry", "Mango")}
+
+
+def test_categories_screen_is_the_same_whatever_the_open_month():
+    first = categories_screen(categories_data())
+    later = categories_screen(dataclasses.replace(categories_data(), today=date(2026, 3, 21), summaries=()))
+    assert first == later and first.categories

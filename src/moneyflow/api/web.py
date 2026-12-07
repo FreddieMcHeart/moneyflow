@@ -90,9 +90,9 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
             return screens.plan(conn, today=today(), view=currency)
 
     @app.get("/api/categories", response_model=m.CategoriesScreen)
-    def categories(month: str | None = None, currency: Currency = "ALL"):
+    def categories():
         with store.connect(url) as conn:
-            return screens.categories(conn, today=today(), month=month, view=currency)
+            return screens.categories(conn, today=today())
 
     _mount_ui(app)
     return app
