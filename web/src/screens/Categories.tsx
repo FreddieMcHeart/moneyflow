@@ -27,6 +27,12 @@ function CategoryRow({
   const queryClient = useQueryClient();
   const c = entry;
   const [draft, setDraft] = useState(stored);
+  const [shown, setShown] = useState(stored);
+  if (stored !== shown) {
+    // meta can land after the row mounts, or a refetch can move the stored colour: follow it
+    setShown(stored);
+    setDraft(stored);
+  }
   const [saved, setSaved] = useState(false);
   const mutation = useMutation({
     mutationFn: (colour: string) => putCategoryColour(c.category, colour, token ?? ''),
@@ -39,12 +45,13 @@ function CategoryRow({
     },
   });
   const dirty = draft !== stored;
+  const nameId = `cat-name-${encodeURIComponent(c.category)}`;
   const error = mutation.error;
   const message = error ? (error instanceof ApiError ? error.detail : error.message) : null;
   return (
     <li className="cat-entry cat-stripe" style={{ '--cat': colourOf(c.category) } as CSSProperties}>
       <div className="cat-entry-head">
-        <div className="cat-entry-name">{c.category}</div>
+        <div className="cat-entry-name" id={nameId}>{c.category}</div>
         {editable ? (
           <div className="cat-edit">
             <input
@@ -57,14 +64,14 @@ function CategoryRow({
                 mutation.reset();
               }}
             />
-            <button type="button" disabled={!dirty || !token || mutation.isPending} onClick={() => mutation.mutate(draft)}>
+            <button type="button" aria-describedby={nameId} disabled={!dirty || !token || mutation.isPending} onClick={() => mutation.mutate(draft)}>
               Save
             </button>
           </div>
         ) : null}
       </div>
       {editable && !token ? <div className="cat-edit-note">Enter the write token to save</div> : null}
-      {editable && saved ? <div className="cat-edit-note">Saved</div> : null}
+      {editable && saved ? <div className="cat-edit-note" role="status">Saved</div> : null}
       {editable && message ? (
         <div className="cat-edit-note cat-edit-error" role="alert">
           {message}
@@ -129,9 +136,10 @@ export function CategoriesScreen() {
                       <button
                         type="button"
                         onClick={() => {
-                          if (typed === '') return;
-                          setWriteToken(typed);
-                          setToken(typed);
+                          const t = typed.trim();
+                          if (t === '') return;
+                          setWriteToken(t);
+                          setToken(t);
                           setTyped('');
                         }}
                       >

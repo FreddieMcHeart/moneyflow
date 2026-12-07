@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -381,5 +381,34 @@ describe('CategoriesScreen colour editing (MF-17)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Keep token' }));
     expect(localStorage.getItem('mf-write-token')).toBe('tok-new');
     await waitFor(() => expect(screen.queryByLabelText('Write token')).toBeNull());
+  });
+  it('starts the picker at the stored colour when meta arrives after the rows', async () => {
+    ok();
+    localStorage.clear();
+    localStorage.setItem('mf-write-token', 'tok-1');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/categories']}>
+          <CategoriesScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await region();
+    act(() => {
+      client.setQueryData(['meta'], META);
+    });
+    const food = (await screen.findByLabelText('Colour of Food')) as HTMLInputElement;
+    expect(food.value).toBe('#e8a87c');
+    expect(within(await entry('Food')).getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('trims the typed token before keeping it', async () => {
+    ok();
+    renderEdit({ token: null });
+    await region();
+    await userEvent.type(screen.getByLabelText('Write token'), ' tok-new ');
+    await userEvent.click(screen.getByRole('button', { name: 'Keep token' }));
+    expect(localStorage.getItem('mf-write-token')).toBe('tok-new');
   });
 });
