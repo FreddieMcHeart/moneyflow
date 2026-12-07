@@ -9,7 +9,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from moneyflow.core.model import BuildRefused, LedgerEntry, PlanLine
+from moneyflow.core.model import BuildRefused, FxRate, LedgerEntry, PlanLine
 from moneyflow.core.reports import MonthSummary
 from moneyflow.core.screens import (
     Data,
@@ -23,6 +23,7 @@ from moneyflow.core.screens import (
     per_day_left,
     percent,
     plan_cells,
+    PlanRate,
     plan_screen,
     plan_total,
     plan_value,
@@ -1045,7 +1046,7 @@ def test_plan_ahead_with_several_plan_months_none_after_the_open_one_shows_only_
 
 def test_plan_ahead_rate_day_of_a_plan_month_without_a_summary_is_the_first_of_that_month():
     lines = (pl("u", "2026-03", "Food", "Groceries", "10.00", "USD"),)
-    data = make_data(plan=lines, fx=(fx_rate(1, "40", month=3),), summaries=(jan(),))
+    data = make_data(plan=lines, fx=(fx_rate(1, "40", month=3),), summaries=(jan(),), today=date(2026, 3, 5))
     screen = plan_screen(data, "ALL")
     assert screen.months == ("2026-03",)
     assert {cell.month: cell.amount for cell in screen.total} == {"2026-03": D("400.00")}
@@ -1242,3 +1243,58 @@ def test_cycle_screen_still_lists_a_subcategory_that_categories_screen_hides():
     stale_line = next(s for s in food.subcategories if s.subcategory == "Stale")
     assert stale_line.spent == D("77.00")
     assert subs_of(data) == {"Food": ("Live",)}
+
+# ---------------------------------------------------------------- MF-20: plan ahead in All, future months
+
+
+def dec_summary():
+    return summary("2026-12", date(2026, 12, 1), None, True, 31, 24)
+
+
+def future_lines():
+    return (
+        pl("f1", "2027-01", "Food", "Groceries", "100.00", "USD"),
+        pl("f2", "2027-01", "Food", "Groceries", "33.33", "USD"),
+    )
+
+
+def future_data(fx, lines=None, today=date(2026, 12, 7)):
+    return make_data(plan=future_lines() if lines is None else lines, fx=fx, summaries=(dec_summary(),), today=today)
+
+
+def test_plan_ahead_all_converts_a_future_month_at_the_latest_official_rate_on_or_before_today():
+    screen = plan_screen(future_data((fx_rate(5, "41.50", month=12),)), "ALL")
+    assert screen.months == ("2027-01",)
+    assert {cell.month: cell.amount for cell in screen.total} == {"2027-01": D("4150.00") + D("1383.19")}
+    assert [c.amount for c in screen.categories[0].subcategories[0].cells] == [D("5533.19")]
+    assert screen.rate == PlanRate(date(2026, 12, 5), D("41.50"))
+
+
+def test_plan_ahead_all_never_uses_a_rate_dated_after_today():
+    future = FxRate(id="official-2027-1-1", date=date(2027, 1, 1), rate=D("99"), kind="official", method="test")  # type: ignore[arg-type]
+    screen = plan_screen(future_data((fx_rate(5, "41.50", month=12), future)), "ALL")
+    assert {cell.month: cell.amount for cell in screen.total} == {"2027-01": D("5533.19")}
+    assert screen.rate == PlanRate(date(2026, 12, 5), D("41.50"))
+
+
+def test_plan_ahead_all_refuses_when_no_official_rate_is_on_or_before_today():
+    with pytest.raises(BuildRefused, match="no official rate on or before 2026-12-07"):
+        plan_screen(future_data(()), "ALL")
+
+
+def test_plan_ahead_rate_is_none_in_uah_and_usd_and_in_all_with_uah_lines_only():
+    fx = (fx_rate(5, "41.50", month=12),)
+    assert plan_screen(future_data(fx), "UAH").rate is None
+    assert plan_screen(future_data(fx), "USD").rate is None
+    uah_only = (pl("u1", "2027-01", "Food", "Groceries", "100.00"),)
+    screen = plan_screen(future_data(fx, uah_only), "ALL")
+    assert screen.rate is None
+    assert {cell.month: cell.amount for cell in screen.total} == {"2027-01": D("100.00")}
+
+
+def test_plan_ahead_all_keeps_the_exact_day_rule_for_the_fallback_month_and_sets_no_rate():
+    lines = (pl("o1", "2026-12", "Food", "Groceries", "10.00", "USD"),)
+    screen = plan_screen(future_data((fx_rate(1, "41.50", month=12),), lines), "ALL")
+    assert screen.months == ("2026-12",)
+    assert {cell.month: cell.amount for cell in screen.total} == {"2026-12": D("415.00")}
+    assert screen.rate is None

@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, cast
 
-from moneyflow.core.fx import official_rate_for, to_uah
+from moneyflow.core.fx import latest_official_day, official_rate_for, to_uah
 from moneyflow.core.model import BuildRefused, FxRate, Ledger, LedgerEntry, PlanLine, Transaction
 from moneyflow.core.reports import MonthSummary
 
@@ -184,10 +184,16 @@ class PlanCategory:
     subcategories: tuple[PlanSub, ...]
 
 @dataclass(frozen=True)
+class PlanRate:
+    day: date
+    rate: Decimal
+
+@dataclass(frozen=True)
 class PlanScreen:
     months: tuple[str, ...]
     categories: tuple[PlanCategory, ...]
     total: tuple[PlanCell, ...]
+    rate: PlanRate | None = None
 
 @dataclass(frozen=True)
 class CatEntry:
@@ -536,13 +542,32 @@ def _plan_months(data: Data) -> tuple[str, ...]:
     return tuple(later or months[-1:])
 
 
-def _rate_day(data: Data, month: str) -> date:
+def _unmoved_day(data: Data, month: str) -> date:
     starts = {s.budget_month: s.cycle_start for s in data.summaries}
     return starts.get(month) or date(int(month[:4]), int(month[5:7]), 1)
 
 
+def _rate_day(data: Data, month: str) -> date:
+    day = _unmoved_day(data, month)
+    if day <= data.today:
+        return day
+    return latest_official_day(data.today, data.fx_rates) or data.today
+
+
 def _plan_cells_of(keys: list[Key], months: tuple[str, ...], per_month: dict[str, dict[Key, Decimal]]) -> tuple[PlanCell, ...]:
     return tuple(PlanCell(m, sum((per_month[m].get(k, ZERO) for k in keys), ZERO)) for m in months)
+
+
+def _plan_rate(data: Data, view: View, months: tuple[str, ...]) -> PlanRate | None:
+    """The rate behind estimated months ahead: only in All, only when a shown month's day was moved and a USD line sits in one."""
+    if view != "ALL":
+        return None
+    moved = [m for m in months if _rate_day(data, m) != _unmoved_day(data, m)]
+    if not moved or not any(l.currency == "USD" and l.budget_month in months for l in data.plan_lines):
+        return None
+    day = _rate_day(data, moved[0])
+    found = official_rate_for(day, data.fx_rates)
+    return PlanRate(day, found[0]) if found else None
 
 
 def plan_screen(data: Data, view: View) -> PlanScreen:
@@ -554,7 +579,9 @@ def plan_screen(data: Data, view: View) -> PlanScreen:
         own = [k for k in keys if k[0] == category]
         subs = tuple(PlanSub(k[1], _plan_cells_of([k], months, per_month)) for k in own)
         categories.append(PlanCategory(category, _plan_cells_of(own, months, per_month), subs))
-    return PlanScreen(months=months, categories=tuple(categories), total=_plan_cells_of(keys, months, per_month))
+    return PlanScreen(
+        months=months, categories=tuple(categories), total=_plan_cells_of(keys, months, per_month), rate=_plan_rate(data, view, months)
+    )
 
 
 # ---------------------------------------------------------------- Categories

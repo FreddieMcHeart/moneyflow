@@ -341,3 +341,19 @@ describe('PlanScreen category colours (MF-15/T3)', () => {
     await waitFor(() => expect(catOf(sub?.querySelector('td .cat-dot'))).toBe('#e8a87c'));
   });
 });
+
+describe('PlanScreen rate note (MF-20)', () => {
+  it('shows the NBU rate note when the data carries a rate', async () => {
+    stubFetch(() => json({ ...DATA, rate: { day: '2098-12-28', rate: '41.50' } }));
+    renderScreen('?currency=ALL');
+    await grid();
+    expect(screen.getByText(/USD lines are converted at the NBU rate of 2098-12-28: 41\.50 UAH\./)).toBeInTheDocument();
+  });
+
+  it('shows no rate note when the data has no rate', async () => {
+    stubFetch(() => json(DATA));
+    renderScreen('?currency=ALL');
+    await grid();
+    expect(screen.queryByText(/converted at the NBU rate/)).toBeNull();
+  });
+});

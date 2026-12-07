@@ -267,10 +267,16 @@ export interface PlanCategory {
   subcategories: PlanSub[]
 }
 
+export interface PlanRate {
+  day: string
+  rate: string
+}
+
 export interface PlanScreen {
   months: string[]
   categories: PlanCategory[]
   total: PlanCell[]
+  rate?: PlanRate | null
 }
 
 export interface CatEntry {

@@ -174,10 +174,16 @@ class PlanCategory(BaseModel):
     subcategories: list[PlanSub]
 
 
+class PlanRate(BaseModel):
+    day: date
+    rate: Money
+
+
 class PlanScreen(BaseModel):
     months: list[str]
     categories: list[PlanCategory]
     total: list[PlanCell]
+    rate: PlanRate | None = None
 
 
 class CatEntry(BaseModel):
