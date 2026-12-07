@@ -1,12 +1,13 @@
-// RED stubs (MF-17/T2): bodies do nothing until the green step.
+const KEY = 'mf-write-token'
+
 export function getWriteToken(): string | null {
-  return undefined as unknown as string | null
+  return localStorage.getItem(KEY)
 }
 
-export function setWriteToken(_t: string): void {
-  // stub
+export function setWriteToken(t: string): void {
+  localStorage.setItem(KEY, t)
 }
 
 export function clearWriteToken(): void {
-  // stub
+  localStorage.removeItem(KEY)
 }

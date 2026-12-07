@@ -9,7 +9,7 @@ import { Sidebar } from './Sidebar';
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('shell has no write controls', () => {
+describe('shell has no write controls (Categories is the one page that edits, MF-17)', () => {
   it('renders no form, text input or write-named button (and does render the shell)', async () => {
     // /plan renders the real PlanScreen: serve its mock so the grid, not an error state, is checked
     vi.stubGlobal(

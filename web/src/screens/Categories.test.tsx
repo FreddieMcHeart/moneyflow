@@ -252,7 +252,7 @@ function MetaProbe() {
 function renderEdit(opts: { token?: string | null; meta?: Meta } = {}) {
   localStorage.clear();
   if (opts.token !== null) localStorage.setItem('mf-write-token', opts.token ?? 'tok-1');
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['meta'], opts.meta ?? META);
   render(
     <QueryClientProvider client={client}>
