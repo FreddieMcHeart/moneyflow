@@ -42,6 +42,12 @@ jobs:
           fetch_tool crapper 6fd92c4c9bcc56efb64a2f8743d5a2993bcfd42d
           fetch_tool dryer 66ff6d21a42c04afcad89c78a80066176d1294b0
           fetch_tool mutator a5a0cb803b66e0cdb8bf471b3b08af701d424a41
+          # The ub tools pin tree-sitter-language-pack >=0.7 only; 2.0.0 dropped `download`.
+          # Build each venv here with a known-good version so the tool's own first-run install is skipped.
+          for t in crapper dryer mutator; do
+            python3 -m venv "$UB_TOOLS/$t/.venv"
+            "$UB_TOOLS/$t/.venv/bin/pip" install -q "tree-sitter-language-pack==1.23.1" -e "$UB_TOOLS/$t"
+          done
       - name: Sync dev environment
         run: uv sync
       - name: Start MongoDB replica set
@@ -101,6 +107,12 @@ jobs:
           fetch_tool crapper 6fd92c4c9bcc56efb64a2f8743d5a2993bcfd42d
           fetch_tool dryer 66ff6d21a42c04afcad89c78a80066176d1294b0
           fetch_tool mutator a5a0cb803b66e0cdb8bf471b3b08af701d424a41
+          # The ub tools pin tree-sitter-language-pack >=0.7 only; 2.0.0 dropped `download`.
+          # Build each venv here with a known-good version so the tool's own first-run install is skipped.
+          for t in crapper dryer mutator; do
+            python3 -m venv "$UB_TOOLS/$t/.venv"
+            "$UB_TOOLS/$t/.venv/bin/pip" install -q "tree-sitter-language-pack==1.23.1" -e "$UB_TOOLS/$t"
+          done
       - name: Sync dev environment
         run: uv sync
       - name: Mutation gate
