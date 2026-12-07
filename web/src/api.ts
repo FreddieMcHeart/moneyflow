@@ -122,6 +122,15 @@ async function request<T>(path: string, params: Record<string, string | undefine
   return (await res.json()) as T
 }
 
+// RED stubs (MF-17/T2): bodies do nothing until the green step.
+export async function putCategoryColour(_name: string, _colour: string, _token: string): Promise<{ category: string; colour: string }> {
+  return undefined as unknown as { category: string; colour: string }
+}
+
+export function resetMockColours(): void {
+  // stub
+}
+
 export async function getMeta(): Promise<Meta> {
   if (isMock()) return (await import('./mocks/meta.json')).default as unknown as Meta
   return request<Meta>('/api/meta', {})

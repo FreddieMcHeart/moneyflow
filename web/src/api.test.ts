@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions } from './api'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions, putCategoryColour, resetMockColours } from './api'
 import type { MonthsScreen, TransactionsScreen } from './api'
 import cycleAll from './mocks/cycle.ALL.json'
 import cycleUah from './mocks/cycle.json'
@@ -26,6 +26,8 @@ function calledUrl(fetchMock: ReturnType<typeof stubFetch>): URL {
   const first = fetchMock.mock.calls[0] as unknown as [string | URL | Request]
   return new URL(String(first[0]), 'http://localhost')
 }
+
+beforeEach(() => resetMockColours())
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -240,5 +242,57 @@ describe('VITE_MOCK plan and categories', () => {
     expect(expected).toBeDefined()
     await expect(getCategories()).resolves.toEqual(expected)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('putCategoryColour', () => {
+  const putOk = (body: unknown = { category: 'Food', colour: '#aabbcc' }) =>
+    stubFetch({ ok: true, status: 200, json: async () => body })
+
+  it('sends PUT to the encoded path with the bearer header and the JSON body', async () => {
+    const fetchMock = putOk({ category: 'Eating out & more', colour: '#aabbcc' })
+    const out = await putCategoryColour('Eating out & more', '#aabbcc', 'tok-1')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/categories/' + encodeURIComponent('Eating out & more') + '/colour')
+    expect(init.method).toBe('PUT')
+    const headers = init.headers as Record<string, string>
+    expect(headers['content-type']).toBe('application/json')
+    expect(headers.authorization).toBe('Bearer tok-1')
+    expect(JSON.parse(String(init.body))).toEqual({ colour: '#aabbcc' })
+    expect(out).toEqual({ category: 'Eating out & more', colour: '#aabbcc' })
+  })
+
+  it.each([
+    [400, 'colour must be #rrggbb'],
+    [401, 'bad token'],
+    [403, 'writes are off'],
+  ])('throws ApiError with status %i and the detail string', async (status, detail) => {
+    stubFetch({ ok: false, status, statusText: 'x', json: async () => ({ detail }) })
+    const err = await putCategoryColour('Food', '#aabbcc', 't').then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).status).toBe(status)
+    expect((err as ApiError).detail).toBe(detail)
+  })
+
+  it('in mock mode sends no fetch and getMeta shows the new colour over the mock file', async () => {
+    vi.stubEnv('VITE_MOCK', '1')
+    const fetchMock = stubFetch(okResponse({}))
+    await putCategoryColour('Food', '#112233', '')
+    expect(fetchMock).not.toHaveBeenCalled()
+    const m = await getMeta()
+    expect(m.category_colours.Food).toBe('#112233')
+    expect(m.category_colours.Rent).toBe(meta.category_colours.Rent)
+  })
+
+  it('resetMockColours clears the override', async () => {
+    vi.stubEnv('VITE_MOCK', '1')
+    await putCategoryColour('Food', '#112233', '')
+    resetMockColours()
+    const m = await getMeta()
+    expect(m.category_colours.Food).toBe(meta.category_colours.Food)
   })
 })
