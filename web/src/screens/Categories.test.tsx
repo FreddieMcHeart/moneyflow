@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -167,5 +168,65 @@ describe('CategoriesScreen request', () => {
     const calls = catCalls(fn);
     expect(calls.length).toBeGreaterThanOrEqual(1);
     for (const u of calls) expect(u.search).toBe('');
+  });
+});
+
+// --- MF-15/T3: Variant B colours ---
+const CAT_COLOURS = { Food: '#e8a87c' };
+const NONE = 'var(--cat-none)';
+const catOf = (el: Element | null | undefined): string =>
+  el ? ((el as HTMLElement).style.getPropertyValue('--cat') || '(unset)') : '(missing element)';
+const META_C = {
+  months: ['2099-01'],
+  open_month: '2099-01',
+  categories: ['Food', 'Kids'],
+  to_review_count: 0,
+  today: '2099-01-10',
+  category_colours: CAT_COLOURS,
+};
+const metaClient = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['meta'], META_C);
+  return client;
+};
+
+const routedFetch = (data: unknown) => {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) =>
+    Promise.resolve(
+      new Response(JSON.stringify(String(input).startsWith('/api/meta') ? META_C : data), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    ),
+  );
+};
+const renderColoured = (ui: ReactElement, path: string) =>
+  render(
+    <QueryClientProvider client={metaClient()}>
+      <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+describe('CategoriesScreen colours (MF-15/T3)', () => {
+  const DATA_C: CategoriesData = { categories: [...DATA.categories, { category: 'Kids', subcategories: [] }] };
+
+  it('li.cat-entry carries cat-stripe: Food in its colour, Kids in the fallback', async () => {
+    routedFetch(DATA_C);
+    renderColoured(<CategoriesScreen />, '/categories');
+    const r = await region();
+    const entry = (name: string) => within(r).getByText(name).closest('li');
+    await waitFor(() => expect(catOf(entry('Food'))).toBe('#e8a87c'));
+    expect(entry('Food')?.classList.contains('cat-stripe')).toBe(true);
+    expect(catOf(entry('Kids'))).toBe(NONE);
+    expect(entry('Kids')?.classList.contains('cat-stripe')).toBe(true);
+  });
+
+  it('each li.cat-entry-sub has a cat-dot in the parent colour', async () => {
+    routedFetch(DATA_C);
+    renderColoured(<CategoriesScreen />, '/categories');
+    const r = await region();
+    const sub = within(r).getByText('Groceries');
+    await waitFor(() => expect(catOf(sub.closest('li')?.querySelector('.cat-dot'))).toBe('#e8a87c'));
+    expect(catOf(within(r).getByText('Bus').closest('li')?.querySelector('.cat-dot'))).toBe(NONE);
   });
 });

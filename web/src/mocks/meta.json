@@ -9,5 +9,16 @@
     "Rent"
   ],
   "to_review_count": 3,
-  "today": "2099-01-10"
+  "today": "2099-01-10",
+  "category_colours": {
+    "Food": "#e8a87c",
+    "Rent": "#8fb8de",
+    "Transport": "#9ccc9c",
+    "Health": "#e57f84",
+    "Eating out": "#f2c46d",
+    "Fun": "#c39bd3",
+    "Subscriptions": "#7fc8c2",
+    "Home & utilities": "#b8a07e",
+    "Savings": "#a3b86c"
+  }
 }

@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getMonths, type HistoryCell, type MonthsScreen as MonthsData } from '../api';
+import { useCategoryColour } from '../categoryColour';
 import { DataTable, type Column } from '../components/DataTable';
 import { money, type View } from '../format';
 import { QueryState } from '../QueryState';
@@ -89,13 +90,21 @@ function cellText(cell: HistoryCell, mode: Mode, view: View): string {
 
 function History({ data, view }: { data: MonthsData; view: View }) {
   const [mode, setMode] = useState<Mode>('spent');
+  const colourOf = useCategoryColour();
   const { months, rows } = data.history;
   const columns: Column[] = [
     { key: 'category', label: 'Category' },
     ...months.map((m) => ({ key: m, label: m, align: 'right' as const })),
   ];
   const tableRows = rows.map((r) => {
-    const row: Record<string, string> = { category: r.category };
+    const row: Record<string, ReactNode> = {
+      category: (
+        <>
+          <span className="cat-dot" aria-hidden="true" style={{ '--cat': colourOf(r.category) } as CSSProperties} />
+          {r.category}
+        </>
+      ),
+    };
     for (const m of months) {
       const cell = r.cells.find((c) => c.month === m);
       row[m] = cell ? cellText(cell, mode, view) : '—';

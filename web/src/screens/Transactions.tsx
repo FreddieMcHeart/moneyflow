@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
+import type { CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { CAT_NONE, useCategoryColour } from '../categoryColour';
 import { getMeta, getTransactions, type Meta, type TxGroup, type TxRow } from '../api';
 import { CategorySelect } from '../components/CategorySelect';
 import { DataTable, type Column } from '../components/DataTable';
@@ -66,6 +68,7 @@ export function TransactionsScreen() {
   const category = params.get('category') ?? undefined;
   const text = params.get('text') ?? '';
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
+  const colourOf = useCategoryColour();
   const month =
     params.get('month') ?? (meta.data ? (meta.data.open_month ?? meta.data.months[0]) : undefined);
   const tx = useQuery({
@@ -120,7 +123,10 @@ export function TransactionsScreen() {
             {d.groups.map((g, i) => (
               <section key={i} className="panel panel-plain card-rows" aria-labelledby={'tx-group-' + i}>
                 <div className="panel-head">
-                  <h2 id={'tx-group-' + i}>{groupName(g)}</h2>
+                  <h2 id={'tx-group-' + i}>
+                    <span className="cat-dot" aria-hidden="true" style={{ '--cat': g.category === null ? CAT_NONE : colourOf(g.category) } as CSSProperties} />
+                    {groupName(g)}
+                  </h2>
                   <span className="count-pill">{g.count}</span>
                   <span className="num panel-head-end">{money(g.total, view)}</span>
                 </div>

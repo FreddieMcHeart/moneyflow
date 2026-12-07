@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CycleScreen } from '../api';
+import cycleMock from '../mocks/cycle.json';
 import { money } from '../format';
-import { chipOf, noSpendingYet } from './cyclePanels';
+import { CategoriesPanel, chipOf, ComingUpPanel, DonutPanel, noSpendingYet } from './cyclePanels';
 
 const line = (plan: string, spent: string, left: string, count: number) =>
   ({ plan, spent, left, state: 'ok', count }) as unknown as Parameters<typeof chipOf>[0];
@@ -66,5 +72,127 @@ describe('chipOf paid within two hryvnias (MF-14)', () => {
   });
   it('net-zero refunds', () => {
     expect(chipOf(line('0.50', '0.00', '0.50', 2), 'UAH')).toEqual({ text: money('0.50', 'UAH') + ' left', cls: '' });
+  });
+});
+
+// --- MF-15/T3: Variant B colours ---
+const CAT_COLOURS = { Food: '#e8a87c' };
+const NONE = 'var(--cat-none)';
+const catOf = (el: Element | null | undefined): string =>
+  el ? ((el as HTMLElement).style.getPropertyValue('--cat') || '(unset)') : '(missing element)';
+const META_C = {
+  months: ['2099-01'],
+  open_month: '2099-01',
+  categories: ['Food', 'Kids'],
+  to_review_count: 0,
+  today: '2099-01-10',
+  category_colours: CAT_COLOURS,
+};
+const metaClient = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['meta'], META_C);
+  return client;
+};
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', () =>
+    Promise.resolve(new Response(JSON.stringify(META_C), { status: 200, headers: { 'content-type': 'application/json' } })),
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const renderWithMeta = (ui: ReactElement) =>
+  render(
+    <QueryClientProvider client={metaClient()}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+const BASE = cycleMock as unknown as CycleScreen;
+const lineOf = (category: string, subs: string[]) => {
+  const first = BASE.categories[0] as CycleScreen['categories'][number];
+  const sub0 = first.subcategories[0] ?? ({ ...first, subcategory: 'x' } as unknown as CycleScreen['categories'][number]['subcategories'][number]);
+  return {
+    ...first,
+    category,
+    subcategories: subs.map((s) => ({ ...sub0, subcategory: s })),
+  };
+};
+const COLOUR_DATA: CycleScreen = {
+  ...BASE,
+  categories: [lineOf('Food', ['Groceries']), lineOf('Kids', [])],
+  coming_up: [
+    { category: 'Food', subcategory: null, plan: '10.00', spent: '0.00', left: '10.00' },
+    { category: 'Kids', subcategory: null, plan: '20.00', spent: '0.00', left: '20.00' },
+  ],
+  pie: [
+    { label: 'Food', spent: '50.00', share_pct: 50 },
+    { label: 'Kids', spent: '30.00', share_pct: 30 },
+    { label: 'Other', spent: '20.00', share_pct: 20 },
+  ],
+};
+
+describe('Variant B colours on This cycle (MF-15/T3)', () => {
+  it('category row carries cat-stripe with the category colour, Kids the fallback', () => {
+    renderWithMeta(<CategoriesPanel data={COLOUR_DATA} view="UAH" />);
+    const food = screen.getByText('Food').closest('li');
+    const kids = screen.getByText('Kids').closest('li');
+    expect(food?.classList.contains('cat-stripe')).toBe(true);
+    expect(catOf(food)).toBe('#e8a87c');
+    expect(kids?.classList.contains('cat-stripe')).toBe(true);
+    expect(catOf(kids)).toBe(NONE);
+  });
+
+  it('subcategory row has an aria-hidden cat-dot inside .cname in the parent colour', () => {
+    renderWithMeta(<CategoriesPanel data={COLOUR_DATA} view="UAH" />);
+    const sub = screen.getByText('Groceries').closest('li');
+    const dot = sub?.querySelector('.cname .cat-dot');
+    expect(dot?.getAttribute('aria-hidden')).toBe('true');
+    expect(catOf(dot)).toBe('#e8a87c');
+  });
+
+  it('mobile plain row carries cat-stripe with the category colour, Kids the fallback', () => {
+    renderWithMeta(<CategoriesPanel data={COLOUR_DATA} view="UAH" mobile />);
+    const food = screen.getByText('Food').closest('li');
+    const kids = screen.getByText('Kids').closest('li');
+    expect(food?.classList.contains('cat-stripe')).toBe(true);
+    expect(catOf(food)).toBe('#e8a87c');
+    expect(catOf(kids)).toBe(NONE);
+  });
+
+  it('donut slices take their stroke from the category colour, Other the fallback', () => {
+    const { container } = renderWithMeta(<DonutPanel data={COLOUR_DATA} view="UAH" />);
+    const strokes = Array.from(container.querySelectorAll('.donut-slice')).map((p) => (p as SVGElement).style.stroke);
+    // jsdom normalises a hex colour in stroke/background to rgb(); var() is kept verbatim
+    expect(strokes).toEqual(['rgb(232, 168, 124)', NONE, NONE]);
+  });
+
+  it('legend swatches take their background from the category colour, Other the fallback', () => {
+    const { container } = renderWithMeta(<DonutPanel data={COLOUR_DATA} view="UAH" />);
+    const bgs = Array.from(container.querySelectorAll('.swatch')).map((p) => (p as HTMLElement).style.background);
+    expect(bgs).toEqual(['rgb(232, 168, 124)', NONE, NONE]);
+  });
+
+  it('the Other slice stays the fallback even when the meta has a colour named Other', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['meta'], { ...META_C, category_colours: { ...META_C.category_colours, Other: '#123456' } });
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <DonutPanel data={COLOUR_DATA} view="UAH" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const strokes = Array.from(container.querySelectorAll('.donut-slice')).map((p) => (p as SVGElement).style.stroke);
+    const bgs = Array.from(container.querySelectorAll('.swatch')).map((p) => (p as HTMLElement).style.background);
+    expect(strokes[2]).toBe(NONE);
+    expect(bgs[2]).toBe(NONE);
+  });
+
+  it('Coming up panel dots follow the category colour', () => {
+    renderWithMeta(<ComingUpPanel data={COLOUR_DATA} view="UAH" />);
+    const rows = screen.getAllByRole('listitem');
+    expect(catOf(rows[0]?.querySelector('.coming-name .cat-dot'))).toBe('#e8a87c');
+    expect(catOf(rows[1]?.querySelector('.coming-name .cat-dot'))).toBe(NONE);
   });
 });
