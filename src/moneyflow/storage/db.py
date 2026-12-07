@@ -471,3 +471,7 @@ def load_category_colours(conn: psycopg.Connection) -> dict[str, str]:
 
 def load_plan_lines(conn: psycopg.Connection) -> tuple[PlanLine, ...]:
     return tuple(_plan_line(r) for r in _rows(conn, "select * from plan_lines order by id"))
+
+
+def set_category_colour(conn: psycopg.Connection, name: str, colour: str) -> None:
+    return None

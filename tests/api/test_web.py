@@ -319,11 +319,14 @@ def test_unknown_api_path_is_a_json_404(client):
 # ---------------------------------------------------------------- AC7: nothing changes data
 
 
-def test_every_route_is_get_only(client):
+def test_the_only_write_route_is_the_colour_put(client):
     app = client.app
     api = [r for r in app.routes if getattr(r, "path", "").startswith("/api")]
-    assert sorted(r.path for r in api) == sorted(ALL_ROUTES)
-    assert all(set(r.methods) <= {"GET", "HEAD"} for r in api)
+    gets = [r for r in api if set(r.methods) & {"GET", "HEAD"}]
+    assert sorted(r.path for r in gets) == sorted(ALL_ROUTES)
+    assert all(set(r.methods) <= {"GET", "HEAD"} for r in gets)
+    others = [r for r in api if r not in gets]
+    assert [(r.path, set(r.methods)) for r in others] == [("/api/categories/{name}/colour", {"PUT"})]
 
 
 @pytest.mark.parametrize("path", ALL_ROUTES)
@@ -368,3 +371,103 @@ def test_categories_omit_a_subcategory_last_used_65_days_before_today_and_list_o
     seed(conn, ledger=tuple(moved.get(e.transaction_id, e) for e in _ledger()))
     rent = next(c for c in _get(_client(db_url), "/api/categories")["categories"] if c["category"] == "Rent")
     assert rent["subcategories"] == ["Fresh", "Housing"]
+
+
+
+# ---------------------------------------------------------------- the colour write (MF-17/T1, spec 6.3)
+
+TOKEN = "tok-for-tests"
+GOOD = {"authorization": f"Bearer {TOKEN}"}
+COLOURS = {"Food": "#e8a87c", "Rent": "#8fb8de"}
+PUT_FOOD = "/api/categories/Food/colour"
+
+
+@pytest.fixture
+def writer(db_url, conn, monkeypatch):
+    seed(conn, colours=COLOURS)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    return _client(db_url)
+
+
+def _meta_colours(client):
+    return _get(client, "/api/meta")["category_colours"]
+
+
+def _put(client, path=PUT_FOOD, body=None, headers=GOOD):
+    return client.put(path, json={"colour": "#112233"} if body is None else body, headers=headers)
+
+
+@pytest.mark.parametrize("token", [None, ""])
+def test_put_is_403_when_the_server_has_no_write_token(db_url, conn, monkeypatch, token):
+    seed(conn, colours=COLOURS)
+    if token is None:
+        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
+    client = _client(db_url)
+    response = _put(client, headers={"authorization": "Bearer "})
+    assert (response.status_code, response.json()) == (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
+    assert _put(client).status_code == 403
+    assert _meta_colours(client) == COLOURS
+
+
+@pytest.mark.parametrize("headers", [{}, {"authorization": "Basic abc"}, {"authorization": TOKEN},
+                                     {"authorization": "Bearer wrong"}, {"authorization": f"Bearer {TOKEN}x"}])
+def test_put_is_401_without_the_right_bearer_token(writer, headers):
+    response = _put(writer, headers=headers)
+    assert (response.status_code, response.json()) == (401, {"detail": "write token missing or wrong"})
+    assert _meta_colours(writer) == COLOURS
+
+
+@pytest.mark.parametrize("body", [{"colour": "#GGGGGG"}, {"colour": "red"}, {"colour": "#ABCDEF"}, {"colour": "#abc"},
+                                  {"colour": "#abcdef0"}, {"colour": "abcdef"}, {"colour": ""}, {}, {"colour": 1},
+                                  {"colour": None}, {"other": "#112233"}, ["#112233"], "#112233", 5])
+def test_put_is_400_for_a_bad_colour_or_body(writer, body):
+    response = _put(writer, body=body)
+    assert (response.status_code, response.json()) == (400, {"detail": "colour must be #rrggbb, lower-case hex"})
+    assert _meta_colours(writer) == COLOURS
+
+
+def test_put_is_400_for_a_body_that_is_not_json(writer):
+    response = writer.put(PUT_FOOD, content=b"not json", headers={**GOOD, "content-type": "application/json"})
+    assert (response.status_code, response.json()) == (400, {"detail": "colour must be #rrggbb, lower-case hex"})
+    empty = writer.put(PUT_FOOD, headers=GOOD)
+    assert (empty.status_code, empty.json()) == (400, {"detail": "colour must be #rrggbb, lower-case hex"})
+    assert _meta_colours(writer) == COLOURS
+
+
+def test_put_is_404_for_an_unknown_category(writer):
+    response = _put(writer, path="/api/categories/Ghost/colour")
+    assert (response.status_code, response.json()) == (404, {"detail": "no such category"})
+    assert _meta_colours(writer) == COLOURS
+
+
+def test_put_writes_the_colour_and_meta_carries_it(writer):
+    response = _put(writer)
+    assert (response.status_code, response.json()) == (200, {"category": "Food", "colour": "#112233"})
+    assert _meta_colours(writer) == {"Food": "#112233", "Rent": "#8fb8de"}
+
+
+def test_put_sets_a_colour_on_a_category_that_had_none(writer):
+    response = _put(writer, path="/api/categories/Transport/colour", body={"colour": "#0a0b0c"})
+    assert (response.status_code, response.json()) == (200, {"category": "Transport", "colour": "#0a0b0c"})
+    assert _meta_colours(writer)["Transport"] == "#0a0b0c"
+
+
+def test_the_checks_run_in_order_403_then_401_then_400_then_404(db_url, conn, monkeypatch):
+    seed(conn, colours=COLOURS)
+    monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
+    assert _put(_client(db_url), body={"colour": "red"}, headers={}).status_code == 403
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    client = _client(db_url)
+    assert _put(client, body={"colour": "red"}, headers={}).status_code == 401
+    assert _put(client, path="/api/categories/Ghost/colour", body={"colour": "red"}).status_code == 400
+    assert _put(client, path="/api/categories/Ghost/colour").status_code == 404
+
+
+def test_the_token_is_read_when_the_app_is_built(db_url, conn, monkeypatch):
+    seed(conn, colours=COLOURS)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    client = _client(db_url)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", "changed-later")
+    assert _put(client).status_code == 200

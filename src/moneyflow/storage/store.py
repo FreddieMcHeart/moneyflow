@@ -63,6 +63,10 @@ def load_category_colours(conn) -> dict[str, str]:
     return _module(conn).load_category_colours(conn)
 
 
+def set_category_colour(conn, name: str, colour: str) -> None:
+    return _module(conn).set_category_colour(conn, name, colour)
+
+
 def load_plan_lines(conn) -> tuple[PlanLine, ...]:
     return _module(conn).load_plan_lines(conn)
 

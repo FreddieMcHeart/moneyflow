@@ -585,3 +585,7 @@ def find_transactions(
         for entry in sorted(entries.get(fact["id"], [None]), key=lambda e: e["part"] if e else 0)
     ]
     return rows[:limit]
+
+
+def set_category_colour(store: MongoStore, name: str, colour: str) -> None:
+    return None
