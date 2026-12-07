@@ -519,9 +519,13 @@ def replace_imported(
     unknown = sorted(set(category_colours) - set(categories))
     if unknown:
         raise ValueError(f"colour for a category not in the categories list: {', '.join(unknown)}")
+    # ponytail: this read is outside the import transaction; a colour saved by the app during an import can be
+    # lost. Single local user; upgrade by reading inside the session if writers ever run concurrently.
+    stored_colours = load_category_colours(store)
+    merged = {**category_colours, **{c: v for c, v in stored_colours.items() if c in categories}}
     plans = _import_plans(
         owners=owners, accounts=accounts, transactions=transactions, rules=rules, rulings=rulings,
-        categories=[(c, category_colours.get(c)) for c in categories], people=people, fx_rates=fx_rates, plan_lines=plan_lines,
+        categories=[(c, merged.get(c)) for c in categories], people=people, fx_rates=fx_rates, plan_lines=plan_lines,
     )
     with store.client.start_session() as session, session.start_transaction():
         _refuse_operator_collision(store, rulings, session)
@@ -588,4 +592,6 @@ def find_transactions(
 
 
 def set_category_colour(store: MongoStore, name: str, colour: str) -> None:
-    return None
+    """Set one category's colour; raises KeyError when no category has that name."""
+    if store.db.categories.update_one({"_id": name}, {"$set": {"colour": colour}}).matched_count == 0:
+        raise KeyError(name)

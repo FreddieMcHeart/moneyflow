@@ -1,6 +1,8 @@
-"""Read-only JSON API for the web UI. Every route is a GET; the numbers come from `services.screens`."""
+"""JSON API for the web UI. Every route is a GET except one write, `PUT /api/categories/{name}/colour`; the numbers come from `services.screens`."""
 
+import hmac
 import os
+import re
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -16,6 +18,7 @@ from moneyflow.api import web_models as m
 from moneyflow.core.model import BuildRefused
 from moneyflow.services import screens
 from moneyflow.storage import store
+from moneyflow.storage.mongo_checks import CATEGORY_COLOUR_PATTERN
 
 Currency = Literal["UAH", "USD", "ALL"]
 
@@ -93,6 +96,31 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
     def categories():
         with store.connect(url) as conn:
             return screens.categories(conn, today=today())
+
+    write_token = os.environ.get("MONEYFLOW_WRITE_TOKEN", "")
+
+    @app.put("/api/categories/{name}/colour", response_model=m.ColourOut)
+    async def set_colour(name: str, request: Request):
+        if not write_token:
+            return JSONResponse({"detail": "writes are off: MF_WRITE_TOKEN is not set"}, status_code=403)
+        scheme, _, given = request.headers.get("authorization", "").partition(" ")
+        if scheme != "Bearer" or not hmac.compare_digest(given.encode(), write_token.encode()):
+            return JSONResponse({"detail": "write token missing or wrong"}, status_code=401)
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        colour = body.get("colour") if isinstance(body, dict) else None
+        if not isinstance(colour, str) or not re.fullmatch(CATEGORY_COLOUR_PATTERN, colour):
+            return JSONResponse({"detail": "colour must be #rrggbb, lower-case hex"}, status_code=400)
+        # ponytail: the store call is synchronous inside an async route; one local user, move it to a thread
+        # if requests ever overlap.
+        try:
+            with store.connect(url) as conn:
+                store.set_category_colour(conn, name, colour)
+        except KeyError:
+            return JSONResponse({"detail": "no such category"}, status_code=404)
+        return {"category": name, "colour": colour}
 
     _mount_ui(app)
     return app

@@ -79,7 +79,7 @@ cp .env.example .env     # optional: `./local.sh up` creates .env from .env.exam
 | `./local.sh refresh` | import and rebuild into MongoDB only (the container must be running) |
 | `./local.sh status` | containers, MongoDB collection counts, `built_for` |
 | `./local.sh stop` | stop the containers; data stays in `.local/` |
-| `./local.sh web` | build the web UI and serve it with the JSON API on `127.0.0.1:8765`, over the local MongoDB (`MF_MONGO_URL` in `.env`) |
+| `./local.sh web` | build the web UI and serve it with the JSON API on `127.0.0.1:8765`, over the local MongoDB (`MF_MONGO_URL` in `.env`); `MF_WRITE_TOKEN` in `.env` is the token the Categories page needs to save a colour (empty = editing off; a colour saved in the app is kept by later imports, `categories.yaml` only seeds a category with no colour) |
 | `./local.sh web --mock` | the web UI on fake data in the Vite dev server, no database |
 
 - **MongoDB.** `localhost:27018` (database `moneyflow_dev`), set by `MF_MONGO_PORT` in `.env` (`MF_MONGO_URL` in the environment overrides the whole URL); no authentication, published on 127.0.0.1 only. Compare it with a Postgres store using `python -m tools.store_compare --pg <postgres url> --mongo <mongo url>`.

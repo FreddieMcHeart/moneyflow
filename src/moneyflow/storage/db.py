@@ -425,9 +425,12 @@ def replace_imported(
     if unknown:
         raise ValueError(f"colour for a category not in the categories list: {', '.join(unknown)}")
     with conn.transaction():
+        stored = load_category_colours(conn)
+        # A stored colour wins over the yaml seed; the yaml fills only a category with no colour.
+        merged = {**category_colours, **{c: v for c, v in stored.items() if c in categories}}
         counts = _upsert_facts(conn, owners, accounts, transactions)
         counts |= _replace_decisions(
-            conn, rules, rulings, categories, category_colours, people, [t.id for t in transactions]
+            conn, rules, rulings, categories, merged, people, [t.id for t in transactions]
         )
         counts["fx_rates"] = _replace_fx_rates(conn, fx_rates)
         if plan_lines is not None:
@@ -474,4 +477,8 @@ def load_plan_lines(conn: psycopg.Connection) -> tuple[PlanLine, ...]:
 
 
 def set_category_colour(conn: psycopg.Connection, name: str, colour: str) -> None:
-    return None
+    """Set one category's colour; raises KeyError when no category has that name."""
+    with conn.transaction():
+        cur = conn.execute("update categories set colour = %s where name = %s", (colour, name))
+        if cur.rowcount == 0:
+            raise KeyError(name)
