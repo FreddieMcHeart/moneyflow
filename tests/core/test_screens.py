@@ -4,7 +4,7 @@ Mock data only. Money is compared as Decimal; the core never rounds money.
 """
 
 import dataclasses
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal as D
 
 import pytest
@@ -1132,17 +1132,113 @@ def test_categories_unresolved_and_excluded_entries_add_no_category_and_no_subca
     data = make_data(
         ledger=(entry("x2", category="Food", subcategory="Coffee", status="excluded"),
                 entry("u2", category="Food", subcategory="Pool", status="unresolved")),
-        plan=(pl("p9", "2026-01", "Food", "Bakery", "1.00"),), categories=("Food",))
+        plan=(pl("p9", "2026-01", "Food", "Bakery", "1.00"),), categories=("Food",), summaries=(jan(),))
     assert _subs(data) == {"Food": ("Bakery",)}
 
 
 def test_categories_subcategories_follow_name_order_with_none_first_whatever_the_source_order():
     ledger = (entry("a", subcategory="Mango"), entry("b", subcategory=None), entry("c", subcategory="Apple"))
-    data = make_data(ledger=ledger, plan=(pl("p", "2026-01", "Food", "Cherry", "1.00"),), categories=("Food",))
+    data = make_data(ledger=ledger, plan=(pl("p", "2026-01", "Food", "Cherry", "1.00"),), categories=("Food",), summaries=(jan(),))
     assert _subs(data) == {"Food": (None, "Apple", "Cherry", "Mango")}
 
 
-def test_categories_screen_is_the_same_whatever_the_open_month():
-    first = categories_screen(categories_data())
-    later = categories_screen(dataclasses.replace(categories_data(), today=date(2026, 3, 21), summaries=()))
-    assert first == later and first.categories
+def test_categories_screen_moves_with_today_and_the_open_month():
+    # MF-15 pinned "the same whatever the open month"; MF-16 Fork 1 A (ruled 2026-12-07) makes today and the open
+    # month inputs. On 2026-03-21 with no open month only g2 (2026-02-05, 44 days) keeps a subcategory in use.
+    later = dataclasses.replace(categories_data(), today=date(2026, 3, 21), summaries=())
+    assert _subs(later) == {"Food": ("Groceries",), "Rent": (), "Salary": (), "Savings": (), "Transport": (), "Travel": ()}
+
+
+# ---------------------------------------------------------------- Categories: hide subcategories not in use (MF-16/T1)
+# Every "shown" test also carries a control subcategory whose only kept entry is 65 days old, so it fails on the
+# unfiltered code. today is 2026-01-21 (make_data's default); a plan test needs the open month 2026-01 (jan()).
+
+TODAY_16 = date(2026, 1, 21)
+
+
+def aged(tid: str, days: int, sub: str | None, category: str = "Food", **kw: object) -> LedgerEntry:
+    return dataclasses.replace(entry(tid, category=category, subcategory=sub, **kw),  # type: ignore[arg-type]
+                               date=TODAY_16 - timedelta(days=days))
+
+
+def stale(tid: str = "stale", category: str = "Food") -> LedgerEntry:
+    return aged(tid, 65, "Stale", category)
+
+
+def subs_of(data: Data) -> dict[str, tuple[str | None, ...]]:
+    return {c.category: c.subcategories for c in categories_screen(data).categories}
+
+
+def test_categories_last_use_64_days_ago_is_shown():
+    data = make_data(ledger=(aged("edge", 64, "Edge"), stale()))
+    assert subs_of(data) == {"Food": ("Edge",)}
+
+
+def test_categories_last_use_65_days_ago_is_hidden():
+    data = make_data(ledger=(aged("old", 65, "Old"), aged("live", 10, "Live")))
+    assert subs_of(data) == {"Food": ("Live",)}
+
+
+def test_categories_last_use_today_is_shown():
+    data = make_data(ledger=(aged("now", 0, "Now"), stale()))
+    assert subs_of(data) == {"Food": ("Now",)}
+
+
+def test_categories_no_subcategory_entry_65_days_old_is_hidden_while_a_named_one_10_days_old_stays():
+    data = make_data(ledger=(aged("loose", 65, None), aged("named", 10, "Named")))
+    assert subs_of(data) == {"Food": ("Named",)}
+
+
+def test_categories_no_subcategory_entry_10_days_old_is_shown_next_to_a_hidden_named_one():
+    data = make_data(ledger=(aged("loose", 10, None), stale()))
+    assert subs_of(data) == {"Food": (None,)}
+
+
+def test_categories_an_excluded_entry_1_day_old_does_not_keep_a_subcategory_in_use():
+    data = make_data(ledger=(aged("old", 100, "Ghost"), aged("ex", 1, "Ghost", status="excluded"), aged("live", 3, "Live")))
+    assert subs_of(data) == {"Food": ("Live",)}
+
+
+def test_categories_a_category_with_every_subcategory_hidden_is_still_listed_with_no_subcategories():
+    data = make_data(ledger=(aged("a", 65, "A"), aged("b", 90, None), aged("r", 5, "Rent sub", category="Rent")))
+    assert subs_of(data) == {"Food": (), "Rent": ("Rent sub",)}
+
+
+def test_categories_planned_above_zero_in_the_open_month_is_shown_without_a_kept_entry():
+    data = make_data(ledger=(stale(),), plan=(pl("p1", "2026-01", "Food", "Planned", "100.00"),), summaries=(jan(),))
+    assert subs_of(data) == {"Food": ("Planned",)}
+
+
+def test_categories_planned_zero_in_the_open_month_is_hidden():
+    data = make_data(ledger=(stale(),), plan=(pl("p1", "2026-01", "Food", "Zero", "0"),), summaries=(jan(),))
+    assert subs_of(data) == {"Food": ()}
+
+
+def test_categories_planned_only_before_the_open_month_is_hidden():
+    data = make_data(ledger=(stale(),), plan=(pl("p1", "2025-12", "Food", "Past", "100.00"),), summaries=(jan(),))
+    assert subs_of(data) == {"Food": ()}
+
+
+def test_categories_planned_for_a_month_after_the_open_month_is_shown():
+    data = make_data(ledger=(stale(),), plan=(pl("p1", "2026-02", "Food", "Ahead", "100.00"),), summaries=(jan(),))
+    assert subs_of(data) == {"Food": ("Ahead",)}
+
+
+def test_categories_plan_line_with_an_empty_subcategory_keeps_the_no_subcategory_key():
+    data = make_data(ledger=(stale(),), plan=(pl("p1", "2026-01", "Food", "", "100.00"),), summaries=(jan(),))
+    assert subs_of(data) == {"Food": (None,)}
+
+
+def test_categories_without_an_open_month_a_plan_line_keeps_nothing():
+    data = make_data(ledger=(stale(),), plan=(pl("p1", "2026-02", "Food", "Ahead", "100.00"),))
+    assert subs_of(data) == {"Food": ()}
+
+
+def test_cycle_screen_still_lists_a_subcategory_that_categories_screen_hides():
+    old = dataclasses.replace(aged("old", 65, "Stale", amount="-77.00"), budget_month="2025-11")
+    nov = summary("2025-11", date(2025, 11, 1), date(2025, 11, 30), False, 30, None)
+    data = make_data(ledger=(old, aged("live", 3, "Live")), summaries=(nov, jan()))
+    food = cats(cycle_screen(data, "2025-11", "UAH"))["Food"]
+    stale_line = next(s for s in food.subcategories if s.subcategory == "Stale")
+    assert stale_line.spent == D("77.00")
+    assert subs_of(data) == {"Food": ("Live",)}

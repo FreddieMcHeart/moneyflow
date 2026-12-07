@@ -419,3 +419,13 @@ def test_one_spent_figure_on_every_screen(store_conn):
     assert len(months.overview) == 2
     assert _cycle(store_conn).stats.spent == months.overview[0].spent == spent
     assert sum(g.total for g in txs.groups if g.category != "Income") == spent
+
+
+def test_categories_hide_a_subcategory_last_used_65_days_before_today_and_list_one_used_64_days_before(store_conn):
+    old, fresh = date(2025, 12, 7), date(2025, 12, 8)  # 65 and 64 days before TODAY
+    moved = {"j3": dataclasses.replace(_e("j3", "Rent", "Old", "-500.00", 2), date=old),
+             "j2": dataclasses.replace(_e("j2", "Rent", "Fresh", "-30.00", 6), date=fresh)}
+    seed(store_conn, ledger=tuple(moved.get(e.transaction_id, e) for e in _ledger()))
+    assert (TODAY - old).days == 65 and (TODAY - fresh).days == 64
+    result = screens.categories(store_conn, today=TODAY)
+    assert {c.category: c.subcategories for c in result.categories}["Rent"] == ("Fresh", "Housing")

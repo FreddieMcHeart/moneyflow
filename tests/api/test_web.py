@@ -4,6 +4,8 @@ The numbers are the ones tests/services/test_screens.py pins on the same seeded 
 JSON: money as strings, dates as ISO strings. Mock data only.
 """
 
+import dataclasses
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -357,3 +359,12 @@ def test_unknown_api_path_stays_a_json_404_with_the_ui_mounted(db_url, conn, dis
     assert _get(client, "/api/meta")["open_month"] == "2026-02"
     response = client.get("/api/nope")
     assert response.status_code == 404 and response.headers["content-type"].startswith("application/json")
+
+
+def test_categories_omit_a_subcategory_last_used_65_days_before_today_and_list_one_used_64_days_before(db_url, conn):
+    old, fresh = date(2025, 12, 7), date(2025, 12, 8)  # 65 and 64 days before TODAY
+    moved = {"j3": dataclasses.replace(_e("j3", "Rent", "Old", "-500.00", 2), date=old),
+             "j2": dataclasses.replace(_e("j2", "Rent", "Fresh", "-30.00", 6), date=fresh)}
+    seed(conn, ledger=tuple(moved.get(e.transaction_id, e) for e in _ledger()))
+    rent = next(c for c in _get(_client(db_url), "/api/categories")["categories"] if c["category"] == "Rent")
+    assert rent["subcategories"] == ["Fresh", "Housing"]
