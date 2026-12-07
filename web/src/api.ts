@@ -102,6 +102,17 @@ export class ApiError extends Error {
 
 const isMock = (): boolean => import.meta.env.VITE_MOCK === '1'
 
+async function throwApiError(res: Response): Promise<never> {
+  let detail = ''
+  try {
+    const body = (await res.json()) as { detail?: unknown }
+    if (typeof body?.detail === 'string') detail = body.detail
+  } catch {
+    // body is not JSON
+  }
+  throw new ApiError(res.status, detail || res.statusText || `HTTP ${res.status}`)
+}
+
 async function request<T>(path: string, params: Record<string, string | undefined>): Promise<T> {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -109,21 +120,35 @@ async function request<T>(path: string, params: Record<string, string | undefine
   }
   const qs = query.toString()
   const res = await fetch(qs ? `${path}?${qs}` : path)
-  if (!res.ok) {
-    let detail = ''
-    try {
-      const body = (await res.json()) as { detail?: unknown }
-      if (typeof body?.detail === 'string') detail = body.detail
-    } catch {
-      // body is not JSON
-    }
-    throw new ApiError(res.status, detail || res.statusText || `HTTP ${res.status}`)
-  }
+  if (!res.ok) return throwApiError(res)
   return (await res.json()) as T
 }
 
+const mockColours = new Map<string, string>()
+
+export function resetMockColours(): void {
+  mockColours.clear()
+}
+
+export async function putCategoryColour(name: string, colour: string, token: string): Promise<{ category: string; colour: string }> {
+  if (isMock()) {
+    mockColours.set(name, colour)
+    return { category: name, colour }
+  }
+  const res = await fetch(`/api/categories/${encodeURIComponent(name)}/colour`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ colour }),
+  })
+  if (!res.ok) return throwApiError(res)
+  return (await res.json()) as { category: string; colour: string }
+}
+
 export async function getMeta(): Promise<Meta> {
-  if (isMock()) return (await import('./mocks/meta.json')).default as unknown as Meta
+  if (isMock()) {
+    const base = (await import('./mocks/meta.json')).default as unknown as Meta
+    return { ...base, category_colours: { ...base.category_colours, ...Object.fromEntries(mockColours) } }
+  }
   return request<Meta>('/api/meta', {})
 }
 
