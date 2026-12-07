@@ -41,6 +41,29 @@ def _mount_ui(app: FastAPI) -> None:
         return FileResponse(dist / "index.html")
 
 
+async def _set_colour(url: str, write_token: str, name: str, request: Request):
+    if not write_token:
+        return JSONResponse({"detail": "writes are off: MF_WRITE_TOKEN is not set"}, status_code=403)
+    scheme, _, given = request.headers.get("authorization", "").partition(" ")
+    if scheme != "Bearer" or not hmac.compare_digest(given.encode(), write_token.encode()):
+        return JSONResponse({"detail": "write token missing or wrong"}, status_code=401)
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    colour = body.get("colour") if isinstance(body, dict) else None
+    if not isinstance(colour, str) or not re.fullmatch(CATEGORY_COLOUR_PATTERN, colour):
+        return JSONResponse({"detail": "colour must be #rrggbb, lower-case hex"}, status_code=400)
+    # ponytail: the store call is synchronous inside an async route; one local user, move it to a thread
+    # if requests ever overlap.
+    try:
+        with store.connect(url) as conn:
+            store.set_category_colour(conn, name, colour)
+    except KeyError:
+        return JSONResponse({"detail": "no such category"}, status_code=404)
+    return {"category": name, "colour": colour}
+
+
 def create_app(db_url: str | None = None, today: Callable[[], date] = date.today) -> FastAPI:
     url = db_url or os.environ.get("MONEYFLOW_DATABASE_URL")
     if not url:
@@ -101,26 +124,7 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
 
     @app.put("/api/categories/{name}/colour", response_model=m.ColourOut)
     async def set_colour(name: str, request: Request):
-        if not write_token:
-            return JSONResponse({"detail": "writes are off: MF_WRITE_TOKEN is not set"}, status_code=403)
-        scheme, _, given = request.headers.get("authorization", "").partition(" ")
-        if scheme != "Bearer" or not hmac.compare_digest(given.encode(), write_token.encode()):
-            return JSONResponse({"detail": "write token missing or wrong"}, status_code=401)
-        try:
-            body = await request.json()
-        except ValueError:
-            body = None
-        colour = body.get("colour") if isinstance(body, dict) else None
-        if not isinstance(colour, str) or not re.fullmatch(CATEGORY_COLOUR_PATTERN, colour):
-            return JSONResponse({"detail": "colour must be #rrggbb, lower-case hex"}, status_code=400)
-        # ponytail: the store call is synchronous inside an async route; one local user, move it to a thread
-        # if requests ever overlap.
-        try:
-            with store.connect(url) as conn:
-                store.set_category_colour(conn, name, colour)
-        except KeyError:
-            return JSONResponse({"detail": "no such category"}, status_code=404)
-        return {"category": name, "colour": colour}
+        return await _set_colour(url, write_token, name, request)
 
     _mount_ui(app)
     return app
