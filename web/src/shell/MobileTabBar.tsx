@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { NavIcon, type NavIconName } from './icons';
-import { navClass } from './nav';
+import { navClass, useCurrencyQuery } from './nav';
 
 const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
   { name: 'Cycle', to: '/', icon: 'cycle' },
@@ -13,10 +13,11 @@ const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
 export type MobileTabBarProps = { toReviewCount?: number };
 
 export function MobileTabBar({ toReviewCount = 0 }: MobileTabBarProps) {
+  const query = useCurrencyQuery();
   return (
     <nav aria-label="Tabs" className="tabbar">
       {ITEMS.map((i) => (
-        <NavLink key={i.to} to={i.to} end={i.to === '/'} className={navClass}>
+        <NavLink key={i.to} to={i.to + query} end={i.to === '/'} className={navClass}>
           <NavIcon name={i.icon} />
           {i.name}
           {i.to === '/transactions' && toReviewCount > 0 ? <span className="tab-dot">{toReviewCount}</span> : null}

@@ -35,4 +35,23 @@ describe('Sidebar', () => {
       expect(screen.queryByRole('link', { name })).toHaveAttribute('href', href);
     }
   });
+  it('carries the chosen ?currency= on every link', () => {
+    render(
+      <MemoryRouter initialEntries={['/months?month=2026-12&currency=USD']}>
+        <Sidebar />
+      </MemoryRouter>,
+    );
+    const links = within(screen.getByRole('navigation')).getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(EXPECTED.map((e) => `${e.href}?currency=USD`));
+  });
+
+  it('adds nothing for an unknown currency value', () => {
+    render(
+      <MemoryRouter initialEntries={['/?currency=EUR']}>
+        <Sidebar />
+      </MemoryRouter>,
+    );
+    const links = within(screen.getByRole('navigation')).getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(EXPECTED.map((e) => e.href));
+  });
 });
