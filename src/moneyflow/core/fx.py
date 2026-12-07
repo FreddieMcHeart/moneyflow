@@ -34,6 +34,12 @@ def official_rate_for(day: date, fx_rates: tuple[FxRate, ...]) -> tuple[Decimal,
     return None
 
 
+def latest_official_day(on_or_before: date, fx_rates: tuple[FxRate, ...]) -> date | None:
+    """The latest day on or before `on_or_before` that has an `official` observation, or None."""
+    days = [r.date for r in fx_rates if r.kind == "official" and r.date <= on_or_before]
+    return max(days) if days else None
+
+
 def to_uah(amount: Decimal, rate: Decimal, step: Decimal) -> Decimal:
     """`amount * rate` floored toward minus infinity to a multiple of `step`, to two decimal places."""
     # Decimal `//` truncates toward zero, so the floor is spelled out: it differs for a negative value.

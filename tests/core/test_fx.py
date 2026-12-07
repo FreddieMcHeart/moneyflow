@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from moneyflow.core.fx import rate_for, to_uah
+from moneyflow.core.fx import latest_official_day, rate_for, to_uah
 from tests.core._builders import fx_rate
 
 DAY = date(2026, 1, 5)
@@ -60,3 +60,18 @@ def test_official_rate_for_neighbouring_day_not_used():
     from moneyflow.core.fx import official_rate_for
 
     assert official_rate_for(DAY, (fx_rate(4, "41.3000", "official"),)) is None
+
+
+def test_latest_official_day_is_the_largest_official_day_on_or_before_the_day_whatever_the_order():
+    rates = (
+        fx_rate(12, "41.9000", "official"),
+        fx_rate(3, "41.1000", "official"),
+        fx_rate(9, "41.8000", "sell"),
+        fx_rate(7, "41.3000", "official"),
+    )
+    assert latest_official_day(date(2026, 1, 10), rates) == date(2026, 1, 7)
+
+
+def test_latest_official_day_is_none_when_only_other_kinds_precede_the_day():
+    rates = (fx_rate(3, "41.1000", "sell"), fx_rate(4, "41.2000", "effective"), fx_rate(5, "41.3000", "midpoint"))
+    assert latest_official_day(date(2026, 1, 10), rates) is None

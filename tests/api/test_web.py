@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from moneyflow.api.web import create_app
 from moneyflow.services import screens
 from tests.core._builders import fx_rate
-from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, seed
+from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _rates, seed
 
 MONTH_ROUTES = ("/api/cycle", "/api/transactions")
 CURRENCY_ROUTES = ("/api/cycle", "/api/months", "/api/transactions", "/api/plan")
@@ -214,11 +214,20 @@ def test_plan_ahead(client):
     assert body == {"months": ["2026-03"],
                     "categories": [{"category": "Food", "cells": [cell],
                                     "subcategories": [{"subcategory": "Groceries", "cells": [cell]}]}],
-                    "total": [cell]}
+                    "total": [cell], "rate": None}
 
 
 def test_plan_ahead_all_view(client):
-    assert _get(client, "/api/plan", currency="ALL")["total"] == [{"month": "2026-03", "amount": "490.00"}]
+    body = _get(client, "/api/plan", currency="ALL")
+    assert body["total"] == [{"month": "2026-03", "amount": "706.00"}]
+    assert body["rate"] == {"day": "2026-02-02", "rate": "99.00"}
+
+
+def test_plan_ahead_all_view_without_a_rate_on_the_first_of_the_month_uses_the_latest_official(db_url, conn):
+    seed(conn, rates=tuple(r for r in _rates() if r.date != date(2026, 3, 1)))
+    body = _get(_client(db_url), "/api/plan", currency="ALL")
+    assert body["total"] == [{"month": "2026-03", "amount": "706.00"}]  # 310 + 4 x 99
+    assert body["rate"] == {"day": "2026-02-02", "rate": "99.00"}
 
 
 def test_categories_list_every_category_with_its_subcategories_and_nothing_else(client):

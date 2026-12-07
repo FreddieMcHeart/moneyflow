@@ -65,6 +65,11 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
         <h2 id="plan-ahead">Plan ahead</h2>
         <span className="count-pill">{data.categories.length}</span>
       </div>
+      {data.rate ? (
+        <p className="stat-note">
+          USD lines are converted at the NBU rate of {data.rate.day}: {data.rate.rate} UAH. Amounts for months ahead are estimates.
+        </p>
+      ) : null}
       <div className="data-table-wrap">
         <table className="data-table">
           <thead>

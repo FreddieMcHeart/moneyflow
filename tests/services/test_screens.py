@@ -392,7 +392,7 @@ def test_plan_ahead_lists_months_after_the_open_one(store_conn):
 
 def test_plan_ahead_all_view_converts_at_the_rate_on_the_first_of_a_month_with_no_cycle(store_conn):
     seed(store_conn)
-    assert screens.plan(store_conn, today=TODAY, view="ALL").total == (core.PlanCell("2026-03", D("490.00")),)  # 310 + 4 x 45
+    assert screens.plan(store_conn, today=TODAY, view="ALL").total == (core.PlanCell("2026-03", D("706.00")),)  # 310 + 4 x 99, latest official on or before today
 
 
 def test_plan_ahead_with_no_later_month_shows_the_latest_plan_month(store_conn):
