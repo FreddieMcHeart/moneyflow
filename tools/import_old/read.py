@@ -46,6 +46,22 @@ def read_categories(path: Path) -> frozenset[str]:
     return frozenset(str(c["name"]) for c in _load(path)["categories"])
 
 
+_COLOUR = re.compile(r"#[0-9a-f]{6}")
+
+
+def read_category_colours(path: Path) -> dict[str, str]:
+    """name -> colour for the entries that carry a `colour` key; a present value must be a #rrggbb string."""
+    colours: dict[str, str] = {}
+    for c in _load(path)["categories"]:
+        if "colour" not in c:
+            continue
+        value = c["colour"]
+        if not isinstance(value, str) or _COLOUR.fullmatch(value) is None:
+            raise ValueError(f"category {c['name']!s}: colour must be a quoted lower-case #rrggbb string")
+        colours[str(c["name"])] = value
+    return colours
+
+
 def _match(raw: dict) -> dict[str, object]:
     """Amount thresholds are stored as strings so no float ever reaches the database."""
     return {k: (str(v) if k in _AMOUNT_KEYS else v) for k, v in raw.items()}

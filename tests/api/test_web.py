@@ -66,12 +66,19 @@ def _groups(body):
 def test_meta(client):
     assert _get(client, "/api/meta") == {
         "months": ["2026-02", "2026-01"], "open_month": "2026-02", "categories": list(CATEGORIES),
-        "to_review_count": 3, "today": "2026-02-10"}
+        "category_colours": {}, "to_review_count": 3, "today": "2026-02-10"}
 
 
 def test_meta_of_an_empty_store(empty_client):
     assert _get(empty_client, "/api/meta") == {
-        "months": [], "open_month": None, "categories": [], "to_review_count": 0, "today": "2026-02-10"}
+        "months": [], "open_month": None, "categories": [], "category_colours": {}, "to_review_count": 0,
+        "today": "2026-02-10"}
+
+
+def test_meta_carries_the_colour_map(db_url, conn):
+    colours = {"Food": "#e8a87c", "Rent": "#8fb8de"}
+    seed(conn, colours=colours)
+    assert _get(_client(db_url), "/api/meta")["category_colours"] == colours
 
 
 def test_the_url_comes_from_the_environment_when_none_is_given(db_url, conn, monkeypatch):

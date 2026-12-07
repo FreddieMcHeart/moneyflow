@@ -102,6 +102,7 @@ _BAD = {
     "rulings_created_by_check": ("rulings", {"created_by": "robot"}),
     "rulings_kind_check": ("rulings", {"kind": "magic"}),
     "categories_created_by_check": ("categories", {"created_by": "robot"}),
+    "categories_colour_check": ("categories", {"colour": "red"}),
     "fx_rates_kind_check": ("fx_rates", {"kind": "mid"}),
     "fx_rates_rate_check": ("fx_rates", {"rate": Decimal("0")}),
     "plan_lines_currency_check": ("plan_lines", {"currency": "uah"}),
@@ -225,6 +226,7 @@ def _incoming(**changes) -> dict:
         "rules": (replace(rule("r1", 10, 0, "food"), created_by="import"),),
         "rulings": (replace(ruling("g1", "t1", "food"), created_by="import"),), "categories": ("food",),
         "people": (person("p1", "P"),), "fx_rates": (fx_rate(1, "41.5"),),
+        "category_colours": {},
         "plan_lines": (PlanLine("l1", "2026-01", "food", "", "UAH", Decimal("1.00"), None, False),),
     }
     return base | changes
@@ -238,6 +240,7 @@ _END_TO_END = {
     "rulings_transaction_id_fkey": {"rulings": (replace(ruling("g1", "ghost", "food"), created_by="import"),)},
     "people_display_not_null": {"people": (person("p1", None),)},
     "fx_rates_rate_check": {"fx_rates": (fx_rate(1, "0"),)},
+    "categories_colour_check": {"category_colours": {"food": "red"}},
     "plan_lines_category_fkey": {
         "plan_lines": (PlanLine("l1", "2026-01", "ghost", "", "UAH", Decimal("1.00"), None, False),)
     },

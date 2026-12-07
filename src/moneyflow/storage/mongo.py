@@ -136,7 +136,7 @@ _INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
         ("id", None), ("transaction_id", None), ("kind", None), ("payload", None), ("created_by", None),
         ("created_at", "instant"),
     ),
-    "categories": (("name", None), ("created_by", None)),
+    "categories": (("name", None), ("colour", None), ("created_by", None)),
     "people": (("id", None), ("display", None), ("opening_balance", "money"), ("note", None)),
     "fx_rates": (
         ("id", None), ("date", "day"), ("rate", "rate"), ("kind", None), ("method", None), ("source_ids", None),
@@ -268,6 +268,11 @@ def load_ledger(store: MongoStore) -> Ledger:
 
 def _read_rows(store: MongoStore, collection: str, session: ClientSession) -> list[dict]:
     return [_from_document(collection, d) for d in store.db[collection].find({}, session=session)]
+
+
+def load_category_colours(store: MongoStore) -> dict[str, str]:
+    """Every stored category that has a colour, name -> colour (as `db.load_category_colours`)."""
+    return {d["_id"]: d["colour"] for d in store.db.categories.find({"colour": {"$ne": None}})}
 
 
 def load_plan_lines(store: MongoStore) -> tuple[PlanLine, ...]:
@@ -413,7 +418,7 @@ _COMPARED = {
     ),
     "rules": ("id", "kind", "priority", "ordinal", "match", "result", "active"),
     "rulings": ("id", "transaction_id", "kind", "payload"),
-    "categories": ("name",),
+    "categories": ("name", "colour"),
     "people": ("id", "display", "opening_balance", "note"),
     "fx_rates": ("id", "date", "rate", "kind", "method"),
     "plan_lines": (
@@ -432,7 +437,7 @@ def _incoming_rows(collection: str, objects: Iterable[object]) -> dict[str, dict
     rows = {}
     for obj in objects:
         row = (
-            {"name": obj} if collection == "categories"
+            {"name": obj[0], "colour": obj[1]} if collection == "categories"
             else {f: getattr(obj, f) for f in _COMPARED[collection]}
         )
         if collection == "owners":
@@ -501,6 +506,7 @@ def replace_imported(
     categories: Iterable[str],
     people: Iterable[Person],
     fx_rates: Iterable[FxRate],
+    category_colours: Mapping[str, str],
     plan_lines: Iterable[PlanLine] | None = None,
 ) -> dict[str, Counts]:
     """As `db.replace_imported`: one transaction, only what changed is written, Counts per collection.
@@ -509,10 +515,13 @@ def replace_imported(
     operator ruling the import collides with, diff each collection against what is stored, check the final state of all
     nine collections (`check_inputs`), then write only the diff. Any exception aborts the transaction.
     """
-    transactions, rulings = tuple(transactions), tuple(rulings)
+    transactions, rulings, categories = tuple(transactions), tuple(rulings), tuple(categories)
+    unknown = sorted(set(category_colours) - set(categories))
+    if unknown:
+        raise ValueError(f"colour for a category not in the categories list: {', '.join(unknown)}")
     plans = _import_plans(
         owners=owners, accounts=accounts, transactions=transactions, rules=rules, rulings=rulings,
-        categories=categories, people=people, fx_rates=fx_rates, plan_lines=plan_lines,
+        categories=[(c, category_colours.get(c)) for c in categories], people=people, fx_rates=fx_rates, plan_lines=plan_lines,
     )
     with store.client.start_session() as session, session.start_transaction():
         _refuse_operator_collision(store, rulings, session)
