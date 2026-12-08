@@ -15,14 +15,15 @@ from pymongo.uri_parser import parse_uri
 from moneyflow.core.model import (
     Account, FxRate, Inputs, Ledger, LedgerEntry, Owner, Person, PlanLine, Rule, Ruling, Transaction,
 )
-from moneyflow.core.names import NameChange
+from moneyflow.core.kinds import debt
+from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage.db import _TABLE_ORDER, Counts, ImportCollision
 from moneyflow.storage.mongo_checks import INPUT_COLLECTIONS, StoreRefused, check_inputs, check_ledger
 
 COLLECTIONS = (
     "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories", "people",
-    "transactions", "accounts", "owners",
+    "transactions", "accounts", "owners", "subcategories", "name_changes",
 )
 _INDEXES = (
     ("plan_lines", ("budget_month", "category", "subcategory", "currency"), "plan_lines_key", True),
@@ -33,6 +34,7 @@ _INDEXES = (
     ("ledger_entries", ("category",), "ledger_entries_category_idx", False),
     ("plan_lines", ("category",), "plan_lines_category_idx", False),
     ("transactions", ("date",), "transactions_date_idx", False),
+    ("subcategories", ("category", "name"), "subcategories_key", True),
 )
 _CENT = Decimal("0.01")
 _ENTRY_MONEY = ("amount", "amount_uah")
@@ -64,6 +66,8 @@ def migrate(url: str) -> None:
     with connect(url) as store:
         for collection, fields, name, unique in _INDEXES:
             store.db[collection].create_index([(f, ASCENDING) for f in fields], name=name, unique=unique)
+        # Sparse: a mark written without `seq` does not count; `_id` is the seq the loaders read.
+        store.db.name_changes.create_index([("seq", ASCENDING)], name="name_changes_seq", unique=True, sparse=True)
         # The backstop beside the app check `owners_one_budget`: at most one owner with budget true.
         store.db.owners.create_index(
             [("budget", ASCENDING)], name="owners_one_budget", unique=True, partialFilterExpression={"budget": True}
@@ -529,6 +533,11 @@ def replace_imported(
         categories=[(c, merged.get(c)) for c in categories], people=people, fx_rates=fx_rates, plan_lines=plan_lines,
     )
     with store.client.start_session() as session, session.start_transaction():
+        # R8: an app category that now arrives in categories.yaml is the import's.
+        store.db.categories.update_many(
+            {"_id": {"$in": list(categories)}, "created_by": {"$ne": "import"}}, {"$set": {"created_by": "import"}},
+            session=session,
+        )
         _refuse_operator_collision(store, rulings, session)
         stored = {c: _read_rows(store, c, session) for c in INPUT_COLLECTIONS}
         outcomes = {c: _diff(plan, stored[c]) for c, plan in plans.items()}
@@ -598,34 +607,185 @@ def set_category_colour(store: MongoStore, name: str, colour: str) -> None:
         raise KeyError(name)
 
 
-# STUB (MF-18/T1): the names and signatures of spec section 6.3, no behaviour yet.
+_DEBT_PEOPLE = "a debt subcategory is a person: change debt_people in manual.yaml"
+
+
+def _now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _count(db: Database, session: ClientSession, collection: str, query: dict) -> int:
+    return db[collection].count_documents(query, session=session)
+
+
+def _uses(db: Database, session: ClientSession, category: str, subcategory: str | None = None) -> dict[str, int]:
+    """R5: what still names a category (or a pair); a category also counts its declared subcategories."""
+    if subcategory is None:
+        counts = {
+            "ledger rows": _count(db, session, "ledger_entries", {"category": category}),
+            "plan lines": _count(db, session, "plan_lines", {"category": category}),
+            "rules": _count(db, session, "rules", {"result.category": category}),
+            "rulings": _count(db, session, "rulings", {"payload.category": category}),
+            "subcategories": _count(db, session, "subcategories", {"category": category}),
+        }
+    else:
+        counts = {
+            "ledger rows": _count(db, session, "ledger_entries", {"category": category, "subcategory": subcategory}),
+            "plan lines": _count(db, session, "plan_lines", {"category": category, "subcategory": subcategory}),
+            "rules": _count(db, session, "rules", {"result.category": category, "result.subcategory": subcategory}),
+            "rulings": _count(db, session, "rulings", {"payload.category": category, "payload.subcategory": subcategory}),
+        }
+    return counts
+
+
+def _refuse_if_used(counts: dict[str, int]) -> None:
+    if any(counts.values()):
+        raise InUse(counts)
+
+
+def _need_category(db: Database, session: ClientSession, name: str) -> dict:
+    doc = db.categories.find_one({"_id": name}, session=session)
+    if doc is None:
+        raise NoSuchName("category")
+    return doc
+
+
+def _pair_exists(db: Database, session: ClientSession, category: str, name: str) -> bool:
+    declared = _count(db, session, "subcategories", {"_id": f"{category}|{name}"})
+    return bool(declared or any(_uses(db, session, category, name).values()))
+
+
+def _append_change(
+    db: Database, session: ClientSession, category: str, subcategory: str | None, new_category: str | None,
+    new_subcategory: str | None,
+) -> None:
+    top = db.name_changes.find_one({}, sort=[("_id", -1)], session=session)
+    seq = (top["_id"] if top else 0) + 1
+    db.name_changes.insert_one(
+        {
+            "_id": seq, "seq": seq, "category": category, "subcategory": subcategory, "new_category": new_category,
+            "new_subcategory": new_subcategory, "created_at": _now(),
+        },
+        session=session,
+    )
+
+
+def _move_name_rows(
+    db: Database, session: ClientSession, category: str, subcategory: str | None, new_category: str,
+    new_subcategory: str | None,
+) -> None:
+    """Rewrite a name in ledger rows, rules, rulings and plan lines (the last two get a new id)."""
+    pair = subcategory is not None
+    ledger = {"category": category, **({"subcategory": subcategory} if pair else {})}
+    rule_q = {"result.category": category, **({"result.subcategory": subcategory} if pair else {})}
+    ruling_q = {"payload.category": category, **({"payload.subcategory": subcategory} if pair else {})}
+    set_ledger = {"category": new_category, **({"subcategory": new_subcategory} if pair else {})}
+    set_rule = {"result.category": new_category, **({"result.subcategory": new_subcategory} if pair else {})}
+    set_ruling = {"payload.category": new_category, **({"payload.subcategory": new_subcategory} if pair else {})}
+    db.ledger_entries.update_many(ledger, {"$set": set_ledger}, session=session)
+    db.rules.update_many(rule_q, {"$set": set_rule}, session=session)
+    db.rulings.update_many(ruling_q, {"$set": set_ruling}, session=session)
+    for old in list(db.plan_lines.find(ledger, session=session)):
+        category = new_category
+        sub = new_subcategory if pair else old["subcategory"]
+        new_id = f"{old['budget_month']}|{category}|{sub}|{old['currency']}"
+        db.plan_lines.insert_one({**old, "_id": new_id, "id": new_id, "category": category, "subcategory": sub}, session=session)
+        db.plan_lines.delete_one({"_id": old["_id"]}, session=session)
+
+
 def add_category(store: MongoStore, name: str) -> None:
-    return None
+    with store.client.start_session() as session, session.start_transaction():
+        if _count(store.db, session, "categories", {"_id": name}):
+            raise NameTaken("already exists")
+        store.db.categories.insert_one(
+            {"_id": name, "name": name, "colour": None, "created_by": "operator"}, session=session
+        )
+        store.db.name_changes.delete_many(
+            {"category": name, "subcategory": None, "new_category": None}, session=session
+        )
 
 
 def rename_category(store: MongoStore, old: str, new: str) -> None:
-    return None
+    db = store.db
+    with store.client.start_session() as session, session.start_transaction():
+        doc = _need_category(db, session, old)
+        if old in FIXED_CATEGORIES:
+            raise NamedInCode("named in code")
+        if _count(db, session, "categories", {"_id": new}):
+            raise NameTaken("already exists")
+        db.categories.insert_one({**doc, "_id": new, "name": new}, session=session)
+        db.categories.delete_one({"_id": old}, session=session)
+        for sub in list(db.subcategories.find({"category": old}, session=session)):
+            db.subcategories.insert_one(
+                {**sub, "_id": f"{new}|{sub['name']}", "category": new}, session=session
+            )
+            db.subcategories.delete_one({"_id": sub["_id"]}, session=session)
+        _move_name_rows(db, session, old, None, new, None)
+        _append_change(db, session, old, None, new, None)
 
 
 def remove_category(store: MongoStore, name: str) -> None:
-    return None
+    db = store.db
+    with store.client.start_session() as session, session.start_transaction():
+        _need_category(db, session, name)
+        if name in FIXED_CATEGORIES:
+            raise NamedInCode("named in code")
+        _refuse_if_used(_uses(db, session, name))
+        db.categories.delete_one({"_id": name}, session=session)
+        _append_change(db, session, name, None, None, None)
 
 
 def add_subcategory(store: MongoStore, category: str, name: str) -> None:
-    return None
+    db = store.db
+    with store.client.start_session() as session, session.start_transaction():
+        _need_category(db, session, category)
+        if category == debt.CATEGORY:
+            raise NamedInCode(_DEBT_PEOPLE)
+        if _pair_exists(db, session, category, name):
+            raise NameTaken("already exists")
+        db.subcategories.insert_one(
+            {"_id": f"{category}|{name}", "category": category, "name": name, "created_at": _now()}, session=session
+        )
 
 
 def rename_subcategory(store: MongoStore, category: str, old: str, new: str) -> None:
-    return None
+    db = store.db
+    with store.client.start_session() as session, session.start_transaction():
+        _need_category(db, session, category)
+        if not _pair_exists(db, session, category, old):
+            raise NoSuchName("subcategory")
+        if category == debt.CATEGORY:
+            raise NamedInCode(_DEBT_PEOPLE)
+        if _pair_exists(db, session, category, new):
+            raise NameTaken("already exists")
+        declared = db.subcategories.find_one({"_id": f"{category}|{old}"}, session=session)
+        if declared is not None:
+            db.subcategories.insert_one({**declared, "_id": f"{category}|{new}", "name": new}, session=session)
+            db.subcategories.delete_one({"_id": declared["_id"]}, session=session)
+        _move_name_rows(db, session, category, old, category, new)
+        _append_change(db, session, category, old, category, new)
 
 
 def remove_subcategory(store: MongoStore, category: str, name: str) -> None:
-    return None
+    db = store.db
+    with store.client.start_session() as session, session.start_transaction():
+        _need_category(db, session, category)
+        if not _pair_exists(db, session, category, name):
+            raise NoSuchName("subcategory")
+        if category == debt.CATEGORY:
+            raise NamedInCode(_DEBT_PEOPLE)
+        _refuse_if_used(_uses(db, session, category, name))
+        db.subcategories.delete_one({"_id": f"{category}|{name}"}, session=session)
 
 
 def load_subcategories(store: MongoStore) -> tuple[tuple[str, str, datetime], ...]:
-    return ()
+    """Declared subcategories, sorted by (category, name); `created_at` is naive UTC."""
+    docs = store.db.subcategories.find()
+    return tuple(sorted(((d["category"], d["name"], d["created_at"]) for d in docs), key=lambda t: t[:2]))
 
 
 def load_name_changes(store: MongoStore) -> tuple[NameChange, ...]:
-    return ()
+    return tuple(
+        NameChange(d["_id"], d["category"], d["subcategory"], d["new_category"], d["new_subcategory"])
+        for d in store.db.name_changes.find().sort("_id", ASCENDING)
+    )

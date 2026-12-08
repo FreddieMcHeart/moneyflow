@@ -86,34 +86,39 @@ def replace_imported(conn, **incoming) -> dict[str, Counts]:
     return _module(conn).replace_imported(conn, **incoming)
 
 
+def _need_mongo(conn) -> None:
+    if not isinstance(conn, mongo.MongoStore):
+        raise NotImplementedError("category edits need MongoDB")
+
+
 def add_category(conn, name: str) -> None:
-    if _module(conn) is mongo:  # stub: the Postgres refusal lands with the green step
-        return mongo.add_category(conn, name)
+    _need_mongo(conn)
+    return mongo.add_category(conn, name)
 
 
 def rename_category(conn, old: str, new: str) -> None:
-    if _module(conn) is mongo:  # stub: the Postgres refusal lands with the green step
-        return mongo.rename_category(conn, old, new)
+    _need_mongo(conn)
+    return mongo.rename_category(conn, old, new)
 
 
 def remove_category(conn, name: str) -> None:
-    if _module(conn) is mongo:  # stub: the Postgres refusal lands with the green step
-        return mongo.remove_category(conn, name)
+    _need_mongo(conn)
+    return mongo.remove_category(conn, name)
 
 
 def add_subcategory(conn, category: str, name: str) -> None:
-    if _module(conn) is mongo:  # stub: the Postgres refusal lands with the green step
-        return mongo.add_subcategory(conn, category, name)
+    _need_mongo(conn)
+    return mongo.add_subcategory(conn, category, name)
 
 
 def rename_subcategory(conn, category: str, old: str, new: str) -> None:
-    if _module(conn) is mongo:  # stub: the Postgres refusal lands with the green step
-        return mongo.rename_subcategory(conn, category, old, new)
+    _need_mongo(conn)
+    return mongo.rename_subcategory(conn, category, old, new)
 
 
 def remove_subcategory(conn, category: str, name: str) -> None:
-    if _module(conn) is mongo:  # stub: the Postgres refusal lands with the green step
-        return mongo.remove_subcategory(conn, category, name)
+    _need_mongo(conn)
+    return mongo.remove_subcategory(conn, category, name)
 
 
 def load_subcategories(conn) -> tuple[tuple[str, str, datetime], ...]:

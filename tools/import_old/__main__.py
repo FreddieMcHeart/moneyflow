@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from moneyflow.core.model import Ruling
+from moneyflow.core.names import apply_changes
 from moneyflow.storage import store
 from tools.import_old.read import (
     read_accounts,
@@ -87,21 +88,34 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
     exclude_rules = read_exclude_rules(source / "exclusions.py")
     reclassify_rules = read_reclassify_rules(source)
     plan_lines = read_plan(Path(old_repo))
+    translated = apply_changes(
+        store.load_name_changes(conn),
+        categories=frozenset(read_categories(data / "categories.yaml")),
+        category_colours=read_category_colours(data / "categories.yaml"),
+        rules=tuple(read_rules(data / "rules.yaml") + exclude_rules + reclassify_rules),
+        rulings=tuple(rulings),
+        plan_lines=plan_lines,
+    )
     counts = store.replace_imported(
         conn,
         owners=read_owners(data / "accounts.yaml"),
         accounts=accounts,
         transactions=transactions,
-        rules=read_rules(data / "rules.yaml") + exclude_rules + reclassify_rules,
-        rulings=rulings,
-        categories=read_categories(data / "categories.yaml"),
-        category_colours=read_category_colours(data / "categories.yaml"),
+        rules=translated.rules,
+        rulings=translated.rulings,
+        categories=sorted(translated.categories),
+        category_colours=translated.category_colours,
         people=read_people(manual),
         fx_rates=read_fx_rates(data / "history" / "usd_rate.csv"),
-        plan_lines=plan_lines,
+        plan_lines=translated.plan_lines,
     )
     for table, c in counts.items():
         print(f"{table}: {c.inserted} inserted, {c.updated} updated, {c.deleted} deleted, {c.unchanged} unchanged")
+    print(f"name changes applied: {len(translated.applied)}")
+    for change, n in translated.applied:
+        name = change.category + (f" / {change.subcategory}" if change.subcategory else "")
+        target = (change.new_subcategory if change.subcategory else change.new_category) or "removed"
+        print(f"name change {change.seq}: {name} -> {target} ({n})")
     print(f"imported exclude rules: {len(exclude_rules)}")
     print(f"imported reclassify rules: {len(reclassify_rules)}")
     for kind, group in groups[1:]:
