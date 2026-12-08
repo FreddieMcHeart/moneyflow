@@ -186,5 +186,33 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
     async def set_plan_amount(request: Request):
         return await _set_plan_amount(url, write_token, request, today)
 
+    # MF-18/T2 RED stubs: the routes exist with their verbs, the behaviour does not.
+    def _stub() -> JSONResponse:
+        return JSONResponse({"detail": "not implemented"}, status_code=501)
+
+    @app.post("/api/categories")
+    async def add_category(request: Request):
+        return _stub()
+
+    @app.patch("/api/categories/{name}")
+    async def rename_category(name: str, request: Request):
+        return _stub()
+
+    @app.delete("/api/categories/{name}")
+    async def remove_category(name: str, request: Request):
+        return _stub()
+
+    @app.post("/api/categories/{name}/subcategories")
+    async def add_subcategory(name: str, request: Request):
+        return _stub()
+
+    @app.patch("/api/categories/{name}/subcategories/{sub}")
+    async def rename_subcategory(name: str, sub: str, request: Request):
+        return _stub()
+
+    @app.delete("/api/categories/{name}/subcategories/{sub}")
+    async def remove_subcategory(name: str, sub: str, request: Request):
+        return _stub()
+
     _mount_ui(app)
     return app

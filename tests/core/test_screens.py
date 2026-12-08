@@ -85,12 +85,13 @@ def jan(open_: bool = True) -> MonthSummary:
     return summary("2026-01", date(2026, 1, 1), date(2026, 1, 31), False, 31, None)
 
 
-def make_data(ledger=(), plan=(), fx=(), summaries=(), categories=(), transactions=None, today=date(2026, 1, 21)) -> Data:
+def make_data(ledger=(), plan=(), fx=(), summaries=(), categories=(), transactions=None, today=date(2026, 1, 21),
+              subcategories=()) -> Data:
     txs = {e.transaction_id: tx(id=e.transaction_id, description=f"desc {e.transaction_id}") for e in ledger}
     txs.update(transactions or {})
     return Data(ledger=tuple(ledger), plan_lines=tuple(plan), fx_rates=tuple(fx), transactions=txs,
                 account_names={"acc1": "Main card", "acc2": "Savings"}, summaries=tuple(summaries),
-                categories=tuple(categories), category_colours={}, today=today)
+                categories=tuple(categories), category_colours={}, subcategories=tuple(subcategories), today=today)
 
 
 def ids(pairs) -> list[str]:
@@ -1393,3 +1394,32 @@ def test_category_and_total_cells_carry_no_currency_and_no_native_amount_GUARD()
     assert [(cell.amount, cell.currency, cell.native) for cell in cells] == [
         (D("107.00"), None, None), (D("107.00"), None, None)]
     assert screen.total[0].amount == D("107.00")
+
+
+# ---------------------------------------------------------------- declared subcategories (MF-18/T2, R6)
+
+
+def _declared(*ages: tuple[str, int]) -> Data:
+    today = date(2026, 1, 21)
+    return make_data(categories=("Food",), today=today,
+                     subcategories=tuple(("Food", name, today - timedelta(days=age)) for name, age in ages))
+
+
+def test_a_declared_subcategory_with_no_rows_appears_on_the_categories_screen():
+    assert _subs(_declared(("Bakery", 0))).get("Food") == ("Bakery",)
+
+
+def test_declared_subcategories_are_listed_in_name_order_with_used_ones():
+    data = make_data(
+        ledger=(entry("u1", category="Food", subcategory="Groceries"),), categories=("Food",),
+        subcategories=(("Food", "Bakery", date(2026, 1, 21)),))
+    assert _subs(data).get("Food") == ("Bakery", "Groceries")
+
+
+@pytest.mark.parametrize("age", [0, 64])
+def test_a_declared_subcategory_is_shown_on_day_0_and_on_day_64_the_cutoff_is_inclusive(age):
+    assert _subs(_declared(("Shown", age))).get("Food") == ("Shown",)
+
+
+def test_a_declared_subcategory_is_hidden_on_day_65_while_day_64_beside_it_is_shown():
+    assert _subs(_declared(("Edge", 64), ("Gone", 65))).get("Food") == ("Edge",)

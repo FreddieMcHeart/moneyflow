@@ -33,6 +33,7 @@ class Data:
     summaries: tuple[MonthSummary, ...]
     categories: tuple[str, ...]
     category_colours: Mapping[str, str]
+    subcategories: tuple[tuple[str, str, date], ...]
     today: date
 
 @dataclass(frozen=True)

@@ -22,6 +22,7 @@ def load(conn: store.Connection, *, today: date) -> screens.Data:
         summaries=tuple(month_summaries(ledger, build_cycles(list(ledger), inputs), inputs)),
         categories=tuple(sorted(inputs.categories)),
         category_colours=store.load_category_colours(conn),
+        subcategories=(),
         today=today,
     )
 
