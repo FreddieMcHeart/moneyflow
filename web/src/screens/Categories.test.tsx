@@ -767,3 +767,47 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     expect(putCalls(fetchFn as unknown as ReturnType<typeof stubFetch>)).toHaveLength(0);
   });
 });
+
+// --- MF-18/T3 review fixes (RED) ---
+const DATA_DEBTS: CategoriesData = {
+  categories: [
+    { category: 'Debts', subcategories: ['Person A'] },
+    { category: 'Credit', subcategories: ['Card A'] },
+    { category: 'Rent', subcategories: ['Flat'] },
+  ],
+};
+
+describe('CategoriesScreen Debts people and stale alerts (MF-18 review)', () => {
+  it('a subcategory under Debts is a person: no Rename, no Remove, no Add field (a normal category keeps them)', async () => {
+    editFetch(() => json({}), { data: DATA_DEBTS });
+    renderEdit();
+    await region();
+    const person = await subRow('Debts', 'Person A');
+    expect(within(await subRow('Rent', 'Flat')).getByRole('button', { name: 'Rename' })).toBeEnabled(); // positive control
+    expect(within(person).queryAllByRole('button', { name: 'Rename' })).toHaveLength(0);
+    expect(within(person).queryAllByRole('button', { name: 'Remove' })).toHaveLength(0);
+    expect(within(await rowOf('Debts')).queryByLabelText('New subcategory of Debts')).toBeNull();
+  });
+
+  it('a Credit subcategory keeps Rename and Remove (the server allows it)', async () => {
+    editFetch(() => json({}), { data: DATA_DEBTS });
+    renderEdit();
+    await region();
+    const card = await subRow('Credit', 'Card A');
+    expect(within(card).getByRole('button', { name: 'Rename' })).toBeEnabled();
+    expect(within(card).getByRole('button', { name: 'Remove' })).toBeEnabled();
+  });
+
+  it('Cancel after a failed Confirm remove clears the stale 409 alert in the row', async () => {
+    const detail = 'used by: 1 ledger rows';
+    editFetch(() => json({ detail }, 409));
+    renderEdit();
+    await region();
+    const row = await rowOf('Rent');
+    await userEvent.click(firstOf(row, 'Remove'));
+    await userEvent.click(within(row).getByRole('button', { name: 'Confirm remove' }));
+    expect(await within(row).findByRole('alert')).toHaveTextContent(detail);
+    await userEvent.click(within(row).getByRole('button', { name: 'Cancel' }));
+    expect(within(row).queryByRole('alert')).toBeNull();
+  });
+});
