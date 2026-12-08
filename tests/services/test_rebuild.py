@@ -2,7 +2,6 @@ from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
-import psycopg
 import pytest
 
 from moneyflow.__main__ import main
@@ -186,11 +185,9 @@ def test_failed_summary_insert_rolls_the_ledger_back(store_conn):
     one = _core_summaries(store_conn, NOW)[0]
     duplicated = (one, one)  # same (budget_month, currency) twice: the primary key refuses the second
     new_ledger = tuple(e for e in ledger if e.transaction_id != "t2")
-    on_postgres = isinstance(store_conn, psycopg.Connection)
-    with pytest.raises(psycopg.errors.UniqueViolation if on_postgres else StoreRefused) as refusal:
+    with pytest.raises(StoreRefused) as refusal:
         store.save_ledger(store_conn, new_ledger, summaries=duplicated, built_for=NOW)
-    if not on_postgres:
-        assert refusal.value.constraint == "month_summaries_pkey"
+    assert refusal.value.constraint == "month_summaries_pkey"
     assert store.load_ledger(store_conn) == stored_ledger
     assert _stored(store_conn) == old
 

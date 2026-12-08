@@ -22,11 +22,13 @@ def test_docs_do_not_mention_metabase_or_the_local_postgres() -> None:
     assert "tools/metabase" not in AGENTS and "deploy/metabase" not in AGENTS
 
 
-def test_agents_keeps_the_test_postgres_on_5433() -> None:
-    assert "## Local Postgres" in AGENTS
-    for needle in ("mf-pg", "5433", "moneyflow_test", "tools/local", "deploy/"):
+def test_agents_keeps_the_test_mongo_on_27019() -> None:
+    assert "## Local MongoDB" in AGENTS
+    for needle in ("mf-mongo", "27019", "moneyflow_test", "tools/local", "deploy/"):
         assert needle in AGENTS, needle
     assert "Tests never use `moneyflow_dev`" in AGENTS
+    assert "## Local Postgres" not in AGENTS
+    assert "## Which Postgres" not in AGENTS
 
 
 def test_readme_has_claude_code_mcp_line() -> None:

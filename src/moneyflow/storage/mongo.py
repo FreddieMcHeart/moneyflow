@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from typing import NamedTuple
 
 from bson.decimal128 import Decimal128
 from pymongo import ASCENDING, MongoClient, ReturnDocument
@@ -18,7 +19,6 @@ from moneyflow.core.model import (
 from moneyflow.core.kinds import debt
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.reports import MonthSummary
-from moneyflow.storage.db import _TABLE_ORDER, Counts, ImportCollision
 from moneyflow.storage.mongo_checks import INPUT_COLLECTIONS, StoreRefused, check_inputs, check_ledger
 
 COLLECTIONS = (
@@ -39,7 +39,7 @@ _INDEXES = (
 _CENT = Decimal("0.01")
 _ENTRY_MONEY = ("amount", "amount_uah")
 _SUMMARY_MONEY = ("income", "total_actual", "cash_in_hand")
-_MAX_DIGITS = 14  # numeric(14,2) in Postgres
+_MAX_DIGITS = 14  # money columns are numeric(14,2): 12 integer digits, 2 decimals
 
 
 @dataclass(frozen=True)
@@ -74,8 +74,28 @@ def migrate(url: str) -> None:
         )
 
 
+
+class Counts(NamedTuple):
+    """What one import did to one collection; `unchanged` is the incoming rows that needed no write."""
+
+    inserted: int
+    updated: int
+    deleted: int
+    unchanged: int
+
+
+class ImportCollision(Exception):
+    """An incoming import ruling reuses the id of a ruling the operator created."""
+
+    def __init__(self, ruling_id: str) -> None:
+        super().__init__(f"import ruling {ruling_id!r} collides with an operator ruling of the same id")
+        self.ruling_id = ruling_id
+
+
+_TABLE_ORDER = ("owners", "accounts", "transactions", "rules", "rulings", "categories", "people", "fx_rates", "plan_lines")
+
 def _cents(value: Decimal | None) -> Decimal | None:
-    """Two decimals, half away from zero, refused past numeric(14,2): what Postgres stores."""
+    """Two decimals, half away from zero, refused past 14 digits: the stored scale."""
     if value is None:
         return None
     try:
@@ -84,7 +104,7 @@ def _cents(value: Decimal | None) -> Decimal | None:
         raise StoreRefused("numeric_overflow") from None
     if len(cents.as_tuple().digits) > _MAX_DIGITS:
         raise StoreRefused("numeric_overflow")
-    # Decimal128 keeps a negative zero (-0.004 -> -0.00); Postgres numeric has none.
+    # Decimal128 keeps a negative zero (-0.004 -> -0.00); a stored zero has no sign.
     return abs(cents) if cents.is_zero() else cents
 
 
@@ -94,7 +114,7 @@ def _money(value: Decimal | None) -> Decimal128 | None:
 
 
 def _rounded(doc: dict, fields: tuple[str, ...]) -> dict:
-    """The document with its money fields at column scale, so the checks see what Postgres would store."""
+    """The document with its money fields at column scale, so the checks see the stored values."""
     return doc | {f: _cents(doc[f]) for f in fields}
 
 
@@ -115,7 +135,7 @@ def _date(value: datetime | None) -> date | None:
 
 
 def _instant(value: datetime | None) -> datetime | None:
-    """A naive UTC datetime: an aware one is converted, a naive one is taken as UTC already (db._naive_utc)."""
+    """A naive UTC datetime: an aware one is converted, a naive one is taken as UTC already."""
     if value is None or value.tzinfo is None:
         return value
     return value.astimezone(UTC).replace(tzinfo=None)
@@ -234,9 +254,9 @@ def _references(store: MongoStore, session: ClientSession) -> dict[str, set[str]
 def save_ledger(
     store: MongoStore, ledger: Ledger, *, summaries: Iterable[MonthSummary], built_for: date
 ) -> None:
-    """Replace the stored ledger and its month summaries in one transaction, as `db.save_ledger` does.
+    """Replace the stored ledger and its month summaries in one transaction.
 
-    The Postgres constraints are checked first (`check_ledger`); a refusal aborts the transaction and the old
+    The constraints are checked first (`check_ledger`); a refusal aborts the transaction and the old
     ledger stays.
     """
     entries = [_rounded(_entry_doc(e), _ENTRY_MONEY) for e in ledger]
@@ -264,8 +284,8 @@ def _entry(d: dict) -> LedgerEntry:
 def load_ledger(store: MongoStore) -> Ledger:
     """Every stored entry, sorted by binary (transaction_id, part).
 
-    Row order is not a contract shared with Postgres, which orders by its database collation (for ids B1, a1, a_2, A2
-    it gives a1, a_2, A2, B1). No production caller depends on it: the reports sort or sum, and parity compares by id.
+    Row order is not a contract: it is binary, not a database collation (ids B1, a1, a_2, A2 come back B1, A2, a1, a_2).
+    No production caller depends on it: the reports sort or sum, and parity compares by id.
     """
     docs = store.db.ledger_entries.find().sort([("transaction_id", ASCENDING), ("part", ASCENDING)])
     return tuple(_entry(d) for d in docs)
@@ -276,17 +296,17 @@ def _read_rows(store: MongoStore, collection: str, session: ClientSession) -> li
 
 
 def load_category_colours(store: MongoStore) -> dict[str, str]:
-    """Every stored category that has a colour, name -> colour (as `db.load_category_colours`)."""
+    """Every stored category that has a colour, name -> colour."""
     return {d["_id"]: d["colour"] for d in store.db.categories.find({"colour": {"$ne": None}})}
 
 
 def load_category_names(store: MongoStore) -> frozenset[str]:
-    """Every stored category name, with or without a colour (as `db.load_category_names`)."""
+    """Every stored category name, with or without a colour."""
     return frozenset(d["_id"] for d in store.db.categories.find({}, {"_id": 1}))
 
 
 def load_plan_lines(store: MongoStore) -> tuple[PlanLine, ...]:
-    """Every stored plan line, sorted by binary id (the order of `db.load_plan_lines`, compared as bytes)."""
+    """Every stored plan line, sorted by binary id (compared as bytes)."""
     rows = _sorted_by((_from_document("plan_lines", d) for d in store.db.plan_lines.find()), "id")
     return tuple(
         PlanLine(
@@ -304,8 +324,7 @@ def _sorted_by(rows: Iterable[dict], *keys: str) -> list[dict]:
 def load_inputs(store: MongoStore, *, today: date) -> Inputs:
     """Everything the core needs, read in one transaction; only active rules, sorted by binary order.
 
-    The order is the one `db.load_inputs` asks Postgres for, compared as bytes, not by the database collation
-    (the same ruling as `load_ledger`: load order is not a contract shared between backends).
+    The order is compared as bytes, not by a database collation (the same ruling as `load_ledger`).
     """
     with store.client.start_session() as session, session.start_transaction():
         rows = {c: _read_rows(store, c, session) for c in INPUT_COLLECTIONS if c != "plan_lines"}
@@ -519,7 +538,7 @@ def replace_imported(
     category_colours: Mapping[str, str],
     plan_lines: Iterable[PlanLine] | None = None,
 ) -> dict[str, Counts]:
-    """As `db.replace_imported`: one transaction, only what changed is written, Counts per collection.
+    """One transaction, only what changed is written, Counts per collection.
 
     Order: build the incoming documents (a codec refusal raises before any write), open the transaction, refuse an
     operator ruling the import collides with, diff each collection against what is stored, check the final state of all
@@ -585,7 +604,7 @@ def _matches(fact: dict, text: str | None) -> bool:
 def find_transactions(
     store: MongoStore, *, text: str | None, date_from: date, date_to: date, account_id: str | None, limit: int,
 ) -> list[dict]:
-    """Facts joined to ledger entries, as `db.find_transactions`: newest first, then id, then part; a fact with no
+    """Facts joined to ledger entries, newest first, then id, then part; a fact with no
     entry gives one row with the ledger fields None; `limit` counts the joined rows. `text` is a plain,
     case-insensitive substring of description and comment (no wildcards)."""
     query: dict = {"date": {"$gte": _day(date_from), "$lte": _day(date_to)}}

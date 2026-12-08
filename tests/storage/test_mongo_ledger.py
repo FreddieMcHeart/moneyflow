@@ -4,7 +4,6 @@ from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
-import psycopg
 import pytest
 from bson.decimal128 import Decimal128
 from pymongo.collection import Collection
@@ -12,12 +11,12 @@ from pymongo.collection import Collection
 from moneyflow.core.model import LedgerEntry, PlanLine
 from moneyflow.core.names import InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.reports import MonthSummary
-from moneyflow.storage import db, mongo, store
+from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import INPUT_COLLECTIONS, StoreRefused
 from tests.core._builders import account, owner, rule, ruling, tx
 
 TODAY = date(2026, 1, 31)
-REFUSED = (psycopg.errors.IntegrityError, StoreRefused)
+REFUSED = StoreRefused
 
 
 def entry(tid: str, part: int = 0, amount: str = "-10.00", **fields) -> LedgerEntry:
@@ -37,15 +36,9 @@ def summary(month: str = "2026-01") -> MonthSummary:
 
 def seed(connection, transaction_ids, categories=("food",)) -> None:
     """The rows the ledger refers to: one account, the given transactions and categories."""
-    if isinstance(connection, mongo.MongoStore):
-        connection.db.accounts.insert_one({"_id": "acc1"})
-        connection.db.transactions.insert_many([{"_id": t} for t in transaction_ids])
-        connection.db.categories.insert_many([{"_id": c, "name": c} for c in categories])
-        return
-    db.replace_imported(
-        connection, owners=(owner(),), accounts=(account(),), transactions=tuple(tx(t) for t in transaction_ids),
-        rules=(), rulings=(), categories=categories, people=(), fx_rates=(), category_colours={},
-    )
+    connection.db.accounts.insert_one({"_id": "acc1"})
+    connection.db.transactions.insert_many([{"_id": t} for t in transaction_ids])
+    connection.db.categories.insert_many([{"_id": c, "name": c} for c in categories])
 
 
 def save(connection, ledger, summaries=()) -> None:

@@ -1,7 +1,7 @@
-"""Constraint checks for the MongoDB store: the Postgres CHECK, NOT NULL, FK and primary-key rules, in Python.
+"""Constraint checks for the MongoDB store: the CHECK, NOT NULL, FK and primary-key rules, in Python.
 
-Pure: stdlib and `moneyflow.core` only. A refusal names the constraint and never carries a value. Postgres semantics are
-copied on purpose: a NULL passes a CHECK and an FK (only NOT NULL refuses it).
+Pure: stdlib and `moneyflow.core` only. A refusal names the constraint and never carries a value. SQL semantics are
+followed on purpose: a NULL passes a CHECK and an FK (only NOT NULL refuses it).
 """
 
 import re
@@ -89,7 +89,7 @@ _Document = Mapping[str, object]
 
 
 class StoreRefused(ValueError):
-    """A write the Postgres schema would refuse; the message is the constraint name only, never a value."""
+    """A write the store refuses; the message is the constraint name only, never a value."""
 
     def __init__(self, constraint: str) -> None:
         super().__init__(constraint)
@@ -97,7 +97,7 @@ class StoreRefused(ValueError):
 
 
 def _matches(pattern: str) -> Callable[[object], bool]:
-    # Postgres `~` searches and its `$` does not match before a trailing newline, Python's does.
+    # A regex `$` must not match before a trailing newline (Python's does), and the pattern is searched, not anchored.
     compiled = re.compile(pattern.replace("$", r"\Z"))
     return lambda value: value is None or compiled.search(str(value)) is not None
 

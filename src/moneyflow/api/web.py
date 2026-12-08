@@ -9,7 +9,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-import psycopg
 import pymongo.errors
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -134,7 +133,6 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
     def _refused(request: Request, exc: BuildRefused) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
-    @app.exception_handler(psycopg.OperationalError)
     @app.exception_handler(pymongo.errors.PyMongoError)
     def _unavailable(request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse({"detail": "store unavailable"}, status_code=503)

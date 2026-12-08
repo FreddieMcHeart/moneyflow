@@ -2,11 +2,10 @@ from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
-import psycopg
 import pytest
 
 from moneyflow.core.model import FxRate, LedgerEntry, Ruling
-from moneyflow.storage import db, store
+from moneyflow.storage import store
 from tests.core._builders import TODAY, account, owner, person, rule, ruling, tx
 from tests.store_rows import insert_row, read_rows
 
@@ -86,30 +85,6 @@ def test_replace_imported_keeps_operator_rules_and_categories(store_conn):
     assert got.categories == frozenset({"opcat", "misc"})
 
 
-def test_negative_amount_rejected_by_db(conn):
-    bad = replace(tx("t1"), amount=Decimal("-1.00"))
-    with pytest.raises(psycopg.errors.CheckViolation):
-        _write(conn, transactions=(bad,))
-
-
-def test_load_inputs_reads_one_snapshot(conn, db_url, monkeypatch):
-    _write(conn, transactions=(tx("t1"),))
-    real_rows = db._rows
-    calls = []
-
-    def rows_then_concurrent_insert(c, query):
-        got = real_rows(c, query)
-        if not calls:
-            calls.append(query)  # before the insert: replace_imported below calls _rows too
-            with db.connect(db_url) as other:
-                db.replace_imported(other, owners=(owner(),), accounts=(account(),), transactions=(tx("t1"), tx("t2")),
-                                    rules=(), rulings=(), categories=("food",), people=(), fx_rates=(), category_colours={})
-        return got
-
-    monkeypatch.setattr(db, "_rows", rows_then_concurrent_insert)
-    assert [t.id for t in db.load_inputs(conn, today=TODAY).transactions] == ["t1"]
-
-
 def test_reimport_keeps_ruling_of_transaction_missing_from_source(store_conn):
     t1, t2 = tx("t1"), tx("t2")
     _write(store_conn, transactions=(t1, t2), rulings=(ruling("override:t1", "t1", "food"),))
@@ -143,12 +118,6 @@ def test_owners_round_trip(store_conn):
     assert isinstance(got[0].counterparty_strings, tuple)
 
 
-def test_second_budget_owner_is_rejected_by_db(conn):
-    owners = (owner("a", budget=True), owner("b", budget=True))
-    with pytest.raises(psycopg.errors.UniqueViolation):
-        _replace(conn, owners, (replace(account(), owner="a"),))
-
-
 def test_cash_from_round_trip(store_conn):
     cash = replace(account("cash1"), cash_from=date(2026, 11, 1))
     _replace(store_conn, (owner(),), (account(), cash))
@@ -172,11 +141,6 @@ def test_exclude_rule_and_ruling_kinds_round_trip(store_conn):
     assert got.rulings[1].payload == {}
 
 
-def test_account_with_unknown_owner_is_rejected_by_db(conn):
-    with pytest.raises(psycopg.errors.ForeignKeyViolation):
-        _replace(conn, (owner("a"),), (replace(account(), owner="ghost"),))
-
-
 def test_reimport_with_ruling_id_held_by_operator_raises_import_collision(store_conn):
     t1 = tx("t1")
     _write(store_conn, transactions=(t1,))
@@ -186,12 +150,6 @@ def test_reimport_with_ruling_id_held_by_operator_raises_import_collision(store_
     assert err.value.ruling_id == "override:t1"
     rows = read_rows(store_conn, "rulings")
     assert [(r["id"], r["created_by"]) for r in rows] == [("override:t1", "operator")]
-
-
-def test_unknown_rule_kind_rejected_by_db(conn):
-    bad = replace(rule("r1", 10, 0, "food", None, description_contains="x"), kind="bogus", created_by="import")
-    with pytest.raises(psycopg.errors.CheckViolation):
-        _write(conn, rules=(bad,))
 
 
 def test_new_rule_and_ruling_kinds_accepted_by_db(store_conn):
@@ -377,20 +335,3 @@ def test_a_colour_for_an_unknown_category_is_refused_before_any_write(store_conn
         _colours(store_conn, {"Food": "#e8a87c", "Ghost": "#8fb8de"})
     assert store.load_inputs(store_conn, today=TODAY).categories == frozenset()
     assert store.load_category_colours(store_conn) == {}
-
-
-def test_postgres_has_a_nullable_colour_column_on_categories(conn):
-    row = conn.execute(
-        "select is_nullable from information_schema.columns where table_name = 'categories' and column_name = 'colour'"
-    ).fetchone()
-    assert row is not None and row["is_nullable"] == "YES"
-
-
-@pytest.mark.parametrize("bad", ["red", "#E8A87C", "#e8a87", "e8a87c", "#e8a87cc"])
-def test_postgres_refuses_a_bad_colour_by_the_column_constraint(conn, bad):
-    with pytest.raises(psycopg.errors.CheckViolation) as refusal:
-        db.replace_imported(
-            conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food",), people=(),
-            fx_rates=(), category_colours={"Food": bad},
-        )
-    assert refusal.value.diag.constraint_name == "categories_colour_check"

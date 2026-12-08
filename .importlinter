@@ -16,11 +16,8 @@ forbidden_modules =
     moneyflow.agent
     tools
     yaml
-    psycopg
     pymongo
     bson
-    sqlalchemy
-    alembic
     mcp
     fastapi
     starlette
