@@ -20,6 +20,8 @@ import { QueryState } from '../QueryState';
 
 const NO_COLOUR = '#000000';
 const PROTECTED = ['Debts', 'Credit', 'Investments'];
+// Subcategories under Debts are people: the server refuses add, rename and remove there.
+const PEOPLE = 'Debts';
 
 const errorText = (e: unknown): string => (e instanceof ApiError ? e.detail : e instanceof Error ? e.message : String(e));
 
@@ -114,7 +116,10 @@ function ConfirmRemove({ edit, remove, done }: { edit: Edit; remove: NameProps['
 function EditableName(props: NameProps) {
   const { name, edit, canChange } = props;
   const [mode, setMode] = useState<Mode>('view');
-  const toView = () => setMode('view');
+  const toView = () => {
+    edit?.onError(null);
+    setMode('view');
+  };
   if (edit === null) {
     return (
       <span className={props.nameClass} id={props.nameId}>
@@ -144,6 +149,7 @@ function EditableName(props: NameProps) {
 }
 
 function SubRow({ category, sub, colour, edit }: { category: string; sub: string | null; colour: string; edit: Edit | null }) {
+  const canChange = category !== PEOPLE;
   return (
     <li className="cat-entry-sub">
       <span className="cat-dot" aria-hidden="true" style={{ '--cat': colour } as CSSProperties} />
@@ -152,7 +158,7 @@ function SubRow({ category, sub, colour, edit }: { category: string; sub: string
       ) : (
         <EditableName
           name={sub}
-          canChange
+          canChange={canChange}
           edit={edit}
           rename={(n, t) => renameSubcategory(category, sub, n, t)}
           remove={(t) => removeSubcategory(category, sub, t)}
@@ -253,7 +259,7 @@ function CategoryRow({ entry, colourOf, stored, token, editable, onUnauthorized 
           <SubRow key={s ?? 'none-' + i} category={c.category} sub={s} colour={colourOf(c.category)} edit={edit} />
         ))}
       </ul>
-      {edit ? <AddForm label={`New subcategory of ${c.category}`} button="Add" edit={edit} add={(n, t) => addSubcategory(c.category, n, t)} /> : null}
+      {edit && c.category !== PEOPLE ? <AddForm label={`New subcategory of ${c.category}`} button="Add" edit={edit} add={(n, t) => addSubcategory(c.category, n, t)} /> : null}
     </li>
   );
 }
