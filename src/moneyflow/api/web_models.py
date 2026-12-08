@@ -34,6 +34,8 @@ class TxRow(BaseModel):
 class PlanCell(BaseModel):
     month: str
     amount: Money
+    currency: str | None = None
+    native: Money | None = None
 
 
 class Meta(BaseModel):
@@ -184,6 +186,7 @@ class PlanScreen(BaseModel):
     categories: list[PlanCategory]
     total: list[PlanCell]
     rate: PlanRate | None = None
+    open_month: str | None = None
 
 
 class CatEntry(BaseModel):
@@ -193,6 +196,14 @@ class CatEntry(BaseModel):
 
 class CategoriesScreen(BaseModel):
     categories: list[CatEntry]
+
+
+class PlanLineOut(BaseModel):
+    month: str
+    category: str
+    subcategory: str
+    currency: str
+    amount: Money
 
 
 class ColourOut(BaseModel):

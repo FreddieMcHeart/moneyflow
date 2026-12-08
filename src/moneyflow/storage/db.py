@@ -474,8 +474,28 @@ def load_category_colours(conn: psycopg.Connection) -> dict[str, str]:
     return {r["name"]: r["colour"] for r in rows}
 
 
+def load_category_names(conn: psycopg.Connection) -> frozenset[str]:
+    return frozenset(r["name"] for r in _rows(conn, "select name from categories"))
+
+
 def load_plan_lines(conn: psycopg.Connection) -> tuple[PlanLine, ...]:
     return tuple(_plan_line(r) for r in _rows(conn, "select * from plan_lines order by id"))
+
+
+def set_plan_amount(
+    conn: psycopg.Connection, month: str, category: str, subcategory: str, currency: str, amount: Decimal
+) -> PlanLine:
+    """Upsert one plan line by its key; an existing line keeps its id and handed_over, and becomes source "app"."""
+    line_id = f"{month}|{category}|{subcategory}|{currency}"
+    with conn.transaction():
+        row = conn.execute(
+            "insert into plan_lines (id, budget_month, category, subcategory, currency, amount, source, handed_over) "
+            "values (%s, %s, %s, %s, %s, %s, 'app', false) "
+            "on conflict (budget_month, category, subcategory, currency) "
+            "do update set amount = excluded.amount, source = 'app' returning *",
+            (line_id, month, category, subcategory, currency, amount),
+        ).fetchone()
+    return _plan_line(row)  # type: ignore[arg-type]
 
 
 def set_category_colour(conn: psycopg.Connection, name: str, colour: str) -> None:
