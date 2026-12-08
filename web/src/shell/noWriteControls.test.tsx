@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import plan from '../mocks/plan.json';
+import cycle from '../mocks/cycle.json';
 import App from '../App';
 import { CurrencyToggle } from './CurrencyToggle';
 import { MobileTabBar } from './MobileTabBar';
@@ -9,28 +9,28 @@ import { Sidebar } from './Sidebar';
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('shell has no write controls (Categories is the one page that edits, MF-17)', () => {
+describe('shell has no write controls (Categories and Plan are the pages that edit (MF-17, MF-19))', () => {
   it('renders no form, text input or write-named button (and does render the shell)', async () => {
-    // /plan renders the real PlanScreen: serve its mock so the grid, not an error state, is checked
+    // / renders the real This cycle screen: serve its mock so the page, not an error state, is checked
     vi.stubGlobal(
       'fetch',
       vi.fn((input: RequestInfo | URL) =>
         Promise.resolve(
-          String(input).startsWith('/api/plan')
-            ? new Response(JSON.stringify(plan), { status: 200, headers: { 'content-type': 'application/json' } })
+          String(input).startsWith('/api/cycle')
+            ? new Response(JSON.stringify(cycle), { status: 200, headers: { 'content-type': 'application/json' } })
             : new Response('{}', { status: 404 }),
         ),
       ),
     );
     const { container } = render(
-      <MemoryRouter initialEntries={['/plan']}>
+      <MemoryRouter initialEntries={['/']}>
         <Sidebar />
         <CurrencyToggle />
         <MobileTabBar />
         <App />
       </MemoryRouter>,
     );
-    expect(await screen.findByRole('region', { name: 'Plan ahead' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: / cycle$/ })).toBeInTheDocument();
     // positive control: the shell is really there, so the absences below mean something
     expect(screen.queryAllByRole('navigation').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryAllByRole('button', { name: /USD/ }).length).toBeGreaterThanOrEqual(1);

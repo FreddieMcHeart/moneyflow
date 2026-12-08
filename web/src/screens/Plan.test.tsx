@@ -30,6 +30,7 @@ const DATA: PlanData = {
     },
   ],
   total: [cell('2099-01', '7777.00'), cell('2099-02', '8888.00'), cell('2099-03', '9999.00')],
+  open_month: null,
 };
 
 function stubFetch(handler: (url: string) => Response | Promise<Response>) {
@@ -355,5 +356,273 @@ describe('PlanScreen rate note (MF-20)', () => {
     renderScreen('?currency=ALL');
     await grid();
     expect(screen.queryByText(/converted at the NBU rate/)).toBeNull();
+  });
+});
+
+// --- MF-19/T2: edit one plan cell ---
+const lc = (month: string, amount: string, currency: string | null, native: string | null) => ({ month, amount, currency, native });
+
+// open_month 2099-02: 2099-01 is closed. Markets is a USD line (native differs from the UAH-view amount).
+// Other has no line in 2099-03 (currency null). The null-name sub has a UAH line in 2099-03.
+const EDIT: PlanData = {
+  months: ['2099-01', '2099-02', '2099-03'],
+  open_month: '2099-02',
+  categories: [
+    {
+      category: 'Food',
+      cells: [cell('2099-01', '1000.00'), cell('2099-02', '1100.50'), cell('2099-03', '1200.00')],
+      subcategories: [
+        { subcategory: 'Groceries', cells: [lc('2099-01', '800.00', 'UAH', '800.00'), lc('2099-02', '850.25', 'UAH', '850.25'), lc('2099-03', '900.00', 'UAH', '900.00')] },
+        { subcategory: 'Markets', cells: [lc('2099-01', '200.00', 'USD', '5.00'), lc('2099-02', '250.25', 'USD', '6.00'), lc('2099-03', '300.00', 'USD', '7.00')] },
+        { subcategory: 'Other', cells: [lc('2099-02', '0.00', null, null), lc('2099-03', '0.00', null, null)] },
+        { subcategory: null, cells: [lc('2099-03', '50.00', 'UAH', '50.00')] },
+      ],
+    },
+  ],
+  total: [cell('2099-01', '1000.00'), cell('2099-02', '1100.50'), cell('2099-03', '1200.00')],
+};
+
+const TOKEN_KEY = 'mf-write-token';
+const NO_TOKEN_MSG = 'Enter the write token on the Categories page to save';
+
+type Put = { month: string; category: string; subcategory: string; currency: string; amount: string };
+
+function renderEdit(opts: { data?: PlanData; token?: string | null; put?: () => Response } = {}) {
+  if (opts.token !== null) localStorage.setItem(TOKEN_KEY, opts.token ?? 'tok-1');
+  const puts: { init: RequestInit; body: Put }[] = [];
+  const fetchFn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (init?.method === 'PUT' && url.startsWith('/api/plan')) {
+      puts.push({ init, body: JSON.parse(String(init.body)) as Put });
+      return Promise.resolve((opts.put ?? (() => json({ month: '2099-02', category: 'Food', subcategory: 'Groceries', currency: 'UAH', amount: '1.00' })))());
+    }
+    return Promise.resolve(url.startsWith('/api/plan') ? json(opts.data ?? EDIT) : json({}, 404));
+  });
+  vi.stubGlobal('fetch', fetchFn);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidate = vi.spyOn(client, 'invalidateQueries');
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/plan?currency=UAH']}>
+        <PlanScreen />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { puts, invalidate };
+}
+
+// The td of a sub row for a month (column 0 is the name).
+const subCell = (g: HTMLElement, sub: string, month: string) => {
+  const row = (sub === 'No subcategory' ? within(g).getByText(sub) : within(g).getByText(sub)).closest('tr') as HTMLElement;
+  return row.querySelectorAll('td')[1 + EDIT.months.indexOf(month)] as HTMLElement;
+};
+const expandFood = async (g: HTMLElement) => userEvent.click(within(g).getByRole('button', { name: /Food/ }));
+const openEditor = async (g: HTMLElement, sub: string, month: string) => {
+  await userEvent.click(within(subCell(g, sub, month)).getByRole('button'));
+  return subCell(g, sub, month);
+};
+
+describe('PlanScreen editable cells (MF-19/T2)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('shows an amount button only for months >= open_month with a currency', async () => {
+    renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    expect(within(subCell(g, 'Groceries', '2099-01')).queryByRole('button')).toBeNull();
+    expect(within(subCell(g, 'Groceries', '2099-02')).getByRole('button')).toHaveTextContent(money('850.25', 'UAH'));
+    expect(within(subCell(g, 'Groceries', '2099-03')).getByRole('button')).toHaveTextContent(money('900.00', 'UAH'));
+    expect(within(subCell(g, 'Markets', '2099-01')).queryByRole('button')).toBeNull();
+    expect(within(subCell(g, 'Markets', '2099-02')).getByRole('button')).toBeInTheDocument();
+  });
+
+  it('shows no button on a sub cell whose currency is null, even in an open month', async () => {
+    renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    expect(within(subCell(g, 'Other', '2099-02')).queryByRole('button')).toBeNull();
+    expect(within(subCell(g, 'Other', '2099-03')).queryByRole('button')).toBeNull();
+  });
+
+  it('shows no button on any sub cell when open_month is null', async () => {
+    renderEdit({ data: { ...EDIT, open_month: null } });
+    const g = await grid();
+    await expandFood(g);
+    for (const sub of ['Groceries', 'Markets']) {
+      for (const m of EDIT.months) expect(within(subCell(g, sub, m)).queryByRole('button')).toBeNull();
+    }
+  });
+
+  it('never shows an editor button on a category row (toggle only) or on the Total row', async () => {
+    renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    const food = rowWith(g, 'Food');
+    expect(within(food).getAllByRole('button')).toHaveLength(1); // the toggle
+    expect(within(food).getAllByRole('button')[0]).toHaveAttribute('aria-expanded');
+    expect(within(rowWith(g, 'Total')).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('click opens an inline editor prefilled with native (not the converted amount), with the currency label, Save and Cancel', async () => {
+    renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Markets', '2099-02');
+    expect(within(td).getByRole('textbox')).toHaveValue('6.00');
+    expect(within(td).getByRole('textbox')).toHaveAttribute('inputmode', 'decimal');
+    expect(within(td).getByText('USD')).toBeInTheDocument();
+    expect(within(td).getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(within(td).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+  });
+
+  it('Cancel and Escape close the editor and send nothing', async () => {
+    const { puts } = renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    let td = await openEditor(g, 'Groceries', '2099-02');
+    await userEvent.click(within(td).getByRole('button', { name: 'Cancel' }));
+    expect(within(subCell(g, 'Groceries', '2099-02')).queryByRole('textbox')).toBeNull();
+    td = await openEditor(g, 'Groceries', '2099-02');
+    await userEvent.type(within(td).getByRole('textbox'), '9{Escape}');
+    expect(within(subCell(g, 'Groceries', '2099-02')).queryByRole('textbox')).toBeNull();
+    expect(puts).toHaveLength(0);
+  });
+
+  it('Enter in the input saves: PUT /api/plan with the bearer token and the line', async () => {
+    const { puts } = renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Markets', '2099-02');
+    const input = within(td).getByRole('textbox');
+    await userEvent.clear(input);
+    await userEvent.type(input, '12.5{Enter}');
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect((puts[0].init.headers as Record<string, string>).authorization).toBe('Bearer tok-1');
+    expect(puts[0].body).toEqual({ month: '2099-02', category: 'Food', subcategory: 'Markets', currency: 'USD', amount: '12.5' });
+  });
+
+  it('trims the input and turns a comma into a dot before sending', async () => {
+    const { puts } = renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Groceries', '2099-03');
+    const input = within(td).getByRole('textbox');
+    await userEvent.clear(input);
+    await userEvent.type(input, '  1234,5 ');
+    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body.amount).toBe('1234.5');
+  });
+
+  it('sends subcategory "" for a null subcategory', async () => {
+    const { puts } = renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'No subcategory', '2099-03');
+    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body.subcategory).toBe('');
+  });
+
+  it('with no token stored shows the message, disables Save and sends nothing', async () => {
+    const { puts } = renderEdit({ token: null });
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Groceries', '2099-02');
+    expect(within(td).getByText(NO_TOKEN_MSG)).toBeInTheDocument();
+    expect(within(td).getByRole('button', { name: 'Save' })).toBeDisabled();
+    await userEvent.type(within(td).getByRole('textbox'), '{Enter}');
+    expect(puts).toHaveLength(0);
+  });
+
+  it('on success invalidates plan, cycle and months and closes the editor', async () => {
+    const { puts, invalidate } = renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Groceries', '2099-02');
+    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    await waitFor(() => expect(within(subCell(g, 'Groceries', '2099-02')).queryByRole('textbox')).toBeNull());
+    const keys = invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
+    expect(keys).toEqual(expect.arrayContaining(['plan', 'cycle', 'months']));
+  });
+
+  it('on 400 shows the detail as an alert under the cell and keeps the editor open', async () => {
+    const { puts, invalidate } = renderEdit({ put: () => json({ detail: 'amount must be a positive number' }, 400) });
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Groceries', '2099-02');
+    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(await within(subCell(g, 'Groceries', '2099-02')).findByRole('alert')).toHaveTextContent('amount must be a positive number');
+    expect(within(subCell(g, 'Groceries', '2099-02')).getByRole('textbox')).toBeInTheDocument();
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('tok-1');
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('on 401 clears the stored token and shows the 401 detail', async () => {
+    const { puts } = renderEdit({ put: () => json({ detail: 'write token missing or wrong' }, 401) });
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Groceries', '2099-02');
+    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(await screen.findByRole('alert')).toHaveTextContent('write token missing or wrong');
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
+  it('the amount button names its subcategory and month', async () => {
+    renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    expect(within(g).queryByRole('button', { name: /^Edit Groceries, 2099-02/ })).not.toBeNull();
+    expect(within(g).queryByRole('button', { name: /^Edit Markets, 2099-03/ })).not.toBeNull();
+    expect(within(g).queryByRole('button', { name: /^Edit No subcategory, 2099-03/ })).not.toBeNull();
+  });
+
+  it('focus returns to the amount button after Cancel and after Escape', async () => {
+    renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    let td = await openEditor(g, 'Groceries', '2099-02');
+    await userEvent.click(within(td).getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(within(subCell(g, 'Groceries', '2099-02')).getByRole('button'));
+    td = await openEditor(g, 'Groceries', '2099-02');
+    await userEvent.type(within(td).getByRole('textbox'), '{Escape}');
+    expect(document.activeElement).toBe(within(subCell(g, 'Groceries', '2099-02')).getByRole('button'));
+  });
+
+  it('Escape on the Save button closes the editor', async () => {
+    const { puts } = renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Groceries', '2099-02');
+    within(td).getByRole('button', { name: 'Save' }).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(within(subCell(g, 'Groceries', '2099-02')).queryByRole('textbox')).toBeNull();
+    expect(puts).toHaveLength(0);
+  });
+
+  it('Save reads the token at save time', async () => {
+    const { puts } = renderEdit({ token: 'token-A' });
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Groceries', '2099-02');
+    localStorage.setItem(TOKEN_KEY, 'token-B');
+    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect((puts[0].init.headers as Record<string, string>).authorization).toBe('Bearer token-B');
+  });
+
+  it('the editor closes on success without waiting for the refetch', async () => {
+    const { puts, invalidate } = renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    invalidate.mockImplementation(() => new Promise<void>(() => undefined));
+    const td = await openEditor(g, 'Groceries', '2099-02');
+    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    await waitFor(() => expect(within(subCell(g, 'Groceries', '2099-02')).queryByRole('textbox')).toBeNull());
   });
 });
