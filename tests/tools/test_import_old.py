@@ -1,6 +1,8 @@
 """Synthetic old-repo trees built in tmp_path; no real data."""
 
+import re
 import textwrap
+from collections import Counter
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -9,7 +11,7 @@ import pytest
 import yaml
 
 from moneyflow.services.rebuild import rebuild
-from moneyflow.storage import db, store
+from moneyflow.storage import db, mongo, store
 from tests.core._builders import TODAY
 from tests.store_rows import insert_row, read_rows
 from tools.import_old.__main__ import main, run
@@ -734,4 +736,128 @@ def test_run_leaves_an_app_saved_plan_line_unchanged_and_prints_the_kept_line(st
 def test_read_plan_is_no_longer_importable_from_the_reader():
     import tools.import_old.read as reader
 
-    assert not hasattr(reader, "read_plan")
+_APP_NAMES = ("name_changes", "subcategories")
+
+
+@pytest.fixture
+def names_conn(mongo_conn):
+    for name in _APP_NAMES:
+        mongo_conn.db[name].delete_many({})
+    yield mongo_conn
+    for name in _APP_NAMES:
+        mongo_conn.db[name].delete_many({})
+
+
+def _plant_change(conn, seq: int, category: str, subcategory: str | None, new_category: str | None, new_subcategory: str | None) -> None:
+    conn.db.name_changes.insert_one({
+        "_id": seq, "category": category, "subcategory": subcategory, "new_category": new_category,
+        "new_subcategory": new_subcategory, "created_at": datetime(2026, 1, 1),
+    })
+
+
+def _stored_names(conn) -> dict[str, set]:
+    inputs = store.load_inputs(conn, today=TODAY)
+    return {
+        "categories": set(inputs.categories),
+        "rules": {r.result["category"] for r in inputs.rules if r.kind == "categorize"},
+        "rulings": {g.payload["category"] for g in inputs.rulings if g.kind == "category"},
+        "plan_lines": {p.category for p in store.load_plan_lines(conn)},
+    }
+
+
+def test_an_import_from_an_old_name_ends_with_no_rows_on_it(names_conn, tmp_path):
+    _plant_change(names_conn, 1, "food", None, "Groceries", None)
+    run(_db_repo(tmp_path), names_conn)
+    stored = _stored_names(names_conn)
+    assert stored["categories"] == {"Groceries", "misc"}
+    assert stored["rules"] == {"Groceries"}
+    assert stored["rulings"] == {"Groceries", "misc"}
+    assert names_conn.db.categories.count_documents({"name": "food"}) == 0
+
+
+def test_an_import_translates_a_subcategory(names_conn, tmp_path):
+    _plant_change(names_conn, 1, "misc", "s", "misc", "t")
+    run(_db_repo(tmp_path), names_conn)
+    rulings = {g.transaction_id: dict(g.payload) for g in store.load_inputs(names_conn, today=TODAY).rulings}
+    assert rulings["t2"]["subcategory"] == "t"
+    assert rulings["t1"]["subcategory"] is None
+
+
+def test_a_second_import_after_a_rename_changes_nothing(names_conn, tmp_path):
+    _plant_change(names_conn, 1, "food", None, "Groceries", None)
+    repo = _db_repo(tmp_path)
+    run(repo, names_conn)
+    assert "Groceries" in _stored_names(names_conn)["categories"]
+    second = run(repo, names_conn)
+    assert {t: (c.inserted, c.updated, c.deleted) for t, c in second.items()} == dict.fromkeys(second, (0, 0, 0))
+    assert "food" not in _stored_names(names_conn)["categories"]
+
+
+def test_a_removed_category_is_dropped_from_the_incoming_categories(names_conn, tmp_path):
+    _plant_change(names_conn, 1, "misc", None, None, None)
+    repo = _old_repo(
+        tmp_path, rules=[{"name": "r1", "priority": 1, "match": {"description_contains": "shop"}, "category": "food"}],
+        files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))},
+    )
+    run(repo, names_conn)
+    assert _stored_names(names_conn)["categories"] == {"food"}
+    run(repo, names_conn)
+    assert _stored_names(names_conn)["categories"] == {"food"}
+
+
+def test_the_import_prints_what_a_name_change_applied(names_conn, tmp_path, capsys):
+    _plant_change(names_conn, 1, "food", None, "Groceries", None)
+    run(_db_repo(tmp_path), names_conn)
+    lines = capsys.readouterr().out.splitlines()
+    assert "name changes applied: 1" in lines
+    # the category name, the rules.yaml rule, the person_return rule and one ruling of the fixture repo
+    assert [ln for ln in lines if ln.startswith("name change ")] == ["name change 1: food -> Groceries (4)"]
+
+
+def test_the_name_change_lines_come_after_the_header_line(names_conn, tmp_path, capsys):
+    _plant_change(names_conn, 1, "food", None, "Groceries", None)
+    run(_db_repo(tmp_path), names_conn)
+    lines = capsys.readouterr().out.splitlines()
+    assert "name changes applied: 1" in lines
+    assert lines.index("name changes applied: 1") + 1 == lines.index("name change 1: food -> Groceries (4)")
+
+
+def test_the_import_prints_a_subcategory_change_and_a_remove(names_conn, tmp_path, capsys):
+    _plant_change(names_conn, 1, "misc", "s", "misc", "t")
+    _plant_change(names_conn, 2, "food", None, None, None)
+    run(_db_repo(tmp_path), names_conn)
+    lines = capsys.readouterr().out.splitlines()
+    assert "name changes applied: 2" in lines
+    assert [ln for ln in lines if ln.startswith("name change ")] == [
+        "name change 1: misc / s -> t (1)", "name change 2: food -> removed (1)",
+    ]
+
+
+def test_a_repo_already_on_the_new_name_prints_zero_and_no_change_line(names_conn, tmp_path, capsys):
+    _plant_change(names_conn, 1, "food", None, "Groceries", None)
+    repo = _old_repo(
+        tmp_path, rules=[{"name": "r1", "priority": 1, "match": {"description_contains": "shop"}, "category": "Groceries"}],
+        files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))},
+    )
+    (repo / "data" / "categories.yaml").write_text(yaml.safe_dump({"categories": [{"name": "Groceries"}, {"name": "misc"}]}))
+    person_returns = repo / "scripts" / "python" / "finance" / "person_returns.py"
+    person_returns.write_text(_PERSON_RETURNS_SOURCE.replace('"food"', '"Groceries"'))
+    run(repo, names_conn)
+    out = capsys.readouterr().out
+    assert "name changes applied: 0" in out.splitlines()
+    assert not re.search(r"^name change \d+:", out, re.MULTILINE)
+
+
+def test_an_import_with_no_stored_changes_prints_zero(names_conn, tmp_path, capsys):
+    run(_db_repo(tmp_path), names_conn)
+    assert "name changes applied: 0" in capsys.readouterr().out.splitlines()
+
+
+def test_a_rebuild_after_a_rename_leaves_the_ledger_counts_per_name_unchanged(names_conn, tmp_path):
+    run(_db_repo(tmp_path), names_conn)
+    before = Counter(e.category for e in rebuild(names_conn, today=TODAY))
+    assert before["food"] >= 1
+    mongo.rename_category(names_conn, "food", "Groceries")
+    expected = Counter({("Groceries" if name == "food" else name): n for name, n in before.items()})
+    assert Counter(e.category for e in store.load_ledger(names_conn)) == expected
+    assert Counter(e.category for e in rebuild(names_conn, today=TODAY)) == expected

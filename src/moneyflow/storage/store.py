@@ -1,13 +1,14 @@
 """One storage API over Postgres and MongoDB: the URL scheme (or the connection type) picks the backend."""
 
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from types import ModuleType
 
 import psycopg
 
 from moneyflow.core.model import Inputs, Ledger, PlanLine
+from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import db, mongo
 from moneyflow.storage.db import Counts, ImportCollision
@@ -92,3 +93,46 @@ def stale_transaction_ids(conn, source_ids: Iterable[str]) -> list[str]:
 def replace_imported(conn, **incoming) -> dict[str, Counts]:
     """The importer's one write: see `db.replace_imported`; the keyword arguments are the same."""
     return _module(conn).replace_imported(conn, **incoming)
+
+
+def _need_mongo(conn) -> None:
+    if not isinstance(conn, mongo.MongoStore):
+        raise NotImplementedError("category edits need MongoDB")
+
+
+def add_category(conn, name: str) -> None:
+    _need_mongo(conn)
+    return mongo.add_category(conn, name)
+
+
+def rename_category(conn, old: str, new: str) -> None:
+    _need_mongo(conn)
+    return mongo.rename_category(conn, old, new)
+
+
+def remove_category(conn, name: str) -> None:
+    _need_mongo(conn)
+    return mongo.remove_category(conn, name)
+
+
+def add_subcategory(conn, category: str, name: str) -> None:
+    _need_mongo(conn)
+    return mongo.add_subcategory(conn, category, name)
+
+
+def rename_subcategory(conn, category: str, old: str, new: str) -> None:
+    _need_mongo(conn)
+    return mongo.rename_subcategory(conn, category, old, new)
+
+
+def remove_subcategory(conn, category: str, name: str) -> None:
+    _need_mongo(conn)
+    return mongo.remove_subcategory(conn, category, name)
+
+
+def load_subcategories(conn) -> tuple[tuple[str, str, datetime], ...]:
+    return _module(conn).load_subcategories(conn)
+
+
+def load_name_changes(conn) -> tuple[NameChange, ...]:
+    return _module(conn).load_name_changes(conn)
