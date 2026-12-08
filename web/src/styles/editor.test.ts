@@ -185,4 +185,8 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
   it('review fix: the open sub row label is weight 500 over the plan-sub rule', () => {
     expectDecls('.card-rows .data-table tr.plan-sub:has(.plan-editor) td:first-child', [['font-weight', '500']]);
   });
+
+  it('review fix: Keep token sits next to the Categories token input', () => {
+    expectDecls('.cat-token > input + button', [['margin-right', 'auto']]);
+  });
 });
