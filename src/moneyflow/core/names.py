@@ -13,8 +13,9 @@ from typing import Literal, NamedTuple
 from moneyflow.core import credit
 from moneyflow.core.kinds import debt
 from moneyflow.core.model import PlanLine, Rule, Ruling
+from moneyflow.core.stages import exclude_late
 
-FIXED_CATEGORIES = frozenset({credit.CATEGORY, debt.CATEGORY})
+FIXED_CATEGORIES = frozenset({credit.CATEGORY, debt.CATEGORY, exclude_late.CATEGORY})
 
 
 @dataclass(frozen=True)

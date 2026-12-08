@@ -210,7 +210,7 @@ _LONG_AGO = datetime(2026, 1, 1)
 
 @pytest.fixture
 def names_conn(mongo_conn):
-    """A MongoDB store whose two MF-18 collections are empty too (the fixture only clears `mongo.COLLECTIONS`)."""
+    """A MongoDB store with every collection empty, the two MF-18 ones included."""
     for name in ("subcategories", "name_changes"):
         mongo_conn.db[name].delete_many({})
     yield mongo_conn

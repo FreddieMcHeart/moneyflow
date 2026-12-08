@@ -683,6 +683,8 @@ def _append_change(
     db: Database, session: ClientSession, category: str, subcategory: str | None, new_category: str | None,
     new_subcategory: str | None,
 ) -> None:
+    # ponytail: one writer assumed (the operator); two concurrent edits can pick the same seq and one fails with a
+    # duplicate _id (500, nothing written by it). Add a retry or a counter document if the app gets more writers.
     top = db.name_changes.find_one({}, sort=[("_id", -1)], session=session)
     seq = (top["_id"] if top else 0) + 1
     db.name_changes.insert_one(
