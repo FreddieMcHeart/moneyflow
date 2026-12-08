@@ -11,9 +11,9 @@ import pytest
 import yaml
 
 from moneyflow.services.rebuild import rebuild
-from moneyflow.storage import db, mongo, store
+from moneyflow.storage import mongo, store
 from tests.core._builders import TODAY
-from tests.store_rows import insert_row, read_rows
+from tests.store_rows import insert_row
 from tools.import_old.__main__ import main, run
 from tools.import_old.read import (
     read_accounts,
@@ -703,11 +703,11 @@ def test_cash_opening_imported_on_cash_account(store_conn, tmp_path):
     assert got["acc1"].cash_opening is None
 
 
-def test_cli_reads_the_url_from_the_environment(conn, db_url, tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("MONEYFLOW_DATABASE_URL", db_url)
+def test_cli_reads_the_url_from_the_environment(mongo_conn, mongo_db_url, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MONEYFLOW_DATABASE_URL", mongo_db_url)
     main(["--old-repo", str(_db_repo(tmp_path))])
     assert "imported attribute rulings: 0" in capsys.readouterr().out
-    assert len(db.load_inputs(conn, today=TODAY).rulings) == 2
+    assert len(store.load_inputs(mongo_conn, today=TODAY).rulings) == 2
 
 
 def test_cli_without_db_and_without_the_variable_exits_with_the_message(tmp_path, monkeypatch, capsys):

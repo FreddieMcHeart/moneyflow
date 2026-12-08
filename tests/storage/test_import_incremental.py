@@ -1,7 +1,7 @@
 """Task 2 (phase 0c): the import writes only what changed, counts per table, operator rows untouched."""
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from moneyflow.core.model import FxRate, PlanLine
@@ -52,29 +52,44 @@ def _write(store_conn, **over):
     return store.replace_imported(store_conn, **_input(**over))
 
 
-def _xmins(conn) -> dict:
+def _snapshot(conn) -> dict:
+    """Every stored document of the imported collections, minus the probe field."""
     return {
-        (t, r["k"]): r["x"]
-        for t, key in _KEYS.items()
-        for r in conn.execute(f"select {key} as k, xmin::text as x from {t}").fetchall()  # type: ignore[arg-type]
+        (t, doc["_id"]): {k: v for k, v in doc.items() if k != "_probe"}
+        for t in _KEYS
+        for doc in conn.db[t].find()
     }
+
+
+def _plant_probe(conn) -> None:
+    """Put a marker on every document. A document that is deleted and re-inserted, or replaced, loses it, even when
+    the new content is identical; a same-value $set does not touch it, because a no-op update writes nothing."""
+    for t in _KEYS:
+        conn.db[t].update_many({}, {"$set": {"_probe": 1}})
+
+
+def _probed(conn, keys=None) -> set:
+    """The (collection, _id) keys whose document still carries the probe."""
+    return {(t, d["_id"]) for t in _KEYS for d in conn.db[t].find({"_probe": 1}) if keys is None or (t, d["_id"]) in keys}
 
 
 def _iud(counts, table):
     return tuple(counts[table][:3])
 
 
-def test_second_import_of_same_input_writes_nothing(conn):
-    first = _write(conn)
+def test_second_import_of_same_input_writes_nothing(mongo_conn):
+    first = _write(mongo_conn)
     assert all(first[t][0] > 0 for t in ("owners", "accounts", "transactions", "rules", "rulings", "categories",
                                          "people", "fx_rates", "plan_lines"))
-    before = _xmins(conn)
-    second = _write(conn)
+    before = _snapshot(mongo_conn)
+    _plant_probe(mongo_conn)
+    second = _write(mongo_conn)
     assert set(second) == set(_KEYS)
     for table, got in second.items():
         assert tuple(got[:3]) == _ZERO, table
         assert got[3] == first[table][0], table
-    assert _xmins(conn) == before  # xmin unchanged on every row: no write happened, not just equal values
+    assert _snapshot(mongo_conn) == before
+    assert _probed(mongo_conn) == set(before)  # every document kept its probe: none was rewritten, even to equal values
 
 
 def test_counts_are_inserted_updated_deleted_unchanged(store_conn):
@@ -104,11 +119,12 @@ def test_removed_import_rule_is_one_delete(store_conn):
     assert all(_iud(got, t) == _ZERO for t in _KEYS if t != "rules")
 
 
-def test_changed_rule_ruling_person_and_fx_rate_are_updates_not_replacements(conn):
-    _write(conn)
-    before = _xmins(conn)
+def test_changed_rule_ruling_person_and_fx_rate_are_updates_not_replacements(mongo_conn):
+    _write(mongo_conn)
+    before = _snapshot(mongo_conn)
+    _plant_probe(mongo_conn)
     got = _write(
-        conn,
+        mongo_conn,
         rules=(_import_rule("r1", description_contains="other"),),
         rulings=(_import_ruling("g1", "t1", "misc"),),
         people=(person("alice", "Alice", "13.00", "n"),),
@@ -116,9 +132,10 @@ def test_changed_rule_ruling_person_and_fx_rate_are_updates_not_replacements(con
     )
     for table in ("rules", "rulings", "people", "fx_rates"):
         assert _iud(got, table) == (0, 1, 0), table
-    after = _xmins(conn)
-    assert {k for k in before if before[k] != after[k]} == {
-        ("rules", "r1"), ("rulings", "g1"), ("people", "alice"), ("fx_rates", "x1")}
+    after = _snapshot(mongo_conn)
+    changed = {("rules", "r1"), ("rulings", "g1"), ("people", "alice"), ("fx_rates", "x1")}
+    assert {k for k in before if before[k] != after[k]} == changed
+    assert _probed(mongo_conn) == set(before)  # changed rows were updated in place, the others not rewritten
 
 
 def test_changed_owner_budget_flag_moves_without_touching_other_rows(store_conn):
@@ -137,25 +154,25 @@ def test_import_removed_person_and_fx_rate_are_deleted(store_conn):
     assert _iud(got, "fx_rates") == (0, 0, 1)
 
 
-def test_operator_rule_ruling_and_category_survive_an_import_that_drops_import_ones(conn):
-    _write(conn)
-    conn.execute(
-        "insert into rules (id, kind, priority, ordinal, match, result, active, created_by)"
-        " select 'oprule', kind, priority, ordinal, match, result, active, 'operator' from rules where id = 'r1'"
-    )
-    conn.execute(
-        "insert into rulings (id, transaction_id, kind, payload, created_by)"
-        " values ('op1', 't1', 'category', '{\"category\": \"misc\", \"subcategory\": null}', 'operator')"
-    )
-    conn.execute("insert into categories (name, created_by) values ('opcat', 'operator')")
-    before = _xmins(conn)
-    got = _write(conn, rules=(), rulings=(), categories=(), plan_lines=())
+def test_operator_rule_ruling_and_category_survive_an_import_that_drops_import_ones(mongo_conn):
+    _write(mongo_conn)
+    oprule = mongo_conn.db.rules.find_one({"_id": "r1"})
+    mongo_conn.db.rules.insert_one({**oprule, "_id": "oprule", "id": "oprule", "created_by": "operator"})
+    insert_row(mongo_conn, "rulings", {
+        "id": "op1", "transaction_id": "t1", "kind": "category",
+        "payload": {"category": "misc", "subcategory": None}, "created_by": "operator",
+        "created_at": datetime(2026, 1, 1)})
+    insert_row(mongo_conn, "categories", {"name": "opcat", "created_by": "operator"})
+    _plant_probe(mongo_conn)
+    before = _snapshot(mongo_conn)
+    got = _write(mongo_conn, rules=(), rulings=(), categories=(), plan_lines=())
     assert _iud(got, "rules") == (0, 0, 1)
     assert _iud(got, "rulings") == (0, 0, 1)
     assert _iud(got, "categories") == (0, 0, 2)
-    after = _xmins(conn)
+    after = _snapshot(mongo_conn)
     for key in (("rules", "oprule"), ("rulings", "op1"), ("categories", "opcat")):
         assert after[key] == before[key]
+    assert {("rules", "oprule"), ("rulings", "op1"), ("categories", "opcat")} <= _probed(mongo_conn)
     assert {k[1] for k in after if k[0] in ("rules", "rulings", "categories")} == {"oprule", "op1", "opcat"}
 
 
