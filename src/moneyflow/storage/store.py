@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from datetime import date, datetime
+from decimal import Decimal
 from types import ModuleType
 
 import psycopg
@@ -64,8 +65,16 @@ def load_category_colours(conn) -> dict[str, str]:
     return _module(conn).load_category_colours(conn)
 
 
+def load_category_names(conn) -> frozenset[str]:
+    return _module(conn).load_category_names(conn)
+
+
 def set_category_colour(conn, name: str, colour: str) -> None:
     return _module(conn).set_category_colour(conn, name, colour)
+
+
+def set_plan_amount(conn, month: str, category: str, subcategory: str, currency: str, amount: Decimal) -> PlanLine:
+    return _module(conn).set_plan_amount(conn, month, category, subcategory, currency, amount)
 
 
 def load_plan_lines(conn) -> tuple[PlanLine, ...]:

@@ -1,10 +1,11 @@
-"""JSON API for the web UI. Every route is a GET except one write, `PUT /api/categories/{name}/colour`; the numbers come from `services.screens`."""
+"""JSON API for the web UI. Every route is a GET except two writes, `PUT /api/categories/{name}/colour` and `PUT /api/plan`; the numbers come from `services.screens`."""
 
 import hmac
 import os
 import re
 from collections.abc import Callable
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
@@ -62,6 +63,61 @@ async def _set_colour(url: str, write_token: str, name: str, request: Request):
     except KeyError:
         return JSONResponse({"detail": "no such category"}, status_code=404)
     return {"category": name, "colour": colour}
+
+
+_PLAN_FIELDS = ("month", "category", "subcategory", "currency", "amount")
+_MONTH = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
+_PLAN_AMOUNT = re.compile(r"[0-9]{1,12}(\.[0-9]{1,2})?")
+
+
+def _refusal(detail: str, status: int = 400) -> JSONResponse:
+    return JSONResponse({"detail": detail}, status_code=status)
+
+
+def _plan_body_refusal(body: object) -> str | None:
+    """The first 400 detail for a plan write body that is malformed, or None; the open-month check comes later."""
+    if not isinstance(body, dict) or not all(isinstance(body.get(f), str) for f in _PLAN_FIELDS):
+        return "body must have month, category, subcategory, currency and amount as strings"
+    if not _MONTH.fullmatch(body["month"]):
+        return "month must be YYYY-MM"
+    if not body["category"].strip():
+        return "category must not be empty"
+    if body["currency"] not in ("UAH", "USD"):
+        return "currency must be UAH or USD"
+    if not _PLAN_AMOUNT.fullmatch(body["amount"]):
+        return "amount must be a number of 0 or more with at most 2 decimals"
+    return None
+
+
+async def _set_plan_amount(url: str, write_token: str, request: Request, today: Callable[[], date]):
+    if not write_token:
+        return _refusal("writes are off: MF_WRITE_TOKEN is not set", 403)
+    scheme, _, given = request.headers.get("authorization", "").partition(" ")
+    if scheme != "Bearer" or not hmac.compare_digest(given.encode(), write_token.encode()):
+        return _refusal("write token missing or wrong", 401)
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    detail = _plan_body_refusal(body)
+    if detail:
+        return _refusal(detail)
+    # ponytail: synchronous store calls inside an async route, as in _set_colour.
+    with store.connect(url) as conn:
+        open_month = screens.meta(conn, today=today()).open_month
+        if open_month is None:
+            return _refusal("no open month", 409)
+        if body["month"] < open_month:
+            return _refusal("only the open month and later can be changed")
+        if body["category"] not in store.load_category_names(conn):
+            return _refusal("category is not in the category list")
+        line = store.set_plan_amount(
+            conn, body["month"], body["category"], body["subcategory"], body["currency"], Decimal(body["amount"])
+        )
+    return {
+        "month": line.budget_month, "category": line.category, "subcategory": line.subcategory,
+        "currency": line.currency, "amount": line.amount,
+    }
 
 
 def create_app(db_url: str | None = None, today: Callable[[], date] = date.today) -> FastAPI:
@@ -125,6 +181,10 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
     @app.put("/api/categories/{name}/colour", response_model=m.ColourOut)
     async def set_colour(name: str, request: Request):
         return await _set_colour(url, write_token, name, request)
+
+    @app.put("/api/plan", response_model=m.PlanLineOut)
+    async def set_plan_amount(request: Request):
+        return await _set_plan_amount(url, write_token, request, today)
 
     _mount_ui(app)
     return app

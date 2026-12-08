@@ -23,7 +23,6 @@ from tools.import_old.read import (
     read_overrides,
     read_owners,
     read_people,
-    read_plan,
     read_raw,
     read_reclassify_rules,
     read_reimbursement_rulings,
@@ -87,14 +86,13 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
         print(f"  {tid}")
     exclude_rules = read_exclude_rules(source / "exclusions.py")
     reclassify_rules = read_reclassify_rules(source)
-    plan_lines = read_plan(Path(old_repo))
     translated = apply_changes(
         store.load_name_changes(conn),
         categories=frozenset(read_categories(data / "categories.yaml")),
         category_colours=read_category_colours(data / "categories.yaml"),
         rules=tuple(read_rules(data / "rules.yaml") + exclude_rules + reclassify_rules),
         rulings=tuple(rulings),
-        plan_lines=plan_lines,
+        plan_lines=None,
     )
     counts = store.replace_imported(
         conn,
@@ -107,7 +105,7 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
         category_colours=translated.category_colours,
         people=read_people(manual),
         fx_rates=read_fx_rates(data / "history" / "usd_rate.csv"),
-        plan_lines=translated.plan_lines,
+        plan_lines=None,
     )
     for table, c in counts.items():
         print(f"{table}: {c.inserted} inserted, {c.updated} updated, {c.deleted} deleted, {c.unchanged} unchanged")
@@ -121,8 +119,7 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
     for kind, group in groups[1:]:
         print(f"imported {kind}: {sum(1 for g in group if g.transaction_id in known)}")
     print(f"imported attribute rulings: {len(attribution)}")
-    if plan_lines is None:
-        print("plan_lines: skipped (no NOTION_TOKEN)")
+    print("plan_lines: kept (the plan lives in the app)")
     return counts
 
 

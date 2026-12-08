@@ -6,6 +6,7 @@ JSON: money as strings, dates as ISO strings. Mock data only.
 
 import dataclasses
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from moneyflow.api.web import create_app
 from moneyflow.services import screens
+from moneyflow.storage import store
 from tests.core._builders import fx_rate
 from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _rates, seed
 
@@ -208,25 +210,33 @@ def test_transactions_category_filter(client):
 # ---------------------------------------------------------------- plan and categories
 
 
+def _plan_cell(month, amount, currency=None, native=None):
+    return {"month": month, "amount": amount, "currency": currency, "native": native}
+
+
 def test_plan_ahead(client):
     body = _get(client, "/api/plan", currency="UAH")
-    cell = {"month": "2026-03", "amount": "310.00"}
-    assert body == {"months": ["2026-03"],
-                    "categories": [{"category": "Food", "cells": [cell],
-                                    "subcategories": [{"subcategory": "Groceries", "cells": [cell]}]}],
-                    "total": [cell], "rate": None}
+    assert body["months"] == ["2026-02", "2026-03"]
+    assert body["open_month"] == "2026-02"
+    assert body["rate"] is None
+    assert body["total"] == [_plan_cell("2026-02", "1260.00"), _plan_cell("2026-03", "310.00")]
+    food = next(c for c in body["categories"] if c["category"] == "Food")
+    assert food["cells"] == [_plan_cell("2026-02", "400.00"), _plan_cell("2026-03", "310.00")]
+    groceries = next(s for s in food["subcategories"] if s["subcategory"] == "Groceries")
+    # one UAH line in 2026-02; a UAH and a USD line in 2026-03, so that cell is not editable
+    assert groceries["cells"] == [_plan_cell("2026-02", "300.00", "UAH", "300.00"), _plan_cell("2026-03", "310.00")]
 
 
 def test_plan_ahead_all_view(client):
     body = _get(client, "/api/plan", currency="ALL")
-    assert body["total"] == [{"month": "2026-03", "amount": "706.00"}]
+    assert body["total"] == [_plan_cell("2026-02", "1680.00"), _plan_cell("2026-03", "706.00")]
     assert body["rate"] == {"day": "2026-02-02", "rate": "99.00"}
 
 
 def test_plan_ahead_all_view_without_a_rate_on_the_first_of_the_month_uses_the_latest_official(db_url, conn):
     seed(conn, rates=tuple(r for r in _rates() if r.date != date(2026, 3, 1)))
     body = _get(_client(db_url), "/api/plan", currency="ALL")
-    assert body["total"] == [{"month": "2026-03", "amount": "706.00"}]  # 310 + 4 x 99
+    assert body["total"][1:] == [_plan_cell("2026-03", "706.00")]  # 310 + 4 x 99
     assert body["rate"] == {"day": "2026-02-02", "rate": "99.00"}
 
 
@@ -335,7 +345,8 @@ def test_the_only_write_route_is_the_colour_put(client):
     assert sorted(r.path for r in gets) == sorted(ALL_ROUTES)
     assert all(set(r.methods) <= {"GET", "HEAD"} for r in gets)
     others = [r for r in api if r not in gets]
-    assert [(r.path, set(r.methods)) for r in others] == [("/api/categories/{name}/colour", {"PUT"})]
+    assert [(r.path, set(r.methods)) for r in others] == [
+        ("/api/categories/{name}/colour", {"PUT"}), ("/api/plan", {"PUT"})]
 
 
 @pytest.mark.parametrize("path", ALL_ROUTES)
@@ -480,3 +491,190 @@ def test_the_token_is_read_when_the_app_is_built(db_url, conn, monkeypatch):
     client = _client(db_url)
     monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", "changed-later")
     assert _put(client).status_code == 200
+
+
+# ---------------------------------------------------------------- the plan write (MF-19/T1, spec 6)
+
+PUT_PLAN = "/api/plan"
+GOOD_PLAN = {"month": "2026-02", "category": "Food", "subcategory": "Groceries", "currency": "UAH", "amount": "350.50"}
+BAD_SHAPE = "body must have month, category, subcategory, currency and amount as strings"
+BAD_MONTH = "month must be YYYY-MM"
+BAD_CATEGORY = "category must not be empty"
+BAD_CURRENCY = "currency must be UAH or USD"
+BAD_AMOUNT = "amount must be a number of 0 or more with at most 2 decimals"
+TOO_EARLY = "only the open month and later can be changed"
+NOT_LISTED = "category is not in the category list"
+
+
+@pytest.fixture
+def plan_writer(db_url, conn, monkeypatch):
+    seed(conn)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    return _client(db_url)
+
+
+_GOOD = object()  # the default body; None means a literal JSON null
+
+
+def _plan_put(client, body=_GOOD, headers=GOOD):
+    if body is None:
+        return client.put(PUT_PLAN, content=b"null", headers={**headers, "content-type": "application/json"})
+    return client.put(PUT_PLAN, json=GOOD_PLAN if body is _GOOD else body, headers=headers)
+
+
+def _with(**changes):
+    return {**GOOD_PLAN, **changes}
+
+
+def _screens(client):
+    return {path: _get(client, path, currency="UAH") for path in ("/api/plan", "/api/cycle", "/api/months")}
+
+
+def _groceries_cells(client, currency="UAH"):
+    plan = _get(client, "/api/plan", currency=currency)
+    food = next(c for c in plan["categories"] if c["category"] == "Food")
+    return plan["months"], {s["subcategory"]: s["cells"] for s in food["subcategories"]}
+
+
+def test_plan_put_writes_the_amount_and_plan_cycle_and_months_carry_it(plan_writer):
+    before = _screens(plan_writer)
+    response = _plan_put(plan_writer)
+    assert (response.status_code, response.json()) == (200, GOOD_PLAN)
+    after = _screens(plan_writer)
+    months, subs = _groceries_cells(plan_writer)
+    assert months[0] == "2026-02"
+    assert subs["Groceries"][0] == {"month": "2026-02", "amount": "350.50", "currency": "UAH", "native": "350.50"}
+    assert after["/api/cycle"]["stats"]["plan"] == "1310.50" != before["/api/cycle"]["stats"]["plan"]
+    assert after["/api/months"]["overview"][0]["plan"] == "1310.50"
+
+
+def test_plan_put_creates_a_line_for_a_month_ahead_and_a_new_currency(plan_writer):
+    body = _with(month="2026-04", category="Transport", subcategory="Bus", currency="USD", amount="7.5")
+    response = _plan_put(plan_writer, body)
+    assert (response.status_code, response.json()) == (200, {**body, "amount": "7.50"})
+    plan = _get(plan_writer, "/api/plan", currency="USD")
+    transport = next(c for c in plan["categories"] if c["category"] == "Transport")
+    assert [(s["subcategory"], s["cells"][-1]) for s in transport["subcategories"]] == [
+        ("Bus", {"month": "2026-04", "amount": "7.50", "currency": "USD", "native": "7.50"})]
+
+
+def test_plan_put_accepts_an_empty_subcategory_and_zero(plan_writer):
+    body = _with(category="Rent", subcategory="", amount="0")
+    response = _plan_put(plan_writer, body)
+    assert (response.status_code, response.json()) == (200, {**body, "amount": "0.00"})
+
+
+@pytest.mark.parametrize("amount", ["0", "0.5", "12", "12.34", "999999999999.99"])
+def test_plan_put_accepts_the_edges_of_the_amount_pattern(plan_writer, amount):
+    response = _plan_put(plan_writer, _with(amount=amount))
+    assert (response.status_code, response.json().get("amount")) == (200, str(Decimal(amount).quantize(Decimal("0.01"))))
+
+
+def test_plan_put_twice_keeps_one_line_for_the_key(plan_writer):
+    _plan_put(plan_writer, _with(amount="1.00"))
+    _plan_put(plan_writer, _with(amount="2.00"))
+    _, subs = _groceries_cells(plan_writer)
+    assert subs["Groceries"][0]["native"] == "2.00"
+
+
+REFUSALS = [
+    ({}, BAD_SHAPE), ([GOOD_PLAN], BAD_SHAPE), ("x", BAD_SHAPE), (5, BAD_SHAPE), (None, BAD_SHAPE),
+    (_with(amount=5), BAD_SHAPE), (_with(month=202602), BAD_SHAPE), (_with(category=None), BAD_SHAPE),
+    (_with(subcategory=None), BAD_SHAPE), (_with(currency=1), BAD_SHAPE),
+    ({k: v for k, v in GOOD_PLAN.items() if k != "subcategory"}, BAD_SHAPE),
+    ({k: v for k, v in GOOD_PLAN.items() if k != "amount"}, BAD_SHAPE),
+    (_with(month="2026-13"), BAD_MONTH), (_with(month="2026-00"), BAD_MONTH), (_with(month="2026-2"), BAD_MONTH),
+    (_with(month="26-02"), BAD_MONTH), (_with(month=" 2026-02"), BAD_MONTH), (_with(month="2026-02-01"), BAD_MONTH),
+    (_with(month=""), BAD_MONTH),
+    (_with(category=""), BAD_CATEGORY), (_with(category="   "), BAD_CATEGORY),
+    (_with(currency="EUR"), BAD_CURRENCY), (_with(currency="uah"), BAD_CURRENCY), (_with(currency=""), BAD_CURRENCY),
+    (_with(amount="-1"), BAD_AMOUNT), (_with(amount="abc"), BAD_AMOUNT), (_with(amount="1.234"), BAD_AMOUNT),
+    (_with(amount=""), BAD_AMOUNT), (_with(amount="1e3"), BAD_AMOUNT), (_with(amount="1,5"), BAD_AMOUNT),
+    (_with(amount="1234567890123"), BAD_AMOUNT), (_with(amount=" 5"), BAD_AMOUNT), (_with(amount="+5"), BAD_AMOUNT),
+    (_with(amount=".5"), BAD_AMOUNT), (_with(amount="5."), BAD_AMOUNT), (_with(amount="NaN"), BAD_AMOUNT),
+    (_with(month="2026-01"), TOO_EARLY), (_with(month="2025-12"), TOO_EARLY),
+    # the order of the checks: the first failing one is the one reported
+    (_with(amount=5, month="bad"), BAD_SHAPE), (_with(month="bad", category=""), BAD_MONTH),
+    (_with(category="", currency="EUR"), BAD_CATEGORY), (_with(currency="EUR", amount="x"), BAD_CURRENCY),
+    (_with(amount="x", month="2026-01"), BAD_AMOUNT),
+    (_with(category="NoSuchCat"), NOT_LISTED),
+    (_with(category="NoSuchCat", month="2026-01"), TOO_EARLY),  # refusal 6 wins over refusal 7
+]
+
+
+@pytest.mark.parametrize(("body", "detail"), REFUSALS)
+def test_plan_put_refuses_with_400_and_writes_nothing(plan_writer, body, detail):
+    before = _screens(plan_writer)
+    response = _plan_put(plan_writer, body)
+    assert (response.status_code, response.json()) == (400, {"detail": detail})
+    assert _screens(plan_writer) == before
+
+
+def test_plan_put_with_an_unknown_category_is_400_on_an_open_month_and_writes_nothing(plan_writer):
+    before = _screens(plan_writer)
+    response = _plan_put(plan_writer, _with(category="NoSuchCat"))
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_LISTED})
+    assert _screens(plan_writer) == before
+
+
+def test_plan_put_for_a_known_category_with_a_new_subcategory_is_200(plan_writer):
+    body = _with(subcategory="BrandNewSub")
+    response = _plan_put(plan_writer, body)
+    assert (response.status_code, response.json()) == (200, body)
+
+
+def test_plan_put_with_an_unknown_category_is_400_on_both_backends(store_conn, store_url, monkeypatch):
+    seed(store_conn)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    client = _client(store_url)
+    before = _screens(client)
+    response = _plan_put(client, _with(category="NoSuchCat"))
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_LISTED})
+    assert _screens(client) == before
+
+
+@pytest.mark.parametrize("token", [None, ""])
+def test_plan_put_is_403_when_the_server_has_no_write_token_GUARD(db_url, conn, monkeypatch, token):
+    """Guard test, not red: the stub already carries the auth lines."""
+    seed(conn)
+    if token is None:
+        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
+    client = _client(db_url)
+    before = _screens(client)
+    for body in (GOOD_PLAN, {}, _with(amount="x")):
+        response = _plan_put(client, body)
+        assert (response.status_code, response.json()) == (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
+    assert _screens(client) == before
+
+
+@pytest.mark.parametrize("headers", [{}, {"authorization": "Basic abc"}, {"authorization": TOKEN},
+                                     {"authorization": "Bearer wrong"}, {"authorization": f"Bearer {TOKEN}x"}])
+def test_plan_put_is_401_without_the_right_bearer_token_even_for_a_bad_body_GUARD(plan_writer, headers):
+    """Guard test, not red: the stub already carries the auth lines."""
+    before = _screens(plan_writer)
+    for body in (GOOD_PLAN, {}, _with(amount="x")):
+        response = _plan_put(plan_writer, body, headers=headers)
+        assert (response.status_code, response.json()) == (401, {"detail": "write token missing or wrong"})
+    assert _screens(plan_writer) == before
+
+
+def test_plan_put_is_409_with_no_open_month_and_writes_nothing(db_url, conn, monkeypatch):
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    client = _client(db_url)
+    response = _plan_put(client)
+    assert (response.status_code, response.json()) == (409, {"detail": "no open month"})
+    assert store.load_plan_lines(conn) == ()
+
+
+@pytest.mark.parametrize(("body", "detail"), [
+    (_with(amount="abc"), BAD_AMOUNT), (_with(amount="-1", month="2026-01"), BAD_AMOUNT),
+    (_with(month="bad"), BAD_MONTH), (_with(currency="EUR"), BAD_CURRENCY), (_with(category=""), BAD_CATEGORY),
+    ({}, BAD_SHAPE)])
+def test_plan_put_with_no_open_month_still_answers_400_for_a_body_that_fails_before_the_open_month_check(
+        db_url, conn, monkeypatch, body, detail):
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    response = _plan_put(_client(db_url), body)
+    assert (response.status_code, response.json()) == (400, {"detail": detail})
+    assert store.load_plan_lines(conn) == ()

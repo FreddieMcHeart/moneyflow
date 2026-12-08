@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from bson.decimal128 import Decimal128
-from pymongo import ASCENDING, MongoClient
+from pymongo import ASCENDING, MongoClient, ReturnDocument
 from pymongo.client_session import ClientSession
 from pymongo.database import Database
 from pymongo.uri_parser import parse_uri
@@ -278,6 +278,11 @@ def _read_rows(store: MongoStore, collection: str, session: ClientSession) -> li
 def load_category_colours(store: MongoStore) -> dict[str, str]:
     """Every stored category that has a colour, name -> colour (as `db.load_category_colours`)."""
     return {d["_id"]: d["colour"] for d in store.db.categories.find({"colour": {"$ne": None}})}
+
+
+def load_category_names(store: MongoStore) -> frozenset[str]:
+    """Every stored category name, with or without a colour (as `db.load_category_names`)."""
+    return frozenset(d["_id"] for d in store.db.categories.find({}, {"_id": 1}))
 
 
 def load_plan_lines(store: MongoStore) -> tuple[PlanLine, ...]:
@@ -599,6 +604,25 @@ def find_transactions(
         for entry in sorted(entries.get(fact["id"], [None]), key=lambda e: e["part"] if e else 0)
     ]
     return rows[:limit]
+
+
+def set_plan_amount(
+    store: MongoStore, month: str, category: str, subcategory: str, currency: str, amount: Decimal
+) -> PlanLine:
+    """Upsert one plan line by its key; an existing line keeps its id and handed_over, and becomes source "app"."""
+    line_id = f"{month}|{category}|{subcategory}|{currency}"
+    key = {"budget_month": month, "category": category, "subcategory": subcategory, "currency": currency}
+    doc = store.db.plan_lines.find_one_and_update(
+        key,
+        {"$set": {"amount": _money(amount), "source": "app"},
+         "$setOnInsert": {"_id": line_id, "id": line_id, "handed_over": False}},
+        upsert=True, return_document=ReturnDocument.AFTER,
+    )
+    r = _from_document("plan_lines", doc)
+    return PlanLine(
+        r["id"], r["budget_month"], r["category"], r["subcategory"], r["currency"], r["amount"], r["source"],
+        r["handed_over"],
+    )
 
 
 def set_category_colour(store: MongoStore, name: str, colour: str) -> None:
