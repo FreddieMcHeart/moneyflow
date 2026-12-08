@@ -583,6 +583,7 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     renderEdit();
     await region();
     const readsBefore = reads(fetchFn).length;
+    const metaBefore = metaCalls(fetchFn).length;
     const row = await rowOf('Home & utilities');
     await userEvent.click(firstOf(row, 'Rename'));
     const input = within(row).getByDisplayValue('Home & utilities');
@@ -596,7 +597,7 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
     expect(JSON.parse(String(init?.body))).toEqual({ name: 'Housing' });
     await waitFor(() => expect(reads(fetchFn).length).toBeGreaterThan(readsBefore));
-    await waitFor(() => expect(metaCalls(fetchFn).length).toBeGreaterThan(1));
+    await waitFor(() => expect(metaCalls(fetchFn).length).toBeGreaterThan(metaBefore));
   });
 
   it('Save in a subcategory rename sends PATCH to the subcategory path with the new name', async () => {
