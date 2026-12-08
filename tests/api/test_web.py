@@ -917,11 +917,3 @@ def test_a_category_write_is_401_without_the_right_bearer_token(editor, verb, pa
     assert _state(editor) == before
 
 
-# --- Postgres cannot hold these edits (Fork 4)
-
-
-def test_a_category_write_on_a_postgres_url_is_501(db_url, conn, monkeypatch):
-    seed(conn)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
-    response = _post(_client(db_url), CAT, {"name": "Garden"})
-    assert (response.status_code, response.json()) == (501, {"detail": "category edits need MongoDB"})

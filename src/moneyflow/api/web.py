@@ -130,9 +130,7 @@ _NAME_REFUSALS: dict[type[Exception], int] = {
 
 
 def _name_refusal(exc: Exception) -> JSONResponse:
-    """The JSON answer for an error from the name edits: 400, 404 or 409, and 501 on a store that cannot edit."""
-    if isinstance(exc, NotImplementedError):
-        return _refusal("category edits need MongoDB", 501)
+    """The JSON answer for an error from the name edits: 400, 404 or 409."""
     if isinstance(exc, names.NoSuchName):
         return _refusal(f"no such {exc.kind}", 404)
     return _refusal(getattr(exc, "detail", None) or str(exc), _NAME_REFUSALS[type(exc)])
@@ -155,7 +153,7 @@ async def _edit(url: str, token: str, request: Request, run: Callable[..., dict]
         # ponytail: synchronous store calls inside an async route, as in _set_colour.
         with store.connect(url) as conn:
             return JSONResponse(run(conn, new), status_code=ok)
-    except (*_NAME_REFUSALS, names.NoSuchName, NotImplementedError) as exc:
+    except (*_NAME_REFUSALS, names.NoSuchName) as exc:
         return _name_refusal(exc)
 
 
