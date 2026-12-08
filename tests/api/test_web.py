@@ -331,18 +331,23 @@ def test_unknown_api_path_is_a_json_404(client):
 # ---------------------------------------------------------------- AC7: nothing changes data
 
 
-def test_the_only_write_route_is_the_colour_put(client):
+def test_the_write_routes_are_the_category_edits(client):
     app = client.app
     api = [r for r in app.routes if getattr(r, "path", "").startswith("/api")]
     gets = [r for r in api if set(r.methods) & {"GET", "HEAD"}]
     assert sorted(r.path for r in gets) == sorted(ALL_ROUTES)
     assert all(set(r.methods) <= {"GET", "HEAD"} for r in gets)
     others = [r for r in api if r not in gets]
-    assert [(r.path, set(r.methods)) for r in others] == [
-        ("/api/categories/{name}/colour", {"PUT"}), ("/api/plan", {"PUT"})]
+    assert sorted((r.path, sorted(r.methods)) for r in others) == sorted([
+        ("/api/categories/{name}/colour", ["PUT"]), ("/api/plan", ["PUT"]),
+        ("/api/categories", ["POST"]),
+        ("/api/categories/{name}", ["PATCH"]), ("/api/categories/{name}", ["DELETE"]),
+        ("/api/categories/{name}/subcategories", ["POST"]),
+        ("/api/categories/{name}/subcategories/{sub}", ["PATCH"]),
+        ("/api/categories/{name}/subcategories/{sub}", ["DELETE"])])
 
 
-@pytest.mark.parametrize("path", ALL_ROUTES)
+@pytest.mark.parametrize("path", [r for r in ALL_ROUTES if r != "/api/categories"])
 def test_post_to_an_api_route_is_405(client, path):
     assert _get(client, path)
     assert client.post(path).status_code == 405
@@ -671,3 +676,252 @@ def test_plan_put_with_no_open_month_still_answers_400_for_a_body_that_fails_bef
     response = _plan_put(_client(mongo_db_url), body)
     assert (response.status_code, response.json()) == (400, {"detail": detail})
     assert store.load_plan_lines(mongo_conn) == ()
+
+
+# ---------------------------------------------------------------- category edits (MF-18/T2, spec 7.2)
+
+import tests.services.test_screens as _seeds  # noqa: E402
+from datetime import UTC, datetime  # noqa: E402
+
+BAD_NAME = {"detail": "name must be 1-60 characters, without / or |"}
+CAT = "/api/categories"
+SUB = "/api/categories/Food/subcategories"
+
+
+@pytest.fixture
+def editor(mongo_db_url, mongo_conn, monkeypatch):
+    """Seeded Mongo store plus an unused category (Spare) and the two named in code, with a write token."""
+    monkeypatch.setattr(_seeds, "CATEGORIES", CATEGORIES + ("Credit", "Debts", "Spare"))
+    seed(mongo_conn)
+    _declare(mongo_conn, "Food", "Pool")
+    _declare(mongo_conn, "Debts", "Ann")
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    return _client(mongo_db_url)
+
+
+def _declare(mongo_conn, category, name):
+    mongo_conn.db["subcategories"].insert_one(
+        {"_id": f"{category}|{name}", "category": category, "name": name,
+         "created_at": datetime.now(UTC).replace(tzinfo=None)})
+
+
+def _state(client):
+    return _get(client, CAT), _get(client, "/api/meta")
+
+
+def _subs_of(client, category):
+    return next(c["subcategories"] for c in _get(client, CAT)["categories"] if c["category"] == category)
+
+
+def _post(client, path, body, headers=GOOD):
+    return client.post(path, json=body, headers=headers)
+
+
+def _patch(client, path, body, headers=GOOD):
+    return client.patch(path, json=body, headers=headers)
+
+
+def _delete(client, path, headers=GOOD):
+    return client.delete(path, headers=headers)
+
+
+def _refused(client, response, status, detail):
+    before = _state(client)
+    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    assert _state(client) == before
+
+
+# --- POST /api/categories
+
+
+def test_post_category_is_201_and_categories_and_meta_show_it(editor):
+    response = _post(editor, CAT, {"name": "  Garden "})
+    assert (response.status_code, response.json()) == (201, {"category": "Garden"})
+    assert "Garden" in [c["category"] for c in _get(editor, CAT)["categories"]]
+    assert "Garden" in _get(editor, "/api/meta")["categories"]
+
+
+@pytest.mark.parametrize("body", [{"name": ""}, {"name": "   "}, {"name": "a/b"}, {"name": "a|b"}, {"name": "x" * 61},
+                                  {"name": "a\nb"}, {}, {"name": 5}, {"name": None}, ["Garden"]])
+def test_post_category_is_400_for_a_bad_name_and_changes_nothing(editor, body):
+    _refused(editor, _post(editor, CAT, body), 400, BAD_NAME["detail"])
+
+
+def test_post_category_accepts_60_characters(editor):
+    assert _post(editor, CAT, {"name": "x" * 60}).status_code == 201
+
+
+def test_post_category_is_409_for_an_existing_name_and_changes_nothing(editor):
+    _refused(editor, _post(editor, CAT, {"name": "Food"}), 409, "already exists")
+
+
+# --- PATCH /api/categories/{name}
+
+
+def test_patch_category_is_200_and_categories_and_meta_show_the_new_name(editor):
+    response = _patch(editor, CAT + "/Rent", {"name": "Housing costs"})
+    assert (response.status_code, response.json()) == (200, {"category": "Housing costs"})
+    names = [c["category"] for c in _get(editor, CAT)["categories"]]
+    assert "Housing costs" in names and "Rent" not in names
+    meta = _get(editor, "/api/meta")["categories"]
+    assert "Housing costs" in meta and "Rent" not in meta
+
+
+@pytest.mark.parametrize("body", [{"name": ""}, {"name": "a/b"}, {"name": "a|b"}, {}, {"name": 5}])
+def test_patch_category_is_400_for_a_bad_name_and_changes_nothing(editor, body):
+    _refused(editor, _patch(editor, CAT + "/Rent", body), 400, BAD_NAME["detail"])
+
+
+def test_patch_category_is_404_for_an_unknown_category(editor):
+    _refused(editor, _patch(editor, CAT + "/Ghost", {"name": "Other"}), 404, "no such category")
+
+
+@pytest.mark.parametrize("new", ["Food", "Rent"])
+def test_patch_category_is_409_for_an_existing_name_the_same_one_included(editor, new):
+    _refused(editor, _patch(editor, CAT + "/Rent", {"name": new}), 409, "already exists")
+
+
+@pytest.mark.parametrize("fixed", ["Credit", "Debts"])
+def test_patch_category_is_409_for_a_category_named_in_code(editor, fixed):
+    _refused(editor, _patch(editor, f"{CAT}/{fixed}", {"name": "Other"}), 409, "named in code")
+
+
+# --- DELETE /api/categories/{name}
+
+
+def test_delete_category_is_200_and_categories_and_meta_drop_it(editor):
+    response = _delete(editor, CAT + "/Spare")
+    assert (response.status_code, response.json()) == (200, {"removed": "Spare"})
+    assert "Spare" not in [c["category"] for c in _get(editor, CAT)["categories"]]
+    assert "Spare" not in _get(editor, "/api/meta")["categories"]
+
+
+def test_delete_category_is_404_for_an_unknown_category(editor):
+    _refused(editor, _delete(editor, CAT + "/Ghost"), 404, "no such category")
+
+
+@pytest.mark.parametrize("fixed", ["Credit", "Debts"])
+def test_delete_category_is_409_for_a_category_named_in_code(editor, fixed):
+    _refused(editor, _delete(editor, f"{CAT}/{fixed}"), 409, "named in code")
+
+
+def test_delete_category_is_409_naming_what_still_uses_it(editor):
+    _refused(editor, _delete(editor, CAT + "/Rent"), 409, "used by: 2 ledger rows, 2 plan lines")
+
+
+# --- POST /api/categories/{name}/subcategories
+
+
+def test_post_subcategory_is_201_and_the_categories_screen_shows_it_at_once(editor):
+    response = _post(editor, SUB, {"name": "Bakery"})
+    assert (response.status_code, response.json()) == (201, {"category": "Food", "subcategory": "Bakery"})
+    assert "Bakery" in _subs_of(editor, "Food")
+
+
+@pytest.mark.parametrize("body", [{"name": ""}, {"name": "a/b"}, {"name": "a|b"}, {"name": "x" * 61}, {}, {"name": 5}])
+def test_post_subcategory_is_400_for_a_bad_name_and_changes_nothing(editor, body):
+    _refused(editor, _post(editor, SUB, body), 400, BAD_NAME["detail"])
+
+
+def test_post_subcategory_is_404_for_an_unknown_category(editor):
+    _refused(editor, _post(editor, CAT + "/Ghost/subcategories", {"name": "Bakery"}), 404, "no such category")
+
+
+@pytest.mark.parametrize("existing", ["Cafe", "Pool"])
+def test_post_subcategory_is_409_for_a_used_or_declared_name(editor, existing):
+    _refused(editor, _post(editor, SUB, {"name": existing}), 409, "already exists")
+
+
+def test_post_subcategory_is_409_under_debts_because_a_subcategory_there_is_a_person(editor):
+    _refused(editor, _post(editor, CAT + "/Debts/subcategories", {"name": "Bob"}), 409,
+             "a debt subcategory is a person: change debt_people in manual.yaml")
+
+
+# --- PATCH /api/categories/{name}/subcategories/{sub}
+
+
+def test_patch_subcategory_is_200_and_the_categories_screen_shows_the_new_name(editor):
+    response = _patch(editor, SUB + "/Cafe", {"name": "Coffee"})
+    assert (response.status_code, response.json()) == (200, {"category": "Food", "subcategory": "Coffee"})
+    subs = _subs_of(editor, "Food")
+    assert "Coffee" in subs and "Cafe" not in subs
+
+
+@pytest.mark.parametrize("body", [{"name": ""}, {"name": "a/b"}, {"name": "a|b"}, {}, {"name": 5}])
+def test_patch_subcategory_is_400_for_a_bad_name_and_changes_nothing(editor, body):
+    _refused(editor, _patch(editor, SUB + "/Cafe", body), 400, BAD_NAME["detail"])
+
+
+def test_patch_subcategory_is_404_for_an_unknown_subcategory(editor):
+    _refused(editor, _patch(editor, SUB + "/Ghost", {"name": "Other"}), 404, "no such subcategory")
+
+
+@pytest.mark.parametrize("new", ["Groceries", "Cafe", "Pool"])
+def test_patch_subcategory_is_409_for_an_existing_name_the_same_one_included(editor, new):
+    _refused(editor, _patch(editor, SUB + "/Cafe", {"name": new}), 409, "already exists")
+
+
+def test_patch_subcategory_is_409_under_debts_because_a_subcategory_there_is_a_person(editor):
+    _refused(editor, _patch(editor, CAT + "/Debts/subcategories/Ann", {"name": "Bob"}), 409,
+             "a debt subcategory is a person: change debt_people in manual.yaml")
+
+
+# --- DELETE /api/categories/{name}/subcategories/{sub}
+
+
+def test_delete_subcategory_is_200_and_the_categories_screen_drops_it(editor):
+    assert "Pool" in _subs_of(editor, "Food")
+    response = _delete(editor, SUB + "/Pool")
+    assert (response.status_code, response.json()) == (200, {"removed": "Pool"})
+    assert "Pool" not in _subs_of(editor, "Food")
+
+
+def test_delete_subcategory_is_404_for_an_unknown_subcategory(editor):
+    _refused(editor, _delete(editor, SUB + "/Ghost"), 404, "no such subcategory")
+
+
+def test_delete_subcategory_is_409_under_debts_because_a_subcategory_there_is_a_person(editor):
+    _refused(editor, _delete(editor, CAT + "/Debts/subcategories/Ann"), 409,
+             "a debt subcategory is a person: change debt_people in manual.yaml")
+
+
+def test_delete_subcategory_is_409_naming_what_still_uses_it(editor):
+    response = _delete(editor, SUB + "/Groceries")
+    before = _state(editor)
+    assert response.status_code == 409
+    assert response.json()["detail"].startswith("used by: ") and "ledger rows" in response.json()["detail"]
+    assert _state(editor) == before
+
+
+# --- the write token on every verb (MF-17 §6.3: 403, then 401)
+
+WRITES = [("post", CAT, {"name": "Garden"}), ("patch", CAT + "/Rent", {"name": "Other"}), ("delete", CAT + "/Spare", None)]
+
+
+@pytest.mark.parametrize("verb, path, body", WRITES)
+def test_a_category_write_is_403_when_the_server_has_no_write_token(editor, mongo_db_url, monkeypatch, verb, path, body):
+    monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
+    client = _client(mongo_db_url)
+    before = _state(client)
+    response = client.request(verb.upper(), path, json=body, headers=GOOD)
+    assert (response.status_code, response.json()) == (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
+    assert _state(client) == before
+
+
+@pytest.mark.parametrize("headers", [{}, {"authorization": "Bearer wrong"}])
+@pytest.mark.parametrize("verb, path, body", WRITES)
+def test_a_category_write_is_401_without_the_right_bearer_token(editor, verb, path, body, headers):
+    before = _state(editor)
+    response = editor.request(verb.upper(), path, json=body, headers=headers)
+    assert (response.status_code, response.json()) == (401, {"detail": "write token missing or wrong"})
+    assert _state(editor) == before
+
+
+# --- Postgres cannot hold these edits (Fork 4)
+
+
+def test_a_category_write_on_a_postgres_url_is_501(db_url, conn, monkeypatch):
+    seed(conn)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    response = _post(_client(db_url), CAT, {"name": "Garden"})
+    assert (response.status_code, response.json()) == (501, {"detail": "category edits need MongoDB"})

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions, putCategoryColour, resetMockColours } from './api'
-import type { MonthsScreen, TransactionsScreen } from './api'
+import { ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions, putCategoryColour, putPlanAmount, resetMockColours, resetMockPlan } from './api'
+import type { MonthsScreen, PlanScreen, TransactionsScreen } from './api'
 import cycleAll from './mocks/cycle.ALL.json'
 import cycleUah from './mocks/cycle.json'
 import cycleUsd from './mocks/cycle.USD.json'
@@ -27,7 +27,10 @@ function calledUrl(fetchMock: ReturnType<typeof stubFetch>): URL {
   return new URL(String(first[0]), 'http://localhost')
 }
 
-beforeEach(() => resetMockColours())
+beforeEach(() => {
+  resetMockColours()
+  resetMockPlan()
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -294,5 +297,95 @@ describe('putCategoryColour', () => {
     resetMockColours()
     const m = await getMeta()
     expect(m.category_colours.Food).toBe(meta.category_colours.Food)
+  })
+})
+
+describe('putPlanAmount', () => {
+  const LINE = { month: '2099-03', category: 'Food', subcategory: 'Groceries', currency: 'UAH', amount: '1234.50' }
+
+  it('sends PUT /api/plan with the bearer header and the JSON body', async () => {
+    const fetchMock = stubFetch({ ok: true, status: 200, json: async () => LINE })
+    await putPlanAmount(LINE, 'tok-1').catch(() => undefined)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/plan')
+    expect(init.method).toBe('PUT')
+    const headers = init.headers as Record<string, string>
+    expect(headers['content-type']).toBe('application/json')
+    expect(headers.authorization).toBe('Bearer tok-1')
+    expect(JSON.parse(String(init.body))).toEqual(LINE)
+  })
+
+  it('resolves with the parsed body on 2xx', async () => {
+    stubFetch({ ok: true, status: 200, json: async () => LINE })
+    await expect(putPlanAmount(LINE, 'tok-1')).resolves.toEqual(LINE)
+  })
+
+  it.each([
+    [400, 'amount must be a positive number'],
+    [401, 'write token missing or wrong'],
+  ])('throws ApiError with status %i and the detail string', async (status, detail) => {
+    stubFetch({ ok: false, status, statusText: 'x', json: async () => ({ detail }) })
+    const err = await putPlanAmount(LINE, 't').then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).status).toBe(status)
+    expect((err as ApiError).detail).toBe(detail)
+  })
+
+  describe('in mock mode', () => {
+    const cell = (p: PlanScreen, cat: string, sub: string, month: string) =>
+      p.categories.find((c) => c.category === cat)!.subcategories.find((s) => s.subcategory === sub)!.cells.find((x) => x.month === month)!
+    const catCell = (p: PlanScreen, cat: string, month: string) =>
+      p.categories.find((c) => c.category === cat)!.cells.find((x) => x.month === month)!
+    const totCell = (p: PlanScreen, month: string) => p.total.find((x) => x.month === month)!
+
+    it('sends no fetch and getPlan shows the new native and amount on that cell', async () => {
+      vi.stubEnv('VITE_MOCK', '1')
+      const fetchMock = stubFetch(okResponse({}))
+      await putPlanAmount(LINE, 'tok-1').catch(() => undefined)
+      expect(fetchMock).not.toHaveBeenCalled()
+      const p = await getPlan('UAH')
+      expect(cell(p, 'Food', 'Groceries', '2099-03').native).toBe('1234.50')
+      expect(cell(p, 'Food', 'Groceries', '2099-03').amount).toBe('1234.50')
+    })
+
+    it('adds the difference to that month category and Total, and leaves other months alone', async () => {
+      vi.stubEnv('VITE_MOCK', '1')
+      const before = await getPlan('UAH')
+      await putPlanAmount(LINE, 'tok-1').catch(() => undefined)
+      const after = await getPlan('UAH')
+      const diff = Number(LINE.amount) - Number(cell(before, 'Food', 'Groceries', '2099-03').amount)
+      expect(diff).not.toBe(0) // positive control: the write changes something
+      expect(Number(cell(after, 'Food', 'Groceries', '2099-03').amount)).toBe(Number(LINE.amount))
+      expect(Number(catCell(after, 'Food', '2099-03').amount)).toBeCloseTo(Number(catCell(before, 'Food', '2099-03').amount) + diff, 2)
+      expect(Number(totCell(after, '2099-03').amount)).toBeCloseTo(Number(totCell(before, '2099-03').amount) + diff, 2)
+      expect(catCell(after, 'Food', '2099-04').amount).toBe(catCell(before, 'Food', '2099-04').amount)
+      expect(totCell(after, '2099-04').amount).toBe(totCell(before, '2099-04').amount)
+    })
+
+    it('does the same in the ALL mock', async () => {
+      vi.stubEnv('VITE_MOCK', '1')
+      const before = await getPlan('ALL')
+      await putPlanAmount(LINE, 'tok-1').catch(() => undefined)
+      const after = await getPlan('ALL')
+      expect(cell(after, 'Food', 'Groceries', '2099-03').native).toBe('1234.50')
+      const diff = Number(LINE.amount) - Number(cell(before, 'Food', 'Groceries', '2099-03').amount)
+      expect(Number(totCell(after, '2099-03').amount)).toBeCloseTo(Number(totCell(before, '2099-03').amount) + diff, 2)
+    })
+
+    it('resetMockPlan restores the mock file values', async () => {
+      vi.stubEnv('VITE_MOCK', '1')
+      const before = await getPlan('UAH')
+      await putPlanAmount(LINE, 'tok-1').catch(() => undefined)
+      const changed = await getPlan('UAH')
+      expect(cell(changed, 'Food', 'Groceries', '2099-03').native).toBe('1234.50') // positive control
+      resetMockPlan()
+      const after = await getPlan('UAH')
+      expect(cell(after, 'Food', 'Groceries', '2099-03').native).toBe(cell(before, 'Food', 'Groceries', '2099-03').native)
+      expect(totCell(after, '2099-03').amount).toBe(totCell(before, '2099-03').amount)
+    })
   })
 })

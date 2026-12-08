@@ -1,27 +1,145 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState, type CSSProperties } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { getPlan, type PlanScreen as PlanData } from '../api';
+import { ApiError, getPlan, putPlanAmount, type PlanScreen as PlanData } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { type View } from '../format';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
+import { clearWriteToken, getWriteToken } from '../writeToken';
 import { planText } from './cyclePanels';
 
-type Cell = { month: string; amount: string };
+type Cell = { month: string; amount: string; currency?: string | null; native?: string | null };
+type Target = { category: string; subcategory: string | null; openMonth: string };
+
+const NO_TOKEN = 'Enter the write token on the Categories page to save';
+
+function EditableCell({ cell, target, view }: { cell: Cell & { currency: string }; target: Target; view: View }) {
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [token, setToken] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+
+  useEffect(() => {
+    if (!editing && restoreFocus.current) {
+      restoreFocus.current = false;
+      buttonRef.current?.focus();
+    }
+  }, [editing]);
+
+  const open = () => {
+    setDraft(cell.native ?? '');
+    setToken(getWriteToken());
+    setError(null);
+    setEditing(true);
+  };
+  const close = () => {
+    restoreFocus.current = true;
+    setEditing(false);
+    setError(null);
+  };
+  const save = async () => {
+    const current = getWriteToken();
+    if (!current || pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      await putPlanAmount(
+        {
+          month: cell.month,
+          category: target.category,
+          subcategory: target.subcategory ?? '',
+          currency: cell.currency,
+          amount: draft.trim().replace(',', '.'),
+        },
+        current,
+      );
+      restoreFocus.current = true;
+      setEditing(false);
+      void Promise.all(['plan', 'cycle', 'months'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        clearWriteToken();
+        setToken(null);
+      }
+      setError(e instanceof Error ? e.message : 'Save failed');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        className="plan-amount"
+        ref={buttonRef}
+        aria-label={`Edit ${target.subcategory ?? 'No subcategory'}, ${cell.month}`}
+        onClick={open}
+      >
+        {planText(cell.amount, view)}
+      </button>
+    );
+  }
+  return (
+    <div
+      className="plan-editor"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') close();
+      }}
+    >
+      <div className="plan-editor-row">
+        <input
+          type="text"
+          inputMode="decimal"
+          aria-label={`Amount for ${target.subcategory ?? 'No subcategory'}, ${cell.month}`}
+          value={draft}
+          autoFocus
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void save();
+            }
+          }}
+        />
+        <span className="plan-editor-cur">{cell.currency}</span>
+      </div>
+      <div className="plan-editor-row">
+        <button type="button" disabled={!token || pending} onClick={() => void save()}>
+          Save
+        </button>
+        <button type="button" onClick={close}>
+          Cancel
+        </button>
+      </div>
+      {!token ? <div className="plan-editor-note">{NO_TOKEN}</div> : null}
+      {error ? (
+        <div className="plan-editor-note plan-editor-error" role="alert">
+          {error}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function parseView(raw: string | null): View {
   return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
 }
 
-function Cells({ months, cells, view }: { months: string[]; cells: Cell[]; view: View }) {
+function Cells({ months, cells, view, target }: { months: string[]; cells: Cell[]; view: View; target?: Target }) {
   return (
     <>
       {months.map((m) => {
         const c = cells.find((x) => x.month === m);
+        const editable = c && target && c.currency != null && m >= target.openMonth;
         return (
           <td key={m} className="num">
-            {c ? planText(c.amount, view) : '—'}
+            {c && editable ? <EditableCell cell={{ ...c, currency: c.currency as string }} target={target} view={view} /> : c ? planText(c.amount, view) : '—'}
           </td>
         );
       })}
@@ -29,7 +147,7 @@ function Cells({ months, cells, view }: { months: string[]; cells: Cell[]; view:
   );
 }
 
-function CategoryRows({ cat, months, view }: { cat: PlanData['categories'][number]; months: string[]; view: View }) {
+function CategoryRows({ cat, months, view, openMonth }: { cat: PlanData['categories'][number]; months: string[]; view: View; openMonth: string | null }) {
   const [open, setOpen] = useState(false);
   const colour = useCategoryColour()(cat.category);
   return (
@@ -50,7 +168,12 @@ function CategoryRows({ cat, months, view }: { cat: PlanData['categories'][numbe
                 <span className="cat-dot" aria-hidden="true" style={{ '--cat': colour } as CSSProperties} />
                 {s.subcategory ?? 'No subcategory'}
               </td>
-              <Cells months={months} cells={s.cells} view={view} />
+              <Cells
+                months={months}
+                cells={s.cells}
+                view={view}
+                target={openMonth ? { category: cat.category, subcategory: s.subcategory, openMonth } : undefined}
+              />
             </tr>
           ))
         : null}
@@ -84,7 +207,7 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
           </thead>
           <tbody>
             {data.categories.map((c) => (
-              <CategoryRows key={c.category} cat={c} months={data.months} view={view} />
+              <CategoryRows key={c.category} cat={c} months={data.months} view={view} openMonth={data.open_month} />
             ))}
             <tr className="plan-total">
               <td>Total</td>
