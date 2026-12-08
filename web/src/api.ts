@@ -144,31 +144,124 @@ export async function putCategoryColour(name: string, colour: string, token: str
   return (await res.json()) as { category: string; colour: string }
 }
 
-// MF-18/T3 RED stubs: the bodies do nothing yet.
+async function send<T>(path: string, method: string, token: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+  if (body !== undefined) headers['content-type'] = 'application/json'
+  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  if (!res.ok) return throwApiError(res)
+  return (await res.json()) as T
+}
+
+const enc = encodeURIComponent
+const catPath = (category: string): string => `/api/categories/${enc(category)}`
+const subPath = (category: string, sub: string): string => `${catPath(category)}/subcategories/${enc(sub)}`
+
+let mockCats: CatEntry[] | null = null
+
+export function resetMockCategories(): void {
+  mockCats = null
+}
+
+async function mockBase(): Promise<CatEntry[]> {
+  return (await import('./mocks/categories.json')).default.categories as unknown as CatEntry[]
+}
+
+async function mockEdit<T>(change: (cats: CatEntry[], base: CatEntry[]) => T): Promise<T> {
+  const base = await mockBase()
+  if (mockCats === null) mockCats = structuredClone(base)
+  return change(mockCats, base)
+}
+
+function mockName(name: string): void {
+  if (name.length < 1 || name.length > 60 || /[/|]/.test(name)) {
+    throw new ApiError(400, 'name must be 1-60 characters, without / or |')
+  }
+}
+
+function mockCategory(cats: CatEntry[], name: string): CatEntry {
+  const found = cats.find((c) => c.category === name)
+  if (!found) throw new ApiError(404, 'no such category')
+  return found
+}
+
+function mockNewSub(entry: CatEntry, name: string): void {
+  mockName(name)
+  if (entry.subcategories.includes(name)) throw new ApiError(409, 'already exists')
+}
+
+const mockUsed = (): ApiError => new ApiError(409, 'used by: mock data')
+
+const mockAddCategory = (name: string) =>
+  mockEdit((cats) => {
+    mockName(name)
+    if (cats.some((c) => c.category === name)) throw new ApiError(409, 'already exists')
+    cats.push({ category: name, subcategories: [] })
+    return { category: name }
+  })
+
+const mockRenameCategory = (name: string, newName: string) =>
+  mockEdit((cats) => {
+    const entry = mockCategory(cats, name)
+    mockName(newName)
+    if (newName !== name && cats.some((c) => c.category === newName)) throw new ApiError(409, 'already exists')
+    entry.category = newName
+    return { category: newName }
+  })
+
+const mockRemoveCategory = (name: string) =>
+  mockEdit((cats, base) => {
+    const entry = mockCategory(cats, name)
+    if (base.some((c) => c.category === name)) throw mockUsed()
+    cats.splice(cats.indexOf(entry), 1)
+    return { removed: name }
+  })
+
+const mockAddSub = (category: string, name: string) =>
+  mockEdit((cats) => {
+    const entry = mockCategory(cats, category)
+    mockNewSub(entry, name)
+    entry.subcategories.push(name)
+    return { category, subcategory: name }
+  })
+
+const mockRenameSub = (category: string, sub: string, newName: string) =>
+  mockEdit((cats) => {
+    const entry = mockCategory(cats, category)
+    const at = entry.subcategories.indexOf(sub)
+    if (at < 0) throw new ApiError(404, 'no such subcategory')
+    if (newName !== sub) mockNewSub(entry, newName)
+    entry.subcategories[at] = newName
+    return { category, subcategory: newName }
+  })
+
+const mockRemoveSub = (category: string, sub: string) =>
+  mockEdit((cats, base) => {
+    const entry = mockCategory(cats, category)
+    const at = entry.subcategories.indexOf(sub)
+    if (at < 0) throw new ApiError(404, 'no such subcategory')
+    if (base.find((c) => c.category === category)?.subcategories.includes(sub)) throw mockUsed()
+    entry.subcategories.splice(at, 1)
+    return { removed: sub }
+  })
+
 export async function addCategory(name: string, token: string): Promise<{ category: string }> {
-  void name
-  void token
-  return undefined as never
+  if (isMock()) return mockAddCategory(name)
+  return send('/api/categories', 'POST', token, { name })
 }
 
 export async function renameCategory(name: string, newName: string, token: string): Promise<{ category: string }> {
-  void name
-  void newName
-  void token
-  return undefined as never
+  if (isMock()) return mockRenameCategory(name, newName)
+  return send(catPath(name), 'PATCH', token, { name: newName })
 }
 
 export async function removeCategory(name: string, token: string): Promise<{ removed: string }> {
-  void name
-  void token
-  return undefined as never
+  if (isMock()) return mockRemoveCategory(name)
+  return send(catPath(name), 'DELETE', token)
 }
 
 export async function addSubcategory(category: string, name: string, token: string): Promise<{ category: string; subcategory: string }> {
-  void category
-  void name
-  void token
-  return undefined as never
+  if (isMock()) return mockAddSub(category, name)
+  return send(`${catPath(category)}/subcategories`, 'POST', token, { name })
 }
 
 export async function renameSubcategory(
@@ -177,22 +270,13 @@ export async function renameSubcategory(
   newName: string,
   token: string,
 ): Promise<{ category: string; subcategory: string }> {
-  void category
-  void subcategory
-  void newName
-  void token
-  return undefined as never
+  if (isMock()) return mockRenameSub(category, subcategory, newName)
+  return send(subPath(category, subcategory), 'PATCH', token, { name: newName })
 }
 
 export async function removeSubcategory(category: string, subcategory: string, token: string): Promise<{ removed: string }> {
-  void category
-  void subcategory
-  void token
-  return undefined as never
-}
-
-export function resetMockCategories(): void {
-  // stub
+  if (isMock()) return mockRemoveSub(category, subcategory)
+  return send(subPath(category, subcategory), 'DELETE', token)
 }
 
 export async function getMeta(): Promise<Meta> {
@@ -359,8 +443,7 @@ export async function getPlan(currency: Currency): Promise<PlanScreen> {
 
 export async function getCategories(): Promise<CategoriesScreen> {
   if (isMock()) {
-    const mod = await import('./mocks/categories.json')
-    return mod.default as unknown as CategoriesScreen
+    return mockEdit((cats) => ({ categories: structuredClone(cats) }))
   }
   return request<CategoriesScreen>('/api/categories', {})
 }
