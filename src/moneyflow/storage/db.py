@@ -1,7 +1,7 @@
 """Postgres storage: connection, migration, Inputs/Ledger load and save."""
 
 from collections.abc import Iterable, Mapping
-from datetime import UTC, date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import NamedTuple
@@ -13,6 +13,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from moneyflow.core.model import Account, FxRate, Inputs, Ledger, LedgerEntry, Owner, Person, PlanLine, Rule, Ruling, Transaction
+from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 
 _TABLES = ("owners", "accounts", "transactions", "rules", "rulings", "categories", "people")
@@ -472,6 +473,16 @@ def _plan_line(r: dict) -> PlanLine:
 def load_category_colours(conn: psycopg.Connection) -> dict[str, str]:
     rows = _rows(conn, "select name, colour from categories where colour is not null")
     return {r["name"]: r["colour"] for r in rows}
+
+
+def load_name_changes(conn: psycopg.Connection) -> tuple[NameChange, ...]:
+    """Postgres keeps no name changes (MF-18 Fork 4): MongoDB only."""
+    return ()
+
+
+def load_subcategories(conn: psycopg.Connection) -> tuple[tuple[str, str, datetime], ...]:
+    """Postgres keeps no declared subcategories (MF-18 Fork 4): MongoDB only."""
+    return ()
 
 
 def load_plan_lines(conn: psycopg.Connection) -> tuple[PlanLine, ...]:

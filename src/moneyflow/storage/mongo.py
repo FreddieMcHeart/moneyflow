@@ -15,6 +15,7 @@ from pymongo.uri_parser import parse_uri
 from moneyflow.core.model import (
     Account, FxRate, Inputs, Ledger, LedgerEntry, Owner, Person, PlanLine, Rule, Ruling, Transaction,
 )
+from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage.db import _TABLE_ORDER, Counts, ImportCollision
 from moneyflow.storage.mongo_checks import INPUT_COLLECTIONS, StoreRefused, check_inputs, check_ledger
@@ -595,3 +596,36 @@ def set_category_colour(store: MongoStore, name: str, colour: str) -> None:
     """Set one category's colour; raises KeyError when no category has that name."""
     if store.db.categories.update_one({"_id": name}, {"$set": {"colour": colour}}).matched_count == 0:
         raise KeyError(name)
+
+
+# STUB (MF-18/T1): the names and signatures of spec section 6.3, no behaviour yet.
+def add_category(store: MongoStore, name: str) -> None:
+    return None
+
+
+def rename_category(store: MongoStore, old: str, new: str) -> None:
+    return None
+
+
+def remove_category(store: MongoStore, name: str) -> None:
+    return None
+
+
+def add_subcategory(store: MongoStore, category: str, name: str) -> None:
+    return None
+
+
+def rename_subcategory(store: MongoStore, category: str, old: str, new: str) -> None:
+    return None
+
+
+def remove_subcategory(store: MongoStore, category: str, name: str) -> None:
+    return None
+
+
+def load_subcategories(store: MongoStore) -> tuple[tuple[str, str, datetime], ...]:
+    return ()
+
+
+def load_name_changes(store: MongoStore) -> tuple[NameChange, ...]:
+    return ()

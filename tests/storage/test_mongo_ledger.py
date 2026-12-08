@@ -1,7 +1,7 @@
 """The ledger write and read on both backends: same rows in, same rows out."""
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import psycopg
@@ -9,11 +9,12 @@ import pytest
 from bson.decimal128 import Decimal128
 from pymongo.collection import Collection
 
-from moneyflow.core.model import LedgerEntry
+from moneyflow.core.model import LedgerEntry, PlanLine
+from moneyflow.core.names import InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import db, mongo, store
-from moneyflow.storage.mongo_checks import StoreRefused
-from tests.core._builders import account, owner, tx
+from moneyflow.storage.mongo_checks import INPUT_COLLECTIONS, StoreRefused
+from tests.core._builders import account, owner, rule, ruling, tx
 
 TODAY = date(2026, 1, 31)
 REFUSED = (psycopg.errors.IntegrityError, StoreRefused)
@@ -199,3 +200,522 @@ def test_mongo_reimport_keeps_a_saved_colour_and_fills_a_null_one(mongo_conn):
     run({"Food": "#9ccc9c", "Rent": "#8fb8de"})
     assert mongo.load_category_colours(mongo_conn) == {"Food": "#112233", "Rent": "#8fb8de"}
     assert mongo_conn.db.categories.find_one({"_id": "Food"})["colour"] == "#112233"
+
+
+# MF-18: the store owns category names. Every test here runs on MongoDB only (spec section 6, Fork 4).
+
+NAME_COLLECTIONS = (*mongo.COLLECTIONS, "subcategories", "name_changes")
+_LONG_AGO = datetime(2026, 1, 1)
+
+
+@pytest.fixture
+def names_conn(mongo_conn):
+    """A MongoDB store whose two MF-18 collections are empty too (the fixture only clears `mongo.COLLECTIONS`)."""
+    for name in ("subcategories", "name_changes"):
+        mongo_conn.db[name].delete_many({})
+    yield mongo_conn
+    for name in ("subcategories", "name_changes"):
+        mongo_conn.db[name].delete_many({})
+
+
+def _imported(factory, *args, **kw):
+    return replace(factory(*args, **kw), created_by="import")
+
+
+def seed_names(connection) -> None:
+    """Groceries (colour, 1 ledger row, 1 plan line, 1 rule, 1 ruling, pair Cafe), Fun (1 ledger row, 1 plan line), Alpha (unused), Credit, Debts."""
+    store.replace_imported(
+        connection, owners=(owner(),), accounts=(account(),), transactions=(tx("t1"), tx("t2")),
+        rules=(_imported(rule, "r1", 1, 0, "Groceries", "Cafe", description_contains="shop"),),
+        rulings=(_imported(ruling, "g1", "t1", "Groceries", "Cafe"),),
+        categories=("Groceries", "Fun", "Alpha", "Credit", "Debts"), people=(), fx_rates=(),
+        category_colours={"Groceries": "#e8a87c"},
+        plan_lines=[
+            PlanLine("2026-01|Groceries|Cafe|UAH", "2026-01", "Groceries", "Cafe", "UAH", Decimal("10.00"), None, False),
+            PlanLine("2026-01|Fun||UAH", "2026-01", "Fun", "", "UAH", Decimal("5.00"), None, False),
+        ],
+    )
+    save(connection, (entry("t1", category="Groceries", subcategory="Cafe"), entry("t2", category="Fun", subcategory=None)))
+
+
+def declare(connection, category: str, name: str) -> None:
+    """A declared subcategory planted around the store API."""
+    connection.db.subcategories.insert_one({"_id": f"{category}|{name}", "category": category, "name": name, "created_at": _LONG_AGO})
+
+
+def snapshot(connection) -> dict[str, list[dict]]:
+    return {c: sorted(connection.db[c].find(), key=lambda d: str(d["_id"])) for c in NAME_COLLECTIONS}
+
+
+def ledger_names(connection) -> list[tuple[str, str | None, str | None]]:
+    return sorted((e.transaction_id, e.category, e.subcategory) for e in store.load_ledger(connection))
+
+
+def test_the_two_new_collections_are_store_collections_and_not_build_inputs():
+    assert {"subcategories", "name_changes"} <= set(mongo.COLLECTIONS)
+    assert not {"subcategories", "name_changes"} & set(INPUT_COLLECTIONS)
+
+
+def _unique_indexes(connection, collection: str) -> list[list[str]]:
+    return [
+        [k for k, _ in spec["key"]] for spec in connection.db[collection].index_information().values() if spec.get("unique")
+    ]
+
+
+def test_migrate_creates_the_unique_indexes_of_the_two_collections(mongo_db_url, mongo_conn):
+    mongo.migrate(mongo_db_url)
+    assert ["category", "name"] in _unique_indexes(mongo_conn, "subcategories")
+    assert ["seq"] in _unique_indexes(mongo_conn, "name_changes")
+
+
+# add_category
+
+def test_add_category_writes_an_operator_category(names_conn):
+    mongo.add_category(names_conn, "Beta")
+    doc = names_conn.db.categories.find_one({"_id": "Beta"})
+    assert doc is not None
+    assert (doc["name"], doc["created_by"]) == ("Beta", "operator")
+
+
+@pytest.mark.parametrize("existing", ["Groceries", "Credit"])
+def test_add_category_refuses_a_name_that_exists(names_conn, existing):
+    seed_names(names_conn)
+    before = snapshot(names_conn)
+    with pytest.raises(NameTaken):
+        mongo.add_category(names_conn, existing)
+    assert snapshot(names_conn) == before
+
+
+def test_add_category_appends_nothing_to_name_changes(names_conn):
+    mongo.add_category(names_conn, "Beta")
+    assert names_conn.db.categories.find_one({"_id": "Beta"}) is not None
+    assert mongo.load_name_changes(names_conn) == ()
+    assert names_conn.db.name_changes.count_documents({}) == 0
+
+
+# remove_category
+
+def test_remove_category_deletes_an_unused_category_and_appends_a_remove_mark(names_conn):
+    seed_names(names_conn)
+    mongo.remove_category(names_conn, "Alpha")
+    assert names_conn.db.categories.find_one({"_id": "Alpha"}) is None
+    assert names_conn.db.categories.count_documents({}) == 4
+    assert mongo.load_name_changes(names_conn) == (NameChange(1, "Alpha", None, None, None),)
+    doc = names_conn.db.name_changes.find_one({"_id": 1})
+    assert doc is not None
+    assert (doc["category"], doc["subcategory"], doc["new_category"], doc["new_subcategory"]) == ("Alpha", None, None, None)
+    assert isinstance(doc["created_at"], datetime) and doc["created_at"].tzinfo is None
+
+
+def test_remove_category_of_an_unknown_name_is_no_such_category(names_conn):
+    seed_names(names_conn)
+    with pytest.raises(NoSuchName) as refusal:
+        mongo.remove_category(names_conn, "Ghost")
+    assert refusal.value.kind == "category"
+
+
+@pytest.mark.parametrize("name", ["Credit", "Debts"])
+def test_remove_category_refuses_a_category_named_in_code(names_conn, name):
+    seed_names(names_conn)
+    before = snapshot(names_conn)
+    with pytest.raises(NamedInCode):
+        mongo.remove_category(names_conn, name)
+    assert snapshot(names_conn) == before
+
+
+def test_remove_category_refuses_a_used_one_and_names_every_use(names_conn):
+    seed_names(names_conn)
+    before = snapshot(names_conn)
+    with pytest.raises(InUse) as refusal:
+        mongo.remove_category(names_conn, "Groceries")
+    assert refusal.value.detail == "used by: 1 ledger rows, 1 plan lines, 1 rules, 1 rulings"
+    assert snapshot(names_conn) == before
+
+
+def test_remove_category_counts_ledger_rows_of_every_status(names_conn):
+    seed_names(names_conn)
+    save(names_conn, (entry("t1", category="Groceries", subcategory="Cafe"), entry("t2", category="Alpha", status="excluded", reason="r")))
+    with pytest.raises(InUse) as refusal:
+        mongo.remove_category(names_conn, "Alpha")
+    assert refusal.value.detail == "used by: 1 ledger rows"
+
+
+def test_remove_category_counts_its_declared_subcategories(names_conn):
+    seed_names(names_conn)
+    declare(names_conn, "Alpha", "Spare")
+    declare(names_conn, "Alpha", "Other")
+    with pytest.raises(InUse) as refusal:
+        mongo.remove_category(names_conn, "Alpha")
+    assert refusal.value.detail == "used by: 2 subcategories"
+
+
+def test_a_category_only_a_rule_names_is_in_use(names_conn):
+    seed_names(names_conn)
+    store.replace_imported(
+        names_conn, owners=(owner(),), accounts=(account(),), transactions=(tx("t1"), tx("t2")),
+        rules=(_imported(rule, "r1", 1, 0, "Groceries", "Cafe", description_contains="shop"), _imported(rule, "r2", 1, 1, "Alpha", description_contains="x")),
+        rulings=(_imported(ruling, "g1", "t1", "Groceries", "Cafe"),),
+        categories=("Groceries", "Fun", "Alpha", "Credit", "Debts"), people=(), fx_rates=(), category_colours={},
+    )
+    with pytest.raises(InUse) as refusal:
+        mongo.remove_category(names_conn, "Alpha")
+    assert refusal.value.detail == "used by: 1 rules"
+
+
+# R7: a removed name does not come back until it is added again
+
+def test_add_category_deletes_the_remove_marks_of_that_name(names_conn):
+    seed_names(names_conn)
+    mongo.remove_category(names_conn, "Alpha")
+    assert mongo.load_name_changes(names_conn) != ()
+    mongo.add_category(names_conn, "Alpha")
+    assert mongo.load_name_changes(names_conn) == ()
+    assert names_conn.db.categories.find_one({"_id": "Alpha"})["created_by"] == "operator"
+
+
+def test_add_category_keeps_the_marks_of_other_names_and_the_renames(names_conn):
+    seed_names(names_conn)
+    mongo.remove_category(names_conn, "Alpha")
+    mongo.rename_category(names_conn, "Fun", "Leisure")
+    mongo.add_category(names_conn, "Alpha")
+    assert mongo.load_name_changes(names_conn) == (NameChange(2, "Fun", None, "Leisure", None),)
+
+
+# R8: an app category that arrives in categories.yaml is adopted
+
+def test_an_import_adopts_an_operator_category_it_now_carries(names_conn):
+    names_conn.db.categories.insert_one({"_id": "Beta", "name": "Beta", "colour": None, "created_by": "operator"})
+    try:
+        store.replace_imported(
+            names_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Beta",), people=(),
+            fx_rates=(), category_colours={},
+        )
+    except Exception as error:  # noqa: BLE001
+        pytest.fail(f"the import of an app category raised {type(error).__name__}")
+    docs = list(names_conn.db.categories.find({"name": "Beta"}))
+    assert [d["created_by"] for d in docs] == ["import"]
+
+
+# rename_category
+
+def test_rename_category_moves_the_categories_document_with_its_colour_and_origin(names_conn):
+    seed_names(names_conn)
+    mongo.rename_category(names_conn, "Groceries", "Food")
+    assert names_conn.db.categories.find_one({"_id": "Groceries"}) is None
+    doc = names_conn.db.categories.find_one({"_id": "Food"})
+    assert doc is not None
+    assert (doc["name"], doc["colour"], doc["created_by"]) == ("Food", "#e8a87c", "import")
+    assert names_conn.db.categories.count_documents({}) == 5
+
+
+def test_rename_category_rewrites_ledger_rows_in_place(names_conn):
+    seed_names(names_conn)
+    mongo.rename_category(names_conn, "Groceries", "Food")
+    assert ledger_names(names_conn) == [("t1", "Food", "Cafe"), ("t2", "Fun", None)]
+    assert names_conn.db.ledger_entries.count_documents({}) == 2
+
+
+def test_rename_category_rewrites_plan_lines_and_their_ids(names_conn):
+    seed_names(names_conn)
+    mongo.rename_category(names_conn, "Groceries", "Food")
+    assert sorted((p.id, p.category, p.subcategory) for p in mongo.load_plan_lines(names_conn)) == [
+        ("2026-01|Food|Cafe|UAH", "Food", "Cafe"), ("2026-01|Fun||UAH", "Fun", ""),
+    ]
+    assert names_conn.db.plan_lines.count_documents({}) == 2
+
+
+def test_rename_category_rewrites_rules_and_rulings(names_conn):
+    seed_names(names_conn)
+    mongo.rename_category(names_conn, "Groceries", "Food")
+    inputs = store.load_inputs(names_conn, today=TODAY)
+    assert [(r.id, r.result["category"], r.result["subcategory"]) for r in inputs.rules] == [("r1", "Food", "Cafe")]
+    assert [(g.id, g.payload["category"], g.payload["subcategory"]) for g in inputs.rulings] == [("g1", "Food", "Cafe")]
+    assert "Food" in inputs.categories and "Groceries" not in inputs.categories
+
+
+def test_rename_category_moves_its_declared_subcategories(names_conn):
+    seed_names(names_conn)
+    declare(names_conn, "Fun", "Spare")
+    declare(names_conn, "Alpha", "Other")
+    mongo.rename_category(names_conn, "Fun", "Leisure")
+    docs = sorted((d["_id"], d["category"], d["name"]) for d in names_conn.db.subcategories.find())
+    assert docs == [("Alpha|Other", "Alpha", "Other"), ("Leisure|Spare", "Leisure", "Spare")]
+
+
+def test_rename_category_appends_one_name_change_per_call_with_rising_seq(names_conn):
+    seed_names(names_conn)
+    mongo.rename_category(names_conn, "Groceries", "Food")
+    mongo.rename_category(names_conn, "Food", "Meals")
+    assert mongo.load_name_changes(names_conn) == (
+        NameChange(1, "Groceries", None, "Food", None), NameChange(2, "Food", None, "Meals", None),
+    )
+    assert [d["_id"] for d in names_conn.db.name_changes.find().sort("_id")] == [1, 2]
+
+
+def test_rename_category_leaves_other_categories_alone(names_conn):
+    seed_names(names_conn)
+    mongo.rename_category(names_conn, "Groceries", "Food")
+    assert names_conn.db.categories.find_one({"_id": "Food"}) is not None
+    assert ledger_names(names_conn)[1] == ("t2", "Fun", None)
+    assert names_conn.db.categories.find_one({"_id": "Fun"}) is not None
+    assert names_conn.db.categories.find_one({"_id": "Alpha"}) is not None
+
+
+@pytest.mark.parametrize("new", ["Fun", "Groceries"])
+def test_rename_category_to_an_existing_name_or_the_same_name_is_refused(names_conn, new):
+    seed_names(names_conn)
+    before = snapshot(names_conn)
+    with pytest.raises(NameTaken):
+        mongo.rename_category(names_conn, "Groceries", new)
+    assert snapshot(names_conn) == before
+
+
+def test_rename_category_of_an_unknown_name_is_no_such_category_before_the_taken_check(names_conn):
+    seed_names(names_conn)
+    with pytest.raises(NoSuchName) as refusal:
+        mongo.rename_category(names_conn, "Ghost", "Fun")
+    assert refusal.value.kind == "category"
+
+
+@pytest.mark.parametrize("fixed", ["Credit", "Debts"])
+def test_rename_category_refuses_a_category_named_in_code_before_the_taken_check(names_conn, fixed):
+    seed_names(names_conn)
+    before = snapshot(names_conn)
+    with pytest.raises(NamedInCode):
+        mongo.rename_category(names_conn, fixed, "Groceries")
+    assert snapshot(names_conn) == before
+
+
+# subcategories: add, load
+
+def test_add_subcategory_writes_a_declared_subcategory_and_load_returns_it(names_conn):
+    seed_names(names_conn)
+    mongo.add_subcategory(names_conn, "Fun", "Spare")
+    doc = names_conn.db.subcategories.find_one({"_id": "Fun|Spare"})
+    assert doc is not None
+    assert (doc["category"], doc["name"]) == ("Fun", "Spare")
+    assert isinstance(doc["created_at"], datetime) and doc["created_at"].tzinfo is None
+    ((category, name, created_at),) = mongo.load_subcategories(names_conn)
+    assert (category, name, created_at) == ("Fun", "Spare", doc["created_at"])
+
+
+def test_load_subcategories_is_sorted_by_category_then_name(names_conn):
+    declare(names_conn, "Fun", "Zed")
+    declare(names_conn, "Alpha", "Mid")
+    declare(names_conn, "Fun", "Abe")
+    assert [(c, n) for c, n, _ in mongo.load_subcategories(names_conn)] == [("Alpha", "Mid"), ("Fun", "Abe"), ("Fun", "Zed")]
+
+
+def test_add_subcategory_appends_nothing_to_name_changes(names_conn):
+    seed_names(names_conn)
+    mongo.add_subcategory(names_conn, "Fun", "Spare")
+    assert names_conn.db.subcategories.count_documents({}) == 1
+    assert names_conn.db.name_changes.count_documents({}) == 0
+
+
+def test_add_subcategory_to_an_unknown_category_is_no_such_category(names_conn):
+    seed_names(names_conn)
+    with pytest.raises(NoSuchName) as refusal:
+        mongo.add_subcategory(names_conn, "Ghost", "Spare")
+    assert refusal.value.kind == "category"
+
+
+def test_add_subcategory_refuses_a_pair_that_is_declared(names_conn):
+    seed_names(names_conn)
+    declare(names_conn, "Fun", "Spare")
+    with pytest.raises(NameTaken):
+        mongo.add_subcategory(names_conn, "Fun", "Spare")
+    assert names_conn.db.subcategories.count_documents({}) == 1
+
+
+def test_add_subcategory_refuses_a_pair_that_is_only_used(names_conn):
+    seed_names(names_conn)
+    before = snapshot(names_conn)
+    with pytest.raises(NameTaken):
+        mongo.add_subcategory(names_conn, "Groceries", "Cafe")
+    assert snapshot(names_conn) == before
+
+
+def test_add_subcategory_under_debts_is_refused_with_the_debt_people_text(names_conn):
+    seed_names(names_conn)
+    with pytest.raises(NamedInCode) as refusal:
+        mongo.add_subcategory(names_conn, "Debts", "Bob")
+    assert refusal.value.detail == "a debt subcategory is a person: change debt_people in manual.yaml"
+    assert names_conn.db.subcategories.count_documents({}) == 0
+
+
+# rename_subcategory
+
+def test_rename_subcategory_moves_a_declared_document(names_conn):
+    seed_names(names_conn)
+    declare(names_conn, "Fun", "Spare")
+    mongo.rename_subcategory(names_conn, "Fun", "Spare", "Extra")
+    assert names_conn.db.subcategories.find_one({"_id": "Fun|Spare"}) is None
+    doc = names_conn.db.subcategories.find_one({"_id": "Fun|Extra"})
+    assert doc is not None
+    assert (doc["category"], doc["name"], doc["created_at"]) == ("Fun", "Extra", _LONG_AGO)
+    assert names_conn.db.subcategories.count_documents({}) == 1
+
+
+def test_rename_subcategory_rewrites_the_pair_in_ledger_plan_rules_and_rulings(names_conn):
+    seed_names(names_conn)
+    mongo.rename_subcategory(names_conn, "Groceries", "Cafe", "Coffee")
+    assert ledger_names(names_conn) == [("t1", "Groceries", "Coffee"), ("t2", "Fun", None)]
+    assert sorted((p.id, p.subcategory) for p in mongo.load_plan_lines(names_conn)) == [
+        ("2026-01|Fun||UAH", ""), ("2026-01|Groceries|Coffee|UAH", "Coffee"),
+    ]
+    inputs = store.load_inputs(names_conn, today=TODAY)
+    assert [r.result["subcategory"] for r in inputs.rules] == ["Coffee"]
+    assert [g.payload["subcategory"] for g in inputs.rulings] == ["Coffee"]
+    assert [r.result["category"] for r in inputs.rules] == ["Groceries"]
+
+
+def test_rename_subcategory_of_a_pair_that_is_only_used_creates_no_document(names_conn):
+    seed_names(names_conn)
+    mongo.rename_subcategory(names_conn, "Groceries", "Cafe", "Coffee")
+    assert ledger_names(names_conn)[0] == ("t1", "Groceries", "Coffee")
+    assert names_conn.db.subcategories.count_documents({}) == 0
+
+
+def test_rename_subcategory_leaves_the_same_name_under_another_category_alone(names_conn):
+    seed_names(names_conn)
+    save(names_conn, (entry("t1", category="Groceries", subcategory="Cafe"), entry("t2", category="Fun", subcategory="Cafe")))
+    mongo.rename_subcategory(names_conn, "Groceries", "Cafe", "Coffee")
+    assert ledger_names(names_conn) == [("t1", "Groceries", "Coffee"), ("t2", "Fun", "Cafe")]
+
+
+def test_rename_subcategory_appends_a_name_change(names_conn):
+    seed_names(names_conn)
+    mongo.rename_subcategory(names_conn, "Groceries", "Cafe", "Coffee")
+    assert mongo.load_name_changes(names_conn) == (NameChange(1, "Groceries", "Cafe", "Groceries", "Coffee"),)
+    doc = names_conn.db.name_changes.find_one({"_id": 1})
+    assert (doc["category"], doc["subcategory"], doc["new_category"], doc["new_subcategory"]) == ("Groceries", "Cafe", "Groceries", "Coffee")
+
+
+def test_rename_subcategory_to_a_declared_or_used_or_same_name_is_refused(names_conn):
+    seed_names(names_conn)
+    declare(names_conn, "Groceries", "Bar")
+    declare(names_conn, "Groceries", "Spare")
+    for new in ("Bar", "Spare", "Cafe"):
+        before = snapshot(names_conn)
+        with pytest.raises(NameTaken):
+            mongo.rename_subcategory(names_conn, "Groceries", "Spare" if new != "Spare" else "Bar", new)
+        assert snapshot(names_conn) == before
+
+
+def test_rename_subcategory_of_an_unknown_pair_is_no_such_subcategory(names_conn):
+    seed_names(names_conn)
+    with pytest.raises(NoSuchName) as refusal:
+        mongo.rename_subcategory(names_conn, "Fun", "Ghost", "Spare")
+    assert refusal.value.kind == "subcategory"
+
+
+def test_rename_subcategory_of_an_unknown_category_is_no_such_category(names_conn):
+    seed_names(names_conn)
+    with pytest.raises(NoSuchName) as refusal:
+        mongo.rename_subcategory(names_conn, "Ghost", "Cafe", "Coffee")
+    assert refusal.value.kind == "category"
+
+
+def test_rename_subcategory_under_debts_is_refused(names_conn):
+    seed_names(names_conn)
+    declare(names_conn, "Debts", "Bob")
+    before = snapshot(names_conn)
+    with pytest.raises(NamedInCode) as refusal:
+        mongo.rename_subcategory(names_conn, "Debts", "Bob", "Rob")
+    assert refusal.value.detail == "a debt subcategory is a person: change debt_people in manual.yaml"
+    assert snapshot(names_conn) == before
+
+
+# remove_subcategory
+
+def test_remove_subcategory_deletes_an_unused_declared_one_and_appends_nothing(names_conn):
+    seed_names(names_conn)
+    declare(names_conn, "Fun", "Spare")
+    declare(names_conn, "Fun", "Keep")
+    mongo.remove_subcategory(names_conn, "Fun", "Spare")
+    assert [d["_id"] for d in names_conn.db.subcategories.find()] == ["Fun|Keep"]
+    assert names_conn.db.name_changes.count_documents({}) == 0
+
+
+def test_remove_subcategory_refuses_a_used_one_and_names_every_use(names_conn):
+    seed_names(names_conn)
+    declare(names_conn, "Groceries", "Cafe")
+    before = snapshot(names_conn)
+    with pytest.raises(InUse) as refusal:
+        mongo.remove_subcategory(names_conn, "Groceries", "Cafe")
+    assert refusal.value.detail == "used by: 1 ledger rows, 1 plan lines, 1 rules, 1 rulings"
+    assert snapshot(names_conn) == before
+
+
+def test_remove_subcategory_of_an_unknown_pair_is_no_such_subcategory(names_conn):
+    seed_names(names_conn)
+    with pytest.raises(NoSuchName) as refusal:
+        mongo.remove_subcategory(names_conn, "Fun", "Ghost")
+    assert refusal.value.kind == "subcategory"
+
+
+def test_remove_subcategory_of_an_unknown_category_is_no_such_category(names_conn):
+    seed_names(names_conn)
+    with pytest.raises(NoSuchName) as refusal:
+        mongo.remove_subcategory(names_conn, "Ghost", "Cafe")
+    assert refusal.value.kind == "category"
+
+
+def test_remove_subcategory_under_debts_is_refused(names_conn):
+    seed_names(names_conn)
+    declare(names_conn, "Debts", "Bob")
+    with pytest.raises(NamedInCode):
+        mongo.remove_subcategory(names_conn, "Debts", "Bob")
+    assert names_conn.db.subcategories.count_documents({}) == 1
+
+
+# R10: one transaction per write
+
+def _failing(*args, **kwargs):
+    raise RuntimeError("write failed after the first collection was changed")
+
+
+def test_a_failure_in_rename_category_leaves_every_collection_as_it_was(names_conn, monkeypatch):
+    seed_names(names_conn)
+    declare(names_conn, "Groceries", "Spare")
+    before = snapshot(names_conn)
+    monkeypatch.setattr(mongo, "_move_name_rows", _failing, raising=False)
+    with pytest.raises(RuntimeError):
+        mongo.rename_category(names_conn, "Groceries", "Food")
+    monkeypatch.undo()
+    assert snapshot(names_conn) == before
+
+
+def test_a_failure_in_rename_subcategory_leaves_every_collection_as_it_was(names_conn, monkeypatch):
+    seed_names(names_conn)
+    declare(names_conn, "Groceries", "Cafe")
+    before = snapshot(names_conn)
+    monkeypatch.setattr(mongo, "_move_name_rows", _failing, raising=False)
+    with pytest.raises(RuntimeError):
+        mongo.rename_subcategory(names_conn, "Groceries", "Cafe", "Coffee")
+    monkeypatch.undo()
+    assert snapshot(names_conn) == before
+
+
+def test_a_failed_name_change_append_in_rename_category_rolls_the_rename_back(names_conn, monkeypatch):
+    seed_names(names_conn)
+    before = snapshot(names_conn)
+    real_one, real_many = Collection.insert_one, Collection.insert_many
+
+    def failing_one(self, doc, *args, **kwargs):
+        if self.name == "name_changes":
+            raise RuntimeError("append failed")
+        return real_one(self, doc, *args, **kwargs)
+
+    def failing_many(self, docs, *args, **kwargs):
+        if self.name == "name_changes":
+            raise RuntimeError("append failed")
+        return real_many(self, docs, *args, **kwargs)
+
+    monkeypatch.setattr(Collection, "insert_one", failing_one)
+    monkeypatch.setattr(Collection, "insert_many", failing_many)
+    with pytest.raises(RuntimeError):
+        mongo.rename_category(names_conn, "Groceries", "Food")
+    monkeypatch.undo()
+    assert snapshot(names_conn) == before
