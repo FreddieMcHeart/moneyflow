@@ -620,6 +620,7 @@ def _in_use(data: Data) -> set[tuple[str, str | None]]:
         for e in data.ledger
         if e.status == "kept" and e.category is not None and e.date >= cutoff
     }
+    keys |= {(c, s) for c, s, created in data.subcategories if created >= cutoff}
     open_month = _open_month(data)
     if open_month is not None:
         keys |= {
@@ -637,6 +638,8 @@ def categories_screen(data: Data) -> CategoriesScreen:
             subs.setdefault(e.category, set()).add(e.subcategory)
     for p in data.plan_lines:
         subs.setdefault(p.category, set()).add(p.subcategory or None)
+    for c, s, _ in data.subcategories:
+        subs.setdefault(c, set()).add(s)
     in_use = _in_use(data)
     return CategoriesScreen(
         categories=tuple(CatEntry(c, tuple(sorted((s for s in subs[c] if (c, s) in in_use), key=_name_key))) for c in sorted(subs))

@@ -1,6 +1,6 @@
 """Screen read service (MF-10/T1): load one snapshot per request and hand it to the pure screen builders in core."""
 
-from datetime import date
+from datetime import UTC, date
 
 from moneyflow.core import screens
 from moneyflow.core.cycles import build_cycles
@@ -22,7 +22,7 @@ def load(conn: store.Connection, *, today: date) -> screens.Data:
         summaries=tuple(month_summaries(ledger, build_cycles(list(ledger), inputs), inputs)),
         categories=tuple(sorted(inputs.categories)),
         category_colours=store.load_category_colours(conn),
-        subcategories=(),
+        subcategories=tuple((c, s, created.replace(tzinfo=UTC).astimezone().date()) for c, s, created in store.load_subcategories(conn)),
         today=today,
     )
 

@@ -1,4 +1,4 @@
-"""JSON API for the web UI. Every route is a GET except two writes, `PUT /api/categories/{name}/colour` and `PUT /api/plan`; the numbers come from `services.screens`."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, and `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`); the numbers come from `services.screens`."""
 
 import hmac
 import os
@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from moneyflow.api import web_models as m
+from moneyflow.core import names
 from moneyflow.core.model import BuildRefused
 from moneyflow.services import screens
 from moneyflow.storage import store
@@ -42,12 +43,19 @@ def _mount_ui(app: FastAPI) -> None:
         return FileResponse(dist / "index.html")
 
 
-async def _set_colour(url: str, write_token: str, name: str, request: Request):
-    if not write_token:
+def _check_write(request: Request, token: str) -> JSONResponse | None:
+    """The 403 (writes off) or 401 (token missing or wrong) answer for a write request, or None when it may go on."""
+    if not token:
         return JSONResponse({"detail": "writes are off: MF_WRITE_TOKEN is not set"}, status_code=403)
     scheme, _, given = request.headers.get("authorization", "").partition(" ")
-    if scheme != "Bearer" or not hmac.compare_digest(given.encode(), write_token.encode()):
+    if scheme != "Bearer" or not hmac.compare_digest(given.encode(), token.encode()):
         return JSONResponse({"detail": "write token missing or wrong"}, status_code=401)
+    return None
+
+
+async def _set_colour(url: str, write_token: str, name: str, request: Request):
+    if (refused := _check_write(request, write_token)) is not None:
+        return refused
     try:
         body = await request.json()
     except ValueError:
@@ -90,11 +98,8 @@ def _plan_body_refusal(body: object) -> str | None:
 
 
 async def _set_plan_amount(url: str, write_token: str, request: Request, today: Callable[[], date]):
-    if not write_token:
-        return _refusal("writes are off: MF_WRITE_TOKEN is not set", 403)
-    scheme, _, given = request.headers.get("authorization", "").partition(" ")
-    if scheme != "Bearer" or not hmac.compare_digest(given.encode(), write_token.encode()):
-        return _refusal("write token missing or wrong", 401)
+    if (refused := _check_write(request, write_token)) is not None:
+        return refused
     try:
         body = await request.json()
     except ValueError:
@@ -118,6 +123,81 @@ async def _set_plan_amount(url: str, write_token: str, request: Request, today: 
         "month": line.budget_month, "category": line.category, "subcategory": line.subcategory,
         "currency": line.currency, "amount": line.amount,
     }
+
+
+_NAME_REFUSALS: dict[type[Exception], int] = {
+    names.BadName: 400, names.NameTaken: 409, names.NamedInCode: 409, names.InUse: 409,
+}
+
+
+def _name_refusal(exc: Exception) -> JSONResponse:
+    """The JSON answer for an error from the name edits: 400, 404 or 409, and 501 on a store that cannot edit."""
+    if isinstance(exc, NotImplementedError):
+        return _refusal("category edits need MongoDB", 501)
+    if isinstance(exc, names.NoSuchName):
+        return _refusal(f"no such {exc.kind}", 404)
+    return _refusal(getattr(exc, "detail", None) or str(exc), _NAME_REFUSALS[type(exc)])
+
+
+async def _new_name(request: Request) -> str:
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    return names.clean_name(body.get("name") if isinstance(body, dict) else None)
+
+
+async def _edit(url: str, token: str, request: Request, run: Callable[..., dict], *, ok: int = 200, named: bool = True):
+    """A category edit: the write check first, then the new name (when the route takes one), then `run(conn, name)`."""
+    if (refused := _check_write(request, token)) is not None:
+        return refused
+    try:
+        new = await _new_name(request) if named else None
+        # ponytail: synchronous store calls inside an async route, as in _set_colour.
+        with store.connect(url) as conn:
+            return JSONResponse(run(conn, new), status_code=ok)
+    except (*_NAME_REFUSALS, names.NoSuchName, NotImplementedError) as exc:
+        return _name_refusal(exc)
+
+
+def _add_category(conn, new):
+    store.add_category(conn, new)
+    return {"category": new}
+
+
+def _rename_category(old: str):
+    def run(conn, new):
+        store.rename_category(conn, old, new)
+        return {"category": new}
+    return run
+
+
+def _remove_category(name: str):
+    def run(conn, _):
+        store.remove_category(conn, name)
+        return {"removed": name}
+    return run
+
+
+def _add_subcategory(category: str):
+    def run(conn, new):
+        store.add_subcategory(conn, category, new)
+        return {"category": category, "subcategory": new}
+    return run
+
+
+def _rename_subcategory(category: str, old: str):
+    def run(conn, new):
+        store.rename_subcategory(conn, category, old, new)
+        return {"category": category, "subcategory": new}
+    return run
+
+
+def _remove_subcategory(category: str, sub: str):
+    def run(conn, _):
+        store.remove_subcategory(conn, category, sub)
+        return {"removed": sub}
+    return run
 
 
 def create_app(db_url: str | None = None, today: Callable[[], date] = date.today) -> FastAPI:
@@ -186,33 +266,29 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
     async def set_plan_amount(request: Request):
         return await _set_plan_amount(url, write_token, request, today)
 
-    # MF-18/T2 RED stubs: the routes exist with their verbs, the behaviour does not.
-    def _stub() -> JSONResponse:
-        return JSONResponse({"detail": "not implemented"}, status_code=501)
-
     @app.post("/api/categories")
     async def add_category(request: Request):
-        return _stub()
+        return await _edit(url, write_token, request, _add_category, ok=201)
 
     @app.patch("/api/categories/{name}")
     async def rename_category(name: str, request: Request):
-        return _stub()
+        return await _edit(url, write_token, request, _rename_category(name))
 
     @app.delete("/api/categories/{name}")
     async def remove_category(name: str, request: Request):
-        return _stub()
+        return await _edit(url, write_token, request, _remove_category(name), named=False)
 
     @app.post("/api/categories/{name}/subcategories")
     async def add_subcategory(name: str, request: Request):
-        return _stub()
+        return await _edit(url, write_token, request, _add_subcategory(name), ok=201)
 
     @app.patch("/api/categories/{name}/subcategories/{sub}")
     async def rename_subcategory(name: str, sub: str, request: Request):
-        return _stub()
+        return await _edit(url, write_token, request, _rename_subcategory(name, sub))
 
     @app.delete("/api/categories/{name}/subcategories/{sub}")
     async def remove_subcategory(name: str, sub: str, request: Request):
-        return _stub()
+        return await _edit(url, write_token, request, _remove_subcategory(name, sub), named=False)
 
     _mount_ui(app)
     return app
