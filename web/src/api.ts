@@ -144,6 +144,57 @@ export async function putCategoryColour(name: string, colour: string, token: str
   return (await res.json()) as { category: string; colour: string }
 }
 
+// MF-18/T3 RED stubs: the bodies do nothing yet.
+export async function addCategory(name: string, token: string): Promise<{ category: string }> {
+  void name
+  void token
+  return undefined as never
+}
+
+export async function renameCategory(name: string, newName: string, token: string): Promise<{ category: string }> {
+  void name
+  void newName
+  void token
+  return undefined as never
+}
+
+export async function removeCategory(name: string, token: string): Promise<{ removed: string }> {
+  void name
+  void token
+  return undefined as never
+}
+
+export async function addSubcategory(category: string, name: string, token: string): Promise<{ category: string; subcategory: string }> {
+  void category
+  void name
+  void token
+  return undefined as never
+}
+
+export async function renameSubcategory(
+  category: string,
+  subcategory: string,
+  newName: string,
+  token: string,
+): Promise<{ category: string; subcategory: string }> {
+  void category
+  void subcategory
+  void newName
+  void token
+  return undefined as never
+}
+
+export async function removeSubcategory(category: string, subcategory: string, token: string): Promise<{ removed: string }> {
+  void category
+  void subcategory
+  void token
+  return undefined as never
+}
+
+export function resetMockCategories(): void {
+  // stub
+}
+
 export async function getMeta(): Promise<Meta> {
   if (isMock()) {
     const base = (await import('./mocks/meta.json')).default as unknown as Meta
