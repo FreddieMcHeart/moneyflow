@@ -5,7 +5,12 @@ import sys
 from pymongo.uri_parser import parse_uri
 
 from moneyflow.storage import mongo
-from tests.test_stale_test_dbs import _dead_pid
+
+
+def _dead_pid() -> int:
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
 
 
 def _exists(store, name: str) -> bool:

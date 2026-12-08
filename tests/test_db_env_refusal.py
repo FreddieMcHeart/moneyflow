@@ -1,4 +1,4 @@
-"""With MONEYFLOW_TEST_DATABASE_URL unset, a run that collects DB tests is refused once, not errored per test."""
+"""With MONEYFLOW_TEST_MONGO_URL unset, a run that collects DB tests is refused once, not errored per test."""
 
 import os
 import subprocess
@@ -6,11 +6,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MESSAGE = "MONEYFLOW_TEST_DATABASE_URL is not set:"
+MESSAGE = "MONEYFLOW_TEST_MONGO_URL is not set:"
 
 
 def test_unset_variable_refuses_the_run_once():
-    env = {k: v for k, v in os.environ.items() if k != "MONEYFLOW_TEST_DATABASE_URL"}
+    env = {k: v for k, v in os.environ.items() if k != "MONEYFLOW_TEST_MONGO_URL"}
     result = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "tests/services/test_rebuild.py", "tests/tools/test_local.py"],
         cwd=ROOT,
