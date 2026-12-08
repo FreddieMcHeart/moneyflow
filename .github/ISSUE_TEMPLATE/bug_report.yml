@@ -26,5 +26,5 @@ body:
   - type: input
     id: env
     attributes:
-      label: Python and Postgres versions
-      placeholder: "Python 3.12, Postgres 16"
+      label: Python and MongoDB versions
+      placeholder: "Python 3.12, MongoDB 8.0"

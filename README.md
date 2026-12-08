@@ -4,10 +4,10 @@
 [![release](https://github.com/FreddieMcHeart/moneyflow/actions/workflows/release.yml/badge.svg)](https://github.com/FreddieMcHeart/moneyflow/actions/workflows/release.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Personal finance ledger. It has a pure core, Postgres storage and read-only MCP tools.
+Personal finance ledger. It has a pure core, MongoDB storage and read-only MCP tools.
 
 - `moneyflow.core`: pure ledger build (ingest, categorize, arithmetic). It does no I/O.
-- `moneyflow.storage`: Postgres via SQLAlchemy, with Alembic migrations.
+- `moneyflow.storage`: MongoDB via PyMongo.
 - `moneyflow.services`: rebuilds the stored ledger and runs queries.
 - `moneyflow.api`: an MCP server over stdio that exposes read-only tools.
 
@@ -17,7 +17,7 @@ Status: early (0.x). The API and the schema can change between minor versions.
 
 - Python 3.12+
 - [uv](https://docs.astral.sh/uv/)
-- Postgres 16. Docker works.
+- MongoDB 8 with a replica set. Docker works.
 
 ## Quick start
 
@@ -82,7 +82,7 @@ cp .env.example .env     # optional: `./local.sh up` creates .env from .env.exam
 | `./local.sh web` | build the web UI and serve it with the JSON API on `127.0.0.1:8765`, over the local MongoDB (`MF_MONGO_URL` in `.env`); `MF_WRITE_TOKEN` in `.env` is the token the Categories page needs to save a colour (empty = editing off; a colour saved in the app is kept by later imports, `categories.yaml` only seeds a category with no colour) |
 | `./local.sh web --mock` | the web UI on fake data in the Vite dev server, no database |
 
-- **MongoDB.** `localhost:27018` (database `moneyflow_dev`), set by `MF_MONGO_PORT` in `.env` (`MF_MONGO_URL` in the environment overrides the whole URL); no authentication, published on 127.0.0.1 only. Compare it with a Postgres store using `python -m tools.store_compare --pg <postgres url> --mongo <mongo url>`.
+- **MongoDB.** `localhost:27018` (database `moneyflow_dev`), set by `MF_MONGO_PORT` in `.env` (`MF_MONGO_URL` in the environment overrides the whole URL); no authentication, published on 127.0.0.1 only.
 - **Reset.** There is no reset command: `./local.sh stop`, then delete `.local/` by hand. The next `./local.sh up` recreates the bind directories under `.local/` before it starts the containers.
 - **Ports.** The MongoDB port is published on `127.0.0.1` only.
 - **Runtimes.** The local environment was tested on podman only, not on Docker Desktop.

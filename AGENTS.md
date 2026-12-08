@@ -16,21 +16,6 @@ uv run pytest -q     # unit tests
 
 The ub tools are read from `UB_TOOLS` (default `~/dev/ub-tools`) and are not part of this repo.
 
-## Local Postgres
-
-DB tests need a real Postgres. They fail (never skip) when `MONEYFLOW_TEST_DATABASE_URL` is unset,
-and they refuse a database whose name does not end in `_test`. The value must be a `postgresql://` URL,
-not a keyword DSN. Each pytest process creates its own `<name>_<pid>_test` copy and drops it at the end;
-copies left by a killed worker are dropped at the next session start.
-
-```
-docker run -d --name mf-pg -e POSTGRES_PASSWORD=mf -p 5433:5432 postgres:16
-docker exec mf-pg createdb -U postgres moneyflow_test
-export MONEYFLOW_TEST_DATABASE_URL=postgresql://postgres:mf@localhost:5433/moneyflow_test
-```
-
-The dev database is not here: the local environment runs on MongoDB only (see README). If the container exists but is stopped: `docker start mf-pg`.
-
 ## Local MongoDB
 
 Mongo tests need a real MongoDB replica set (transactions need one). They fail (never skip) when
@@ -50,10 +35,6 @@ Tests never use `moneyflow_dev`. If the container exists but is stopped: `docker
 - `src/moneyflow/`: the package (`core`, `storage`, `services`, `api`).
 - `tools/`: scripts that are not part of the package. `tools/local` runs the local environment (`./local.sh`) `tools/import_old` reads the old repo, `tools/parity` compares results.
 - `deploy/`: `compose.yml`, the local MongoDB service.
-
-## Which Postgres
-
-`mf-pg` on 5433 is for tests only (`moneyflow_test`). The local environment (`./local.sh up`, see README) runs MongoDB only, with `moneyflow_dev`. Tests never use `moneyflow_dev`, and nothing deletes `mf-pg`. The local environment publishes its port on `127.0.0.1` only.
 
 ## Quality gates
 
@@ -81,7 +62,7 @@ Notes from the probe:
 
 ## Import contracts (`.importlinter`)
 
-1. `moneyflow.core` is independent: it may not import `moneyflow.services`, `.storage`, `.api`, `.adapters`, `.agent`, `tools`, or a listed third-party package (yaml, psycopg, sqlalchemy, alembic, mcp, pytest, and a few common others). The list is explicit, so a new third-party package that core must never import has to be added to it.
+1. `moneyflow.core` is independent: it may not import `moneyflow.services`, `.storage`, `.api`, `.adapters`, `.agent`, `tools`, or a listed third-party package (yaml, mcp, pytest, and a few common others). The list is explicit, so a new third-party package that core must never import has to be added to it.
 2. `moneyflow.services` must not import `moneyflow.api` or `moneyflow.agent`.
 3. Nothing under `src/` imports `tools`.
 

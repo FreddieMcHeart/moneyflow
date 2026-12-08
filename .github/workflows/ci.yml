@@ -8,21 +8,7 @@ jobs:
   gates:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: mf
-          POSTGRES_DB: moneyflow_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
-      MONEYFLOW_TEST_DATABASE_URL: postgresql://postgres:mf@localhost:5432/moneyflow_test
       MONEYFLOW_TEST_MONGO_URL: mongodb://localhost:27017/moneyflow_test?directConnection=true
       UB_TOOLS: ${{ github.workspace }}/../ub-tools
     steps:
@@ -73,21 +59,7 @@ jobs:
   mutation:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: mf
-          POSTGRES_DB: moneyflow_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
-      MONEYFLOW_TEST_DATABASE_URL: postgresql://postgres:mf@localhost:5432/moneyflow_test
       UB_TOOLS: ${{ github.workspace }}/../ub-tools
       PYTHONUNBUFFERED: "1"
     steps:

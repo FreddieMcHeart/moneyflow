@@ -9,7 +9,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-import psycopg
 import pymongo.errors
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -131,9 +130,7 @@ _NAME_REFUSALS: dict[type[Exception], int] = {
 
 
 def _name_refusal(exc: Exception) -> JSONResponse:
-    """The JSON answer for an error from the name edits: 400, 404 or 409, and 501 on a store that cannot edit."""
-    if isinstance(exc, NotImplementedError):
-        return _refusal("category edits need MongoDB", 501)
+    """The JSON answer for an error from the name edits: 400, 404 or 409."""
     if isinstance(exc, names.NoSuchName):
         return _refusal(f"no such {exc.kind}", 404)
     return _refusal(getattr(exc, "detail", None) or str(exc), _NAME_REFUSALS[type(exc)])
@@ -156,7 +153,7 @@ async def _edit(url: str, token: str, request: Request, run: Callable[..., dict]
         # ponytail: synchronous store calls inside an async route, as in _set_colour.
         with store.connect(url) as conn:
             return JSONResponse(run(conn, new), status_code=ok)
-    except (*_NAME_REFUSALS, names.NoSuchName, NotImplementedError) as exc:
+    except (*_NAME_REFUSALS, names.NoSuchName) as exc:
         return _name_refusal(exc)
 
 
@@ -214,7 +211,6 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
     def _refused(request: Request, exc: BuildRefused) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
-    @app.exception_handler(psycopg.OperationalError)
     @app.exception_handler(pymongo.errors.PyMongoError)
     def _unavailable(request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse({"detail": "store unavailable"}, status_code=503)

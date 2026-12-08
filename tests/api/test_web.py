@@ -285,13 +285,6 @@ def test_missing_official_rate_is_409(mongo_db_url, mongo_conn):
     assert "no official rate" in response.json()["detail"]
 
 
-def test_unreachable_store_is_503_without_the_url(db_url):
-    url = "postgresql://nobody:hunter2@127.0.0.1:1/nowhere?connect_timeout=2"
-    response = _client(url).get("/api/meta")
-    assert (response.status_code, response.json()) == (503, {"detail": "store unavailable"})
-    assert "hunter2" not in response.text and "127.0.0.1" not in response.text and "nowhere" not in response.text
-
-
 def test_a_mongo_url_serves_the_seeded_data(mongo_db_url, mongo_conn):
     seed(mongo_conn)
     body = _get(_client(mongo_db_url), "/api/meta")
@@ -924,11 +917,3 @@ def test_a_category_write_is_401_without_the_right_bearer_token(editor, verb, pa
     assert _state(editor) == before
 
 
-# --- Postgres cannot hold these edits (Fork 4)
-
-
-def test_a_category_write_on_a_postgres_url_is_501(db_url, conn, monkeypatch):
-    seed(conn)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
-    response = _post(_client(db_url), CAT, {"name": "Garden"})
-    assert (response.status_code, response.json()) == (501, {"detail": "category edits need MongoDB"})

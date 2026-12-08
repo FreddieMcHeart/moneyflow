@@ -4,7 +4,7 @@ Thanks for helping. Keep changes small and focused.
 
 ## Setup
 
-Follow [AGENTS.md](AGENTS.md): `uv sync`, a local Postgres, and `MONEYFLOW_TEST_DATABASE_URL`.
+Follow [AGENTS.md](AGENTS.md): `uv sync`, a local MongoDB, and `MONEYFLOW_TEST_MONGO_URL`.
 
 ## Before you open a PR
 

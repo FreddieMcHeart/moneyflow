@@ -219,7 +219,7 @@ def test_status_prints_built_for_and_no_postgres_or_metabase_line(tmp_path, monk
                         out=lines.append) == 0
     assert "built_for: 2026-01-02" in lines
     text = "\n".join(lines).lower()
-    assert "metabase" not in text and "alembic" not in text and "database:" not in text
+    assert "metabase" not in text and "database:" not in text
 
 
 def test_status_survives_a_down_mongo(tmp_path, monkeypatch):

@@ -6,4 +6,4 @@
 - Commit messages and PR titles must be conventional commits. semantic-release uses them to pick the next version.
 - Never add real financial data: no real amounts, account ids, merchant names or descriptions. Tests use synthetic data only.
 - `moneyflow.core` stays pure. The import contracts in `.importlinter` enforce this; don't loosen them to make an import work.
-- DB tests drop schema `public`. Point `MONEYFLOW_TEST_DATABASE_URL` only at a throwaway database whose name contains `test`.
+- DB tests drop collections. Point `MONEYFLOW_TEST_MONGO_URL` only at a throwaway database whose name ends in `_test`.
