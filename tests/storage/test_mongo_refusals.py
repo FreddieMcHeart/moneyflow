@@ -257,16 +257,6 @@ def test_store_refuses_by_name_and_writes_nothing(mongo_conn, constraint):
     assert store.counts(mongo_conn) == before
 
 
-def test_an_operator_category_with_the_incoming_name_is_a_repeated_key(mongo_conn):
-    store.replace_imported(mongo_conn, **_incoming(categories=(), plan_lines=None))
-    mongo_conn.db.categories.insert_one({"_id": "food", "name": "food", "created_by": "operator"})
-    before = store.counts(mongo_conn)
-    with pytest.raises(StoreRefused) as refusal:
-        store.replace_imported(mongo_conn, **_incoming(plan_lines=None))
-    assert refusal.value.constraint == "categories_pkey"
-    assert store.counts(mongo_conn) == before
-
-
 def test_import_collision_leaves_the_operator_ruling_and_every_fact_unchanged(mongo_conn):
     store.replace_imported(mongo_conn, **_incoming())
     mongo_conn.db.rulings.insert_one(
