@@ -111,43 +111,65 @@ def apply_changes(
     lines = None if plan_lines is None else list(plan_lines)
     applied: list[tuple[NameChange, int]] = []
     for change in sorted(changes, key=lambda c: c.seq):
-        count = 0
-        by_pair = change.subcategory is not None
-        new_category = change.new_category if change.new_category is not None else change.category
-        if not by_pair:
-            if change.category in names:
-                names.discard(change.category)
-                if change.new_category is not None:
-                    names.add(change.new_category)
-                count += 1
-            if change.category in colours:
-                colour = colours.pop(change.category)
-                if change.new_category is not None:
-                    colours.setdefault(change.new_category, colour)
-                count += 1
+        count = _move_category(names, colours, change) if change.subcategory is None else 0
         if change.new_category is not None:
-            for i, r in enumerate(rule_list):
-                if _is(r.result, change):
-                    rule_list[i] = replace(r, result={**r.result, "category": new_category, **_sub(change, r.result)})
-                    count += 1
-            for i, g in enumerate(ruling_list):
-                if _is(g.payload, change):
-                    ruling_list[i] = replace(g, payload={**g.payload, "category": new_category, **_sub(change, g.payload)})
-                    count += 1
-            if lines is not None:
-                for i, p in enumerate(lines):
-                    if _is({"category": p.category, "subcategory": p.subcategory}, change):
-                        moved = replace(p, category=new_category, subcategory=change.new_subcategory if by_pair else p.subcategory)
-                        lines[i] = replace(moved, id=_line_id(moved))
-                        count += 1
+            count += _move_rows(rule_list, ruling_list, lines, change)
         if count:
             applied.append((change, count))
     if lines is not None:
-        for line_id, n in Counter(p.id for p in lines).items():
-            if n > 1:
-                raise ValueError(f"plan lines collide after name changes: {line_id}")
+        _refuse_collisions(lines)
     return Translated(frozenset(names), colours, tuple(rule_list), tuple(ruling_list), lines, tuple(applied))
 
 
-def _sub(change: NameChange, mapping: Mapping) -> dict:
-    return {"subcategory": change.new_subcategory} if change.subcategory is not None else {}
+def _move_category(names: set[str], colours: dict[str, str], change: NameChange) -> int:
+    """A category-level change: the name and its colour key; returns how many of the two it touched."""
+    count = 0
+    if change.category in names:
+        names.discard(change.category)
+        if change.new_category is not None:
+            names.add(change.new_category)
+        count += 1
+    if change.category in colours:
+        colour = colours.pop(change.category)
+        if change.new_category is not None:
+            colours.setdefault(change.new_category, colour)
+        count += 1
+    return count
+
+
+def _move_rows(rule_list: list[Rule], ruling_list: list[Ruling], lines: list[PlanLine] | None, change: NameChange) -> int:
+    """A rename: rewrite every rule, ruling and plan line on the old name in place; returns how many moved."""
+    count = 0
+    for i, r in enumerate(rule_list):
+        if _is(r.result, change):
+            rule_list[i] = replace(r, result=_renamed(r.result, change))
+            count += 1
+    for i, g in enumerate(ruling_list):
+        if _is(g.payload, change):
+            ruling_list[i] = replace(g, payload=_renamed(g.payload, change))
+            count += 1
+    if lines is not None:
+        count += _move_plan_lines(lines, change)
+    return count
+
+
+def _move_plan_lines(lines: list[PlanLine], change: NameChange) -> int:
+    count = 0
+    for i, p in enumerate(lines):
+        if _is({"category": p.category, "subcategory": p.subcategory}, change):
+            subcategory = change.new_subcategory if change.subcategory is not None else p.subcategory
+            moved = replace(p, category=change.new_category, subcategory=subcategory)
+            lines[i] = replace(moved, id=_line_id(moved))
+            count += 1
+    return count
+
+
+def _refuse_collisions(lines: list[PlanLine]) -> None:
+    for line_id, n in Counter(p.id for p in lines).items():
+        if n > 1:
+            raise ValueError(f"plan lines collide after name changes: {line_id}")
+
+
+def _renamed(mapping: Mapping, change: NameChange) -> dict:
+    sub = {"subcategory": change.new_subcategory} if change.subcategory is not None else {}
+    return {**mapping, "category": change.new_category, **sub}
