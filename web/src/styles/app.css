@@ -306,3 +306,12 @@ a { color: inherit; text-decoration: none; }
 .cat-entry-sub { padding-left: var(--s4); color: var(--ink); }
 .cat-stripe { border-left: 4px solid var(--cat); }
 .cat-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cat); margin-right: var(--s2); flex: none; vertical-align: middle; }
+
+/* MF-19/T2: inline plan-cell editor; stays inside the cell column at 390 and 1440 px */
+.plan-amount { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted; }
+.plan-editor { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
+.plan-editor-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.plan-editor input { width: 7em; max-width: 100%; min-width: 0; font: inherit; text-align: right; }
+.plan-editor-cur { font-size: 0.8em; }
+.plan-editor-note { font-size: 0.8em; white-space: normal; text-align: left; }
+.plan-editor-error { color: #b3261e; }

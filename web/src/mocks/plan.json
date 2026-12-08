@@ -72,27 +72,39 @@
           "cells": [
             {
               "month": "2099-01",
-              "amount": "9450.00"
+              "amount": "9450.00",
+              "currency": "UAH",
+              "native": "9450.00"
             },
             {
               "month": "2099-02",
-              "amount": "9900.00"
+              "amount": "9900.00",
+              "currency": "UAH",
+              "native": "9900.00"
             },
             {
               "month": "2099-03",
-              "amount": "9000.00"
+              "amount": "9000.00",
+              "currency": "UAH",
+              "native": "9000.00"
             },
             {
               "month": "2099-04",
-              "amount": "9450.00"
+              "amount": "9450.00",
+              "currency": "UAH",
+              "native": "9450.00"
             },
             {
               "month": "2099-05",
-              "amount": "9900.00"
+              "amount": "9900.00",
+              "currency": "UAH",
+              "native": "9900.00"
             },
             {
               "month": "2099-06",
-              "amount": "9000.00"
+              "amount": "9000.00",
+              "currency": "UAH",
+              "native": "9000.00"
             }
           ]
         },
@@ -101,27 +113,39 @@
           "cells": [
             {
               "month": "2099-01",
-              "amount": "2625.00"
+              "amount": "2625.00",
+              "currency": "USD",
+              "native": "63.25"
             },
             {
               "month": "2099-02",
-              "amount": "2750.00"
+              "amount": "2750.00",
+              "currency": "USD",
+              "native": "66.27"
             },
             {
               "month": "2099-03",
-              "amount": "2500.00"
+              "amount": "2500.00",
+              "currency": "USD",
+              "native": "60.24"
             },
             {
               "month": "2099-04",
-              "amount": "2625.00"
+              "amount": "2625.00",
+              "currency": "USD",
+              "native": "63.25"
             },
             {
               "month": "2099-05",
-              "amount": "2750.00"
+              "amount": "2750.00",
+              "currency": "USD",
+              "native": "66.27"
             },
             {
               "month": "2099-06",
-              "amount": "2500.00"
+              "amount": "2500.00",
+              "currency": "USD",
+              "native": "60.24"
             }
           ]
         }
@@ -161,27 +185,39 @@
           "cells": [
             {
               "month": "2099-01",
-              "amount": "770.00"
+              "amount": "770.00",
+              "currency": "UAH",
+              "native": "770.00"
             },
             {
               "month": "2099-02",
-              "amount": "700.00"
+              "amount": "700.00",
+              "currency": "UAH",
+              "native": "700.00"
             },
             {
               "month": "2099-03",
-              "amount": "735.00"
+              "amount": "735.00",
+              "currency": "UAH",
+              "native": "735.00"
             },
             {
               "month": "2099-04",
-              "amount": "770.00"
+              "amount": "770.00",
+              "currency": "UAH",
+              "native": "770.00"
             },
             {
               "month": "2099-05",
-              "amount": "700.00"
+              "amount": "700.00",
+              "currency": null,
+              "native": null
             },
             {
               "month": "2099-06",
-              "amount": "735.00"
+              "amount": "735.00",
+              "currency": "UAH",
+              "native": "735.00"
             }
           ]
         },
@@ -190,27 +226,39 @@
           "cells": [
             {
               "month": "2099-01",
-              "amount": "550.00"
+              "amount": "550.00",
+              "currency": "UAH",
+              "native": "550.00"
             },
             {
               "month": "2099-02",
-              "amount": "500.00"
+              "amount": "500.00",
+              "currency": "UAH",
+              "native": "500.00"
             },
             {
               "month": "2099-03",
-              "amount": "525.00"
+              "amount": "525.00",
+              "currency": "UAH",
+              "native": "525.00"
             },
             {
               "month": "2099-04",
-              "amount": "550.00"
+              "amount": "550.00",
+              "currency": "UAH",
+              "native": "550.00"
             },
             {
               "month": "2099-05",
-              "amount": "500.00"
+              "amount": "500.00",
+              "currency": "UAH",
+              "native": "500.00"
             },
             {
               "month": "2099-06",
-              "amount": "525.00"
+              "amount": "525.00",
+              "currency": "UAH",
+              "native": "525.00"
             }
           ]
         }
@@ -250,27 +298,39 @@
           "cells": [
             {
               "month": "2099-01",
-              "amount": "900.00"
+              "amount": "900.00",
+              "currency": "UAH",
+              "native": "900.00"
             },
             {
               "month": "2099-02",
-              "amount": "945.00"
+              "amount": "945.00",
+              "currency": "UAH",
+              "native": "945.00"
             },
             {
               "month": "2099-03",
-              "amount": "990.00"
+              "amount": "990.00",
+              "currency": "UAH",
+              "native": "990.00"
             },
             {
               "month": "2099-04",
-              "amount": "900.00"
+              "amount": "900.00",
+              "currency": "UAH",
+              "native": "900.00"
             },
             {
               "month": "2099-05",
-              "amount": "945.00"
+              "amount": "945.00",
+              "currency": "UAH",
+              "native": "945.00"
             },
             {
               "month": "2099-06",
-              "amount": "990.00"
+              "amount": "990.00",
+              "currency": "UAH",
+              "native": "990.00"
             }
           ]
         },
@@ -279,27 +339,39 @@
           "cells": [
             {
               "month": "2099-01",
-              "amount": "1800.00"
+              "amount": "1800.00",
+              "currency": "UAH",
+              "native": "1800.00"
             },
             {
               "month": "2099-02",
-              "amount": "1890.00"
+              "amount": "1890.00",
+              "currency": "UAH",
+              "native": "1890.00"
             },
             {
               "month": "2099-03",
-              "amount": "1980.00"
+              "amount": "1980.00",
+              "currency": "UAH",
+              "native": "1980.00"
             },
             {
               "month": "2099-04",
-              "amount": "1800.00"
+              "amount": "1800.00",
+              "currency": "UAH",
+              "native": "1800.00"
             },
             {
               "month": "2099-05",
-              "amount": "1890.00"
+              "amount": "1890.00",
+              "currency": "UAH",
+              "native": "1890.00"
             },
             {
               "month": "2099-06",
-              "amount": "1980.00"
+              "amount": "1980.00",
+              "currency": "UAH",
+              "native": "1980.00"
             }
           ]
         }
@@ -429,27 +501,39 @@
           "cells": [
             {
               "month": "2099-01",
-              "amount": "3150.00"
+              "amount": "3150.00",
+              "currency": "UAH",
+              "native": "3150.00"
             },
             {
               "month": "2099-02",
-              "amount": "3300.00"
+              "amount": "3300.00",
+              "currency": "UAH",
+              "native": "3300.00"
             },
             {
               "month": "2099-03",
-              "amount": "3000.00"
+              "amount": "3000.00",
+              "currency": "UAH",
+              "native": "3000.00"
             },
             {
               "month": "2099-04",
-              "amount": "3150.00"
+              "amount": "3150.00",
+              "currency": "UAH",
+              "native": "3150.00"
             },
             {
               "month": "2099-05",
-              "amount": "3300.00"
+              "amount": "3300.00",
+              "currency": "UAH",
+              "native": "3300.00"
             },
             {
               "month": "2099-06",
-              "amount": "3000.00"
+              "amount": "3000.00",
+              "currency": "UAH",
+              "native": "3000.00"
             }
           ]
         },
@@ -458,27 +542,39 @@
           "cells": [
             {
               "month": "2099-01",
-              "amount": "1260.00"
+              "amount": "1260.00",
+              "currency": "UAH",
+              "native": "1260.00"
             },
             {
               "month": "2099-02",
-              "amount": "1320.00"
+              "amount": "1320.00",
+              "currency": "UAH",
+              "native": "1320.00"
             },
             {
               "month": "2099-03",
-              "amount": "1200.00"
+              "amount": "1200.00",
+              "currency": "UAH",
+              "native": "1200.00"
             },
             {
               "month": "2099-04",
-              "amount": "1260.00"
+              "amount": "1260.00",
+              "currency": "UAH",
+              "native": "1260.00"
             },
             {
               "month": "2099-05",
-              "amount": "1320.00"
+              "amount": "1320.00",
+              "currency": "UAH",
+              "native": "1320.00"
             },
             {
               "month": "2099-06",
-              "amount": "1200.00"
+              "amount": "1200.00",
+              "currency": "UAH",
+              "native": "1200.00"
             }
           ]
         },
@@ -487,27 +583,39 @@
           "cells": [
             {
               "month": "2099-01",
-              "amount": "630.00"
+              "amount": "630.00",
+              "currency": "UAH",
+              "native": "630.00"
             },
             {
               "month": "2099-02",
-              "amount": "660.00"
+              "amount": "660.00",
+              "currency": "UAH",
+              "native": "660.00"
             },
             {
               "month": "2099-03",
-              "amount": "600.00"
+              "amount": "600.00",
+              "currency": "UAH",
+              "native": "600.00"
             },
             {
               "month": "2099-04",
-              "amount": "630.00"
+              "amount": "630.00",
+              "currency": "UAH",
+              "native": "630.00"
             },
             {
               "month": "2099-05",
-              "amount": "660.00"
+              "amount": "660.00",
+              "currency": "UAH",
+              "native": "660.00"
             },
             {
               "month": "2099-06",
-              "amount": "600.00"
+              "amount": "600.00",
+              "currency": "UAH",
+              "native": "600.00"
             }
           ]
         }
@@ -539,5 +647,6 @@
       "month": "2099-06",
       "amount": "50490.00"
     }
-  ]
+  ],
+  "open_month": "2099-03"
 }
