@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error node typings are not installed in this project; vitest runs in node
+import { readFileSync } from 'node:fs';
+
+// jsdom does not apply stylesheets, so the rule text is asserted (MF-19/T3, spec section 7a). Tests run with cwd web/.
+const css: string = readFileSync('src/styles/app.css', 'utf8');
+
+type Rule = { selectors: string[]; body: string };
+const rules: Rule[] = css
+  .split('}')
+  .map((chunk) => {
+    const i = chunk.lastIndexOf('{');
+    if (i < 0) return null;
+    const head = chunk.slice(0, i).replace(/\/\*[\s\S]*?\*\//g, '');
+    return { selectors: head.split(',').map((s) => s.trim()).filter(Boolean), body: chunk.slice(i + 1) };
+  })
+  .filter((r): r is Rule => r !== null);
+
+// All declaration bodies of rules whose selector list contains the exact selector.
+function bodyOf(selector: string): string {
+  return rules.filter((r) => r.selectors.includes(selector)).map((r) => r.body).join(';');
+}
+function has(body: string, prop: string, value: string): boolean {
+  const re = new RegExp('(^|[;\\s])' + prop.replace(/[-]/g, '\\-') + ':\\s*' + value.replace(/[.()*+?^$|\\[\]]/g, '\\$&') + '\\s*(!important)?\\s*(;|$)');
+  return re.test(body);
+}
+function expectDecls(selector: string, decls: [string, string][]) {
+  const body = bodyOf(selector);
+  expect(body, selector + ' has no rule').not.toBe('');
+  for (const [p, v] of decls) expect(has(body, p, v), selector + ' lacks ' + p + ': ' + v + ' in {' + body.trim() + '}').toBe(true);
+}
+// Index of the first rule whose selector list contains every given selector (-1 when none).
+function ruleIndex(...sels: string[]): number {
+  return rules.findIndex((r) => sels.every((s) => r.selectors.includes(s)));
+}
+function expectAfter(later: number, earlier: number, what: string) {
+  expect(earlier, what + ': earlier rule missing').toBeGreaterThanOrEqual(0);
+  expect(later, what + ': later rule missing').toBeGreaterThanOrEqual(0);
+  expect(later, what).toBeGreaterThan(earlier);
+}
+
+describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
+  it('.data-table tbody tr:has(.plan-editor) is white', () => {
+    expectDecls('.data-table tbody tr:has(.plan-editor)', [['background', '#ffffff']]);
+  });
+  it('.data-table tbody tr:has(.plan-editor) td has light borders and 8px vertical padding', () => {
+    expectDecls('.data-table tbody tr:has(.plan-editor) td', [
+      ['border-top-color', '#dddddd'], ['border-bottom-color', '#dddddd'], ['padding-top', '8px'], ['padding-bottom', '8px'],
+    ]);
+  });
+  it('.data-table tbody tr:has(.plan-editor) td:first-child', () => {
+    expectDecls('.data-table tbody tr:has(.plan-editor) td:first-child', [
+      ['border-left-color', '#dddddd'], ['font-weight', '500'], ['color', 'var(--ink)'],
+    ]);
+  });
+  it('.data-table tbody tr:has(.plan-editor) td:last-child', () => {
+    expectDecls('.data-table tbody tr:has(.plan-editor) td:last-child', [['border-right-color', '#dddddd']]);
+  });
+  it('.data-table td:has(> .plan-editor) is left aligned, wrapping, padded (important)', () => {
+    expectDecls('.data-table td:has(> .plan-editor)', [
+      ['text-align', 'left !important'], ['white-space', 'normal !important'], ['padding', '6px 8px !important'],
+    ]);
+  });
+  it('.plan-editor is a column flex with a 6px gap and the UI font', () => {
+    expectDecls('.plan-editor', [['display', 'flex'], ['flex-direction', 'column'], ['gap', '6px'], ['font-family', 'var(--f-ui)']]);
+  });
+  it('.plan-editor-row is a centred nowrap flex row with a 5px gap', () => {
+    expectDecls('.plan-editor-row', [['display', 'flex'], ['align-items', 'center'], ['gap', '5px'], ['flex-wrap', 'nowrap']]);
+  });
+  it('.plan-editor-amount is the amount group box', () => {
+    expectDecls('.plan-editor-amount', [
+      ['display', 'inline-flex'], ['align-items', 'center'], ['background', '#fffdfa'], ['border', '1px solid #c8c1b4'],
+      ['border-radius', '6px'], ['height', '26px'], ['padding', '0 7px 0 8px'], ['gap', '5px'], ['transition', 'border-color 150ms ease'],
+    ]);
+  });
+  it('.plan-editor-amount:focus-within turns the border to ink', () => {
+    expectDecls('.plan-editor-amount:focus-within', [['border-color', 'var(--ink)']]);
+  });
+  it('.plan-editor-amount.has-error turns the border red', () => {
+    expectDecls('.plan-editor-amount.has-error', [['border-color', '#c94a4d']]);
+  });
+  it('.plan-editor-amount input is the borderless amount input', () => {
+    expectDecls('.plan-editor-amount input', [
+      ['width', '68px'], ['border', '0'], ['background', 'transparent'], ['color', '#333333'], ['font-family', 'inherit'],
+      ['font-size', '12px'], ['line-height', '16px'], ['font-weight', '500'], ['font-variant-numeric', 'tabular-nums'],
+      ['text-align', 'right'], ['outline', 'none'],
+    ]);
+  });
+  it('.plan-editor-cur is the small muted currency label', () => {
+    expectDecls('.plan-editor-cur', [
+      ['font-size', '11px'], ['line-height', '14px'], ['color', '#777777'], ['font-weight', '500'], ['user-select', 'none'],
+    ]);
+  });
+  it('.plan-editor .btn is the Cancel button look', () => {
+    expectDecls('.plan-editor .btn', [
+      ['height', '26px'], ['padding', '0 8px'], ['border-radius', '6px'], ['border', '1px solid #dddddd'], ['background', '#ffffff'],
+      ['color', '#777777'], ['font-family', 'inherit'], ['font-size', '12px'], ['font-weight', '400'], ['cursor', 'pointer'],
+      ['transition', 'background 150ms ease, color 150ms ease'], ['white-space', 'nowrap'],
+    ]);
+  });
+  it('.plan-editor .btn:hover', () => {
+    expectDecls('.plan-editor .btn:hover', [['background', '#faf9f6'], ['color', 'var(--ink)']]);
+  });
+  it('.plan-editor .btn-primary is the Save look and comes after the .plan-editor .btn rule', () => {
+    expectDecls('.plan-editor .btn-primary', [
+      ['padding', '0 9px'], ['border', '1px solid rgba(23, 23, 22, 0.12)'], ['background', '#f4b79e'], ['color', 'var(--ink)'],
+      ['font-weight', '500'], ['transition', 'background 150ms ease, transform 100ms ease, opacity 150ms ease'],
+    ]);
+    expectAfter(ruleIndex('.plan-editor .btn-primary'), ruleIndex('.plan-editor .btn'), '.plan-editor .btn-primary after .plan-editor .btn');
+  });
+  it('.plan-editor .btn-primary:hover:not(:disabled)', () => {
+    expectDecls('.plan-editor .btn-primary:hover:not(:disabled)', [['background', '#eeaa8d']]);
+  });
+  it('.plan-editor .btn-primary:active:not(:disabled)', () => {
+    expectDecls('.plan-editor .btn-primary:active:not(:disabled)', [['transform', 'translateY(1px)']]);
+  });
+  it('.plan-editor .btn-primary:disabled', () => {
+    expectDecls('.plan-editor .btn-primary:disabled', [
+      ['background', '#ece8e0'], ['border-color', '#dddddd'], ['color', '#888888'], ['cursor', 'not-allowed'],
+    ]);
+  });
+  it('.plan-editor-token is a grid and comes after the .plan-editor-row rule', () => {
+    expectDecls('.plan-editor-token', [
+      ['display', 'grid'], ['grid-template-columns', 'auto auto'], ['justify-content', 'start'], ['align-items', 'center'],
+      ['column-gap', '5px'], ['row-gap', '3px'],
+    ]);
+    expectAfter(ruleIndex('.plan-editor-token'), ruleIndex('.plan-editor-row'), '.plan-editor-token after .plan-editor-row');
+  });
+  it('.plan-editor-token .plan-editor-note spans the whole grid row', () => {
+    expectDecls('.plan-editor-token .plan-editor-note', [['grid-column', '1 / -1']]);
+  });
+  it('.plan-editor-token input and .cat-token input share one rule with the token input look', () => {
+    expect(ruleIndex('.plan-editor-token input', '.cat-token input'), 'no rule lists both selectors').toBeGreaterThanOrEqual(0);
+    expectDecls('.plan-editor-token input', [
+      ['height', '24px'], ['width', '132px'], ['padding', '0 8px'], ['border-radius', '6px'], ['border', '1px solid #c8c1b4'],
+      ['background', '#fffdfa'], ['color', '#333333'], ['font-family', 'inherit'], ['font-size', '11px'], ['outline', 'none'],
+      ['transition', 'border-color 150ms ease'],
+    ]);
+  });
+  it('the token input placeholder is #888888 (shared selector list)', () => {
+    expect(ruleIndex('.plan-editor-token input::placeholder', '.cat-token input::placeholder'), 'no shared placeholder rule').toBeGreaterThanOrEqual(0);
+    expectDecls('.plan-editor-token input::placeholder', [['color', '#888888']]);
+  });
+  it('the token input focus border is ink (shared selector list)', () => {
+    expect(ruleIndex('.plan-editor-token input:focus', '.cat-token input:focus'), 'no shared focus rule').toBeGreaterThanOrEqual(0);
+    expectDecls('.plan-editor-token input:focus', [['border-color', 'var(--ink)']]);
+  });
+  it('.plan-editor-token .btn and .cat-token button share one rule, after .plan-editor .btn-primary', () => {
+    const idx = ruleIndex('.plan-editor-token .btn', '.cat-token button');
+    expect(idx, 'no rule lists both selectors').toBeGreaterThanOrEqual(0);
+    expectAfter(idx, ruleIndex('.plan-editor .btn-primary'), 'token button rule after .plan-editor .btn-primary');
+    expectDecls('.plan-editor-token .btn', [
+      ['height', '24px'], ['padding', '0 9px'], ['border-radius', '6px'], ['border', '0'], ['background', '#8e8e83'], ['color', '#ffffff'],
+      ['font-family', 'inherit'], ['font-size', '11px'], ['font-weight', '500'], ['cursor', 'pointer'], ['white-space', 'nowrap'],
+      ['transition', 'background 150ms ease'],
+    ]);
+  });
+  it('the token button hover is #7a7a70 (shared selector list)', () => {
+    expect(ruleIndex('.plan-editor-token .btn:hover', '.cat-token button:hover'), 'no shared hover rule').toBeGreaterThanOrEqual(0);
+    expectDecls('.plan-editor-token .btn:hover', [['background', '#7a7a70']]);
+  });
+  it('.plan-editor-note is the small muted hint', () => {
+    expectDecls('.plan-editor-note', [['font-size', '11px'], ['line-height', '14px'], ['color', '#888888']]);
+  });
+  it('.plan-editor-error is red and comes after .plan-editor-note', () => {
+    expectDecls('.plan-editor-error', [['color', '#c94a4d'], ['font-weight', '500']]);
+    expectAfter(ruleIndex('.plan-editor-error'), ruleIndex('.plan-editor-note'), '.plan-editor-error after .plan-editor-note');
+  });
+  it('.cat-token is the white bar', () => {
+    expectDecls('.cat-token', [
+      ['display', 'flex'], ['align-items', 'center'], ['justify-content', 'space-between'], ['gap', '12px'], ['flex-wrap', 'wrap'],
+      ['background', '#ffffff'], ['border', '1px solid #e5e0d4'], ['border-radius', '8px'], ['padding', '10px 14px'], ['margin-bottom', '14px'],
+    ]);
+  });
+  it('.cat-token > button:only-child is the muted underlined link button', () => {
+    expectDecls('.cat-token > button:only-child', [
+      ['height', 'auto'], ['padding', '0'], ['border', '0'], ['background', 'transparent'], ['color', '#888888'],
+      ['font-size', '11px'], ['text-decoration', 'underline'], ['cursor', 'pointer'],
+    ]);
+  });
+  it('.cat-token > button:only-child:hover', () => {
+    expectDecls('.cat-token > button:only-child:hover', [['color', 'var(--ink)']]);
+  });
+
+  it('review fix: the open sub row label is weight 500 over the plan-sub rule', () => {
+    expectDecls('.card-rows .data-table tr.plan-sub:has(.plan-editor) td:first-child', [['font-weight', '500']]);
+  });
+});
