@@ -1071,8 +1071,8 @@ def test_the_import_prints_what_a_name_change_applied(names_conn, tmp_path, caps
     run(_db_repo(tmp_path), names_conn)
     lines = capsys.readouterr().out.splitlines()
     assert "name changes applied: 1" in lines
-    # one category name, one rule and one ruling of the fixture repo
-    assert [ln for ln in lines if ln.startswith("name change ")] == ["name change 1: food -> Groceries (3)"]
+    # the category name, the rules.yaml rule, the person_return rule and one ruling of the fixture repo
+    assert [ln for ln in lines if ln.startswith("name change ")] == ["name change 1: food -> Groceries (4)"]
 
 
 def test_the_name_change_lines_come_after_the_header_line(names_conn, tmp_path, capsys):
@@ -1080,7 +1080,7 @@ def test_the_name_change_lines_come_after_the_header_line(names_conn, tmp_path, 
     run(_db_repo(tmp_path), names_conn)
     lines = capsys.readouterr().out.splitlines()
     assert "name changes applied: 1" in lines
-    assert lines.index("name changes applied: 1") + 1 == lines.index("name change 1: food -> Groceries (3)")
+    assert lines.index("name changes applied: 1") + 1 == lines.index("name change 1: food -> Groceries (4)")
 
 
 def test_the_import_prints_a_subcategory_change_and_a_remove(names_conn, tmp_path, capsys):
@@ -1101,6 +1101,8 @@ def test_a_repo_already_on_the_new_name_prints_zero_and_no_change_line(names_con
         files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))},
     )
     (repo / "data" / "categories.yaml").write_text(yaml.safe_dump({"categories": [{"name": "Groceries"}, {"name": "misc"}]}))
+    person_returns = repo / "scripts" / "python" / "finance" / "person_returns.py"
+    person_returns.write_text(_PERSON_RETURNS_SOURCE.replace('"food"', '"Groceries"'))
     run(repo, names_conn)
     out = capsys.readouterr().out
     assert "name changes applied: 0" in out.splitlines()
