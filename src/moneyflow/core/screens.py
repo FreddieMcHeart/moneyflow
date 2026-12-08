@@ -4,7 +4,7 @@ Pure: stdlib and moneyflow.core only. Money leaves this module unrounded.
 """
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, cast
@@ -171,6 +171,8 @@ class TransactionsScreen:
 class PlanCell:
     month: str
     amount: Decimal
+    currency: str | None = None
+    native: Decimal | None = None
 
 @dataclass(frozen=True)
 class PlanSub:
@@ -194,6 +196,7 @@ class PlanScreen:
     categories: tuple[PlanCategory, ...]
     total: tuple[PlanCell, ...]
     rate: PlanRate | None = None
+    open_month: str | None = None
 
 @dataclass(frozen=True)
 class CatEntry:
@@ -538,7 +541,7 @@ def transactions_screen(
 def _plan_months(data: Data) -> tuple[str, ...]:
     months = sorted({line.budget_month for line in data.plan_lines})
     opened = _open_month(data)
-    later = [m for m in months if opened is not None and m > opened]
+    later = [m for m in months if opened is not None and m >= opened]
     return tuple(later or months[-1:])
 
 
@@ -556,6 +559,24 @@ def _rate_day(data: Data, month: str) -> date:
 
 def _plan_cells_of(keys: list[Key], months: tuple[str, ...], per_month: dict[str, dict[Key, Decimal]]) -> tuple[PlanCell, ...]:
     return tuple(PlanCell(m, sum((per_month[m].get(k, ZERO) for k in keys), ZERO)) for m in months)
+
+
+def _plan_sub_cells(
+    data: Data, key: Key, months: tuple[str, ...], per_month: dict[str, dict[Key, Decimal]]
+) -> tuple[PlanCell, ...]:
+    """A subcategory's cells, each carrying the currency and native amount of its one stored line (see spec 6)."""
+    cells = []
+    for cell in _plan_cells_of([key], months, per_month):
+        lines = [
+            l for l in data.plan_lines
+            if l.budget_month == cell.month and (l.category, l.subcategory) == key
+        ]
+        if len(lines) == 1:
+            cell = replace(cell, currency=lines[0].currency, native=lines[0].amount)
+        elif not lines:
+            cell = replace(cell, currency="UAH")
+        cells.append(cell)
+    return tuple(cells)
 
 
 def _plan_rate(data: Data, view: View, months: tuple[str, ...]) -> PlanRate | None:
@@ -577,10 +598,11 @@ def plan_screen(data: Data, view: View) -> PlanScreen:
     categories = []
     for category in sorted({k[0] for k in keys}):
         own = [k for k in keys if k[0] == category]
-        subs = tuple(PlanSub(k[1], _plan_cells_of([k], months, per_month)) for k in own)
+        subs = tuple(PlanSub(k[1], _plan_sub_cells(data, k, months, per_month)) for k in own)
         categories.append(PlanCategory(category, _plan_cells_of(own, months, per_month), subs))
     return PlanScreen(
-        months=months, categories=tuple(categories), total=_plan_cells_of(keys, months, per_month), rate=_plan_rate(data, view, months)
+        months=months, categories=tuple(categories), total=_plan_cells_of(keys, months, per_month), rate=_plan_rate(data, view, months),
+        open_month=_open_month(data),
     )
 
 

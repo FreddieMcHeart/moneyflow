@@ -383,16 +383,20 @@ def test_transactions_category_filter(store_conn):
 def test_plan_ahead_lists_months_after_the_open_one(store_conn):
     seed(store_conn)
     screen = screens.plan(store_conn, today=TODAY, view="UAH")
-    assert screen.months == ("2026-03",)
-    assert [(c.category, c.cells) for c in screen.categories] == [("Food", (core.PlanCell("2026-03", D("310.00")),))]
+    assert screen.months == ("2026-02", "2026-03")
+    assert screen.open_month == "2026-02"
+    assert [(c.category, c.cells) for c in screen.categories][0] == (
+        "Food", (core.PlanCell("2026-02", D("400.00")), core.PlanCell("2026-03", D("310.00"))))
     assert [(s.subcategory, s.cells) for s in screen.categories[0].subcategories] == [
-        ("Groceries", (core.PlanCell("2026-03", D("310.00")),))]
-    assert screen.total == (core.PlanCell("2026-03", D("310.00")),)
+        ("Cafe", (core.PlanCell("2026-02", D("100.00")), core.PlanCell("2026-03", D("0"), "UAH", None))),
+        ("Groceries", (core.PlanCell("2026-02", D("300.00"), "UAH", D("300.00")), core.PlanCell("2026-03", D("310.00"))))]
+    assert screen.total == (core.PlanCell("2026-02", D("1260.00")), core.PlanCell("2026-03", D("310.00")))
 
 
 def test_plan_ahead_all_view_converts_at_the_rate_on_the_first_of_a_month_with_no_cycle(store_conn):
     seed(store_conn)
-    assert screens.plan(store_conn, today=TODAY, view="ALL").total == (core.PlanCell("2026-03", D("706.00")),)  # 310 + 4 x 99, latest official on or before today
+    total = screens.plan(store_conn, today=TODAY, view="ALL").total
+    assert total[1:] == (core.PlanCell("2026-03", D("706.00")),)  # 310 + 4 x 99, latest official on or before today
 
 
 def test_plan_ahead_with_no_later_month_shows_the_latest_plan_month(store_conn):

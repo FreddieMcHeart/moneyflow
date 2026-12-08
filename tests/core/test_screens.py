@@ -998,11 +998,15 @@ def plan_ahead_data(lines) -> Data:
 
 def test_plan_ahead_shows_the_months_after_the_open_cycle():
     screen = plan_screen(plan_ahead_data(plan_ahead_lines()), "UAH")
-    assert set(screen.months) == {"2026-03", "2026-04"}
-    assert len(screen.months) == 2
+    assert set(screen.months) == {"2026-02", "2026-03", "2026-04"}
+    assert len(screen.months) == 3
     found = {c.category: {cell.month: cell.amount for cell in c.cells} for c in screen.categories}
-    assert found == {"Food": {"2026-03": D("60.00"), "2026-04": D("63.00")}, "Rent": {"2026-03": D("500.00"), "2026-04": D("500.00")}}
-    assert {cell.month: cell.amount for cell in screen.total} == {"2026-03": D("560.00"), "2026-04": D("563.00")}
+    assert found == {
+        "Food": {"2026-02": D("999.00"), "2026-03": D("60.00"), "2026-04": D("63.00")},
+        "Rent": {"2026-02": D("0"), "2026-03": D("500.00"), "2026-04": D("500.00")},
+    }
+    assert {cell.month: cell.amount for cell in screen.total} == {
+        "2026-02": D("999.00"), "2026-03": D("560.00"), "2026-04": D("563.00")}
 
 
 def test_plan_ahead_subcategories_are_sorted_by_subcategory_name():
@@ -1011,7 +1015,8 @@ def test_plan_ahead_subcategories_are_sorted_by_subcategory_name():
     food = next(c for c in screen.categories if c.category == "Food")
     assert [s.subcategory for s in food.subcategories] == ["Apple", "Mango", "Zebra"]
     apple = food.subcategories[0]
-    assert {cell.month: cell.amount for cell in apple.cells} == {"2026-03": D("20.00"), "2026-04": D("21.00")}
+    assert {cell.month: cell.amount for cell in apple.cells} == {
+        "2026-02": D("999.00"), "2026-03": D("20.00"), "2026-04": D("21.00")}
 
 
 def test_plan_ahead_without_a_later_month_shows_the_latest_month_present():
@@ -1298,3 +1303,93 @@ def test_plan_ahead_all_keeps_the_exact_day_rule_for_the_fallback_month_and_sets
     assert screen.months == ("2026-12",)
     assert {cell.month: cell.amount for cell in screen.total} == {"2026-12": D("415.00")}
     assert screen.rate is None
+
+
+# ---------------------------------------------------------------- the editable plan shape (MF-19/T1, spec 6)
+
+
+def editable_data(lines, fx=(), today=date(2026, 2, 10)) -> Data:
+    summaries = (
+        summary("2026-02", date(2026, 2, 1), None, True, 28, 18),
+        summary("2026-01", date(2026, 1, 1), date(2026, 1, 31), False, 31, None),
+    )
+    return make_data(plan=lines, fx=fx, summaries=summaries, today=today)
+
+
+def sub_cells(screen, category, subcategory):
+    cat = next((c for c in screen.categories if c.category == category), None)
+    sub = next((s for s in cat.subcategories if s.subcategory == subcategory), None) if cat else None
+    return {cell.month: (cell.currency, cell.native) for cell in sub.cells} if sub else {}
+
+
+def test_plan_months_start_with_the_open_month_when_it_has_lines():
+    lines = (
+        pl("a", "2026-01", "Food", "Cafe", "1.00"), pl("b", "2026-02", "Food", "Cafe", "2.00"),
+        pl("c", "2026-03", "Food", "Cafe", "3.00"),
+    )
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert screen.months == ("2026-02", "2026-03")
+    assert [cell.month for cell in screen.total] == ["2026-02", "2026-03"]
+
+
+def test_plan_months_with_lines_only_in_the_open_month_show_that_month():
+    screen = plan_screen(editable_data((pl("a", "2026-02", "Food", "Cafe", "2.00"),)), "UAH")
+    assert screen.months == ("2026-02",)
+
+
+def test_plan_screen_carries_the_open_month():
+    screen = plan_screen(editable_data((pl("a", "2026-02", "Food", "Cafe", "2.00"),)), "UAH")
+    assert screen.open_month == "2026-02"
+
+
+def test_plan_screen_open_month_is_none_without_an_open_cycle_GUARD():
+    """Guard test, not red: the field defaults to None, so the stub passes it."""
+    data = make_data(plan=(pl("a", "2026-02", "Food", "Cafe", "2.00"),), summaries=(jan(open_=False),))
+    assert plan_screen(data, "UAH").open_month is None
+
+
+def test_sub_cell_of_a_single_line_carries_its_currency_and_native_amount():
+    lines = (
+        pl("a", "2026-02", "Food", "Cafe", "100.00"), pl("b", "2026-03", "Food", "Cafe", "110.50"),
+        pl("c", "2026-02", "Food", "Pizza", "5.00", "USD"), pl("d", "2026-03", "Food", "Pizza", "6.00", "USD"),
+    )
+    screen = plan_screen(editable_data(lines, fx=(fx_rate(1, "40", month=2), fx_rate(1, "41", month=3))), "ALL")
+    assert sub_cells(screen, "Food", "Cafe") == {"2026-02": ("UAH", D("100.00")), "2026-03": ("UAH", D("110.50"))}
+    assert sub_cells(screen, "Food", "Pizza") == {"2026-02": ("USD", D("5.00")), "2026-03": ("USD", D("6.00"))}
+
+
+def test_sub_cell_native_is_the_line_amount_not_the_view_converted_one():
+    lines = (pl("c", "2026-02", "Food", "Pizza", "5.00", "USD"),)
+    screen = plan_screen(editable_data(lines, fx=(fx_rate(1, "40", month=2),)), "ALL")
+    cell = screen.categories[0].subcategories[0].cells[0]
+    assert (cell.amount, cell.currency, cell.native) == (D("200.00"), "USD", D("5.00"))
+
+
+def test_sub_cell_with_no_line_in_its_month_is_uah_with_no_native_amount():
+    lines = (pl("a", "2026-02", "Food", "Cafe", "100.00"), pl("b", "2026-03", "Food", "Pizza", "7.00"))
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert sub_cells(screen, "Food", "Cafe") == {"2026-02": ("UAH", D("100.00")), "2026-03": ("UAH", None)}
+    assert sub_cells(screen, "Food", "Pizza") == {"2026-02": ("UAH", None), "2026-03": ("UAH", D("7.00"))}
+
+
+@pytest.mark.parametrize("view", ["UAH", "USD", "ALL"])
+def test_sub_cell_with_two_currency_lines_on_one_key_has_no_currency_and_no_native_in_every_view(view):
+    lines = (pl("a", "2026-02", "Food", "Cafe", "100.00"), pl("b", "2026-02", "Food", "Cafe", "5.00", "USD"))
+    screen = plan_screen(editable_data(lines, fx=(fx_rate(1, "40", month=2),)), view)
+    assert sub_cells(screen, "Food", "Cafe") == {"2026-02": (None, None)}
+
+
+def test_a_sub_cell_with_no_subcategory_name_is_still_editable():
+    lines = (pl("x", "2026-02", "Food", None, "20.00"),)  # type: ignore[arg-type]
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert sub_cells(screen, "Food", None) == {"2026-02": ("UAH", D("20.00"))}
+
+
+def test_category_and_total_cells_carry_no_currency_and_no_native_amount_GUARD():
+    """Guard test, not red: the new fields default to None, so the stub passes it."""
+    lines = (pl("a", "2026-02", "Food", "Cafe", "100.00"), pl("b", "2026-02", "Food", "Pizza", "7.00"))
+    screen = plan_screen(editable_data(lines), "UAH")
+    cells = [*screen.total, *(cell for c in screen.categories for cell in c.cells)]
+    assert [(cell.amount, cell.currency, cell.native) for cell in cells] == [
+        (D("107.00"), None, None), (D("107.00"), None, None)]
+    assert screen.total[0].amount == D("107.00")
