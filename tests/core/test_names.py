@@ -61,8 +61,14 @@ def test_clean_name_refuses_a_value_that_is_not_a_string(raw):
         clean_name(raw)
 
 
-def test_fixed_categories_are_the_two_named_in_code():
-    assert FIXED_CATEGORIES == frozenset({"Credit", "Debts"})
+def test_fixed_categories_are_the_three_named_in_code():
+    assert FIXED_CATEGORIES == frozenset({"Credit", "Debts", "Investments"})
+
+
+def test_the_investments_name_is_the_one_exclude_late_checks():
+    from moneyflow.core.stages import exclude_late
+
+    assert getattr(exclude_late, "CATEGORY", None) in FIXED_CATEGORIES
 
 
 # R5: the detail text of a refused remove

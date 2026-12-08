@@ -486,6 +486,19 @@ def test_rename_category_refuses_a_category_named_in_code_before_the_taken_check
     assert snapshot(names_conn) == before
 
 
+@pytest.mark.parametrize("edit", ["remove", "rename"])
+def test_investments_is_named_in_code(names_conn, edit):
+    seed_names(names_conn)
+    names_conn.db.categories.insert_one({"_id": "Investments", "name": "Investments", "created_by": "import"})
+    before = snapshot(names_conn)
+    with pytest.raises(NamedInCode):
+        if edit == "remove":
+            mongo.remove_category(names_conn, "Investments")
+        else:
+            mongo.rename_category(names_conn, "Investments", "Savings")
+    assert snapshot(names_conn) == before
+
+
 # subcategories: add, load
 
 def test_add_subcategory_writes_a_declared_subcategory_and_load_returns_it(names_conn):
