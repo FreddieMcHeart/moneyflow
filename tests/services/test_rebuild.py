@@ -6,11 +6,11 @@ import psycopg
 import pytest
 
 from moneyflow.__main__ import main
-from moneyflow.core.model import BuildRefused, LedgerEntry
+from moneyflow.core.model import BuildRefused
 from moneyflow.services.rebuild import rebuild
-from moneyflow.storage import db, mongo, store
+from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
-from tests.core._builders import TODAY, account, attribute_ruling, owner, rule, ruling, tx
+from tests.core._builders import TODAY, account, attribute_ruling, owner, rule, tx
 from tests.store_rows import insert_row
 
 _BAD_RULING = {
@@ -46,33 +46,30 @@ def test_refusal_saves_nothing(store_conn):
     assert prior
 
 
-def test_cli_exit_1_on_refusal(conn, db_url, capsys):
-    _seed(conn)
-    prior = rebuild(conn, today=TODAY)
+def test_cli_exit_1_on_refusal(mongo_conn, mongo_db_url, capsys):
+    _seed(mongo_conn)
+    prior = rebuild(mongo_conn, today=TODAY)
     assert prior
-    conn.execute(
-        "insert into rulings (id, transaction_id, kind, payload, created_by)"
-        " values ('bad', 't1', 'category', '{\"category\": \"nope\"}', 'operator')"
-    )
-    assert main(["rebuild", "--db", db_url]) == 1
+    insert_row(mongo_conn, "rulings", {**_BAD_RULING, "id": "bad"})
+    assert main(["rebuild", "--db", mongo_db_url]) == 1
     err = capsys.readouterr().err
     assert "unknown category nope" in err and "t1" in err
-    assert db.load_ledger(conn) == prior
+    assert store.load_ledger(mongo_conn) == prior
 
 
-def test_cli_exit_1_on_broken_rule_value(conn, db_url, capsys):
-    db.replace_imported(
-        conn, owners=(owner(),), accounts=(account(),), transactions=(tx("t1"),),
+def test_cli_exit_1_on_broken_rule_value(mongo_conn, mongo_db_url, capsys):
+    store.replace_imported(
+        mongo_conn, owners=(owner(),), accounts=(account(),), transactions=(tx("t1"),),
         rules=(replace(rule("r1", 10, 0, "food", None, amount_lt="abc"), created_by="import"),),
         rulings=(), categories=("food",), people=(), fx_rates=(), category_colours={})
-    assert main(["rebuild", "--db", db_url]) == 1
+    assert main(["rebuild", "--db", mongo_db_url]) == 1
     err = capsys.readouterr().err
     assert err.startswith("refused: rule r1") and "Traceback" not in err
 
 
-def test_cli_prints_counts(conn, db_url, capsys):
-    _seed(conn)
-    assert main(["rebuild", "--db", db_url]) == 0
+def test_cli_prints_counts(mongo_conn, mongo_db_url, capsys):
+    _seed(mongo_conn)
+    assert main(["rebuild", "--db", mongo_db_url]) == 0
     assert capsys.readouterr().out.strip() == "kept 1, unresolved 1, excluded 0"
 
 
@@ -96,11 +93,11 @@ def test_rebuild_requires_today(store_conn):
         rebuild(store_conn)  # type: ignore[call-arg]
 
 
-def test_cli_passes_the_clock_to_rebuild(conn, db_url, monkeypatch):
-    _seed(conn)
+def test_cli_passes_the_clock_to_rebuild(mongo_conn, mongo_db_url, monkeypatch):
+    _seed(mongo_conn)
     seen = []
     monkeypatch.setattr("moneyflow.__main__.rebuild", lambda c, *, today: seen.append(today) or ())
-    assert main(["rebuild", "--db", db_url]) == 0
+    assert main(["rebuild", "--db", mongo_db_url]) == 0
     assert seen == [date.today()]
 
 
@@ -198,25 +195,25 @@ def test_failed_summary_insert_rolls_the_ledger_back(store_conn):
     assert _stored(store_conn) == old
 
 
-def test_stored_summary_equals_the_on_demand_query_for_the_same_today(conn):
+def test_stored_summary_equals_the_on_demand_query_for_the_same_today(mongo_conn):
     from moneyflow.services import queries
 
-    _seed_cycle(conn)
+    _seed_cycle(mongo_conn)
     today = date(2026, 2, 20)
-    rebuild(conn, today=today)
-    rows = _stored(conn)
+    rebuild(mongo_conn, today=today)
+    rows = _stored(mongo_conn)
     assert rows
     for r in rows:
-        s = queries.month_summary(conn, r["budget_month"], today=today)
+        s = queries.month_summary(mongo_conn, r["budget_month"], today=today)
         assert (r["income"], r["total_actual"]) == (s.income[r["currency"]], s.total_actual.get(r["currency"], Decimal(0)))
         assert (r["cycle_start"], r["cycle_end"], r["cycle_open"], r["days_total"], r["days_left"], r["cash_in_hand"]) == (
             s.cycle_start, s.cycle_end, s.cycle_open, s.days_total, s.days_left, s.cash_in_hand)
         assert r["built_for"] == today
 
 
-def test_cli_reads_the_url_from_the_environment(conn, db_url, monkeypatch, capsys):
-    _seed(conn)
-    monkeypatch.setenv("MONEYFLOW_DATABASE_URL", db_url)
+def test_cli_reads_the_url_from_the_environment(mongo_conn, mongo_db_url, monkeypatch, capsys):
+    _seed(mongo_conn)
+    monkeypatch.setenv("MONEYFLOW_DATABASE_URL", mongo_db_url)
     assert main(["rebuild"]) == 0
     assert capsys.readouterr().out.strip() == "kept 1, unresolved 1, excluded 0"
 

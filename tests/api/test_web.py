@@ -28,14 +28,14 @@ def _client(url, **kwargs):
 
 
 @pytest.fixture
-def client(db_url, conn):
-    seed(conn)
-    return _client(db_url)
+def client(mongo_db_url, mongo_conn):
+    seed(mongo_conn)
+    return _client(mongo_db_url)
 
 
 @pytest.fixture
-def empty_client(db_url, conn):
-    return _client(db_url)
+def empty_client(mongo_db_url, mongo_conn):
+    return _client(mongo_db_url)
 
 
 def _get(client, path, **params):
@@ -79,15 +79,15 @@ def test_meta_of_an_empty_store(empty_client):
         "today": "2026-02-10"}
 
 
-def test_meta_carries_the_colour_map(db_url, conn):
+def test_meta_carries_the_colour_map(mongo_db_url, mongo_conn):
     colours = {"Food": "#e8a87c", "Rent": "#8fb8de"}
-    seed(conn, colours=colours)
-    assert _get(_client(db_url), "/api/meta")["category_colours"] == colours
+    seed(mongo_conn, colours=colours)
+    assert _get(_client(mongo_db_url), "/api/meta")["category_colours"] == colours
 
 
-def test_the_url_comes_from_the_environment_when_none_is_given(db_url, conn, monkeypatch):
-    seed(conn)
-    monkeypatch.setenv("MONEYFLOW_DATABASE_URL", db_url)
+def test_the_url_comes_from_the_environment_when_none_is_given(mongo_db_url, mongo_conn, monkeypatch):
+    seed(mongo_conn)
+    monkeypatch.setenv("MONEYFLOW_DATABASE_URL", mongo_db_url)
     body = _get(TestClient(create_app(today=lambda: TODAY)), "/api/meta")
     assert body["open_month"] == "2026-02"
 
@@ -233,9 +233,9 @@ def test_plan_ahead_all_view(client):
     assert body["rate"] == {"day": "2026-02-02", "rate": "99.00"}
 
 
-def test_plan_ahead_all_view_without_a_rate_on_the_first_of_the_month_uses_the_latest_official(db_url, conn):
-    seed(conn, rates=tuple(r for r in _rates() if r.date != date(2026, 3, 1)))
-    body = _get(_client(db_url), "/api/plan", currency="ALL")
+def test_plan_ahead_all_view_without_a_rate_on_the_first_of_the_month_uses_the_latest_official(mongo_db_url, mongo_conn):
+    seed(mongo_conn, rates=tuple(r for r in _rates() if r.date != date(2026, 3, 1)))
+    body = _get(_client(mongo_db_url), "/api/plan", currency="ALL")
     assert body["total"][1:] == [_plan_cell("2026-03", "706.00")]  # 310 + 4 x 99
     assert body["rate"] == {"day": "2026-02-02", "rate": "99.00"}
 
@@ -271,16 +271,16 @@ def test_no_open_month_on_an_empty_store_is_404(empty_client):
     assert (response.status_code, response.json()) == (404, {"detail": "no such month"})
 
 
-def test_build_refused_from_an_all_view_is_409_with_its_message(db_url, conn):
-    seed(conn, ledger=_ledger() + (_e("f8", "Food", "Cafe", "-2.00", 9, 2, currency="USD", account_id="acc_usd", uah=None),))
-    response = _client(db_url).get("/api/cycle", params={"currency": "ALL"})
+def test_build_refused_from_an_all_view_is_409_with_its_message(mongo_db_url, mongo_conn):
+    seed(mongo_conn, ledger=_ledger() + (_e("f8", "Food", "Cafe", "-2.00", 9, 2, currency="USD", account_id="acc_usd", uah=None),))
+    response = _client(mongo_db_url).get("/api/cycle", params={"currency": "ALL"})
     assert response.status_code == 409
     assert "not converted to UAH" in response.json()["detail"]
 
 
-def test_missing_official_rate_is_409(db_url, conn):
-    seed(conn, rates=(fx_rate(2, "99", month=2),))
-    response = _client(db_url).get("/api/cycle", params={"currency": "ALL"})
+def test_missing_official_rate_is_409(mongo_db_url, mongo_conn):
+    seed(mongo_conn, rates=(fx_rate(2, "99", month=2),))
+    response = _client(mongo_db_url).get("/api/cycle", params={"currency": "ALL"})
     assert response.status_code == 409
     assert "no official rate" in response.json()["detail"]
 
@@ -313,9 +313,9 @@ def test_bad_currency_is_422(client, path, currency):
 
 
 @pytest.mark.parametrize("error", [LookupError("boom"), KeyError("boom"), IndexError("boom")])
-def test_only_an_unknown_month_is_404_any_other_lookup_error_is_500(db_url, conn, monkeypatch, error):
-    seed(conn)
-    healthy = _client(db_url, raise_server_exceptions=False)
+def test_only_an_unknown_month_is_404_any_other_lookup_error_is_500(mongo_db_url, mongo_conn, monkeypatch, error):
+    seed(mongo_conn)
+    healthy = _client(mongo_db_url, raise_server_exceptions=False)
     assert healthy.get("/api/meta").status_code == 200
 
     def broken(*args, **kwargs):
@@ -367,29 +367,29 @@ def dist(tmp_path, monkeypatch):
     return Path(tmp_path)
 
 
-def test_static_assets_and_index_fallback(db_url, conn, dist):
-    seed(conn)
-    client = _client(db_url)
+def test_static_assets_and_index_fallback(mongo_db_url, mongo_conn, dist):
+    seed(mongo_conn)
+    client = _client(mongo_db_url)
     assert client.get("/assets/app.js").text == "console.log('mock')"
     for path in ("/", "/months", "/transactions/2026-01"):
         response = client.get(path)
         assert (response.status_code, response.text) == (200, "<html>mock shell</html>"), path
 
 
-def test_unknown_api_path_stays_a_json_404_with_the_ui_mounted(db_url, conn, dist):
-    seed(conn)
-    client = _client(db_url)
+def test_unknown_api_path_stays_a_json_404_with_the_ui_mounted(mongo_db_url, mongo_conn, dist):
+    seed(mongo_conn)
+    client = _client(mongo_db_url)
     assert _get(client, "/api/meta")["open_month"] == "2026-02"
     response = client.get("/api/nope")
     assert response.status_code == 404 and response.headers["content-type"].startswith("application/json")
 
 
-def test_categories_omit_a_subcategory_last_used_65_days_before_today_and_list_one_used_64_days_before(db_url, conn):
+def test_categories_omit_a_subcategory_last_used_65_days_before_today_and_list_one_used_64_days_before(mongo_db_url, mongo_conn):
     old, fresh = date(2025, 12, 7), date(2025, 12, 8)  # 65 and 64 days before TODAY
     moved = {"j3": dataclasses.replace(_e("j3", "Rent", "Old", "-500.00", 2), date=old),
              "j2": dataclasses.replace(_e("j2", "Rent", "Fresh", "-30.00", 6), date=fresh)}
-    seed(conn, ledger=tuple(moved.get(e.transaction_id, e) for e in _ledger()))
-    rent = next(c for c in _get(_client(db_url), "/api/categories")["categories"] if c["category"] == "Rent")
+    seed(mongo_conn, ledger=tuple(moved.get(e.transaction_id, e) for e in _ledger()))
+    rent = next(c for c in _get(_client(mongo_db_url), "/api/categories")["categories"] if c["category"] == "Rent")
     assert rent["subcategories"] == ["Fresh", "Housing"]
 
 
@@ -403,10 +403,10 @@ PUT_FOOD = "/api/categories/Food/colour"
 
 
 @pytest.fixture
-def writer(db_url, conn, monkeypatch):
-    seed(conn, colours=COLOURS)
+def writer(mongo_db_url, mongo_conn, monkeypatch):
+    seed(mongo_conn, colours=COLOURS)
     monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
-    return _client(db_url)
+    return _client(mongo_db_url)
 
 
 def _meta_colours(client):
@@ -418,13 +418,13 @@ def _put(client, path=PUT_FOOD, body=None, headers=GOOD):
 
 
 @pytest.mark.parametrize("token", [None, ""])
-def test_put_is_403_when_the_server_has_no_write_token(db_url, conn, monkeypatch, token):
-    seed(conn, colours=COLOURS)
+def test_put_is_403_when_the_server_has_no_write_token(mongo_db_url, mongo_conn, monkeypatch, token):
+    seed(mongo_conn, colours=COLOURS)
     if token is None:
         monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
     else:
         monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
-    client = _client(db_url)
+    client = _client(mongo_db_url)
     response = _put(client, headers={"authorization": "Bearer "})
     assert (response.status_code, response.json()) == (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
     assert _put(client).status_code == 403
@@ -474,21 +474,21 @@ def test_put_sets_a_colour_on_a_category_that_had_none(writer):
     assert _meta_colours(writer)["Transport"] == "#0a0b0c"
 
 
-def test_the_checks_run_in_order_403_then_401_then_400_then_404(db_url, conn, monkeypatch):
-    seed(conn, colours=COLOURS)
+def test_the_checks_run_in_order_403_then_401_then_400_then_404(mongo_db_url, mongo_conn, monkeypatch):
+    seed(mongo_conn, colours=COLOURS)
     monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
-    assert _put(_client(db_url), body={"colour": "red"}, headers={}).status_code == 403
+    assert _put(_client(mongo_db_url), body={"colour": "red"}, headers={}).status_code == 403
     monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
-    client = _client(db_url)
+    client = _client(mongo_db_url)
     assert _put(client, body={"colour": "red"}, headers={}).status_code == 401
     assert _put(client, path="/api/categories/Ghost/colour", body={"colour": "red"}).status_code == 400
     assert _put(client, path="/api/categories/Ghost/colour").status_code == 404
 
 
-def test_the_token_is_read_when_the_app_is_built(db_url, conn, monkeypatch):
-    seed(conn, colours=COLOURS)
+def test_the_token_is_read_when_the_app_is_built(mongo_db_url, mongo_conn, monkeypatch):
+    seed(mongo_conn, colours=COLOURS)
     monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
-    client = _client(db_url)
+    client = _client(mongo_db_url)
     monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", "changed-later")
     assert _put(client).status_code == 200
 
@@ -507,10 +507,10 @@ NOT_LISTED = "category is not in the category list"
 
 
 @pytest.fixture
-def plan_writer(db_url, conn, monkeypatch):
-    seed(conn)
+def plan_writer(mongo_db_url, mongo_conn, monkeypatch):
+    seed(mongo_conn)
     monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
-    return _client(db_url)
+    return _client(mongo_db_url)
 
 
 _GOOD = object()  # the default body; None means a literal JSON null
@@ -634,14 +634,14 @@ def test_plan_put_with_an_unknown_category_is_400_on_both_backends(store_conn, s
 
 
 @pytest.mark.parametrize("token", [None, ""])
-def test_plan_put_is_403_when_the_server_has_no_write_token_GUARD(db_url, conn, monkeypatch, token):
+def test_plan_put_is_403_when_the_server_has_no_write_token_GUARD(mongo_db_url, mongo_conn, monkeypatch, token):
     """Guard test, not red: the stub already carries the auth lines."""
-    seed(conn)
+    seed(mongo_conn)
     if token is None:
         monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
     else:
         monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
-    client = _client(db_url)
+    client = _client(mongo_db_url)
     before = _screens(client)
     for body in (GOOD_PLAN, {}, _with(amount="x")):
         response = _plan_put(client, body)
@@ -660,12 +660,12 @@ def test_plan_put_is_401_without_the_right_bearer_token_even_for_a_bad_body_GUAR
     assert _screens(plan_writer) == before
 
 
-def test_plan_put_is_409_with_no_open_month_and_writes_nothing(db_url, conn, monkeypatch):
+def test_plan_put_is_409_with_no_open_month_and_writes_nothing(mongo_db_url, mongo_conn, monkeypatch):
     monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
-    client = _client(db_url)
+    client = _client(mongo_db_url)
     response = _plan_put(client)
     assert (response.status_code, response.json()) == (409, {"detail": "no open month"})
-    assert store.load_plan_lines(conn) == ()
+    assert store.load_plan_lines(mongo_conn) == ()
 
 
 @pytest.mark.parametrize(("body", "detail"), [
@@ -673,8 +673,8 @@ def test_plan_put_is_409_with_no_open_month_and_writes_nothing(db_url, conn, mon
     (_with(month="bad"), BAD_MONTH), (_with(currency="EUR"), BAD_CURRENCY), (_with(category=""), BAD_CATEGORY),
     ({}, BAD_SHAPE)])
 def test_plan_put_with_no_open_month_still_answers_400_for_a_body_that_fails_before_the_open_month_check(
-        db_url, conn, monkeypatch, body, detail):
+        mongo_db_url, mongo_conn, monkeypatch, body, detail):
     monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
-    response = _plan_put(_client(db_url), body)
+    response = _plan_put(_client(mongo_db_url), body)
     assert (response.status_code, response.json()) == (400, {"detail": detail})
-    assert store.load_plan_lines(conn) == ()
+    assert store.load_plan_lines(mongo_conn) == ()
