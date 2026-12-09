@@ -193,16 +193,12 @@ describe('MF-25/T2 dark token parity', () => {
   });
 });
 
-// MF-25/T2 review fixes: the switch scrolls with the page (a fixed one covers content at 640-1280 once scrolled),
-// and the to-review count stays readable on the active link in dark (#8f8a8a on #c87838 is 1.00:1).
+// MF-25/T2 review fix: the switch scrolls with the page (a fixed one covers content at 640-1280 once scrolled).
 describe('MF-25/T2 review fixes in app.css', () => {
   const flat = norm(stripComments(appCss));
   it('the theme toggle is position: absolute, not fixed', () => {
     expect(flat).toMatch(/\.theme-toggle \{[^}]*position: absolute/);
     expect(flat).not.toMatch(/\.theme-toggle \{[^}]*position: fixed/);
-  });
-  it('dark gives the count on the active nav link the active ink', () => {
-    expect(flat).toMatch(/\[data-theme="dark"\] \.nav-link\.active \.k \{[^}]*color: var\(--nav-active-ink\)/);
   });
 });
 

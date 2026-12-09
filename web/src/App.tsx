@@ -10,16 +10,18 @@ import { ThisCycleScreen } from './screens/ThisCycle';
 import { MobileTabBar } from './shell/MobileTabBar';
 import { Sidebar } from './shell/Sidebar';
 import { ThemeToggle } from './shell/ThemeToggle';
+import { useTheme } from './theme';
 
 function Shell() {
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
   const toReviewCount = meta.data?.to_review_count ?? 0;
+  const [theme] = useTheme();
   return (
     <div className="app">
       <Sidebar toReviewCount={toReviewCount} />
       <main className="main">
         <header className="topbar">
-          <div className="brand"><span className="logo" aria-hidden="true">m</span>MoneyFlow</div>
+          <div className="brand"><span className="logo" aria-hidden="true">{theme === 'dark' ? 'MF' : 'm'}</span>MoneyFlow</div>
           <ThemeToggle />
         </header>
         <Routes>
