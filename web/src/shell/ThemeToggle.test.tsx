@@ -40,4 +40,21 @@ describe('ThemeToggle', () => {
     );
     expect(screen.getAllByTestId('theme-toggle')).toHaveLength(1);
   });
+
+  it('the theme toggle sits in the top bar, first in main, with the brand', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>,
+    );
+    const toggles = screen.getAllByTestId('theme-toggle');
+    expect(toggles).toHaveLength(1);
+    const header = toggles[0].closest('header.topbar');
+    expect(header).not.toBeNull();
+    const main = header!.parentElement;
+    expect(main).toBe(document.querySelector('main.main'));
+    expect(main!.firstElementChild).toBe(header);
+    expect(header!.querySelector('.logo')).not.toBeNull();
+    expect(header!.textContent).toContain('MoneyFlow');
+  });
 });
