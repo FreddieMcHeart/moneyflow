@@ -1,0 +1,66 @@
+import '@testing-library/jest-dom/vitest';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { CycleScreen } from '../api';
+import cycleMock from '../mocks/cycle.json';
+import { ToReviewPanel } from './cyclePanels';
+
+const BASE = cycleMock as unknown as CycleScreen;
+
+function panelWith(mcc: string | null): CycleScreen {
+  const row = { ...BASE.to_review[0], mcc } as CycleScreen['to_review'][number];
+  return { ...BASE, to_review: [row] };
+}
+
+function renderPanel(mcc: string | null) {
+  return render(
+    <MemoryRouter>
+      <ToReviewPanel data={panelWith(mcc)} view="UAH" />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+});
+afterEach(() => {
+  localStorage.clear();
+  delete document.documentElement.dataset.theme;
+});
+
+function setTheme(t: 'light' | 'dark') {
+  localStorage.setItem('moneyflow-theme', t);
+  document.documentElement.dataset.theme = t;
+}
+
+describe('To review panel MCC chip (MF-25/T3)', () => {
+  it('dark, mcc 5411: an .mcc-chip with text "MCC 5411"', () => {
+    setTheme('dark');
+    const { container } = renderPanel('5411');
+    const chip = container.querySelector('.mcc-chip');
+    expect(chip).not.toBeNull();
+    expect(chip).toHaveTextContent('MCC 5411');
+  });
+
+  it('dark, mcc null: an .mcc-chip with text "MCC none"', () => {
+    setTheme('dark');
+    const { container } = renderPanel(null);
+    const chip = container.querySelector('.mcc-chip');
+    expect(chip).not.toBeNull();
+    expect(chip).toHaveTextContent('MCC none');
+  });
+
+  it('light, mcc null: no "MCC none" text anywhere', () => {
+    setTheme('light');
+    renderPanel(null);
+    expect(screen.queryByText(/MCC none/)).toBeNull();
+  });
+
+  it('light, mcc 5411: no .mcc-chip, the plain "MCC 5411" line stays', () => {
+    setTheme('light');
+    const { container } = renderPanel('5411');
+    expect(container.querySelector('.mcc-chip')).toBeNull();
+    expect(screen.getByText('MCC 5411')).toBeInTheDocument();
+  });
+});
