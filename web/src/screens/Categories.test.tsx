@@ -356,19 +356,51 @@ describe('CategoriesScreen colour editing (MF-17)', () => {
     const field = screen.getByLabelText('Write token');
     expect(field).toHaveAttribute('type', 'password');
     expect(screen.getByRole('button', { name: 'Keep token' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Forget token' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Clear token' })).toBeNull();
     setColour(screen.getByLabelText('Colour of Food'), '#112233');
     for (const b of screen.getAllByRole('button', { name: 'Save' })) expect(b).toBeDisabled();
     expect(within(await entry('Food')).getByText('Enter the write token to save')).toBeInTheDocument();
     expect(putCalls(fetchFn)).toHaveLength(0);
   });
 
-  it('with a token stored hides the token field and shows Forget token, which clears it', async () => {
+  it('MF-19/T4 test 1: with no token the bar has the placeholder, the row, the field and the hint', async () => {
+    ok();
+    renderEdit({ token: null });
+    await region();
+    const bar = document.querySelector('.cat-token') as HTMLElement;
+    expect(bar).not.toBeNull();
+    const input = within(bar).getByLabelText('Write token');
+    expect(input).toHaveAttribute('placeholder', 'Write token');
+    const keep = within(bar).getByRole('button', { name: 'Keep token' });
+    expect(input.parentElement).toBe(keep.parentElement);
+    expect(input.parentElement).toHaveClass('cat-token-row');
+    const field = input.parentElement?.parentElement as HTMLElement;
+    expect(field).toHaveClass('cat-token-field');
+    const hint = within(bar).getByText('Enter the write token to save');
+    expect(hint).toHaveClass('cat-token-hint');
+    expect(hint.parentElement).toBe(field);
+  });
+
+  it('MF-19/T4 test 2: with a token stored the bar shows the kept pill and Clear token', async () => {
+    ok();
+    renderEdit();
+    await region();
+    const bar = document.querySelector('.cat-token') as HTMLElement;
+    expect(bar).not.toBeNull();
+    expect(within(bar).getByText('Write token kept in this browser')).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: 'Clear token' })).toHaveClass('btn-link-muted');
+    expect(within(bar).queryByRole('button', { name: 'Forget token' })).toBeNull();
+    const dot = bar.querySelector('.cat-token-dot');
+    expect(dot).not.toBeNull();
+    expect(dot).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('MF-19/T4 test 3: Clear token removes the stored token and shows the field again', async () => {
     ok();
     renderEdit();
     await region();
     expect(screen.queryByLabelText('Write token')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Forget token' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Clear token' }));
     expect(localStorage.getItem('mf-write-token')).toBeNull();
     expect(await screen.findByLabelText('Write token')).toBeInTheDocument();
   });
