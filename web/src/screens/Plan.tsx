@@ -14,7 +14,30 @@ type Target = { category: string; subcategory: string | null; openMonth: string 
 
 const NO_TOKEN = 'Enter the write token to save';
 
-function EditableCell({ cell, target, view }: { cell: Cell & { currency: string }; target: Target; view: View }) {
+type Skipped = { month: string; currency: string | null };
+
+export function forwardLines(
+  cell: Cell & { currency: string },
+  target: Target,
+  row: Cell[],
+  months: string[],
+  amount: string,
+  scope: Scope,
+): { lines: PlanLine[]; skipped: Skipped[] } {
+  const lines: PlanLine[] = [];
+  const skipped: Skipped[] = [];
+  const line = (month: string): PlanLine => ({ month, category: target.category, subcategory: target.subcategory ?? '', currency: cell.currency, amount });
+  if (scope === 'only') return { lines: [line(cell.month)], skipped };
+  for (const m of months.filter((x) => x >= cell.month)) {
+    const c = row.find((x) => x.month === m);
+    const noLine = !c || (c.native === null && c.currency !== null);
+    if (noLine || c.currency === cell.currency) lines.push(line(m));
+    else skipped.push({ month: m, currency: c.currency ?? null });
+  }
+  return { lines, skipped };
+}
+
+function EditableCell({ cell, target, view, months, row }: { cell: Cell & { currency: string }; target: Target; view: View; months: string[]; row: Cell[] }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -22,6 +45,7 @@ function EditableCell({ cell, target, view }: { cell: Cell & { currency: string 
   const [tokenDraft, setTokenDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [scope, setScope] = useState<Scope>('only');
   const buttonRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
 
@@ -36,6 +60,7 @@ function EditableCell({ cell, target, view }: { cell: Cell & { currency: string 
     setDraft(cell.native ?? '');
     setToken(getWriteToken());
     setError(null);
+    setScope('only');
     setEditing(true);
   };
   const close = () => {
@@ -55,21 +80,18 @@ function EditableCell({ cell, target, view }: { cell: Cell & { currency: string 
     if (!current || pending) return;
     setPending(true);
     setError(null);
+    const refetch = () => void Promise.all(['plan', 'cycle', 'months'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+    let written = 0;
     try {
-      await putPlanAmount(
-        {
-          month: cell.month,
-          category: target.category,
-          subcategory: target.subcategory ?? '',
-          currency: cell.currency,
-          amount: draft.trim().replace(',', '.'),
-        },
-        current,
-      );
+      for (const line of forwardLines(cell, target, row, months, draft.trim().replace(',', '.'), scope).lines) {
+        await putPlanAmount(line, current);
+        written += 1;
+      }
       restoreFocus.current = true;
       setEditing(false);
-      void Promise.all(['plan', 'cycle', 'months'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+      refetch();
     } catch (e) {
+      if (written > 0) refetch(); // months already written must show up, the editor stays open
       if (e instanceof ApiError && e.status === 401) {
         clearWriteToken();
         setToken(null);
@@ -79,6 +101,11 @@ function EditableCell({ cell, target, view }: { cell: Cell & { currency: string 
       setPending(false);
     }
   };
+
+  const skipped = scope === 'every' ? forwardLines(cell, target, row, months, '', scope).skipped : [];
+  const note = skipped.length
+    ? 'Not changed: ' + skipped.map((k) => `${k.month} (plan in ${k.currency ?? 'two lines'})`).join(', ')
+    : null;
 
   if (!editing) {
     return (
@@ -97,7 +124,7 @@ function EditableCell({ cell, target, view }: { cell: Cell & { currency: string 
     <div
       className="plan-editor"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') close();
+        if (e.key === 'Escape' && !pending) close();
       }}
     >
       <div className="plan-editor-row">
@@ -121,10 +148,14 @@ function EditableCell({ cell, target, view }: { cell: Cell & { currency: string 
         <button type="button" className="btn btn-primary" disabled={!token || pending} onClick={() => void save()}>
           Save
         </button>
-        <button type="button" className="btn" onClick={close}>
+        <button type="button" className="btn" disabled={pending} onClick={close}>
           Cancel
         </button>
       </div>
+      <div className="plan-editor-row">
+        <ScopeSwitch scope={scope} onChange={setScope} />
+      </div>
+      {note ? <div className="plan-editor-note">{note}</div> : null}
       {!token ? (
         <div className="plan-editor-row plan-editor-token">
           <input
@@ -167,7 +198,7 @@ function Cells({ months, cells, view, target }: { months: string[]; cells: Cell[
         const editable = c && target && c.currency != null && m >= target.openMonth;
         return (
           <td key={m} className="num">
-            {c && editable ? <EditableCell cell={{ ...c, currency: c.currency as string }} target={target} view={view} /> : c ? planText(c.amount, view) : '—'}
+            {c && editable ? <EditableCell cell={{ ...c, currency: c.currency as string }} target={target} view={view} months={months} row={cells} /> : c ? planText(c.amount, view) : '—'}
           </td>
         );
       })}
