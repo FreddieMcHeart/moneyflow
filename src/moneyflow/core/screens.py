@@ -631,7 +631,8 @@ def _in_use(data: Data) -> set[tuple[str, str | None]]:
     return keys
 
 
-def categories_screen(data: Data) -> CategoriesScreen:
+def known_subcategories(data: Data) -> dict[str, set[str | None]]:
+    """Every category with the subcategories it knows (kept rows, plan lines, created ones), before any 64-day filter."""
     subs: dict[str, set[str | None]] = {c: set() for c in data.categories}
     for e in data.ledger:
         if e.status == "kept" and e.category is not None:
@@ -640,6 +641,11 @@ def categories_screen(data: Data) -> CategoriesScreen:
         subs.setdefault(p.category, set()).add(p.subcategory or None)
     for c, s, _ in data.subcategories:
         subs.setdefault(c, set()).add(s)
+    return subs
+
+
+def categories_screen(data: Data) -> CategoriesScreen:
+    subs = known_subcategories(data)
     in_use = _in_use(data)
     return CategoriesScreen(
         categories=tuple(CatEntry(c, tuple(sorted((s for s in subs[c] if (c, s) in in_use), key=_name_key))) for c in sorted(subs))

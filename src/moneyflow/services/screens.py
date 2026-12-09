@@ -52,5 +52,10 @@ def plan(conn: store.Connection, *, today: date, view: screens.View) -> screens.
     return screens.plan_screen(load(conn, today=today), view)
 
 
+def known_subcategories(conn: store.Connection, *, today: date) -> dict[str, set[str | None]]:
+    """The subcategories each category knows, read from one snapshot."""
+    return screens.known_subcategories(load(conn, today=today))
+
+
 def categories(conn: store.Connection, *, today: date) -> screens.CategoriesScreen:
     return screens.categories_screen(load(conn, today=today))

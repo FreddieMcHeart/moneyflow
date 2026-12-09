@@ -16,6 +16,7 @@ from moneyflow.core.screens import (
     NoSuchMonth,
     TxRow,
     categories_screen,
+    known_subcategories,
     cycle_screen,
     income_rows,
     meta,
@@ -1423,3 +1424,23 @@ def test_a_declared_subcategory_is_shown_on_day_0_and_on_day_64_the_cutoff_is_in
 
 def test_a_declared_subcategory_is_hidden_on_day_65_while_day_64_beside_it_is_shown():
     assert _subs(_declared(("Edge", 64), ("Gone", 65))).get("Food") == ("Edge",)
+
+
+# ---------------------------------------------------------------- known_subcategories (MF-22/T1)
+
+
+def test_known_subcategories_is_the_union_before_the_64_day_filter():
+    data = make_data(ledger=(aged("old", 65, "Old"),), plan=(pl("p1", "2026-01", "Food", "Planned", "1.00"),),
+                     subcategories=(("Food", "Declared", date(2026, 1, 1)),), categories=("Food",))
+    assert "Old" not in subs_of(data)["Food"]
+    assert known_subcategories(data).get("Food") == {"Old", "Planned", "Declared"}
+
+
+def test_known_subcategories_lists_a_stored_category_with_no_subcategories_as_an_empty_set():
+    data = make_data(ledger=(), plan=(), categories=("Savings",))
+    assert known_subcategories(data) == {"Savings": set()}
+
+
+def test_known_subcategories_maps_an_empty_plan_subcategory_to_none():
+    data = make_data(ledger=(), plan=(pl("p1", "2026-01", "Food", "", "1.00"),), categories=("Food",))
+    assert known_subcategories(data).get("Food") == {None}
