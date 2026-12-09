@@ -40,21 +40,21 @@ function expectAfter(later: number, earlier: number, what: string) {
 }
 
 describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
-  it('.data-table tbody tr:has(.plan-editor) is white', () => {
-    expectDecls('.data-table tbody tr:has(.plan-editor)', [['background', '#ffffff']]);
+  it('.data-table tbody tr:has(.plan-editor) uses the editing row token', () => {
+    expectDecls('.data-table tbody tr:has(.plan-editor)', [['background', 'var(--row-editing)']]);
   });
   it('.data-table tbody tr:has(.plan-editor) td has light borders and 8px vertical padding', () => {
     expectDecls('.data-table tbody tr:has(.plan-editor) td', [
-      ['border-top-color', '#dddddd'], ['border-bottom-color', '#dddddd'], ['padding-top', '8px'], ['padding-bottom', '8px'],
+      ['border-top-color', 'var(--row-editing-border)'], ['border-bottom-color', 'var(--row-editing-border)'], ['padding-top', '8px'], ['padding-bottom', '8px'],
     ]);
   });
   it('.data-table tbody tr:has(.plan-editor) td:first-child', () => {
     expectDecls('.data-table tbody tr:has(.plan-editor) td:first-child', [
-      ['border-left-color', '#dddddd'], ['font-weight', '500'], ['color', 'var(--ink)'],
+      ['border-left-color', 'var(--row-editing-border)'], ['font-weight', '500'], ['color', 'var(--ink)'],
     ]);
   });
   it('.data-table tbody tr:has(.plan-editor) td:last-child', () => {
-    expectDecls('.data-table tbody tr:has(.plan-editor) td:last-child', [['border-right-color', '#dddddd']]);
+    expectDecls('.data-table tbody tr:has(.plan-editor) td:last-child', [['border-right-color', 'var(--row-editing-border)']]);
   });
   it('.data-table td:has(> .plan-editor) is left aligned, wrapping, padded (important)', () => {
     expectDecls('.data-table td:has(> .plan-editor)', [
@@ -69,7 +69,7 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
   });
   it('.plan-editor-amount is the amount group box', () => {
     expectDecls('.plan-editor-amount', [
-      ['display', 'inline-flex'], ['align-items', 'center'], ['background', '#fffdfa'], ['border', '1px solid #c8c1b4'],
+      ['display', 'inline-flex'], ['align-items', 'center'], ['background', 'var(--field-bg)'], ['border', '1px solid var(--field-border)'],
       ['border-radius', '6px'], ['height', '26px'], ['padding', '0 7px 0 8px'], ['gap', '5px'], ['transition', 'border-color 150ms ease'],
     ]);
   });
@@ -77,46 +77,46 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
     expectDecls('.plan-editor-amount:focus-within', [['border-color', 'var(--ink)']]);
   });
   it('.plan-editor-amount.has-error turns the border red', () => {
-    expectDecls('.plan-editor-amount.has-error', [['border-color', '#c94a4d']]);
+    expectDecls('.plan-editor-amount.has-error', [['border-color', 'var(--field-error-border)']]);
   });
   it('.plan-editor-amount input is the borderless amount input', () => {
     expectDecls('.plan-editor-amount input', [
-      ['width', '72px'], ['border', '0'], ['background', 'transparent'], ['color', '#333333'], ['font-family', 'inherit'],
+      ['width', '72px'], ['border', '0'], ['background', 'transparent'], ['color', 'var(--field-ink)'], ['font-family', 'inherit'],
       ['font-size', '12px'], ['line-height', '16px'], ['font-weight', '500'], ['font-variant-numeric', 'tabular-nums'],
       ['text-align', 'right'], ['outline', 'none'],
     ]);
   });
   it('.plan-editor-cur is the small muted currency label', () => {
     expectDecls('.plan-editor-cur', [
-      ['font-size', '11px'], ['line-height', '14px'], ['color', '#777777'], ['font-weight', '500'], ['user-select', 'none'],
+      ['font-size', '11px'], ['line-height', '14px'], ['color', 'var(--ctl-ink-muted)'], ['font-weight', '500'], ['user-select', 'none'],
     ]);
   });
   it('.plan-editor .btn is the Cancel button look', () => {
     expectDecls('.plan-editor .btn', [
-      ['height', '26px'], ['padding', '0 8px'], ['border-radius', '6px'], ['border', '1px solid #dddddd'], ['background', '#ffffff'],
-      ['color', '#777777'], ['font-family', 'inherit'], ['font-size', '12px'], ['font-weight', '400'], ['cursor', 'pointer'],
+      ['height', '26px'], ['padding', '0 8px'], ['border-radius', '6px'], ['border', '1px solid var(--border-control)'], ['background', 'var(--btn-bg)'],
+      ['color', 'var(--ctl-ink-muted)'], ['font-family', 'inherit'], ['font-size', '12px'], ['font-weight', '400'], ['cursor', 'pointer'],
       ['transition', 'background 150ms ease, color 150ms ease'], ['white-space', 'nowrap'],
     ]);
   });
   it('.plan-editor .btn:hover', () => {
-    expectDecls('.plan-editor .btn:hover', [['background', '#faf9f6'], ['color', 'var(--ink)']]);
+    expectDecls('.plan-editor .btn:hover', [['background', 'var(--btn-subtle-hover-bg)'], ['color', 'var(--ink)']]);
   });
   it('.plan-editor .btn-primary is the Save look and comes after the .plan-editor .btn rule', () => {
     expectDecls('.plan-editor .btn-primary', [
-      ['padding', '0 9px'], ['border', '1px solid rgba(23, 23, 22, 0.12)'], ['background', '#f4b79e'], ['color', 'var(--ink)'],
+      ['padding', '0 9px'], ['border', '1px solid var(--btn-save-border)'], ['background', 'var(--btn-save-bg)'], ['color', 'var(--ink)'],
       ['font-weight', '500'], ['transition', 'background 150ms ease, transform 100ms ease, opacity 150ms ease'],
     ]);
     expectAfter(ruleIndex('.plan-editor .btn-primary'), ruleIndex('.plan-editor .btn'), '.plan-editor .btn-primary after .plan-editor .btn');
   });
   it('.plan-editor .btn-primary:hover:not(:disabled)', () => {
-    expectDecls('.plan-editor .btn-primary:hover:not(:disabled)', [['background', '#eeaa8d']]);
+    expectDecls('.plan-editor .btn-primary:hover:not(:disabled)', [['background', 'var(--btn-save-hover-bg)']]);
   });
   it('.plan-editor .btn-primary:active:not(:disabled)', () => {
     expectDecls('.plan-editor .btn-primary:active:not(:disabled)', [['transform', 'translateY(1px)']]);
   });
   it('.plan-editor .btn-primary:disabled', () => {
     expectDecls('.plan-editor .btn-primary:disabled', [
-      ['background', '#ece8e0'], ['border-color', '#dddddd'], ['color', '#888888'], ['cursor', 'not-allowed'],
+      ['background', 'var(--btn-save-disabled-bg)'], ['border-color', 'var(--border-control)'], ['color', 'var(--btn-disabled-ink)'], ['cursor', 'not-allowed'],
     ]);
   });
   it('.plan-editor-token is a grid and comes after the .plan-editor-row rule', () => {
@@ -132,14 +132,14 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
   it('.plan-editor-token input and .cat-token input share one rule with the token input look', () => {
     expect(ruleIndex('.plan-editor-token input', '.cat-token input'), 'no rule lists both selectors').toBeGreaterThanOrEqual(0);
     expectDecls('.plan-editor-token input', [
-      ['height', '24px'], ['width', '132px'], ['padding', '0 8px'], ['border-radius', '6px'], ['border', '1px solid #c8c1b4'],
-      ['background', '#fffdfa'], ['color', '#333333'], ['font-family', 'inherit'], ['font-size', '11px'], ['outline', 'none'],
+      ['height', '24px'], ['width', '132px'], ['padding', '0 8px'], ['border-radius', '6px'], ['border', '1px solid var(--field-border)'],
+      ['background', 'var(--field-bg)'], ['color', 'var(--field-ink)'], ['font-family', 'inherit'], ['font-size', '11px'], ['outline', 'none'],
       ['transition', 'border-color 150ms ease'],
     ]);
   });
-  it('the token input placeholder is #888888 (shared selector list)', () => {
+  it('the token input placeholder uses the placeholder token (shared selector list)', () => {
     expect(ruleIndex('.plan-editor-token input::placeholder', '.cat-token input::placeholder'), 'no shared placeholder rule').toBeGreaterThanOrEqual(0);
-    expectDecls('.plan-editor-token input::placeholder', [['color', '#888888']]);
+    expectDecls('.plan-editor-token input::placeholder', [['color', 'var(--placeholder-ink)']]);
   });
   it('the token input focus border is ink (shared selector list)', () => {
     expect(ruleIndex('.plan-editor-token input:focus', '.cat-token input:focus'), 'no shared focus rule').toBeGreaterThanOrEqual(0);
@@ -150,26 +150,26 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
     expect(idx, 'no rule lists both selectors').toBeGreaterThanOrEqual(0);
     expectAfter(idx, ruleIndex('.plan-editor .btn-primary'), 'token button rule after .plan-editor .btn-primary');
     expectDecls('.plan-editor-token .btn', [
-      ['height', '24px'], ['padding', '0 9px'], ['border-radius', '6px'], ['border', '0'], ['background', '#8e8e83'], ['color', '#ffffff'],
+      ['height', '24px'], ['padding', '0 9px'], ['border-radius', '6px'], ['border', '0'], ['background', 'var(--btn-token-bg)'], ['color', 'var(--btn-token-ink)'],
       ['font-family', 'inherit'], ['font-size', '11px'], ['font-weight', '500'], ['cursor', 'pointer'], ['white-space', 'nowrap'],
       ['transition', 'background 150ms ease'],
     ]);
   });
-  it('the token button hover is #7a7a70 (shared selector list)', () => {
+  it('the token button hover uses the btn-hover token (shared selector list)', () => {
     expect(ruleIndex('.plan-editor-token .btn:hover', '.cat-token button:hover'), 'no shared hover rule').toBeGreaterThanOrEqual(0);
-    expectDecls('.plan-editor-token .btn:hover', [['background', '#7a7a70']]);
+    expectDecls('.plan-editor-token .btn:hover', [['background', 'var(--btn-hover)']]);
   });
   it('.plan-editor-note is the small muted hint', () => {
-    expectDecls('.plan-editor-note', [['font-size', '11px'], ['line-height', '14px'], ['color', '#888888']]);
+    expectDecls('.plan-editor-note', [['font-size', '11px'], ['line-height', '14px'], ['color', 'var(--note-ink)']]);
   });
   it('.plan-editor-error is red and comes after .plan-editor-note', () => {
-    expectDecls('.plan-editor-error', [['color', '#c94a4d'], ['font-weight', '500']]);
+    expectDecls('.plan-editor-error', [['color', 'var(--error-ink)'], ['font-weight', '500']]);
     expectAfter(ruleIndex('.plan-editor-error'), ruleIndex('.plan-editor-note'), '.plan-editor-error after .plan-editor-note');
   });
-  it('.cat-token is the white bar', () => {
+  it('.cat-token is the card-surface bar', () => {
     expectDecls('.cat-token', [
       ['display', 'flex'], ['align-items', 'center'], ['justify-content', 'space-between'], ['gap', '12px'], ['flex-wrap', 'wrap'],
-      ['background', '#ffffff'], ['border', '1px solid #e5e0d4'], ['border-radius', '8px'], ['padding', '10px 14px'], ['margin-bottom', '14px'],
+      ['background', 'var(--bg)'], ['border', '1px solid var(--cat-token-border)'], ['border-radius', '8px'], ['padding', '10px 14px'], ['margin-bottom', '14px'],
     ]);
   });
   it('MF-19/T4: .cat-token-field is a wrapping flex row', () => {
@@ -179,17 +179,17 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
     expectDecls('.cat-token-row', [['display', 'flex'], ['align-items', 'center'], ['gap', '5px'], ['flex-wrap', 'nowrap']]);
   });
   it('MF-19/T4: .cat-token-hint is the small muted hint', () => {
-    expectDecls('.cat-token-hint', [['font-size', '11px'], ['line-height', '14px'], ['color', '#888888']]);
+    expectDecls('.cat-token-hint', [['font-size', '11px'], ['line-height', '14px'], ['color', 'var(--note-ink)']]);
   });
   it('MF-19/T4: .cat-token-kept is the inline pill text', () => {
-    expectDecls('.cat-token-kept', [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '8px'], ['font-size', '12px'], ['color', '#777777']]);
+    expectDecls('.cat-token-kept', [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '8px'], ['font-size', '12px'], ['color', 'var(--ctl-ink-muted)']]);
   });
   it('MF-19/T4: .cat-token-dot is a green dot', () => {
-    expectDecls('.cat-token-dot', [['width', '7px'], ['height', '7px'], ['border-radius', '50%'], ['background', '#67c48a']]);
+    expectDecls('.cat-token-dot', [['width', '7px'], ['height', '7px'], ['border-radius', '50%'], ['background', 'var(--kept-dot)']]);
   });
   it('MF-19/T4: .cat-token .btn-link-muted is the muted underlined link button', () => {
     expectDecls('.cat-token .btn-link-muted', [
-      ['height', 'auto'], ['padding', '0'], ['border', '0'], ['background', 'transparent'], ['color', '#888888'],
+      ['height', 'auto'], ['padding', '0'], ['border', '0'], ['background', 'transparent'], ['color', 'var(--note-ink)'],
       ['font-size', '11px'], ['text-decoration', 'underline'], ['cursor', 'pointer'],
     ]);
   });
