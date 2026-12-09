@@ -7,6 +7,7 @@ import { type View } from '../format';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 import { clearWriteToken, getWriteToken, setWriteToken } from '../writeToken';
+import { useTheme } from '../theme';
 import { planText } from './cyclePanels';
 
 type Cell = { month: string; amount: string; currency?: string | null; native?: string | null };
@@ -437,7 +438,7 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
             <tr>
               <th>Category</th>
               {data.months.map((m) => (
-                <th key={m} className="num">
+                <th key={m} className="num" data-open-month={m === data.open_month ? '' : undefined}>
                   {m}
                 </th>
               ))}
@@ -461,6 +462,7 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
 export function PlanScreen() {
   const [params] = useSearchParams();
   const view = parseView(params.get('currency'));
+  const [theme] = useTheme();
   const query = useQuery({
     queryKey: ['plan', view],
     queryFn: () => getPlan(view),
@@ -469,6 +471,7 @@ export function PlanScreen() {
     <>
       <header className="headline page-head">
         <div>
+          {theme === 'dark' ? <p className="eyebrow">Spending forecast</p> : null}
           <h1>Plan</h1>
         </div>
         <CurrencyToggle />
