@@ -466,13 +466,36 @@ const addAmount = (cell: PlanCell | undefined, diff: number): void => {
   if (cell) cell.amount = (Number(cell.amount) + diff).toFixed(2)
 }
 
+const zeroCells = (months: string[]): PlanCell[] => months.map((month) => ({ month, amount: '0.00', currency: 'UAH', native: '0.00' }))
+
+// Mock only: a (category, subcategory) pair the plan lacks is added with zero cells, then the amount is applied.
+function addMockPlanLine(plan: PlanScreen, line: PlanLine): void {
+  if (!plan.months.includes(line.month)) return
+  let cat = plan.categories.find((c) => c.category === line.category)
+  if (!cat) {
+    cat = { category: line.category, cells: zeroCells(plan.months), subcategories: [] }
+    plan.categories.push(cat)
+  }
+  let sub = cat.subcategories.find((s) => (s.subcategory ?? '') === line.subcategory)
+  if (!sub) {
+    sub = { subcategory: line.subcategory === '' ? null : line.subcategory, cells: zeroCells(plan.months) }
+    cat.subcategories.push(sub)
+  }
+  const cell = sub.cells.find((x) => x.month === line.month)
+  if (!cell) return
+  applyMockPlanEdit(plan, line)
+}
+
 // Mock only: no currency conversion. The new amount is written to native and amount alike,
 // and the difference goes to that month's category and Total cells.
 function applyMockPlanEdit(plan: PlanScreen, line: PlanLine): void {
   const cat = plan.categories.find((c) => c.category === line.category)
   const sub = cat?.subcategories.find((s) => (s.subcategory ?? '') === line.subcategory)
   const cell = sub?.cells.find((x) => x.month === line.month)
-  if (!cat || !cell) return
+  if (!cat || !sub || !cell) {
+    addMockPlanLine(plan, line)
+    return
+  }
   const diff = Number(line.amount) - Number(cell.amount)
   cell.native = line.amount
   cell.amount = line.amount

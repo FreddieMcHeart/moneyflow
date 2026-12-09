@@ -794,3 +794,305 @@ describe('MF-19/T3 Juice port markup', () => {
     expect(td.querySelector('.plan-editor-token')).toBeNull();
   });
 });
+
+
+// --- MF-22/T2: add a plan line ---
+type AddPut = { init: RequestInit; body: Put };
+const ADD_CATS = {
+  categories: [
+    { category: 'Food', subcategories: ['Groceries', 'Markets', 'Snacks'] },
+    { category: 'Pets', subcategories: [] },
+    { category: 'Travel', subcategories: ['Flights'] },
+  ],
+};
+
+// Fetch-level stub: GET /api/categories, GET /api/plan (state moves after a successful PUT), PUT /api/plan.
+function renderAdd(
+  opts: { data?: PlanData; token?: string | null; put?: (n: number, body: Put) => Response; afterPut?: PlanData } = {},
+) {
+  if (opts.token !== null) localStorage.setItem(TOKEN_KEY, opts.token ?? 'tok-1');
+  const puts: AddPut[] = [];
+  let current: PlanData = opts.data ?? EDIT;
+  const fetchFn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (init?.method === 'PUT' && url.startsWith('/api/plan')) {
+      const body = JSON.parse(String(init.body)) as Put;
+      puts.push({ init, body });
+      const res = opts.put ? opts.put(puts.length, body) : json(body);
+      if (res.ok && opts.afterPut) current = opts.afterPut;
+      return Promise.resolve(res);
+    }
+    if (url.startsWith('/api/categories')) return Promise.resolve(json(ADD_CATS));
+    return Promise.resolve(url.startsWith('/api/plan') ? json(current) : json({}, 404));
+  });
+  vi.stubGlobal('fetch', fetchFn);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/plan?currency=UAH']}>
+        <PlanScreen />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { puts, fetchFn };
+}
+
+async function openAdd() {
+  const g = await grid();
+  await userEvent.click(within(g).getByRole('button', { name: 'Add a plan line' }));
+  return g;
+}
+const optionNames = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
+const pickCategory = async (g: HTMLElement, name: string) =>
+  userEvent.selectOptions(within(g).getByLabelText('Category'), name);
+
+describe('PlanScreen add a plan line (MF-22/T2)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('lists the categories and, once one is chosen, its subcategories after "No subcategory"', async () => {
+    renderAdd();
+    const g = await openAdd();
+    expect(optionNames(within(g).getByLabelText('Category'))).toEqual(['Choose a category', 'Food', 'Pets', 'Travel']);
+    await pickCategory(g, 'Food');
+    expect(optionNames(within(g).getByLabelText('Subcategory'))).toEqual(['No subcategory', 'Groceries', 'Markets', 'Snacks']);
+  });
+
+  it('a category with no subcategories offers only "No subcategory"', async () => {
+    renderAdd();
+    const g = await openAdd();
+    await pickCategory(g, 'Pets');
+    expect(optionNames(within(g).getByLabelText('Subcategory'))).toEqual(['No subcategory']);
+  });
+
+  it('offers only the open month and later, the open month selected', async () => {
+    renderAdd();
+    const g = await openAdd();
+    const month = within(g).getByLabelText('Month') as HTMLSelectElement;
+    expect(optionNames(month)).toEqual(['2099-02', '2099-03']);
+    expect(month.value).toBe('2099-02');
+  });
+
+  it('Save is disabled until a category is chosen', async () => {
+    renderAdd();
+    const g = await openAdd();
+    const save = within(g).getByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    await pickCategory(g, 'Food');
+    expect(save).toBeEnabled();
+  });
+
+  it('Save is disabled while no token is stored, and the field shows the hint', async () => {
+    const { puts } = renderAdd({ token: null });
+    const g = await openAdd();
+    await pickCategory(g, 'Food');
+    expect(within(g).getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(within(g).getByLabelText('Write token')).toBeInTheDocument();
+    expect(within(g).getByRole('button', { name: 'Keep token' })).toBeInTheDocument();
+    expect(within(g).getByText(NO_TOKEN_MSG)).toBeInTheDocument();
+    expect(puts).toHaveLength(0);
+  });
+
+  it('Only this month sends one PUT with the exact body', async () => {
+    const { puts } = renderAdd();
+    const g = await openAdd();
+    await pickCategory(g, 'Food');
+    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'Groceries');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body).toEqual({ month: '2099-02', category: 'Food', subcategory: 'Groceries', currency: 'UAH', amount: '500' });
+  });
+
+  it('"No subcategory" sends subcategory as an empty string', async () => {
+    const { puts } = renderAdd();
+    const g = await openAdd();
+    await pickCategory(g, 'Pets');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body).toEqual({ month: '2099-02', category: 'Pets', subcategory: '', currency: 'UAH', amount: '500' });
+  });
+
+  it('Every month from this one sends one PUT per month from the chosen one to the last shown month, in order', async () => {
+    const { puts } = renderAdd();
+    const g = await openAdd();
+    await pickCategory(g, 'Food');
+    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'Groceries');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Every month from this one' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts.map((p) => p.body)).toEqual([
+      { month: '2099-02', category: 'Food', subcategory: 'Groceries', currency: 'UAH', amount: '500' },
+      { month: '2099-03', category: 'Food', subcategory: 'Groceries', currency: 'UAH', amount: '500' },
+    ]);
+  });
+
+  it('Every month from this one on the last month sends one PUT', async () => {
+    const { puts } = renderAdd();
+    const g = await openAdd();
+    await pickCategory(g, 'Food');
+    await userEvent.selectOptions(within(g).getByLabelText('Month'), '2099-03');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Every month from this one' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body.month).toBe('2099-03');
+  });
+
+  it('after Save the new subcategory row is in the refetched grid', async () => {
+    const afterPut: PlanData = {
+      ...EDIT,
+      categories: [
+        {
+          ...EDIT.categories[0],
+          subcategories: [...EDIT.categories[0].subcategories, { subcategory: 'Snacks', cells: [lc('2099-02', '500.00', 'UAH', '500.00')] }],
+        },
+      ],
+    };
+    const { puts } = renderAdd({ afterPut });
+    const g = await openAdd();
+    await expandFood(g);
+    expect(within(g).queryByText('Snacks')).toBeNull();
+    await pickCategory(g, 'Food');
+    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'Snacks');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(await within(await grid()).findByText('Snacks')).toBeInTheDocument();
+  });
+
+  it('a new category row appears with its subcategory', async () => {
+    const afterPut: PlanData = {
+      ...EDIT,
+      categories: [
+        ...EDIT.categories,
+        { category: 'Travel', cells: [cell('2099-02', '500.00')], subcategories: [{ subcategory: 'Flights', cells: [lc('2099-02', '500.00', 'UAH', '500.00')] }] },
+      ],
+    };
+    const { puts } = renderAdd({ afterPut });
+    const g = await openAdd();
+    expect(within(g).queryByRole('button', { name: /Travel/ })).toBeNull();
+    await pickCategory(g, 'Travel');
+    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'Flights');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    const toggle = await within(await grid()).findByRole('button', { name: /Travel/ });
+    await userEvent.click(toggle);
+    expect(await within(await grid()).findByText('Flights')).toBeInTheDocument();
+  });
+
+  it('a 400 shows its detail in one alert and keeps the input', async () => {
+    const { puts } = renderAdd({ put: () => json({ detail: "subcategory is not in the category's list" }, 400) });
+    const g = await openAdd();
+    await pickCategory(g, 'Food');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent("subcategory is not in the category's list");
+    expect(within(g).getByLabelText('Amount')).toHaveValue('500');
+    expect((within(g).getByLabelText('Category') as HTMLSelectElement).value).toBe('Food');
+  });
+
+  it('a 401 clears the token', async () => {
+    const { puts } = renderAdd({ put: () => json({ detail: 'write token missing or wrong' }, 401) });
+    const g = await openAdd();
+    await pickCategory(g, 'Food');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(await screen.findByRole('alert')).toHaveTextContent('write token missing or wrong');
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+    expect(within(g).getByLabelText('Write token')).toBeInTheDocument();
+  });
+
+  it('Every month from this one stops at the first failed PUT and shows its detail', async () => {
+    const { puts } = renderAdd({ put: () => json({ detail: 'month is closed' }, 400) });
+    const g = await openAdd();
+    await pickCategory(g, 'Food');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Every month from this one' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('month is closed');
+    expect(puts).toHaveLength(1);
+  });
+
+  it('no open month, no control', async () => {
+    renderAdd({ data: { ...EDIT, open_month: null } });
+    const g = await grid();
+    expect(within(g).queryByRole('button', { name: 'Add a plan line' })).toBeNull();
+  });
+});
+
+describe('PlanScreen add a plan line fixes (MF-22/T2 fix round)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('focus: Category after opening, the open button after Cancel and after a successful Save', async () => {
+    renderAdd();
+    const g = await openAdd();
+    expect(within(g).getByLabelText('Category')).toHaveFocus();
+    await userEvent.click(within(g).getByRole('button', { name: 'Cancel' }));
+    expect(within(g).getByRole('button', { name: 'Add a plan line' })).toHaveFocus();
+    await userEvent.click(within(g).getByRole('button', { name: 'Add a plan line' }));
+    await pickCategory(g, 'Food');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(within(g).getByRole('button', { name: 'Add a plan line' })).toHaveFocus());
+  });
+
+  it('Every month from this one: PUT 1 ok, PUT 2 fails -> alert shows the detail and plan is refetched', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    const { puts } = renderAdd({ put: (n, body) => (n === 1 ? json(body) : json({ detail: 'month is closed' }, 400)) });
+    const g = await openAdd();
+    await pickCategory(g, 'Food');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Every month from this one' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('month is closed');
+    expect(puts).toHaveLength(2);
+    const keys = invalidate.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
+    expect(keys).toEqual(expect.arrayContaining(['["plan"]', '["cycle"]', '["months"]']));
+    expect(within(g).getByLabelText('Amount')).toHaveValue('500');
+  });
+
+  it('picking "No subcategory" again after a subcategory sends subcategory as an empty string', async () => {
+    const { puts } = renderAdd();
+    const g = await openAdd();
+    await pickCategory(g, 'Food');
+    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'Groceries');
+    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'No subcategory');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body.subcategory).toBe('');
+  });
+
+  it('a successful Only this month Save invalidates plan, cycle and months', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    const { puts } = renderAdd();
+    const g = await openAdd();
+    await pickCategory(g, 'Food');
+    await userEvent.type(within(g).getByLabelText('Amount'), '500');
+    await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    await waitFor(() => {
+      const keys = invalidate.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
+      expect(keys).toEqual(expect.arrayContaining(['["plan"]', '["cycle"]', '["months"]']));
+    });
+  });
+});
