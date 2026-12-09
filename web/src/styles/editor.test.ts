@@ -81,7 +81,7 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
   });
   it('.plan-editor-amount input is the borderless amount input', () => {
     expectDecls('.plan-editor-amount input', [
-      ['width', '68px'], ['border', '0'], ['background', 'transparent'], ['color', '#333333'], ['font-family', 'inherit'],
+      ['width', '72px'], ['border', '0'], ['background', 'transparent'], ['color', '#333333'], ['font-family', 'inherit'],
       ['font-size', '12px'], ['line-height', '16px'], ['font-weight', '500'], ['font-variant-numeric', 'tabular-nums'],
       ['text-align', 'right'], ['outline', 'none'],
     ]);
