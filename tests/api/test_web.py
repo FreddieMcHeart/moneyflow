@@ -666,6 +666,18 @@ def test_plan_put_subcategory_match_is_exact(plan_writer):
     assert _screens(plan_writer) == before
 
 
+def test_plan_put_subcategory_known_only_for_another_category_is_400(plan_writer):
+    before = _screens(plan_writer)
+    response = _plan_put(plan_writer, _with(category="Rent", subcategory="Groceries"))
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN})
+    assert _screens(plan_writer) == before
+
+
+def test_plan_put_past_month_is_refused_before_the_subcategory_check(plan_writer):
+    response = _plan_put(plan_writer, _with(month="2026-01", subcategory="NoSuchSub"))
+    assert (response.status_code, response.json()) == (400, {"detail": TOO_EARLY})
+
+
 def test_plan_put_accepts_a_subcategory_known_only_from_the_ledger(mongo_db_url, mongo_conn, monkeypatch):
     writer = _writer(mongo_db_url, mongo_conn, monkeypatch, plan=())
     response = _plan_put(writer, _with(subcategory="Cafe"))
