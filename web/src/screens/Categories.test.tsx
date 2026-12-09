@@ -1081,6 +1081,19 @@ describe('CategoriesScreen Juice light (MF-18/T4)', () => {
     expect(within(await rowOf('Food')).getByRole('button', { name: 'Change colour for Food' })).toHaveFocus();
   });
 
+  it('B6: Escape from inside the popover moves focus back to the dot button', async () => {
+    editFetch(() => json({}));
+    renderEdit();
+    await region();
+    await openDot('Food');
+    const input = screen.getByLabelText('Colour of Food');
+    act(() => input.focus());
+    expect(input).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryAllByRole('button', { name: /^Set colour / })).toHaveLength(0);
+    expect(within(await rowOf('Food')).getByRole('button', { name: 'Change colour for Food' })).toHaveFocus();
+  });
+
   it('B6: the native Colour of <cat> input in the popover saves only through Save', async () => {
     const fetchFn = editFetch(() => json({ category: 'Food', colour: '#112233' }));
     renderEdit();
