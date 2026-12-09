@@ -1444,3 +1444,37 @@ def test_known_subcategories_lists_a_stored_category_with_no_subcategories_as_an
 def test_known_subcategories_maps_an_empty_plan_subcategory_to_none():
     data = make_data(ledger=(), plan=(pl("p1", "2026-01", "Food", "", "1.00"),), categories=("Food",))
     assert known_subcategories(data).get("Food") == {None}
+
+
+def test_plan_cells_keys_an_empty_subcategory_as_none():
+    lines = (pl("a", "2026-01", "Home", "", "100.00"),)
+    cells = plan_cells(lines, "2026-01", "UAH", date(2026, 1, 5), ())
+    assert cells == {("Home", None): D("100.00")}
+    assert ("Home", "") not in cells
+
+
+def test_cycle_screen_joins_an_empty_subcategory_plan_with_none_spending():
+    data = make_data(
+        ledger=(entry("h1", category="Home", subcategory=None, amount="-30.00"),),
+        plan=(pl("p1", "2026-01", "Home", "", "100.00"),),
+        summaries=(jan(),),
+    )
+    home = cats(cycle_screen(data, "2026-01", "UAH"))["Home"]
+    assert len(home.subcategories) == 1
+    sub = home.subcategories[0]
+    assert (sub.subcategory, sub.plan, sub.spent, sub.left) == (None, D("100.00"), D("30.00"), D("70.00"))
+
+
+def test_plan_screen_returns_none_for_an_empty_subcategory():
+    screen = plan_screen(editable_data((pl("a", "2026-02", "Home", "", "100.00"),)), "UAH")
+    home = next(c for c in screen.categories if c.category == "Home")
+    assert [s.subcategory for s in home.subcategories] == [None]
+
+
+def test_plan_screen_cell_keeps_currency_and_native_for_an_empty_subcategory():
+    screen = plan_screen(editable_data((pl("a", "2026-02", "Home", "", "10.00", "USD"),), fx=(fx_rate(1, "41", "official", month=2),)), "ALL")
+    home = next(c for c in screen.categories if c.category == "Home")
+    sub = home.subcategories[0]
+    assert sub.subcategory is None
+    cell = next(c for c in sub.cells if c.month == "2026-02")
+    assert (cell.currency, cell.native) == ("USD", D("10.00"))
