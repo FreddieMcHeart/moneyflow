@@ -412,3 +412,402 @@ describe('CategoriesScreen colour editing (MF-17)', () => {
     expect(localStorage.getItem('mf-write-token')).toBe('tok-new');
   });
 });
+
+// --- MF-18/T3: add, rename and remove ---
+const DATA_EDIT: CategoriesData = {
+  categories: [
+    { category: 'Food', subcategories: [null, 'Groceries', 'Markets'] },
+    { category: 'Home & utilities', subcategories: ['Water'] },
+    { category: 'Rent', subcategories: [] },
+    { category: 'Debts', subcategories: [] },
+    { category: 'Credit', subcategories: [] },
+    { category: 'Investments', subcategories: [] },
+  ],
+};
+
+type Call = [string, RequestInit | undefined];
+const callsOf = (fn: ReturnType<typeof stubFetch>) => fn.mock.calls as unknown as Call[];
+const writes = (fn: ReturnType<typeof stubFetch>) => callsOf(fn).filter((c) => c[1]?.method !== undefined && c[1].method !== 'GET');
+const reads = (fn: ReturnType<typeof stubFetch>) =>
+  callsOf(fn).filter((c) => (c[1]?.method ?? 'GET') === 'GET' && new URL(String(c[0]), 'http://x').pathname === '/api/categories');
+
+// Serves GET /api/categories from `state.data`; any write goes to `onWrite`, whose Response is returned.
+function editFetch(onWrite: (url: string, init: RequestInit) => Response, state = { data: DATA_EDIT }) {
+  const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (init?.method && init.method !== 'GET') return Promise.resolve(onWrite(url, init));
+    if (url.startsWith('/api/meta')) return Promise.resolve(json(META));
+    return Promise.resolve(url.startsWith('/api/categories') ? json(state.data) : json({}, 404));
+  });
+  vi.stubGlobal('fetch', fn);
+  return fn;
+}
+
+const rowOf = async (name: string) => entry(name);
+const subRow = async (cat: string, sub: string) => {
+  const li = within(await rowOf(cat)).getByText(sub).closest('li.cat-entry-sub') as HTMLElement;
+  return li;
+};
+// the rename Save is the one outside the colour block (.cat-edit)
+const renameSave = (row: HTMLElement) => {
+  const found = within(row)
+    .getAllByRole('button', { name: 'Save' })
+    .filter((b) => !b.closest('.cat-edit'));
+  expect(found).toHaveLength(1);
+  return found[0];
+};
+const firstOf = (row: HTMLElement, name: string) => within(row).getAllByRole('button', { name })[0];
+
+describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
+  it('shows Add category, and per category Rename, Remove and an Add field named for it', async () => {
+    editFetch(() => json({}));
+    renderEdit();
+    await region();
+    expect(screen.getByLabelText('New category')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add category' })).toBeEnabled();
+    const food = await rowOf('Food');
+    expect(within(food).getByLabelText('New subcategory of Food')).toBeInTheDocument();
+    expect(within(food).getByRole('button', { name: 'Add' })).toBeEnabled();
+    expect(firstOf(food, 'Rename')).toBeEnabled();
+    expect(firstOf(food, 'Remove')).toBeEnabled();
+    expect(screen.getByLabelText('New subcategory of Rent')).toBeInTheDocument();
+  });
+
+  it('gives each named subcategory its own Rename and Remove, and the no-subcategory label none', async () => {
+    editFetch(() => json({}));
+    renderEdit();
+    await region();
+    const food = await rowOf('Food');
+    expect(within(food).getAllByRole('button', { name: 'Rename' })).toHaveLength(3); // category + 2 subs
+    expect(within(food).getAllByRole('button', { name: 'Remove' })).toHaveLength(3);
+    const none = within(food).getByText('No subcategory').closest('li.cat-entry-sub') as HTMLElement;
+    expect(within(none).queryAllByRole('button')).toHaveLength(0);
+    expect(within(await subRow('Food', 'Groceries')).getByRole('button', { name: 'Rename' })).toBeEnabled();
+    expect(within(await subRow('Food', 'Groceries')).getByRole('button', { name: 'Remove' })).toBeEnabled();
+  });
+
+  it.each(['Debts', 'Credit', 'Investments'])('%s has no Rename and no Remove', async (name) => {
+    editFetch(() => json({}));
+    renderEdit();
+    await region();
+    const row = await rowOf(name);
+    expect(row).toBeTruthy();
+    expect(within(row).queryAllByRole('button', { name: 'Rename' })).toHaveLength(0);
+    expect(within(row).queryAllByRole('button', { name: 'Remove' })).toHaveLength(0);
+    expect(firstOf(await rowOf('Rent'), 'Rename')).toBeEnabled(); // positive control
+  });
+
+  it('with no token every MF-18 control is disabled and nothing is sent', async () => {
+    const fetchFn = editFetch(() => json({}));
+    renderEdit({ token: null });
+    await region();
+    const buttons = [
+      ...screen.getAllByRole('button', { name: 'Add category' }),
+      ...screen.getAllByRole('button', { name: 'Add' }),
+      ...screen.getAllByRole('button', { name: 'Rename' }),
+      ...screen.getAllByRole('button', { name: 'Remove' }),
+    ];
+    expect(buttons.length).toBeGreaterThanOrEqual(1 + 4 + 5 + 5);
+    for (const b of buttons) expect(b).toBeDisabled();
+    for (const b of buttons) await userEvent.click(b);
+    expect(writes(fetchFn)).toHaveLength(0);
+  });
+
+  it('Add category sends POST /api/categories with the name and the token, then refetches categories and meta', async () => {
+    const state = { data: DATA_EDIT };
+    const fetchFn = editFetch(() => {
+      state.data = { categories: [...DATA_EDIT.categories, { category: 'Pets', subcategories: [] }] };
+      return json({ category: 'Pets' }, 201);
+    }, state);
+    renderEdit();
+    await region();
+    const readsBefore = reads(fetchFn).length;
+    const metaBefore = metaCalls(fetchFn).length;
+    await userEvent.type(screen.getByLabelText('New category'), 'Pets');
+    await userEvent.click(screen.getByRole('button', { name: 'Add category' }));
+    await waitFor(() => expect(writes(fetchFn)).toHaveLength(1));
+    const [url, init] = writes(fetchFn)[0];
+    expect(url).toBe('/api/categories');
+    expect(init?.method).toBe('POST');
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(JSON.parse(String(init?.body))).toEqual({ name: 'Pets' });
+    await waitFor(() => expect(reads(fetchFn).length).toBeGreaterThan(readsBefore));
+    await waitFor(() => expect(metaCalls(fetchFn).length).toBeGreaterThan(metaBefore));
+    expect(await entry('Pets')).toBeTruthy();
+  });
+
+  it('Add category failure shows the detail as an alert and does not refetch', async () => {
+    const fetchFn = editFetch(() => json({ detail: 'already exists' }, 409));
+    renderEdit();
+    await region();
+    const readsBefore = reads(fetchFn).length;
+    await userEvent.type(screen.getByLabelText('New category'), 'Rent');
+    await userEvent.click(screen.getByRole('button', { name: 'Add category' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('already exists');
+    expect(writes(fetchFn)).toHaveLength(1);
+    expect(reads(fetchFn)).toHaveLength(readsBefore);
+  });
+
+  it('Add subcategory sends POST to the category subcategories path with the name', async () => {
+    const fetchFn = editFetch(() => json({ category: 'Home & utilities', subcategory: 'Gas' }, 201));
+    renderEdit();
+    await region();
+    const row = await rowOf('Home & utilities');
+    await userEvent.type(within(row).getByLabelText('New subcategory of Home & utilities'), 'Gas');
+    await userEvent.click(within(row).getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(writes(fetchFn)).toHaveLength(1));
+    const [url, init] = writes(fetchFn)[0];
+    expect(url).toBe('/api/categories/' + encodeURIComponent('Home & utilities') + '/subcategories');
+    expect(init?.method).toBe('POST');
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(JSON.parse(String(init?.body))).toEqual({ name: 'Gas' });
+  });
+
+  it('Rename turns the category name into a prefilled input with Save and Cancel; Cancel sends nothing', async () => {
+    const fetchFn = editFetch(() => json({}));
+    renderEdit();
+    await region();
+    const row = await rowOf('Rent');
+    await userEvent.click(firstOf(row, 'Rename'));
+    expect(within(row).getByDisplayValue('Rent')).toBeInTheDocument();
+    expect(renameSave(row)).toBeInTheDocument();
+    await userEvent.click(within(row).getByRole('button', { name: 'Cancel' }));
+    expect(within(row).queryByDisplayValue('Rent')).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(within(row).getByText('Rent')).toBeInTheDocument();
+    expect(writes(fetchFn)).toHaveLength(0);
+  });
+
+  it('Save in a category rename sends PATCH /api/categories/<old> with the new name, then refetches', async () => {
+    const fetchFn = editFetch(() => json({ category: 'Housing' }));
+    renderEdit();
+    await region();
+    const readsBefore = reads(fetchFn).length;
+    const metaBefore = metaCalls(fetchFn).length;
+    const row = await rowOf('Home & utilities');
+    await userEvent.click(firstOf(row, 'Rename'));
+    const input = within(row).getByDisplayValue('Home & utilities');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Housing');
+    await userEvent.click(renameSave(row));
+    await waitFor(() => expect(writes(fetchFn)).toHaveLength(1));
+    const [url, init] = writes(fetchFn)[0];
+    expect(url).toBe('/api/categories/' + encodeURIComponent('Home & utilities'));
+    expect(init?.method).toBe('PATCH');
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(JSON.parse(String(init?.body))).toEqual({ name: 'Housing' });
+    await waitFor(() => expect(reads(fetchFn).length).toBeGreaterThan(readsBefore));
+    await waitFor(() => expect(metaCalls(fetchFn).length).toBeGreaterThan(metaBefore));
+  });
+
+  it('Save in a subcategory rename sends PATCH to the subcategory path with the new name', async () => {
+    const fetchFn = editFetch(() => json({ category: 'Food', subcategory: 'Veg' }));
+    renderEdit();
+    await region();
+    const li = await subRow('Food', 'Groceries');
+    await userEvent.click(within(li).getByRole('button', { name: 'Rename' }));
+    const input = within(li).getByDisplayValue('Groceries');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Veg');
+    await userEvent.click(within(li).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(writes(fetchFn)).toHaveLength(1));
+    const [url, init] = writes(fetchFn)[0];
+    expect(url).toBe('/api/categories/Food/subcategories/Groceries');
+    expect(init?.method).toBe('PATCH');
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(JSON.parse(String(init?.body))).toEqual({ name: 'Veg' });
+  });
+
+  it('Cancel in a subcategory rename restores the name and sends nothing', async () => {
+    const fetchFn = editFetch(() => json({}));
+    renderEdit();
+    await region();
+    const li = await subRow('Food', 'Markets');
+    await userEvent.click(within(li).getByRole('button', { name: 'Rename' }));
+    expect(within(li).getByDisplayValue('Markets')).toBeInTheDocument();
+    await userEvent.click(within(li).getByRole('button', { name: 'Cancel' }));
+    expect(within(li).queryByDisplayValue('Markets')).toBeNull();
+    expect(within(li).getByText('Markets')).toBeInTheDocument();
+    expect(writes(fetchFn)).toHaveLength(0);
+  });
+
+  it('Remove on a category asks for Confirm remove first; Cancel sends nothing', async () => {
+    const fetchFn = editFetch(() => json({}));
+    renderEdit();
+    await region();
+    const row = await rowOf('Rent');
+    await userEvent.click(firstOf(row, 'Remove'));
+    expect(within(row).getByRole('button', { name: 'Confirm remove' })).toBeInTheDocument();
+    expect(writes(fetchFn)).toHaveLength(0);
+    await userEvent.click(within(row).getByRole('button', { name: 'Cancel' }));
+    expect(within(row).queryByRole('button', { name: 'Confirm remove' })).toBeNull();
+    expect(firstOf(row, 'Remove')).toBeInTheDocument();
+    expect(writes(fetchFn)).toHaveLength(0);
+  });
+
+  it('Confirm remove on a category sends DELETE /api/categories/<name> with the token, then refetches', async () => {
+    const fetchFn = editFetch(() => json({ removed: 'Home & utilities' }));
+    renderEdit();
+    await region();
+    const readsBefore = reads(fetchFn).length;
+    const row = await rowOf('Home & utilities');
+    await userEvent.click(firstOf(row, 'Remove'));
+    await userEvent.click(within(row).getByRole('button', { name: 'Confirm remove' }));
+    await waitFor(() => expect(writes(fetchFn)).toHaveLength(1));
+    const [url, init] = writes(fetchFn)[0];
+    expect(url).toBe('/api/categories/' + encodeURIComponent('Home & utilities'));
+    expect(init?.method).toBe('DELETE');
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    await waitFor(() => expect(reads(fetchFn).length).toBeGreaterThan(readsBefore));
+  });
+
+  it('Confirm remove on a subcategory sends DELETE to the subcategory path', async () => {
+    const fetchFn = editFetch(() => json({ removed: 'Markets' }));
+    renderEdit();
+    await region();
+    const li = await subRow('Food', 'Markets');
+    await userEvent.click(within(li).getByRole('button', { name: 'Remove' }));
+    expect(writes(fetchFn)).toHaveLength(0);
+    await userEvent.click(within(li).getByRole('button', { name: 'Confirm remove' }));
+    await waitFor(() => expect(writes(fetchFn)).toHaveLength(1));
+    const [url, init] = writes(fetchFn)[0];
+    expect(url).toBe('/api/categories/Food/subcategories/Markets');
+    expect(init?.method).toBe('DELETE');
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+  });
+
+  it.each([
+    [400, 'name must be 1-60 characters, without / or |'],
+    [404, 'no such category'],
+    [409, 'already exists'],
+  ])('a failed category rename (%i) shows the detail in the row as an alert and does not refetch', async (status, detail) => {
+    const fetchFn = editFetch(() => json({ detail }, status));
+    renderEdit();
+    await region();
+    const readsBefore = reads(fetchFn).length;
+    const row = await rowOf('Rent');
+    await userEvent.click(firstOf(row, 'Rename'));
+    const input = within(row).getByDisplayValue('Rent');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Food');
+    await userEvent.click(renameSave(row));
+    expect(await within(row).findByRole('alert')).toHaveTextContent(detail);
+    expect(reads(fetchFn)).toHaveLength(readsBefore);
+    expect(localStorage.getItem('mf-write-token')).toBe('tok-1');
+  });
+
+  it('a 409 used by: ... on Confirm remove is shown as it comes, in the row', async () => {
+    const detail = 'used by: 3 ledger rows, 1 plan lines, 2 rules';
+    const fetchFn = editFetch(() => json({ detail }, 409));
+    renderEdit();
+    await region();
+    const readsBefore = reads(fetchFn).length;
+    const row = await rowOf('Rent');
+    await userEvent.click(firstOf(row, 'Remove'));
+    await userEvent.click(within(row).getByRole('button', { name: 'Confirm remove' }));
+    expect(await within(row).findByRole('alert')).toHaveTextContent(detail);
+    expect(reads(fetchFn)).toHaveLength(readsBefore);
+  });
+
+  it('a failed subcategory remove shows the 409 detail as an alert in the category row', async () => {
+    const detail = 'used by: 1 ledger rows';
+    editFetch(() => json({ detail }, 409));
+    renderEdit();
+    await region();
+    const li = await subRow('Food', 'Groceries');
+    await userEvent.click(within(li).getByRole('button', { name: 'Remove' }));
+    await userEvent.click(within(li).getByRole('button', { name: 'Confirm remove' }));
+    expect(await within(await rowOf('Food')).findByRole('alert')).toHaveTextContent(detail);
+  });
+
+  it('a failed Add subcategory shows the detail as an alert in the row', async () => {
+    editFetch(() => json({ detail: 'already exists' }, 409));
+    renderEdit();
+    await region();
+    const row = await rowOf('Food');
+    await userEvent.type(within(row).getByLabelText('New subcategory of Food'), 'Groceries');
+    await userEvent.click(within(row).getByRole('button', { name: 'Add' }));
+    expect(await within(row).findByRole('alert')).toHaveTextContent('already exists');
+  });
+
+  it.each(['rename', 'remove', 'add'])('a 401 on %s clears the stored token and brings the token field back', async (kind) => {
+    editFetch(() => json({ detail: 'bad token' }, 401));
+    renderEdit();
+    await region();
+    const row = await rowOf('Rent');
+    expect(screen.queryByLabelText('Write token')).toBeNull();
+    if (kind === 'rename') {
+      await userEvent.click(firstOf(row, 'Rename'));
+      const input = within(row).getByDisplayValue('Rent');
+      await userEvent.clear(input);
+      await userEvent.type(input, 'Lease');
+      await userEvent.click(renameSave(row));
+    } else if (kind === 'remove') {
+      await userEvent.click(firstOf(row, 'Remove'));
+      await userEvent.click(within(row).getByRole('button', { name: 'Confirm remove' }));
+    } else {
+      await userEvent.type(screen.getByLabelText('New category'), 'Pets');
+      await userEvent.click(screen.getByRole('button', { name: 'Add category' }));
+    }
+    expect(await screen.findByLabelText('Write token')).toBeInTheDocument();
+    expect(localStorage.getItem('mf-write-token')).toBeNull();
+  });
+
+  it('keeps MF-17 colour Save separate: a rename in progress does not send a colour PUT', async () => {
+    const fetchFn = editFetch(() => json({ category: 'Lease' }));
+    renderEdit();
+    await region();
+    const row = await rowOf('Rent');
+    await userEvent.click(firstOf(row, 'Rename'));
+    const input = within(row).getByDisplayValue('Rent');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Lease');
+    await userEvent.click(renameSave(row));
+    await waitFor(() => expect(writes(fetchFn)).toHaveLength(1));
+    expect(putCalls(fetchFn as unknown as ReturnType<typeof stubFetch>)).toHaveLength(0);
+  });
+});
+
+// --- MF-18/T3 review fixes (RED) ---
+const DATA_DEBTS: CategoriesData = {
+  categories: [
+    { category: 'Debts', subcategories: ['Person A'] },
+    { category: 'Credit', subcategories: ['Card A'] },
+    { category: 'Rent', subcategories: ['Flat'] },
+  ],
+};
+
+describe('CategoriesScreen Debts people and stale alerts (MF-18 review)', () => {
+  it('a subcategory under Debts is a person: no Rename, no Remove, no Add field (a normal category keeps them)', async () => {
+    editFetch(() => json({}), { data: DATA_DEBTS });
+    renderEdit();
+    await region();
+    const person = await subRow('Debts', 'Person A');
+    expect(within(await subRow('Rent', 'Flat')).getByRole('button', { name: 'Rename' })).toBeEnabled(); // positive control
+    expect(within(person).queryAllByRole('button', { name: 'Rename' })).toHaveLength(0);
+    expect(within(person).queryAllByRole('button', { name: 'Remove' })).toHaveLength(0);
+    expect(within(await rowOf('Debts')).queryByLabelText('New subcategory of Debts')).toBeNull();
+  });
+
+  it('a Credit subcategory keeps Rename and Remove (the server allows it)', async () => {
+    editFetch(() => json({}), { data: DATA_DEBTS });
+    renderEdit();
+    await region();
+    const card = await subRow('Credit', 'Card A');
+    expect(within(card).getByRole('button', { name: 'Rename' })).toBeEnabled();
+    expect(within(card).getByRole('button', { name: 'Remove' })).toBeEnabled();
+  });
+
+  it('Cancel after a failed Confirm remove clears the stale 409 alert in the row', async () => {
+    const detail = 'used by: 1 ledger rows';
+    editFetch(() => json({ detail }, 409));
+    renderEdit();
+    await region();
+    const row = await rowOf('Rent');
+    await userEvent.click(firstOf(row, 'Remove'));
+    await userEvent.click(within(row).getByRole('button', { name: 'Confirm remove' }));
+    expect(await within(row).findByRole('alert')).toHaveTextContent(detail);
+    await userEvent.click(within(row).getByRole('button', { name: 'Cancel' }));
+    expect(within(row).queryByRole('alert')).toBeNull();
+  });
+});

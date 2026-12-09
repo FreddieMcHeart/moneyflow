@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions, putCategoryColour, putPlanAmount, resetMockColours, resetMockPlan } from './api'
+import { addCategory, addSubcategory, ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions, putCategoryColour, putPlanAmount, removeCategory, removeSubcategory, renameCategory, renameSubcategory, resetMockCategories, resetMockColours, resetMockPlan } from './api'
 import type { MonthsScreen, PlanScreen, TransactionsScreen } from './api'
+import mockCategories from './mocks/categories.json'
 import cycleAll from './mocks/cycle.ALL.json'
 import cycleUah from './mocks/cycle.json'
 import cycleUsd from './mocks/cycle.USD.json'
@@ -30,6 +31,7 @@ function calledUrl(fetchMock: ReturnType<typeof stubFetch>): URL {
 beforeEach(() => {
   resetMockColours()
   resetMockPlan()
+  resetMockCategories()
 })
 
 afterEach(() => {
@@ -387,5 +389,166 @@ describe('putPlanAmount', () => {
       expect(cell(after, 'Food', 'Groceries', '2099-03').native).toBe(cell(before, 'Food', 'Groceries', '2099-03').native)
       expect(totCell(after, '2099-03').amount).toBe(totCell(before, '2099-03').amount)
     })
+  })
+})
+
+// MF-18/T3: category and subcategory edits.
+describe('category edit requests', () => {
+  const NAME = 'Eating & out'
+  const SUB = 'Fish/chips & more'
+  const eN = encodeURIComponent(NAME)
+  const eS = encodeURIComponent(SUB)
+  const cases: [string, (t: string) => Promise<unknown>, string, string, unknown, unknown][] = [
+    ['addCategory', (t) => addCategory(NAME, t), 'POST', '/api/categories', { name: NAME }, { category: NAME }],
+    ['renameCategory', (t) => renameCategory(NAME, 'Dining', t), 'PATCH', '/api/categories/' + eN, { name: 'Dining' }, { category: 'Dining' }],
+    ['removeCategory', (t) => removeCategory(NAME, t), 'DELETE', '/api/categories/' + eN, undefined, { removed: NAME }],
+    [
+      'addSubcategory',
+      (t) => addSubcategory(NAME, SUB, t),
+      'POST',
+      '/api/categories/' + eN + '/subcategories',
+      { name: SUB },
+      { category: NAME, subcategory: SUB },
+    ],
+    [
+      'renameSubcategory',
+      (t) => renameSubcategory(NAME, SUB, 'Snacks', t),
+      'PATCH',
+      '/api/categories/' + eN + '/subcategories/' + eS,
+      { name: 'Snacks' },
+      { category: NAME, subcategory: 'Snacks' },
+    ],
+    ['removeSubcategory', (t) => removeSubcategory(NAME, SUB, t), 'DELETE', '/api/categories/' + eN + '/subcategories/' + eS, undefined, { removed: SUB }],
+  ]
+
+  it.each(cases)('%s sends the verb to the encoded path with the bearer header and resolves the body', async (_n, call, method, path, body, reply) => {
+    const fetchMock = stubFetch({ ok: true, status: 200, json: async () => reply })
+    const out = await call('tok-1')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe(path)
+    expect(init.method).toBe(method)
+    expect((init.headers as Record<string, string>).authorization).toBe('Bearer tok-1')
+    if (body !== undefined) {
+      expect((init.headers as Record<string, string>)['content-type']).toBe('application/json')
+      expect(JSON.parse(String(init.body))).toEqual(body)
+    }
+    expect(out).toEqual(reply)
+  })
+
+  it.each(cases)('%s throws an Error carrying the detail on a non-2xx', async (_n, call) => {
+    stubFetch({ ok: false, status: 409, statusText: 'x', json: async () => ({ detail: 'used by: 2 ledger rows, 1 rules' }) })
+    const err = await call('t').then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(err).toBeInstanceOf(Error)
+    expect((err as ApiError).status).toBe(409)
+    expect((err as ApiError).detail).toBe('used by: 2 ledger rows, 1 rules')
+    expect((err as Error).message).toBe('used by: 2 ledger rows, 1 rules')
+  })
+
+  it.each([401, 404])('throws with status %i too', async (status) => {
+    stubFetch({ ok: false, status, statusText: 'x', json: async () => ({ detail: 'no such category' }) })
+    const err = await removeCategory('Food', 't').then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).status).toBe(status)
+    expect((err as ApiError).detail).toBe('no such category')
+  })
+})
+
+describe('category edits in mock mode', () => {
+  const names = async () => (await getCategories()).categories.map((c) => c.category)
+  const subsOf = async (cat: string) => (await getCategories()).categories.find((c) => c.category === cat)?.subcategories ?? []
+  const refusal = (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (e: unknown) => e,
+    )
+
+  beforeEach(() => {
+    vi.stubEnv('VITE_MOCK', '1')
+  })
+
+  it('sends no fetch and getCategories starts as the mock file', async () => {
+    const fetchMock = stubFetch(okResponse({}))
+    await addCategory('Pets', '')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(await names()).toContain('Pets')
+    expect((await names()).filter((n) => n !== 'Pets')).toEqual(mockCategories.categories.map((c) => c.category))
+  })
+
+  it('addCategory adds it to the list with no subcategories', async () => {
+    await addCategory('Pets', '')
+    expect(await names()).toContain('Pets')
+    expect(await subsOf('Pets')).toEqual([])
+  })
+
+  it('renameCategory replaces the old name with the new one and keeps its subcategories', async () => {
+    await renameCategory('Fun', 'Leisure', '')
+    const list = await names()
+    expect(list).toContain('Leisure')
+    expect(list).not.toContain('Fun')
+    expect(await subsOf('Leisure')).toEqual(['Cinema', 'Games'])
+  })
+
+  it('addSubcategory and renameSubcategory change the copy', async () => {
+    await addSubcategory('Fun', 'Concerts', '')
+    expect(await subsOf('Fun')).toContain('Concerts')
+    await renameSubcategory('Fun', 'Concerts', 'Gigs', '')
+    const subs = await subsOf('Fun')
+    expect(subs).toContain('Gigs')
+    expect(subs).not.toContain('Concerts')
+  })
+
+  it('removing a category in the mock file at load is refused with ApiError 409 used by: mock data', async () => {
+    const err = await refusal(removeCategory('Food', ''))
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).status).toBe(409)
+    expect((err as ApiError).detail).toBe('used by: mock data')
+    expect(await names()).toContain('Food')
+  })
+
+  it('removing a subcategory in the mock file at load is refused with ApiError 409 used by: mock data', async () => {
+    const err = await refusal(removeSubcategory('Fun', 'Cinema', ''))
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).status).toBe(409)
+    expect((err as ApiError).detail).toBe('used by: mock data')
+    expect(await subsOf('Fun')).toContain('Cinema')
+  })
+
+  it('a category added in the session can be removed', async () => {
+    await addCategory('Pets', '')
+    expect(await names()).toContain('Pets') // positive control
+    await removeCategory('Pets', '')
+    expect(await names()).not.toContain('Pets')
+  })
+
+  it('a subcategory added in the session can be removed', async () => {
+    await addSubcategory('Fun', 'Concerts', '')
+    expect(await subsOf('Fun')).toContain('Concerts') // positive control
+    await removeSubcategory('Fun', 'Concerts', '')
+    expect(await subsOf('Fun')).not.toContain('Concerts')
+  })
+
+  it('resetMockCategories restores the file contents', async () => {
+    await addCategory('Pets', '')
+    await renameCategory('Fun', 'Leisure', '')
+    await addSubcategory('Transport', 'Metro', '')
+    expect(await names()).toContain('Pets') // positive control
+    resetMockCategories()
+    expect(await names()).toEqual(mockCategories.categories.map((c) => c.category))
+    expect(await subsOf('Fun')).toEqual(['Cinema', 'Games'])
+    expect(await subsOf('Transport')).toEqual(['Fuel', 'Taxi', 'Transit'])
+  })
+
+  it('getCategories returns a fresh copy on every call, not the module object', async () => {
+    const first = await getCategories()
+    const second = await getCategories()
+    expect(first).not.toBe(second)
+    expect(first.categories[0]).not.toBe(second.categories[0])
   })
 })

@@ -296,7 +296,11 @@ a { color: inherit; text-decoration: none; }
 .cat-list, .cat-list ul { list-style: none; margin: 0; padding: 0; }
 .cat-entry { padding: var(--s3) var(--s4); background: var(--row); border: 1px solid var(--line); border-radius: var(--r-row); margin-bottom: var(--s2); }
 .cat-entry-name { font-weight: 500; }
-.cat-entry-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.cat-entry-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s3); }
+.cat-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); margin-left: auto; }
+.cat-add { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.cat-add input[type="text"] { min-width: 0; flex: 1 1 140px; }
+.cat-entry-sub { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); }
 .cat-entry-head .cat-entry-name { min-width: 0; overflow-wrap: anywhere; }
 .cat-edit { display: flex; align-items: center; gap: var(--s2); flex: none; }
 .cat-edit input[type="color"] { width: 36px; height: 28px; padding: 0; border: 1px solid var(--line); background: none; }
