@@ -36,4 +36,57 @@
   /* shape and space (4px grid) */
   --r-card: 24px; --r-row: 14px; --r-pill: 999px;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s8: 48px;
+
+  /* MF-25 colour tokens: light values, taken from the literals that were in app.css */
+  /* buttons */
+  --border-control: #dddddd;
+  --border-control-hover: #c8c1b4;
+  --btn-bg: #ffffff;
+  --btn-disabled-ink: #888888;
+  --btn-ghost-bg: rgba(0, 0, 0, 0.04);
+  --btn-ghost-hover-bg: rgba(0, 0, 0, 0.08);
+  --btn-hover: #7a7a70;
+  --btn-save-bg: #f4b79e;
+  --btn-save-border: rgba(23, 23, 22, 0.12);
+  --btn-save-disabled-bg: #ece8e0;
+  --btn-save-hover-bg: #eeaa8d;
+  --btn-subtle-hover-bg: #faf9f6;
+  --btn-token-bg: #8e8e83;
+  --btn-token-hover-bg: #e6e5df;
+  --btn-token-hover-border: #c2c0b8;
+  --btn-token-ink: #ffffff;
+  --ctl-ink-muted: #777777;
+  --icon-btn-danger-hover-bg: rgba(217, 67, 54, 0.1);
+  --icon-btn-hover-bg: rgba(0, 0, 0, 0.05);
+  /* fields */
+  --cat-input-bg: #ffffff;
+  --error-ink: #c94a4d;
+  --field-bg: #fffdfa;
+  --field-border: #c8c1b4;
+  --field-error-border: #c94a4d;
+  --field-ink: #333333;
+  --note-ink: #888888;
+  --placeholder-ink: #888888;
+  --placeholder-ink-amount: #aaaaaa;
+  --scope-bg: #faf8f8;
+  --scope-border: #eeeeee;
+  /* rows */
+  --chip-bg: #ffffff;
+  --nav-active-bg: #efefec;
+  --row-border: rgba(0, 0, 0, 0.05);
+  --row-editing: #ffffff;
+  --row-editing-border: #dddddd;
+  --stat-ink-soft: rgba(24, 24, 27, 0.72);
+  --track-bg: rgba(0, 0, 0, 0.06);
+  /* shadows */
+  --shadow-btn-primary: rgba(24, 24, 27, 0.12);
+  --shadow-card-hover: rgba(0, 0, 0, 0.04);
+  --shadow-color-dot-ring: rgba(0, 0, 0, 0.05);
+  --shadow-popover: rgba(0, 0, 0, 0.12);
+  /* misc */
+  --border-card-soft: #dddddd;
+  --cat-token-border: #e5e0d4;
+  --kept-dot: #67c48a;
+  --on-fill-strong: #ffffff;
+  --popover-bg: #ffffff;
 }
