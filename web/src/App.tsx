@@ -18,6 +18,10 @@ function Shell() {
     <div className="app">
       <Sidebar toReviewCount={toReviewCount} />
       <main className="main">
+        <header className="topbar">
+          <div className="brand"><span className="logo" aria-hidden="true">m</span>MoneyFlow</div>
+          <ThemeToggle />
+        </header>
         <Routes>
           <Route path="/" element={<ThisCycleScreen />} />
           <Route path="/months" element={<MonthsScreen />} />
@@ -27,7 +31,6 @@ function Shell() {
         </Routes>
       </main>
       <MobileTabBar toReviewCount={toReviewCount} />
-      <ThemeToggle />
     </div>
   );
 }

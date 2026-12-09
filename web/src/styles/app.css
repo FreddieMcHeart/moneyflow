@@ -502,3 +502,10 @@ a { color: inherit; text-decoration: none; }
 .theme-toggle { position: fixed; top: var(--s3); right: var(--s3); z-index: 30; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--bg); color: var(--ink-2); cursor: pointer; }
 .theme-toggle:hover { color: var(--ink); }
 .theme-toggle:focus-visible { outline: 2px solid var(--fill-strong); outline-offset: 2px; }
+.topbar { display: contents; }
+.topbar .brand { display: none; }
+@media (max-width: 639px) {
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--s4); }
+  .topbar .brand { display: flex; padding: 0; }
+  .topbar .theme-toggle { position: static; }
+}
