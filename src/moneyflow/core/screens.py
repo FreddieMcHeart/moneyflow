@@ -265,7 +265,7 @@ def plan_cells(
     for line in lines:
         amount = plan_value(line, view, rate_day, fx_rates) if line.budget_month == month else None
         if amount is not None:
-            key = (line.category, line.subcategory)
+            key = (line.category, line.subcategory or None)
             cells[key] = cells.get(key, ZERO) + amount
     return cells
 
@@ -570,7 +570,7 @@ def _plan_sub_cells(
     for cell in _plan_cells_of([key], months, per_month):
         lines = [
             l for l in data.plan_lines
-            if l.budget_month == cell.month and (l.category, l.subcategory) == key
+            if l.budget_month == cell.month and (l.category, l.subcategory or None) == key
         ]
         if len(lines) == 1:
             cell = replace(cell, currency=lines[0].currency, native=lines[0].amount)
