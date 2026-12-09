@@ -205,3 +205,11 @@ describe('MF-25/T2 review fixes in app.css', () => {
     expect(flat).toMatch(/\[data-theme="dark"\] \.nav-link\.active \.k \{[^}]*color: var\(--nav-active-ink\)/);
   });
 });
+
+// MF-25/T2: the count text is span.cnt inside .k, and .cnt sets its own colour (#999999 on the active link is 1.10:1),
+// so the readable-count rule must target .cnt (measured on the rendered page, not only on the rule text).
+describe('MF-25/T2 active count colour lands on .cnt', () => {
+  it('dark gives span.cnt on the active nav link the active ink', () => {
+    expect(norm(stripComments(appCss))).toMatch(/\[data-theme="dark"\] \.nav-link\.active \.cnt \{[^}]*color: var\(--nav-active-ink\)/);
+  });
+});
