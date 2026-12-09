@@ -433,3 +433,44 @@ a { color: inherit; text-decoration: none; }
 .cat-token-dot { width: 7px; height: 7px; border-radius: 50%; background: #67c48a; }
 .cat-token .btn-link-muted { height: auto; padding: 0; border: 0; background: transparent; color: #888888; font-size: 11px; text-decoration: underline; cursor: pointer; }
 .cat-token .btn-link-muted:hover { color: var(--ink); background: transparent; }
+
+/* MF-22/T2: add a plan line */
+.al-wrap { margin-bottom: 12px; font-family: var(--f-ui); }
+.al-open { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 6px; border: 1px solid #dddddd; background: #ffffff; color: var(--ink); font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; transition: background 150ms ease, border-color 150ms ease; }
+.al-open:hover { background: #faf9f6; border-color: #c8c1b4; }
+.al-card { background: #ffffff; border: 1px solid #dddddd; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.al-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.al-select { height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid #c8c1b4; background: #fffdfa; color: #333333; font-family: inherit; font-size: 12px; line-height: 16px; outline: none; cursor: pointer; transition: border-color 150ms ease; }
+.al-select:focus { border-color: var(--ink); }
+.al-select.is-placeholder { color: #888888; }
+.al-amount { display: inline-flex; align-items: center; background: #fffdfa; border: 1px solid #c8c1b4; border-radius: 6px; height: 26px; padding: 0 7px 0 8px; gap: 5px; transition: border-color 150ms ease; }
+.al-amount:focus-within { border-color: var(--ink); }
+.al-amount.has-error { border-color: #c94a4d; }
+.al-amount input { width: 68px; border: 0; background: transparent; color: #333333; font-family: inherit; font-size: 12px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; outline: none; }
+.al-cur { font-size: 11px; line-height: 14px; color: #777777; font-weight: 500; user-select: none; }
+.al-scope { display: inline-flex; background: #faf8f8; border: 1px solid #eeeeee; border-radius: 6px; padding: 2px; gap: 2px; }
+.al-scope button { border: 0; background: transparent; color: #777777; font-family: inherit; font-size: 11px; font-weight: 500; padding: 3px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; transition: background 150ms ease, color 150ms ease; }
+.al-scope button:hover { color: var(--ink); }
+.al-scope button.active { background: var(--ink); color: #ffffff; }
+.al-actions { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; }
+.al-save { height: 26px; padding: 0 9px; border-radius: 6px; border: 1px solid rgba(23, 23, 22, 0.12); background: #f4b79e; color: var(--ink); font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; transition: background 150ms ease, transform 100ms ease, opacity 150ms ease; white-space: nowrap; }
+.al-save:hover:not(:disabled) { background: #eeaa8d; }
+.al-save:active:not(:disabled) { transform: translateY(1px); }
+.al-save:disabled { background: #ece8e0; border-color: #dddddd; color: #888888; cursor: not-allowed; }
+.al-cancel { height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid #dddddd; background: #ffffff; color: #777777; font-family: inherit; font-size: 12px; font-weight: 400; cursor: pointer; transition: background 150ms ease, color 150ms ease; white-space: nowrap; }
+.al-cancel:hover { background: #faf9f6; color: var(--ink); }
+.al-token { display: flex; flex-direction: column; gap: 3px; }
+.al-token-row { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+.al-token-row input { height: 24px; width: 132px; padding: 0 8px; border-radius: 6px; border: 1px solid #c8c1b4; background: #fffdfa; color: #333333; font-family: inherit; font-size: 11px; outline: none; transition: border-color 150ms ease; }
+.al-token-row input::placeholder { color: #888888; }
+.al-token-row input:focus { border-color: var(--ink); }
+.al-token-row button { height: 24px; padding: 0 9px; border-radius: 6px; border: 0; background: #8e8e83; color: #ffffff; font-family: inherit; font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background 150ms ease; }
+.al-token-row button:hover { background: #7a7a70; }
+.al-hint { font-size: 11px; line-height: 14px; color: #888888; }
+.al-error { font-size: 11px; line-height: 14px; color: #c94a4d; font-weight: 500; }
+@media (max-width: 640px) {
+  .al-select { flex: 1 1 130px; min-width: 0; }
+  .al-scope { width: 100%; }
+  .al-scope button { flex: 1; text-align: center; }
+  .al-actions { margin-left: 0; }
+}

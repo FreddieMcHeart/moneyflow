@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ApiError, getPlan, putPlanAmount, type PlanScreen as PlanData } from '../api';
+import { ApiError, getCategories, getPlan, putPlanAmount, type PlanLine, type PlanScreen as PlanData } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { type View } from '../format';
 import { QueryState } from '../QueryState';
@@ -209,6 +209,184 @@ function CategoryRows({ cat, months, view, openMonth }: { cat: PlanData['categor
   );
 }
 
+type Scope = 'only' | 'every';
+type Draft = { category: string; subcategory: string; month: string; amount: string; scope: Scope };
+type Opt = [value: string, label: string];
+
+function useWriteTokenState() {
+  const [token, setToken] = useState<string | null>(() => getWriteToken());
+  const [tokenDraft, setTokenDraft] = useState('');
+  const keep = () => {
+    const t = tokenDraft.trim();
+    if (!t) return;
+    setWriteToken(t);
+    setToken(t);
+    setTokenDraft('');
+  };
+  const drop = () => {
+    clearWriteToken();
+    setToken(null);
+  };
+  return { token, tokenDraft, setTokenDraft, keep, drop };
+}
+
+function planLines(d: Draft, months: string[]): PlanLine[] {
+  const amount = d.amount.trim().replace(',', '.');
+  const from = d.scope === 'every' ? months.filter((m) => m >= d.month) : [d.month];
+  return from.map((month) => ({ month, category: d.category, subcategory: d.subcategory, currency: 'UAH', amount }));
+}
+
+function Pick({ label, value, options, onChange, placeholder, autoFocus }: { label: string; value: string; options: Opt[]; onChange: (v: string) => void; placeholder?: boolean; autoFocus?: boolean }) {
+  return (
+    <select className={placeholder ? 'al-select is-placeholder' : 'al-select'} aria-label={label} value={value} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)}>
+      {options.map(([v, l]) => (
+        <option key={v} value={v}>
+          {l}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function ScopeSwitch({ scope, onChange }: { scope: Scope; onChange: (s: Scope) => void }) {
+  const btn = (s: Scope, text: string) => (
+    <button type="button" className={scope === s ? 'active' : ''} aria-pressed={scope === s} onClick={() => onChange(s)}>
+      {text}
+    </button>
+  );
+  return (
+    <div className="al-scope" role="group" aria-label="Apply to months">
+      {btn('only', 'Only this month')}
+      {btn('every', 'Every month from this one')}
+    </div>
+  );
+}
+
+function TokenField({ state }: { state: ReturnType<typeof useWriteTokenState> }) {
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    state.keep();
+  };
+  return (
+    <div className="al-token">
+      <div className="al-token-row">
+        <input type="password" placeholder="Write token" aria-label="Write token" value={state.tokenDraft} onChange={(e) => state.setTokenDraft(e.target.value)} onKeyDown={onKey} />
+        <button type="button" onClick={state.keep}>
+          Keep token
+        </button>
+      </div>
+      <span className="al-hint">{NO_TOKEN}</span>
+    </div>
+  );
+}
+
+function subOptions(cats: { category: string; subcategories: (string | null)[] }[], category: string): Opt[] {
+  const subs = cats.find((c) => c.category === category)?.subcategories ?? [];
+  return [['', 'No subcategory'], ...subs.filter((s): s is string => !!s).map((s): Opt => [s, s])];
+}
+
+function useAddSave(months: string[], draft: Draft, tokenState: ReturnType<typeof useWriteTokenState>, onDone: () => void) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const save = async () => {
+    if (!tokenState.token || pending || !draft.category) return;
+    const refetch = () => void Promise.all(['plan', 'cycle', 'months'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+    setPending(true);
+    setError(null);
+    let written = 0;
+    try {
+      for (const line of planLines(draft, months)) {
+        await putPlanAmount(line, tokenState.token);
+        written += 1;
+      }
+      onDone();
+      refetch();
+    } catch (e) {
+      if (written > 0) refetch(); // months already written must show up, the form stays open
+      if (e instanceof ApiError && e.status === 401) tokenState.drop();
+      setError(e instanceof Error ? e.message : 'Save failed');
+    } finally {
+      setPending(false);
+    }
+  };
+  return { save, error, pending };
+}
+
+type FormProps = { months: string[]; openMonth: string; draft: Draft; patch: (p: Partial<Draft>) => void; onSaved: () => void; onCancel: () => void };
+
+function AddLineForm({ months, openMonth, draft, patch, onSaved, onCancel }: FormProps) {
+  const cats = useQuery({ queryKey: ['categories'], queryFn: getCategories });
+  const tokenState = useWriteTokenState();
+  const { save, error, pending } = useAddSave(months, draft, tokenState, onSaved);
+  const list = cats.data?.categories ?? [];
+  const catOpts: Opt[] = [['', 'Choose a category'], ...list.map((c): Opt => [c.category, c.category])];
+  const monthOpts = months.filter((m) => m >= openMonth).map((m): Opt => [m, m]);
+  return (
+    <div className="al-card">
+      <div className="al-row">
+        <Pick label="Category" value={draft.category} options={catOpts} placeholder={!draft.category} autoFocus onChange={(category) => patch({ category, subcategory: '' })} />
+        <Pick label="Subcategory" value={draft.subcategory} options={subOptions(list, draft.category)} onChange={(subcategory) => patch({ subcategory })} />
+        <Pick label="Month" value={draft.month} options={monthOpts} onChange={(month) => patch({ month })} />
+        <span className={error ? 'al-amount has-error' : 'al-amount'}>
+          <input type="text" inputMode="decimal" placeholder="0.00" aria-label="Amount" value={draft.amount} onChange={(e) => patch({ amount: e.target.value })} />
+          <span className="al-cur">UAH</span>
+        </span>
+        <ScopeSwitch scope={draft.scope} onChange={(scope) => patch({ scope })} />
+        <div className="al-actions">
+          <button type="button" className="al-save" disabled={!tokenState.token || !draft.category || pending} onClick={() => void save()}>
+            Save
+          </button>
+          <button type="button" className="al-cancel" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </div>
+      {!tokenState.token ? <TokenField state={tokenState} /> : null}
+      {error ? (
+        <div className="al-error" role="alert">
+          {error}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function AddPlanLine({ months, openMonth }: { months: string[]; openMonth: string }) {
+  const [open, setOpen] = useState(false);
+  const openRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (!open && restoreFocus.current) {
+      restoreFocus.current = false;
+      openRef.current?.focus();
+    }
+  }, [open]);
+  const close = () => {
+    restoreFocus.current = true;
+    setOpen(false);
+  };
+  const [draft, setDraft] = useState<Draft>({ category: '', subcategory: '', month: openMonth, amount: '', scope: 'only' });
+  const patch = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
+  // After a successful save the control collapses; the pickers stay in this state for the next line.
+  const saved = () => {
+    patch({ amount: '' });
+    close();
+  };
+  return (
+    <div className="al-wrap">
+      {open ? (
+        <AddLineForm months={months} openMonth={openMonth} draft={draft} patch={patch} onSaved={saved} onCancel={close} />
+      ) : (
+        <button type="button" className="al-open" ref={openRef} onClick={() => setOpen(true)}>
+          Add a plan line
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Grid({ data, view }: { data: PlanData; view: View }) {
   return (
     <section className="panel panel-cream card-rows" aria-labelledby="plan-ahead">
@@ -221,6 +399,7 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
           USD lines are converted at the NBU rate of {data.rate.day}: {data.rate.rate} UAH. Amounts for months ahead are estimates.
         </p>
       ) : null}
+      {data.open_month ? <AddPlanLine months={data.months} openMonth={data.open_month} /> : null}
       <div className="data-table-wrap">
         <table className="data-table">
           <thead>
