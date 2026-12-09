@@ -107,7 +107,7 @@ function History({ data, view }: { data: MonthsData; view: View }) {
     };
     for (const m of months) {
       const cell = r.cells.find((c) => c.month === m);
-      row[m] = cell ? cellText(cell, mode, view) : '—';
+      row[m] = cell ? cellText(cell, mode, view) : <span className="dash">—</span>;
     }
     return row;
   });
