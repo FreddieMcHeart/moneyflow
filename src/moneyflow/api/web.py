@@ -115,6 +115,9 @@ async def _set_plan_amount(url: str, write_token: str, request: Request, today: 
             return _refusal("only the open month and later can be changed")
         if body["category"] not in store.load_category_names(conn):
             return _refusal("category is not in the category list")
+        sub = body["subcategory"] or None
+        if sub is not None and sub not in screens.known_subcategories(conn, today=today()).get(body["category"], set()):
+            return _refusal("subcategory is not in the category's list")
         line = store.set_plan_amount(
             conn, body["month"], body["category"], body["subcategory"], body["currency"], Decimal(body["amount"])
         )

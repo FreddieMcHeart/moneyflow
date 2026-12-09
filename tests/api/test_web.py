@@ -502,6 +502,7 @@ BAD_CURRENCY = "currency must be UAH or USD"
 BAD_AMOUNT = "amount must be a number of 0 or more with at most 2 decimals"
 TOO_EARLY = "only the open month and later can be changed"
 NOT_LISTED = "category is not in the category list"
+NOT_KNOWN = "subcategory is not in the category's list"
 
 
 @pytest.fixture
@@ -615,10 +616,84 @@ def test_plan_put_with_an_unknown_category_is_400_on_an_open_month_and_writes_no
     assert _screens(plan_writer) == before
 
 
-def test_plan_put_for_a_known_category_with_a_new_subcategory_is_200(plan_writer):
-    body = _with(subcategory="BrandNewSub")
-    response = _plan_put(plan_writer, body)
+def test_plan_put_for_a_known_category_with_a_new_subcategory_is_400(plan_writer):
+    before = _screens(plan_writer)
+    response = _plan_put(plan_writer, _with(subcategory="BrandNewSub"))
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN})
+    assert _screens(plan_writer) == before
+
+
+def _writer(mongo_db_url, mongo_conn, monkeypatch, **seed_kw):
+    seed(mongo_conn, **seed_kw)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    return _client(mongo_db_url)
+
+
+def _known(mongo_conn, category):
+    return screens.known_subcategories(mongo_conn, today=TODAY).get(category, set())
+
+
+def test_plan_put_of_a_known_subcategory_with_no_line_is_readable_on_plan_cycle_and_months(
+        mongo_db_url, mongo_conn, monkeypatch):
+    # Food/Cafe is known from the ledger; the seeded plan lines for it (p4, p7) are dropped
+    plan = tuple(p for p in _seeds._plan() if p.subcategory != "Cafe")
+    writer = _writer(mongo_db_url, mongo_conn, monkeypatch, plan=plan)
+    before = _screens(writer)
+    body = _with(category="Food", subcategory="Cafe", amount="75.00")
+    response = _plan_put(writer, body)
     assert (response.status_code, response.json()) == (200, body)
+    assert "Cafe" in _known(mongo_conn, "Food")
+    after = _screens(writer)
+    food = next(c for c in after["/api/plan"]["categories"] if c["category"] == "Food")
+    cafe = next(s for s in food["subcategories"] if s["subcategory"] == "Cafe")
+    assert cafe["cells"][0]["native"] == "75.00"
+    moved = Decimal(before["/api/cycle"]["stats"]["plan"]) + Decimal("75.00")
+    assert Decimal(after["/api/cycle"]["stats"]["plan"]) == moved
+    assert Decimal(after["/api/months"]["overview"][0]["plan"]) == Decimal(before["/api/months"]["overview"][0]["plan"]) + Decimal("75.00")
+
+
+def test_plan_put_with_an_unknown_subcategory_is_400_and_writes_nothing(plan_writer):
+    before = _screens(plan_writer)
+    response = _plan_put(plan_writer, _with(subcategory="NoSuchSub"))
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN})
+    assert _screens(plan_writer) == before
+
+
+def test_plan_put_subcategory_match_is_exact(plan_writer):
+    before = _screens(plan_writer)
+    response = _plan_put(plan_writer, _with(subcategory="groceries"))
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN})
+    assert _screens(plan_writer) == before
+
+
+def test_plan_put_accepts_a_subcategory_known_only_from_the_ledger(mongo_db_url, mongo_conn, monkeypatch):
+    writer = _writer(mongo_db_url, mongo_conn, monkeypatch, plan=())
+    response = _plan_put(writer, _with(subcategory="Cafe"))
+    assert (response.status_code, response.json()) == (200, _with(subcategory="Cafe"))
+    assert "Cafe" in _known(mongo_conn, "Food")
+
+
+def test_plan_put_accepts_a_subcategory_only_declared_on_categories(mongo_db_url, mongo_conn, monkeypatch):
+    ledger = tuple(e for e in _seeds._ledger() if e.subcategory != "Cafe")
+    writer = _writer(mongo_db_url, mongo_conn, monkeypatch, plan=(), ledger=ledger)
+    _declare(mongo_conn, "Food", "Pool")
+    response = _plan_put(writer, _with(subcategory="Pool"))
+    assert (response.status_code, response.json()) == (200, _with(subcategory="Pool"))
+    assert "Pool" in _known(mongo_conn, "Food")
+
+
+def test_plan_put_accepts_a_subcategory_known_only_from_plan_lines(mongo_db_url, mongo_conn, monkeypatch):
+    writer = _writer(mongo_db_url, mongo_conn, monkeypatch)  # Transport/Bus is in a seeded plan line only
+    response = _plan_put(writer, _with(category="Transport", subcategory="Bus"))
+    assert (response.status_code, response.json()) == (200, _with(category="Transport", subcategory="Bus"))
+    assert "Bus" in _known(mongo_conn, "Transport")
+
+
+def test_plan_put_unknown_category_and_subcategory_answers_the_category_detail(plan_writer):
+    before = _screens(plan_writer)
+    response = _plan_put(plan_writer, _with(category="NoSuchCat", subcategory="NoSuchSub"))
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_LISTED})
+    assert _screens(plan_writer) == before
 
 
 def test_plan_put_with_an_unknown_category_is_400_on_both_backends(store_conn, store_url, monkeypatch):
