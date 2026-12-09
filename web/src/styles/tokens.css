@@ -100,6 +100,8 @@
   --nav-ink: var(--ink-2);
   --tabbar-bg: var(--bg);
   --row-hover: transparent;
+  /* MF-25/T3: inset card/pill background; inert in light */
+  --inner-bg: var(--row);
   --stat-icon-income-ink: currentColor;
   --stat-icon-income-bg: transparent;
   --stat-icon-planned-ink: currentColor;
@@ -196,6 +198,7 @@
   --nav-ink: #ffffffa3;
   --tabbar-bg: #171515f0;
   --row-hover: #1f1c1c;
+  --inner-bg: #151313;
   --stat-icon-income-ink: #6cc293;
   --stat-icon-income-bg: #306f4e29;
   --stat-icon-planned-ink: #b98d55;

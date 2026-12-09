@@ -496,7 +496,8 @@ a { color: inherit; text-decoration: none; }
 [data-theme="dark"] .nav-link.active .cnt { color: var(--nav-active-ink); }
 [data-theme="dark"] .plan-editor .btn-primary, [data-theme="dark"] .al-save { color: var(--on-fill-strong); }
 [data-theme="dark"] .plan-editor .btn-primary:disabled, [data-theme="dark"] .al-save:disabled { color: var(--btn-disabled-ink); }
-[data-theme="dark"] .logo { background: var(--fill-strong); }
+[data-theme="dark"] .logo { width: auto; height: auto; background: transparent; color: var(--nav-active-bg); font-size: 20px; letter-spacing: -0.04em; line-height: 1; }
+[data-theme="dark"] .brand { gap: 10px; }
 [data-theme="dark"] .bar i { background: var(--fill-strong); }
 
 /* MF-25/T2: theme switch, fixed top-right, on every screen */
@@ -509,4 +510,48 @@ a { color: inherit; text-decoration: none; }
   .topbar { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--s4); }
   .topbar .brand { display: flex; padding: 0; }
   .topbar .theme-toggle { position: static; }
+}
+
+/* MF-25/T3: dark layout, shell and This cycle (Juice dark page). Every selector is under [data-theme="dark"]. */
+/* stat cards: caps label top-left, icon in a tinted square top-right */
+[data-theme="dark"] .scard { min-height: 140px; gap: 10px; }
+[data-theme="dark"] .scard-top { flex-direction: row-reverse; }
+[data-theme="dark"] .scard-top svg { width: 26px; height: 26px; padding: 5px; border-radius: 8px; flex: none; }
+[data-theme="dark"] .stat-income .scard-top svg { color: var(--stat-icon-income-ink); background: var(--stat-icon-income-bg); }
+[data-theme="dark"] .stat-plan .scard-top svg { color: var(--stat-icon-planned-ink); background: var(--stat-icon-planned-bg); }
+[data-theme="dark"] .stat-spent .scard-top svg { color: var(--stat-icon-spent-ink); background: var(--stat-icon-spent-bg); }
+[data-theme="dark"] .stat-left .scard-top svg { color: var(--stat-icon-left-ink); background: var(--stat-icon-left-bg); }
+/* Plan vs actual: a category and the sub rows after it read as one card with a left stripe */
+[data-theme="dark"] .row.cat { background: var(--inner-bg); border: 1px solid var(--row-border); border-left: 4px solid var(--cat); border-radius: 14px; margin-bottom: 10px; padding: 14px 16px; }
+[data-theme="dark"] .row.cat:has(+ .row.cat.sub) { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-color: transparent; }
+[data-theme="dark"] .row.cat.sub { margin-left: 0; margin-bottom: 0; border-radius: 0; border-top-color: transparent; border-bottom-color: transparent; padding: 6px 16px 6px 30px; }
+[data-theme="dark"] .row.cat.sub:not(:has(+ .row.cat.sub)) { margin-bottom: 10px; border-bottom-color: var(--row-border); border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; padding-bottom: 12px; }
+[data-theme="dark"] .row.cat .bar { height: 6px; }
+[data-theme="dark"] .row .bar i:not(.o) { background: var(--cat); }
+[data-theme="dark"] .bar i.o { background: var(--over); }
+/* status chips: filled, no outline */
+[data-theme="dark"] .cchip { background: var(--chip-bg); border-color: transparent; color: var(--ink); }
+[data-theme="dark"] .cchip-over { background: var(--over-bg); color: var(--over); }
+[data-theme="dark"] .cchip-paid { background: var(--ok-bg); color: var(--ok); }
+[data-theme="dark"] .cchip-none { border-style: solid; color: var(--ink-3); }
+/* donut legend rows as dark pills */
+[data-theme="dark"] .leg, [data-theme="dark"] .leg:last-child { background: var(--inner-bg); border: 1px solid var(--row-border); border-radius: 11px; padding: 8px 12px; margin-bottom: 10px; }
+[data-theme="dark"] .leg:last-child { margin-bottom: 0; }
+[data-theme="dark"] .swatch { border-radius: 50%; }
+/* To review: MCC chip */
+[data-theme="dark"] .mcc-chip { display: inline-block; font-size: 11px; color: var(--ink-3); background: var(--chip-bg); padding: 2px 8px; border-radius: var(--r-pill); white-space: nowrap; }
+[data-theme="dark"] .review-row .tname { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+[data-theme="dark"] .review-row { background: var(--inner-bg); }
+@media (max-width: 639px) {
+  /* To review on two lines: description, then the chip */
+  [data-theme="dark"] .review-row .tname { display: block; }
+  [data-theme="dark"] .review-row .review-desc { display: block; }
+  [data-theme="dark"] .review-row .mcc-chip { margin-top: 4px; }
+  /* category rows: left stripe, name, amounts and chip on one line, the bar under them */
+  [data-theme="dark"] .cycle[data-layout] .row.cat-stripe:not(.cat) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s3); background: var(--inner-bg); border: 1px solid var(--row-border); border-left: 4px solid var(--cat); border-radius: 14px; }
+  [data-theme="dark"] .cycle[data-layout] .row.cat-stripe:not(.cat) .l1 { display: contents; }
+  [data-theme="dark"] .cycle[data-layout] .row.cat-stripe:not(.cat) .cname { order: 1; flex: 1 1 auto; min-width: 0; }
+  [data-theme="dark"] .cycle[data-layout] .row.cat-stripe:not(.cat) .l2 { order: 2; margin-top: 0; gap: var(--s2); }
+  [data-theme="dark"] .cycle[data-layout] .row.cat-stripe:not(.cat) .cchip { order: 3; margin-left: 0; }
+  [data-theme="dark"] .cycle[data-layout] .row.cat-stripe:not(.cat) .bar { order: 4; flex: 1 0 100%; margin-top: 2px; }
 }

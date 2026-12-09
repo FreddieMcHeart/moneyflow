@@ -4,6 +4,7 @@ import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
 import { approx, money, signed, type View } from '../format';
 import { CardIcon, type CardIconName } from '../shell/icons';
 import { CAT_NONE, useCategoryColour } from '../categoryColour';
+import { useTheme } from '../theme';
 import { ComingUp } from './ComingUp';
 
 type Props = { data: CycleScreen; view: View };
@@ -143,8 +144,11 @@ function Amounts({ line, view }: { line: Line; view: View }) {
 
 function SubRow({ sub, view, colour }: { sub: SubLine; view: View; colour: string }) {
   const chip = chipOf(sub, view);
+  const [theme] = useTheme();
+  // Dark only: the sub row carries the category colour so its stripe and bar match the card.
+  const style = theme === 'dark' ? ({ '--cat': colour } as CSSProperties) : undefined;
   return (
-    <li className="row cat sub">
+    <li className="row cat sub" style={style}>
       <div className="cname">
         <span className="cat-dot" aria-hidden="true" style={{ '--cat': colour } as CSSProperties} />
         <span>{sub.subcategory ?? 'Other'}</span> <span className="muted small">{sub.count} tx</span>
@@ -289,6 +293,8 @@ export function ComingUpPanel({ data, view }: Props) {
 }
 
 export function ToReviewPanel({ data, view }: Props) {
+  const [theme] = useTheme();
+  const dark = theme === 'dark';
   return (
     <section className="panel p-butter">
       <PanelHead
@@ -303,7 +309,11 @@ export function ToReviewPanel({ data, view }: Props) {
             <span className="muted small">{dayMonth(t.date)}</span>
             <div className="tname">
               <span className="review-desc">{t.description}</span>
-              {t.mcc !== null ? <div className="muted small">MCC {t.mcc}</div> : null}
+              {dark ? (
+                <span className="mcc-chip">{t.mcc !== null ? 'MCC ' + t.mcc : 'MCC none'}</span>
+              ) : t.mcc !== null ? (
+                <div className="muted small">MCC {t.mcc}</div>
+              ) : null}
             </div>
             <span className="num">{signed(view === 'ALL' && t.amount_uah != null ? t.amount_uah : t.amount, view)}</span>
           </li>

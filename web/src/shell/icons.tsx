@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
+import { useTheme } from '../theme';
 
-type IconProps = { size: number; sw: number; children: ReactNode };
+type IconProps = { size: number; sw: number; children: ReactNode; dataIcon?: string };
 
-function Icon({ size, sw, children }: IconProps) {
+function Icon({ size, sw, children, dataIcon }: IconProps) {
   return (
     <svg
       width={size}
@@ -14,6 +15,7 @@ function Icon({ size, sw, children }: IconProps) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      data-icon={dataIcon}
     >
       {children}
     </svg>
@@ -23,7 +25,26 @@ function Icon({ size, sw, children }: IconProps) {
 export type NavIconName = 'cycle' | 'months' | 'transactions' | 'plan' | 'categories';
 
 // Paths copied from this-cycle.html (sidebar) and mobile-this-cycle.html (tab bar).
+// In dark, Plan and Categories take the Juice dark-page icons "window" and "tag" (MF-25/T3); light keeps its own.
 export function NavIcon({ name }: { name: NavIconName }) {
+  const [theme] = useTheme();
+  const dark = theme === 'dark';
+  if (dark && name === 'plan') {
+    return (
+      <Icon size={18} sw={1.8} dataIcon="window">
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <path d="M3 9h18M9 21V9" />
+      </Icon>
+    );
+  }
+  if (dark && name === 'categories') {
+    return (
+      <Icon size={18} sw={1.8} dataIcon="tag">
+        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+        <path d="M7 7h.01" />
+      </Icon>
+    );
+  }
   return (
     <Icon size={18} sw={1.8}>
       {name === 'cycle' ? (
