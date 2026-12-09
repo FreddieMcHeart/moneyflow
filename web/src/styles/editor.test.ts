@@ -172,21 +172,37 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
       ['background', '#ffffff'], ['border', '1px solid #e5e0d4'], ['border-radius', '8px'], ['padding', '10px 14px'], ['margin-bottom', '14px'],
     ]);
   });
-  it('.cat-token > button:only-child is the muted underlined link button', () => {
-    expectDecls('.cat-token > button:only-child', [
+  it('MF-19/T4: .cat-token-field is a wrapping flex row', () => {
+    expectDecls('.cat-token-field', [['display', 'flex'], ['align-items', 'center'], ['gap', '10px'], ['flex-wrap', 'wrap']]);
+  });
+  it('MF-19/T4: .cat-token-row is a nowrap flex row', () => {
+    expectDecls('.cat-token-row', [['display', 'flex'], ['align-items', 'center'], ['gap', '5px'], ['flex-wrap', 'nowrap']]);
+  });
+  it('MF-19/T4: .cat-token-hint is the small muted hint', () => {
+    expectDecls('.cat-token-hint', [['font-size', '11px'], ['line-height', '14px'], ['color', '#888888']]);
+  });
+  it('MF-19/T4: .cat-token-kept is the inline pill text', () => {
+    expectDecls('.cat-token-kept', [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '8px'], ['font-size', '12px'], ['color', '#777777']]);
+  });
+  it('MF-19/T4: .cat-token-dot is a green dot', () => {
+    expectDecls('.cat-token-dot', [['width', '7px'], ['height', '7px'], ['border-radius', '50%'], ['background', '#67c48a']]);
+  });
+  it('MF-19/T4: .cat-token .btn-link-muted is the muted underlined link button', () => {
+    expectDecls('.cat-token .btn-link-muted', [
       ['height', 'auto'], ['padding', '0'], ['border', '0'], ['background', 'transparent'], ['color', '#888888'],
       ['font-size', '11px'], ['text-decoration', 'underline'], ['cursor', 'pointer'],
     ]);
   });
-  it('.cat-token > button:only-child:hover', () => {
-    expectDecls('.cat-token > button:only-child:hover', [['color', 'var(--ink)']]);
+  it('MF-19/T4: .cat-token .btn-link-muted:hover keeps the background transparent', () => {
+    expectDecls('.cat-token .btn-link-muted:hover', [['color', 'var(--ink)'], ['background', 'transparent']]);
   });
 
   it('review fix: the open sub row label is weight 500 over the plan-sub rule', () => {
     expectDecls('.card-rows .data-table tr.plan-sub:has(.plan-editor) td:first-child', [['font-weight', '500']]);
   });
 
-  it('review fix: Keep token sits next to the Categories token input', () => {
-    expectDecls('.cat-token > input + button', [['margin-right', 'auto']]);
+  it('MF-19/T4: the old only-child and input + button selectors are gone from app.css', () => {
+    expect(css).not.toContain('.cat-token > button:only-child');
+    expect(css).not.toContain('.cat-token > input + button');
   });
 });

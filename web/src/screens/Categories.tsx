@@ -269,14 +269,19 @@ function TokenField({ token, setToken }: { token: string | null; setToken: (t: s
   if (token) {
     return (
       <div className="cat-token">
+        <span className="cat-token-kept">
+          <span className="cat-token-dot" aria-hidden="true" />
+          <span>Write token kept in this browser</span>
+        </span>
         <button
           type="button"
+          className="btn-link-muted"
           onClick={() => {
             clearWriteToken();
             setToken(null);
           }}
         >
-          Forget token
+          Clear token
         </button>
       </div>
     );
@@ -290,10 +295,21 @@ function TokenField({ token, setToken }: { token: string | null; setToken: (t: s
   };
   return (
     <div className="cat-token">
-      <input type="password" aria-label="Write token" value={typed} onChange={(e) => setTyped(e.target.value)} />
-      <button type="button" onClick={keep}>
-        Keep token
-      </button>
+      <div className="cat-token-field">
+        <div className="cat-token-row">
+          <input
+            type="password"
+            aria-label="Write token"
+            placeholder="Write token"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+          <button type="button" onClick={keep}>
+            Keep token
+          </button>
+        </div>
+        <span className="cat-token-hint">Enter the write token to save</span>
+      </div>
     </div>
   );
 }
