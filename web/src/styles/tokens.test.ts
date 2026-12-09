@@ -127,3 +127,89 @@ describe('MF-25/T1 tokens.css :root pins each light value', () => {
     expect(declared(rootBlock(tokensCss), name), `${name} not declared in :root`).toBe(norm(literal));
   });
 });
+
+// MF-25/T2: dark set parity, color-scheme, figures in sans, dark chevron.
+const cssNoComments = (css: string): string => stripComments(css);
+// Body of the rule whose selector is exactly `sel` (the rule starts the file or follows a '}').
+function ruleBody(css: string, sel: string): string | undefined {
+  const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  const m = cssNoComments(css).match(new RegExp('(?:^|\\})\\s*' + esc + '\\s*\\{([^}]*)\\}'));
+  return m?.[1];
+}
+function declarations(body: string | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const d of (body ?? '').split(';')) {
+    const i = d.indexOf(':');
+    if (i > 0) out.set(d.slice(0, i).trim(), norm(d.slice(i + 1)));
+  }
+  return out;
+}
+const PLAIN_COLOUR = /^(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?)\([^)]*\))$/;
+function isColour(value: string, decls: Map<string, string>, depth = 0): boolean {
+  if (PLAIN_COLOUR.test(value)) return true;
+  const v = value.match(/^var\((--[\w-]+)/);
+  if (!v || depth > 5) return false;
+  const next = decls.get(v[1]);
+  return next !== undefined && isColour(next, decls, depth + 1);
+}
+
+describe('MF-25/T2 dark token parity', () => {
+  const light = declarations(ruleBody(tokensCss, ':root'));
+  const dark = declarations(ruleBody(tokensCss, ':root[data-theme="dark"]'));
+  const lightColours = [...light].filter(([k, v]) => k.startsWith('--') && isColour(v, light)).map(([k]) => k);
+
+  it('tokens.css :root has colour tokens to cover (guard against a vacuous pass)', () => {
+    expect(lightColours.length).toBeGreaterThan(40);
+  });
+
+  it('every colour custom property in :root has a declaration under :root[data-theme="dark"]', () => {
+    const missing = lightColours.filter((k) => !dark.has(k));
+    expect(missing, `${missing.length} missing in dark, first 20: ${missing.slice(0, 20).join(', ')}`).toEqual([]);
+  });
+
+  it('every --j-* in app.css .cat-page has a declaration under [data-theme="dark"] .cat-page', () => {
+    const cat = declarations(ruleBody(appCss, '.cat-page'));
+    const catDark = declarations(ruleBody(appCss, '[data-theme="dark"] .cat-page'));
+    const js = [...cat.keys()].filter((k) => k.startsWith('--j-'));
+    expect(js.length).toBeGreaterThan(0);
+    const missing = js.filter((k) => !catDark.has(k));
+    expect(missing, `missing in dark .cat-page: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it(':root[data-theme="dark"] sets color-scheme: dark', () => {
+    expect(dark.get('color-scheme')).toBe('dark');
+  });
+
+  it(':root[data-theme="dark"] sets --f-num: var(--f-ui) (figures in sans)', () => {
+    expect(dark.get('--f-num')).toBe('var(--f-ui)');
+  });
+
+  it('app.css has a [data-theme="dark"] .al-select rule whose chevron is not the light #777777', () => {
+    const body = ruleBody(appCss, '[data-theme="dark"] .al-select');
+    expect(body, 'no [data-theme="dark"] .al-select rule').toBeDefined();
+    const bg = declarations(body).get('background-image') ?? '';
+    expect(bg).toContain('url(');
+    expect(bg).not.toContain('%23777777');
+  });
+});
+
+// MF-25/T2 review fixes: the switch scrolls with the page (a fixed one covers content at 640-1280 once scrolled),
+// and the to-review count stays readable on the active link in dark (#8f8a8a on #c87838 is 1.00:1).
+describe('MF-25/T2 review fixes in app.css', () => {
+  const flat = norm(stripComments(appCss));
+  it('the theme toggle is position: absolute, not fixed', () => {
+    expect(flat).toMatch(/\.theme-toggle \{[^}]*position: absolute/);
+    expect(flat).not.toMatch(/\.theme-toggle \{[^}]*position: fixed/);
+  });
+  it('dark gives the count on the active nav link the active ink', () => {
+    expect(flat).toMatch(/\[data-theme="dark"\] \.nav-link\.active \.k \{[^}]*color: var\(--nav-active-ink\)/);
+  });
+});
+
+// MF-25/T2: the count text is span.cnt inside .k, and .cnt sets its own colour (#999999 on the active link is 1.10:1),
+// so the readable-count rule must target .cnt (measured on the rendered page, not only on the rule text).
+describe('MF-25/T2 active count colour lands on .cnt', () => {
+  it('dark gives span.cnt on the active nav link the active ink', () => {
+    expect(norm(stripComments(appCss))).toMatch(/\[data-theme="dark"\] \.nav-link\.active \.cnt \{[^}]*color: var\(--nav-active-ink\)/);
+  });
+});
