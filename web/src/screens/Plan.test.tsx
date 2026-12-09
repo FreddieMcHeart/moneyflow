@@ -1096,3 +1096,205 @@ describe('PlanScreen add a plan line fixes (MF-22/T2 fix round)', () => {
     });
   });
 });
+
+// MF-26/T1 fixture. open_month 2099-02. Cafe: UAH 100.00 in 01, 02, 04, 05; no line in 03 (currency UAH, native null).
+// Fuel: UAH line in 02, no cell in 03, USD line in 04, two lines (currency null) in 05.
+const FORWARD: PlanData = {
+  months: ['2099-01', '2099-02', '2099-03', '2099-04', '2099-05'],
+  open_month: '2099-02',
+  categories: [
+    {
+      category: 'Food',
+      cells: ['2099-01', '2099-02', '2099-03', '2099-04', '2099-05'].map((m) => cell(m, '200.00')),
+      subcategories: [
+        {
+          subcategory: 'Cafe',
+          cells: [
+            lc('2099-01', '100.00', 'UAH', '100.00'),
+            lc('2099-02', '100.00', 'UAH', '100.00'),
+            lc('2099-03', '0.00', 'UAH', null),
+            lc('2099-04', '100.00', 'UAH', '100.00'),
+            lc('2099-05', '100.00', 'UAH', '100.00'),
+          ],
+        },
+        {
+          subcategory: 'Fuel',
+          cells: [lc('2099-02', '100.00', 'UAH', '100.00'), lc('2099-04', '100.00', 'USD', '2.50'), lc('2099-05', '60.00', null, null)],
+        },
+      ],
+    },
+  ],
+  total: ['2099-01', '2099-02', '2099-03', '2099-04', '2099-05'].map((m) => cell(m, '200.00')),
+};
+
+const fwdCell = (g: HTMLElement, sub: string, month: string) => {
+  const row = within(g).getByText(sub).closest('tr') as HTMLElement;
+  return row.querySelectorAll('td')[1 + FORWARD.months.indexOf(month)] as HTMLElement;
+};
+const openFwd = async (sub: string, month: string, opts: Parameters<typeof renderEdit>[0] = {}) => {
+  const r = renderEdit({ data: FORWARD, ...opts });
+  const g = await grid();
+  await expandFood(g);
+  await userEvent.click(within(fwdCell(g, sub, month)).getByRole('button'));
+  return { ...r, g, td: () => fwdCell(g, sub, month) };
+};
+const setAmount = async (td: HTMLElement, v: string) => {
+  const input = within(td).getByRole('textbox');
+  await userEvent.clear(input);
+  await userEvent.type(input, v);
+};
+const chooseEvery = (td: HTMLElement) => userEvent.click(within(td).getByRole('button', { name: 'Every month from this one' }));
+const save = (td: HTMLElement) => userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+const keysOf = (invalidate: { mock: { calls: unknown[][] } }) =>
+  invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
+
+describe('MF-26 every month from this one', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('shows the "Apply to months" group with "Only this month" pressed by default', async () => {
+    const { td } = await openFwd('Cafe', '2099-02');
+    const group = within(td()).getByRole('group', { name: 'Apply to months' });
+    expect(within(group).getByRole('button', { name: 'Only this month' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(group).getByRole('button', { name: 'Every month from this one' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('"Only this month" + Save sends one PUT with today\'s body', async () => {
+    const { puts, td } = await openFwd('Cafe', '2099-02');
+    await setAmount(td(), '250');
+    await userEvent.click(within(td()).getByRole('button', { name: 'Only this month' }));
+    await save(td());
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body).toEqual({ month: '2099-02', category: 'Food', subcategory: 'Cafe', currency: 'UAH', amount: '250' });
+  });
+
+  it('"Every month from this one" sends one PUT per month from it to the last, in order, none for an earlier month', async () => {
+    const { puts, td } = await openFwd('Cafe', '2099-02');
+    await setAmount(td(), '250');
+    await chooseEvery(td());
+    await save(td());
+    await waitFor(() => expect(puts).toHaveLength(4));
+    expect(puts.map((p) => p.body.month)).toEqual(['2099-02', '2099-03', '2099-04', '2099-05']);
+    for (const p of puts) expect(p.body).toMatchObject({ category: 'Food', subcategory: 'Cafe', currency: 'UAH', amount: '250' });
+  });
+
+  it('a later month with no line gets a PUT', async () => {
+    const { puts, td } = await openFwd('Cafe', '2099-02');
+    await setAmount(td(), '250');
+    await chooseEvery(td());
+    await save(td());
+    await waitFor(() => expect(puts.length).toBeGreaterThan(0));
+    await waitFor(() => expect(puts.map((p) => p.body.month)).toContain('2099-03'));
+  });
+
+  it('a later month with no line gets the edited cell\'s currency, not the server\'s UAH default', async () => {
+    const data = structuredClone(FORWARD);
+    data.categories[0].subcategories[1].cells = [lc('2099-02', '100.00', 'USD', '2.50'), lc('2099-03', '0.00', 'UAH', null)];
+    const { puts, td } = await openFwd('Fuel', '2099-02', { data });
+    await setAmount(td(), '3');
+    await chooseEvery(td());
+    await save(td());
+    await waitFor(() => expect(puts).toHaveLength(4));
+    expect(puts.map((p) => [p.body.month, p.body.currency])).toEqual([
+      ['2099-02', 'USD'],
+      ['2099-03', 'USD'],
+      ['2099-04', 'USD'],
+      ['2099-05', 'USD'],
+    ]);
+  });
+
+  it('on the last month "Every month from this one" sends one PUT', async () => {
+    const { puts, td } = await openFwd('Cafe', '2099-05');
+    await setAmount(td(), '250');
+    await chooseEvery(td());
+    await save(td());
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body.month).toBe('2099-05');
+  });
+
+  it('a later month in another currency gets no PUT and is named only while "Every month" is selected', async () => {
+    const { puts, td } = await openFwd('Fuel', '2099-02');
+    expect(within(td()).queryByText(/Not changed: /)).toBeNull();
+    await chooseEvery(td());
+    expect(within(td()).getByText(/Not changed: /)).toHaveTextContent('2099-04 (plan in USD)');
+    await userEvent.click(within(td()).getByRole('button', { name: 'Only this month' }));
+    expect(within(td()).queryByText(/Not changed: /)).toBeNull();
+    await chooseEvery(td());
+    await setAmount(td(), '250');
+    await save(td());
+    await waitFor(() => expect(puts.length).toBeGreaterThan(0));
+    await waitFor(() => expect(puts.map((p) => p.body.month)).toEqual(['2099-02', '2099-03']));
+  });
+
+  it('a later month with two lines gets no PUT and is named "(plan in two lines)"', async () => {
+    const { puts, td } = await openFwd('Fuel', '2099-02');
+    await chooseEvery(td());
+    expect(within(td()).getByText(/Not changed: /)).toHaveTextContent('2099-05 (plan in two lines)');
+    await setAmount(td(), '250');
+    await save(td());
+    await waitFor(() => expect(puts.length).toBeGreaterThan(0));
+    await waitFor(() => expect(puts.map((p) => p.body.month)).not.toContain('2099-05'));
+    expect(puts.map((p) => p.body.month)).not.toContain('2099-05');
+  });
+
+  it('PUT 1 ok, PUT 2 fails with 400: alert, editor stays open, refetch, no PUT after', async () => {
+    let n = 0;
+    const { puts, invalidate, td } = await openFwd('Cafe', '2099-02', {
+      put: () => (++n === 2 ? json({ detail: 'month is closed' }, 400) : json({ month: '2099-02', category: 'Food', subcategory: 'Cafe', currency: 'UAH', amount: '1.00' })),
+    });
+    await setAmount(td(), '250');
+    await chooseEvery(td());
+    await save(td());
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(await within(td()).findByRole('alert')).toHaveTextContent('month is closed');
+    expect(within(td()).getByRole('textbox')).toHaveValue('250');
+    await waitFor(() => expect(keysOf(invalidate)).toEqual(expect.arrayContaining(['plan', 'cycle', 'months'])));
+    expect(puts).toHaveLength(2);
+  });
+
+  it('a 401 mid-run clears the token', async () => {
+    let n = 0;
+    const { puts, td } = await openFwd('Cafe', '2099-02', {
+      put: () => (++n === 2 ? json({ detail: 'write token missing or wrong' }, 401) : json({ month: '2099-02', category: 'Food', subcategory: 'Cafe', currency: 'UAH', amount: '1.00' })),
+    });
+    await setAmount(td(), '250');
+    await chooseEvery(td());
+    await save(td());
+    await waitFor(() => expect(puts).toHaveLength(2));
+    await waitFor(() => expect(localStorage.getItem(TOKEN_KEY)).toBeNull());
+    expect(puts).toHaveLength(2);
+  });
+
+  it('on success the editor closes and invalidateQueries runs 3 times, once per key', async () => {
+    const { puts, invalidate, g, td } = await openFwd('Cafe', '2099-02');
+    await setAmount(td(), '250');
+    await chooseEvery(td());
+    await save(td());
+    await waitFor(() => expect(puts).toHaveLength(4));
+    await waitFor(() => expect(within(fwdCell(g, 'Cafe', '2099-02')).queryByRole('textbox')).toBeNull());
+    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect([...keysOf(invalidate)].sort()).toEqual(['cycle', 'months', 'plan']);
+  });
+
+  it('reopening the editor after an "every" save shows "Only this month" selected', async () => {
+    const { puts, g, td } = await openFwd('Cafe', '2099-02');
+    await setAmount(td(), '250');
+    await chooseEvery(td());
+    await save(td());
+    await waitFor(() => expect(puts).toHaveLength(4));
+    await waitFor(() => expect(within(fwdCell(g, 'Cafe', '2099-02')).queryByRole('textbox')).toBeNull());
+    await userEvent.click(within(fwdCell(g, 'Cafe', '2099-02')).getByRole('button'));
+    const group = within(td()).getByRole('group', { name: 'Apply to months' });
+    expect(within(group).getByRole('button', { name: 'Only this month' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('Enter in the amount input saves with the selected choice', async () => {
+    const { puts, td } = await openFwd('Cafe', '2099-04');
+    await chooseEvery(td());
+    const input = within(td()).getByRole('textbox');
+    await userEvent.clear(input);
+    await userEvent.type(input, '77{Enter}');
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts.map((p) => p.body.month)).toEqual(['2099-04', '2099-05']);
+  });
+});
