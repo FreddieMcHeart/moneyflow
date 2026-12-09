@@ -9,6 +9,7 @@ import { TransactionsScreen } from './screens/Transactions';
 import { ThisCycleScreen } from './screens/ThisCycle';
 import { MobileTabBar } from './shell/MobileTabBar';
 import { Sidebar } from './shell/Sidebar';
+import { ThemeToggle } from './shell/ThemeToggle';
 
 function Shell() {
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
@@ -26,6 +27,7 @@ function Shell() {
         </Routes>
       </main>
       <MobileTabBar toReviewCount={toReviewCount} />
+      <ThemeToggle />
     </div>
   );
 }
