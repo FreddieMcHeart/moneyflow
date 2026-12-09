@@ -383,7 +383,7 @@ const EDIT: PlanData = {
 };
 
 const TOKEN_KEY = 'mf-write-token';
-const NO_TOKEN_MSG = 'Enter the write token on the Categories page to save';
+const NO_TOKEN_MSG = 'Enter the write token to save';
 
 type Put = { month: string; category: string; subcategory: string; currency: string; amount: string };
 
@@ -624,5 +624,173 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(puts).toHaveLength(1));
     await waitFor(() => expect(within(subCell(g, 'Groceries', '2099-02')).queryByRole('textbox')).toBeNull());
+  });
+});
+
+describe('MF-19/T3 editor token field and layout', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  const open = async (opts: Parameters<typeof renderEdit>[0] = {}) => {
+    const r = renderEdit(opts);
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Groceries', '2099-02');
+    return { ...r, g, td };
+  };
+
+  it('1: with no token the editor shows a password "Write token" input and a Keep token button, Save disabled', async () => {
+    const { td } = await open({ token: null });
+    const field = within(td).getByLabelText('Write token');
+    expect(field).toHaveAttribute('type', 'password');
+    expect(td.querySelector('.plan-editor')).toContainElement(field);
+    expect(within(td).getByRole('button', { name: 'Keep token' })).toBeInTheDocument();
+    expect(within(td).getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('2: with a token stored the editor shows no Write token input', async () => {
+    const { td } = await open();
+    expect(within(td).queryByLabelText('Write token')).toBeNull();
+    expect(within(td).queryByRole('button', { name: 'Keep token' })).toBeNull();
+  });
+
+  it('3a: typing a token and clicking Keep token stores it trimmed, hides the field, enables Save, and the PUT carries it', async () => {
+    const { td, puts } = await open({ token: null });
+    await userEvent.type(within(td).getByLabelText('Write token'), '  typed-tok  ');
+    await userEvent.click(within(td).getByRole('button', { name: 'Keep token' }));
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('typed-tok');
+    expect(within(td).queryByLabelText('Write token')).toBeNull();
+    const save = within(td).getByRole('button', { name: 'Save' });
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect((puts[0].init.headers as Record<string, string>).authorization).toBe('Bearer typed-tok');
+  });
+
+  it('3b: Enter in the token input keeps the token', async () => {
+    const { td } = await open({ token: null });
+    await userEvent.type(within(td).getByLabelText('Write token'), 'enter-tok{Enter}');
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('enter-tok');
+    expect(within(td).queryByLabelText('Write token')).toBeNull();
+    expect(within(td).getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('3c: an empty or blank token does nothing', async () => {
+    const { td } = await open({ token: null });
+    await userEvent.type(within(td).getByLabelText('Write token'), '   ');
+    await userEvent.click(within(td).getByRole('button', { name: 'Keep token' }));
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+    expect(within(td).getByLabelText('Write token')).toBeInTheDocument();
+    expect(within(td).getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('4: after a 401 the token is cleared, the detail shows, and the token field shows again', async () => {
+    const { td, puts } = await open({ put: () => json({ detail: 'write token missing or wrong' }, 401) });
+    expect(within(td).queryByLabelText('Write token')).toBeNull();
+    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(await screen.findByRole('alert')).toHaveTextContent('write token missing or wrong');
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+    expect(within(td).getByLabelText('Write token')).toBeInTheDocument();
+  });
+
+  it('5: the no-token hint reads "Enter the write token to save", sits in the token row as plan-editor-note, not under the buttons', async () => {
+    const { td } = await open({ token: null });
+    const hint = within(td).getByText('Enter the write token to save');
+    expect(hint).toHaveClass('plan-editor-note');
+    const tokenRow = within(td).getByLabelText('Write token').closest('.plan-editor-row-token, .plan-editor-row, div') as HTMLElement;
+    expect(tokenRow).toContainElement(hint);
+    expect(tokenRow).toContainElement(within(td).getByRole('button', { name: 'Keep token' }));
+    expect(tokenRow).not.toContainElement(within(td).getByRole('button', { name: 'Save' }));
+  });
+
+  it('6: amount input, currency label, Save and Cancel share one .plan-editor-row; token row and error are separate rows', async () => {
+    const { td } = await open({ token: null });
+    const amount = within(td).getByRole('textbox');
+    const row = amount.closest('.plan-editor-row') as HTMLElement;
+    expect(row).not.toBeNull();
+    expect(within(row).getByText('UAH')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Save' }).closest('.plan-editor-row')).toBe(row);
+    expect(within(row).getByRole('button', { name: 'Cancel' }).closest('.plan-editor-row')).toBe(row);
+    expect(within(row).queryByLabelText('Write token')).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'Keep token' })).toBeNull();
+    expect(td.querySelectorAll('.plan-editor-row').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('6b: the error note is its own row, outside the amount row', async () => {
+    const { td, puts } = await open({ put: () => json({ detail: 'bad amount' }, 400) });
+    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    const alert = await screen.findByRole('alert');
+    const amountRow = within(td).getByRole('textbox').closest('.plan-editor-row') as HTMLElement;
+    expect(amountRow).not.toBeNull();
+    expect(amountRow).not.toContainElement(alert);
+  });
+
+  it('7: Save, Cancel and Keep token carry btn; Save also btn-primary', async () => {
+    const { td } = await open({ token: null });
+    const save = within(td).getByRole('button', { name: 'Save' });
+    expect(save.className).toBe('btn btn-primary');
+    expect(within(td).getByRole('button', { name: 'Cancel' }).className).toBe('btn');
+    expect(within(td).getByRole('button', { name: 'Keep token' }).className).toBe('btn');
+  });
+});
+
+describe('MF-19/T3 Juice port markup', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  const open = async (opts: Parameters<typeof renderEdit>[0] = {}) => {
+    const r = renderEdit(opts);
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Groceries', '2099-02');
+    return { ...r, g, td };
+  };
+
+  it('a: the amount input and the currency label share one .plan-editor-amount inside .plan-editor', async () => {
+    const { td } = await open();
+    const box = td.querySelector('.plan-editor-amount') as HTMLElement;
+    expect(box).not.toBeNull();
+    expect(td.querySelector('.plan-editor')).toContainElement(box);
+    expect(box).toContainElement(within(td).getByRole('textbox'));
+    expect(box).toContainElement(within(td).getByText('UAH'));
+  });
+
+  it('b: .plan-editor-amount has has-error only while the error note is shown', async () => {
+    const { td, puts } = await open({ put: () => json({ detail: 'bad amount' }, 400) });
+    const box = td.querySelector('.plan-editor-amount') as HTMLElement;
+    expect(box).not.toBeNull();
+    expect(box).not.toHaveClass('has-error');
+    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    await screen.findByRole('alert');
+    expect(td.querySelector('.plan-editor-amount')).toHaveClass('has-error');
+  });
+
+  it('c: with no token there is exactly one .plan-editor-token, also a .plan-editor-row, with the input and Keep token as direct children', async () => {
+    const { td } = await open({ token: null });
+    const all = td.querySelectorAll('.plan-editor-token');
+    expect(all).toHaveLength(1);
+    const tok = all[0] as HTMLElement;
+    expect(tok).toHaveClass('plan-editor-row');
+    const input = within(td).getByLabelText('Write token');
+    expect(input).toHaveAttribute('type', 'password');
+    expect(input).toHaveAttribute('placeholder', 'Write token');
+    expect(input.parentElement).toBe(tok);
+    expect(within(td).getByRole('button', { name: 'Keep token' }).parentElement).toBe(tok);
+  });
+
+  it('d: with no token the hint is a direct child of .plan-editor-token', async () => {
+    const { td } = await open({ token: null });
+    const tok = td.querySelector('.plan-editor-token') as HTMLElement;
+    expect(tok).not.toBeNull();
+    expect(within(td).getByText('Enter the write token to save').parentElement).toBe(tok);
+  });
+
+  it('e: with a stored token there is no .plan-editor-token', async () => {
+    const { td } = await open();
+    expect(td.querySelector('.plan-editor')).not.toBeNull();
+    expect(td.querySelector('.plan-editor-token')).toBeNull();
   });
 });

@@ -6,19 +6,20 @@ import { useCategoryColour } from '../categoryColour';
 import { type View } from '../format';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
-import { clearWriteToken, getWriteToken } from '../writeToken';
+import { clearWriteToken, getWriteToken, setWriteToken } from '../writeToken';
 import { planText } from './cyclePanels';
 
 type Cell = { month: string; amount: string; currency?: string | null; native?: string | null };
 type Target = { category: string; subcategory: string | null; openMonth: string };
 
-const NO_TOKEN = 'Enter the write token on the Categories page to save';
+const NO_TOKEN = 'Enter the write token to save';
 
 function EditableCell({ cell, target, view }: { cell: Cell & { currency: string }; target: Target; view: View }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [token, setToken] = useState<string | null>(null);
+  const [tokenDraft, setTokenDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -41,6 +42,13 @@ function EditableCell({ cell, target, view }: { cell: Cell & { currency: string 
     restoreFocus.current = true;
     setEditing(false);
     setError(null);
+  };
+  const keepToken = () => {
+    const t = tokenDraft.trim();
+    if (!t) return;
+    setWriteToken(t);
+    setToken(t);
+    setTokenDraft('');
   };
   const save = async () => {
     const current = getWriteToken();
@@ -93,6 +101,7 @@ function EditableCell({ cell, target, view }: { cell: Cell & { currency: string 
       }}
     >
       <div className="plan-editor-row">
+        <span className={error ? 'plan-editor-amount has-error' : 'plan-editor-amount'}>
         <input
           type="text"
           inputMode="decimal"
@@ -108,16 +117,35 @@ function EditableCell({ cell, target, view }: { cell: Cell & { currency: string 
           }}
         />
         <span className="plan-editor-cur">{cell.currency}</span>
-      </div>
-      <div className="plan-editor-row">
-        <button type="button" disabled={!token || pending} onClick={() => void save()}>
+        </span>
+        <button type="button" className="btn btn-primary" disabled={!token || pending} onClick={() => void save()}>
           Save
         </button>
-        <button type="button" onClick={close}>
+        <button type="button" className="btn" onClick={close}>
           Cancel
         </button>
       </div>
-      {!token ? <div className="plan-editor-note">{NO_TOKEN}</div> : null}
+      {!token ? (
+        <div className="plan-editor-row plan-editor-token">
+          <input
+            type="password"
+            placeholder="Write token"
+            aria-label="Write token"
+            value={tokenDraft}
+            onChange={(e) => setTokenDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                keepToken();
+              }
+            }}
+          />
+          <button type="button" className="btn" onClick={keepToken}>
+            Keep token
+          </button>
+          <span className="plan-editor-note">{NO_TOKEN}</span>
+        </div>
+      ) : null}
       {error ? (
         <div className="plan-editor-note plan-editor-error" role="alert">
           {error}

@@ -306,16 +306,46 @@ a { color: inherit; text-decoration: none; }
 .cat-edit input[type="color"] { width: 36px; height: 28px; padding: 0; border: 1px solid var(--line); background: none; }
 .cat-edit-note { font-size: 0.85em; color: var(--ink); }
 .cat-edit-error { color: var(--over, var(--ink)); }
-.cat-token { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s3); }
 .cat-entry-sub { padding-left: var(--s4); color: var(--ink); }
 .cat-stripe { border-left: 4px solid var(--cat); }
 .cat-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cat); margin-right: var(--s2); flex: none; vertical-align: middle; }
 
 /* MF-19/T2: inline plan-cell editor; stays inside the cell column at 390 and 1440 px */
 .plan-amount { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted; }
-.plan-editor { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
-.plan-editor-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.plan-editor input { width: 7em; max-width: 100%; min-width: 0; font: inherit; text-align: right; }
-.plan-editor-cur { font-size: 0.8em; }
-.plan-editor-note { font-size: 0.8em; white-space: normal; text-align: left; }
-.plan-editor-error { color: #b3261e; }
+/* MF-19/T3: Juice port of the inline plan-cell editor and the token field (spec 7a) */
+.data-table tbody tr:has(.plan-editor) { background: #ffffff; }
+.data-table tbody tr:has(.plan-editor) td { border-top-color: #dddddd; border-bottom-color: #dddddd; padding-top: 8px; padding-bottom: 8px; }
+.data-table tbody tr:has(.plan-editor) td:first-child { border-left-color: #dddddd; font-weight: 500; color: var(--ink); }
+.card-rows .data-table tr.plan-sub:has(.plan-editor) td:first-child {
+  font-weight: 500;
+}
+.data-table tbody tr:has(.plan-editor) td:last-child { border-right-color: #dddddd; }
+.data-table td:has(> .plan-editor) { text-align: left !important; white-space: normal !important; padding: 6px 8px !important; }
+.plan-editor { display: flex; flex-direction: column; gap: 6px; font-family: var(--f-ui); }
+.plan-editor-row { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+.plan-editor-amount { display: inline-flex; align-items: center; background: #fffdfa; border: 1px solid #c8c1b4; border-radius: 6px; height: 26px; padding: 0 7px 0 8px; gap: 5px; transition: border-color 150ms ease; }
+.plan-editor-amount:focus-within { border-color: var(--ink); }
+.plan-editor-amount.has-error { border-color: #c94a4d; }
+.plan-editor-amount input { width: 68px; border: 0; background: transparent; color: #333333; font-family: inherit; font-size: 12px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; outline: none; }
+.plan-editor-cur { font-size: 11px; line-height: 14px; color: #777777; font-weight: 500; user-select: none; }
+.plan-editor .btn { height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid #dddddd; background: #ffffff; color: #777777; font-family: inherit; font-size: 12px; font-weight: 400; cursor: pointer; transition: background 150ms ease, color 150ms ease; white-space: nowrap; }
+.plan-editor .btn:hover { background: #faf9f6; color: var(--ink); }
+.plan-editor .btn-primary { padding: 0 9px; border: 1px solid rgba(23, 23, 22, 0.12); background: #f4b79e; color: var(--ink); font-weight: 500; transition: background 150ms ease, transform 100ms ease, opacity 150ms ease; }
+.plan-editor .btn-primary:hover:not(:disabled) { background: #eeaa8d; }
+.plan-editor .btn-primary:active:not(:disabled) { transform: translateY(1px); }
+.plan-editor .btn-primary:disabled { background: #ece8e0; border-color: #dddddd; color: #888888; cursor: not-allowed; }
+.plan-editor-token { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 5px; row-gap: 3px; }
+.plan-editor-token .plan-editor-note { grid-column: 1 / -1; }
+.plan-editor-token input, .cat-token input { height: 24px; width: 132px; padding: 0 8px; border-radius: 6px; border: 1px solid #c8c1b4; background: #fffdfa; color: #333333; font-family: inherit; font-size: 11px; outline: none; transition: border-color 150ms ease; }
+.plan-editor-token input::placeholder, .cat-token input::placeholder { color: #888888; }
+.plan-editor-token input:focus, .cat-token input:focus { border-color: var(--ink); }
+.plan-editor-token .btn, .cat-token button { height: 24px; padding: 0 9px; border-radius: 6px; border: 0; background: #8e8e83; color: #ffffff; font-family: inherit; font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background 150ms ease; }
+.plan-editor-token .btn:hover, .cat-token button:hover { background: #7a7a70; }
+.plan-editor-note { font-size: 11px; line-height: 14px; color: #888888; }
+.plan-editor-error { color: #c94a4d; font-weight: 500; }
+.cat-token { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #ffffff; border: 1px solid #e5e0d4; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; }
+.cat-token > input + button {
+  margin-right: auto;
+}
+.cat-token > button:only-child { height: auto; padding: 0; border: 0; background: transparent; color: #888888; font-size: 11px; text-decoration: underline; cursor: pointer; }
+.cat-token > button:only-child:hover { color: var(--ink); }
