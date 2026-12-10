@@ -8,7 +8,7 @@ export function CategorySelect(props: {
   const { categories, value, onChange } = props;
   return (
     <label className="field">
-      Category
+      <span className="field-label">Category</span>
       <select value={value ?? ALL} onChange={(e) => onChange(e.target.value === ALL ? undefined : e.target.value)}>
         <option value={ALL}>All categories</option>
         {categories.map((c) => (

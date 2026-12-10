@@ -4,11 +4,13 @@ export interface Column {
   key: string;
   label: string;
   align?: 'left' | 'right';
+  className?: string;
 }
 
 export function DataTable(props: { columns: Column[]; rows: Record<string, ReactNode>[] }) {
   const { columns, rows } = props;
   const cls = (c: Column) => (c.align === 'right' ? 'num' : undefined);
+  const tdCls = (c: Column) => [cls(c), c.className].filter(Boolean).join(' ') || undefined;
   return (
     <div className="data-table-wrap">
       <table className="data-table">
@@ -25,7 +27,7 @@ export function DataTable(props: { columns: Column[]; rows: Record<string, React
           {rows.map((row, i) => (
             <tr key={i}>
               {columns.map((c) => (
-                <td key={c.key} className={cls(c)}>
+                <td key={c.key} className={tdCls(c)}>
                   {row[c.key]}
                 </td>
               ))}
