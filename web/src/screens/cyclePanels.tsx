@@ -174,6 +174,7 @@ function PanelHead(props: { icon: CardIconName; title: string; count?: number; r
 const MOBILE_CATEGORY_LIMIT = 6;
 
 function MobileCategoryRow({ c, view, colour }: { c: CategoryLine; view: View; colour: string }) {
+  const [theme] = useTheme();
   const chip = chipOf(c, view);
   return (
     <li className="row cat-stripe" style={{ '--cat': colour } as CSSProperties}>
@@ -184,7 +185,7 @@ function MobileCategoryRow({ c, view, colour }: { c: CategoryLine; view: View; c
       <div className="l2 num">
         <span>{money(c.spent, view)}</span>
         <span>
-          <span className="muted">of</span> <span className="muted">{planText(c.plan, view)}</span>
+          {theme === 'dark' ? <span className="muted">{' / '}</span> : <span className="muted">of</span>} <span className="muted">{planText(c.plan, view)}</span>
         </span>
       </div>
       <Bar line={c} />
@@ -301,7 +302,7 @@ export function ToReviewPanel({ data, view }: Props) {
         icon="alert"
         title="To review"
         count={data.to_review.length}
-        right={<Link to="/transactions">View all</Link>}
+        right={<Link className="panel-link" to="/transactions">View all</Link>}
       />
       <ul className="row-list">
         {data.to_review.map((t) => (
