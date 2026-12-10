@@ -86,9 +86,9 @@ describe('MF-28 Plan pinned category column', () => {
     expectDecls(all, DARK + T + ' tr:has(.plan-editor) td:first-child', [['background', 'var(--row-editing)']]);
   });
 
-  it('3. the section declares --plan-under: var(--t-butter)', () => {
+  it('3. the section declares --plan-under: var(--t-plan) (MF-27/T3 row 29)', () => {
     const { all } = parts();
-    expectDecls(all, '[aria-labelledby="plan-ahead"]', [['--plan-under', 'var(--t-butter)']]);
+    expectDecls(all, '[aria-labelledby="plan-ahead"]', [['--plan-under', 'var(--t-plan)']]);
   });
 
   it('4. phone: fixed 164px, wrap, edge shadow; no box-shadow at all widths', () => {

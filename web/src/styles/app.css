@@ -228,6 +228,7 @@ a { color: inherit; text-decoration: none; }
 .panel-head-end { margin-left: auto; }
 .count-pill { border: 1px solid var(--line); background: var(--bg); border-radius: var(--r-pill); font-size: var(--fs-eyebrow); padding: 1px var(--s2); color: var(--ink-2); }
 .panel-cream { background: var(--t-butter); border-color: var(--t-butter-b); }
+.panel-plan { background: var(--t-plan); border-color: var(--cat-token-border); }
 .panel-review { background: var(--t-salmon); border-color: var(--review-border); }
 .panel-plain { background: var(--bg); border-color: var(--line); }
 
@@ -591,7 +592,7 @@ a { color: inherit; text-decoration: none; }
 /* Plan: caps line above the title, current month, larger chevron, lighter total bar */
 [data-theme="dark"] .page-head .eyebrow { color: var(--fill-strong); font-weight: 600; letter-spacing: 0.14em; margin-bottom: var(--s1); }
 [data-theme="dark"] .data-table th[data-open-month] { color: var(--fill-strong); }
-[data-theme="dark"] .plan-toggle span[aria-hidden="true"] { font-size: 16px; line-height: 1; }
+.plan-toggle span[aria-hidden="true"] { font-size: 16px; line-height: 1; }
 [data-theme="dark"] .card-rows .data-table tr.plan-total td { background: var(--row-editing); }
 @media (max-width: 639px) {
   /* Plan: the table shows two months */
@@ -599,7 +600,7 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* MF-28: Plan category column stays in view */
-[aria-labelledby="plan-ahead"] { --plan-under: var(--t-butter); }
+[aria-labelledby="plan-ahead"] { --plan-under: var(--t-plan); }
 [aria-labelledby="plan-ahead"] .data-table-wrap { isolation: isolate; }
 [aria-labelledby="plan-ahead"] .data-table th:first-child, [aria-labelledby="plan-ahead"] .data-table td:first-child { position: sticky; left: 0; z-index: 1; }
 [aria-labelledby="plan-ahead"] .data-table th:first-child { background: var(--plan-under); }
@@ -629,6 +630,8 @@ a { color: inherit; text-decoration: none; }
 /* MF-27/T2: light look of Months and Transactions. Rows 16-28; dark is unchanged. */
 [data-theme="light"] .months-stats .stat { padding: 18px 20px; min-height: 0; }
 [data-theme="light"] .months-stats .stat-value { font-size: min(26px, calc(100cqi / (var(--chars, 15) * 0.6))); font-weight: 700; letter-spacing: -0.025em; }
+/* MF-27/T3 row 31: Plan headers stay 500 in light; one class more than the shared rule below, so it wins in any order */
+[data-theme="light"] [aria-labelledby="plan-ahead"].card-rows .data-table th { font-weight: 500; }
 [data-theme="light"] .card-rows .data-table th { font-size: 11.5px; font-weight: 600; }
 [data-theme="light"] [aria-labelledby^="months-"] .data-table th { color: var(--th-ink); }
 [data-theme="light"] .field-label { font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
@@ -639,3 +642,7 @@ a { color: inherit; text-decoration: none; }
   [data-theme="light"] .months-stats .stat-value { font-size: 21px; }
   [data-theme="light"] .tx-toolbar select, [data-theme="light"] .tx-toolbar input { text-align: right; }
 }
+/* MF-27/T3: light look of Plan. Rows 29-32; dark is unchanged; row 33 dropped as D8 (spec L8). */
+[data-theme="light"] [aria-labelledby="plan-ahead"] .data-table th[data-open-month] { color: var(--ink); font-weight: 600; }
+[data-theme="light"] [aria-labelledby="plan-ahead"] .data-table tr:not(:has(.plan-editor)) td { padding: 10px; }
+[data-theme="light"] [aria-labelledby="plan-ahead"] .data-table tr.plan-sub:not(:has(.plan-editor)) td:first-child { padding-left: var(--s6); }

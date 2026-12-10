@@ -421,7 +421,7 @@ export function AddPlanLine({ months, openMonth }: { months: string[]; openMonth
 
 function Grid({ data, view }: { data: PlanData; view: View }) {
   return (
-    <section className="panel panel-cream card-rows" aria-labelledby="plan-ahead">
+    <section className="panel panel-cream panel-plan card-rows" aria-labelledby="plan-ahead">
       <div className="panel-head">
         <h2 id="plan-ahead">Plan ahead</h2>
         <span className="count-pill">{data.categories.length}</span>
