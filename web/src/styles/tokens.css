@@ -83,6 +83,7 @@
   --shadow-card-hover: rgba(0, 0, 0, 0.04);
   --shadow-color-dot-ring: rgba(0, 0, 0, 0.05);
   --shadow-popover: rgba(0, 0, 0, 0.12);
+  --shadow-pin: rgba(24, 24, 27, 0.12);
   /* misc */
   --border-card-soft: #dddddd;
   --cat-token-border: #e5e0d4;
@@ -187,6 +188,7 @@
   --shadow-card-hover: #0000004d;
   --shadow-color-dot-ring: #ffffff0f;
   --shadow-popover: #00000073;
+  --shadow-pin: #0000008c;
   --stat-ink-soft: #999999;
   --track-bg: #ffffff12;
   --fill-strong: #c97b43;

@@ -596,3 +596,16 @@ a { color: inherit; text-decoration: none; }
   /* Plan: the table shows two months */
   [data-theme="dark"] [aria-labelledby="plan-ahead"] .data-table th:nth-child(n+4), [data-theme="dark"] [aria-labelledby="plan-ahead"] .data-table td:nth-child(n+4) { display: none; }
 }
+
+/* MF-28: Plan category column stays in view */
+[aria-labelledby="plan-ahead"] { --plan-under: var(--t-butter); }
+[aria-labelledby="plan-ahead"] .data-table-wrap { isolation: isolate; }
+[aria-labelledby="plan-ahead"] .data-table th:first-child, [aria-labelledby="plan-ahead"] .data-table td:first-child { position: sticky; left: 0; z-index: 1; }
+[aria-labelledby="plan-ahead"] .data-table th:first-child { background: var(--plan-under); }
+[aria-labelledby="plan-ahead"] .data-table td:first-child { background: linear-gradient(var(--row), var(--row)), var(--plan-under); }
+[aria-labelledby="plan-ahead"] .data-table tr:has(.plan-editor) td:first-child { background: linear-gradient(var(--row), var(--row)), var(--row-editing); }
+[data-theme="dark"] [aria-labelledby="plan-ahead"] .data-table td:first-child { background: var(--inner-bg); }
+[data-theme="dark"] [aria-labelledby="plan-ahead"] .data-table tr:has(.plan-editor) td:first-child { background: var(--row-editing); }
+@media (max-width: 639px) {
+  [aria-labelledby="plan-ahead"] .data-table th:first-child, [aria-labelledby="plan-ahead"] .data-table td:first-child { width: 164px; min-width: 164px; max-width: 164px; white-space: normal; overflow-wrap: anywhere; box-shadow: 6px 0 10px -6px var(--shadow-pin); }
+}
