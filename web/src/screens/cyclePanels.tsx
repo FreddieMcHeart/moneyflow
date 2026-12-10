@@ -174,7 +174,6 @@ function PanelHead(props: { icon: CardIconName; title: string; count?: number; r
 const MOBILE_CATEGORY_LIMIT = 6;
 
 function MobileCategoryRow({ c, view, colour }: { c: CategoryLine; view: View; colour: string }) {
-  const [theme] = useTheme();
   const chip = chipOf(c, view);
   return (
     <li className="row cat-stripe" style={{ '--cat': colour } as CSSProperties}>
@@ -185,7 +184,7 @@ function MobileCategoryRow({ c, view, colour }: { c: CategoryLine; view: View; c
       <div className="l2 num">
         <span>{money(c.spent, view)}</span>
         <span>
-          {theme === 'dark' ? <span className="muted">{' / '}</span> : <span className="muted">of</span>} <span className="muted">{planText(c.plan, view)}</span>
+          <span className="muted">{' / '}</span> <span className="muted">{planText(c.plan, view)}</span>
         </span>
       </div>
       <Bar line={c} />
@@ -314,7 +313,9 @@ export function ToReviewPanel({ data, view }: Props) {
                 <span className="mcc-chip">{t.mcc !== null ? 'MCC ' + t.mcc : 'MCC none'}</span>
               ) : t.mcc !== null ? (
                 <div className="muted small">MCC {t.mcc}</div>
-              ) : null}
+              ) : (
+                <span className="muted small mcc-none">MCC none</span>
+              )}
             </div>
             <span className="num">{signed(view === 'ALL' && t.amount_uah != null ? t.amount_uah : t.amount, view)}</span>
           </li>

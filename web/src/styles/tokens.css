@@ -5,6 +5,8 @@
   --ink: #18181b;
   --ink-2: #5f5f66;
   --ink-3: #8a8a91;
+  --ink-quiet: #71716a; /* MF-27 axe ruling: secondary text at AA */
+  --logo-mark: #b94a2c; /* MF-27 axe ruling: white MF at AA */
   --line: #ececea;
   --bg: #ffffff;
   --bg-side: #fafaf8;
@@ -17,9 +19,9 @@
   --sky:    #b5d4f2;  --sky-b:    #8db8e6;
 
   /* panel tints: fill / border */
-  --t-sky: #f3f7fc;    --t-sky-b: #dce7f5;
-  --t-salmon: #fdf2ef; --t-salmon-b: #f6dcd5;
-  --t-butter: #fefbee; --t-butter-b: #f3ebc8;
+  --t-sky: #f4f7fb;    --t-sky-b: #e6e6e1;
+  --t-salmon: #fdf5f2; --t-salmon-b: #e6e6e1;
+  --t-butter: #fcf9eb; --t-butter-b: #e6e6e1;
 
   /* status: the only colour that carries meaning */
   --over: #b4441f;  --over-bg: #fde6dd;
@@ -30,7 +32,7 @@
 
   /* type */
   --f-ui: "DM Sans", -apple-system, system-ui, sans-serif;
-  --f-num: "JetBrains Mono", ui-monospace, monospace;
+  --f-num: var(--f-ui);
   --fs-h1: 56px; --fs-h2: 19px; --fs-body: 15px; --fs-small: 13px; --fs-eyebrow: 12px; --fs-stat: 44px;
 
   /* shape and space (4px grid) */
@@ -71,7 +73,7 @@
   --scope-bg: #faf8f8;
   --scope-border: #eeeeee;
   /* rows */
-  --chip-bg: #ffffff;
+  --chip-bg: #f1f0ec;
   --nav-active-bg: #efefec;
   --row-border: rgba(0, 0, 0, 0.05);
   --row-editing: #ffffff;
@@ -112,15 +114,20 @@
   --stat-icon-left-ink: currentColor;
   --stat-icon-left-bg: transparent;
   --chip-review-ink: currentColor;
+  /* MF-27/T1: currency toggle track; dark keeps what it rendered (the page bg) */
+  --toggle-track: #f6f6f3;
 }
 
 /* MF-25/T2 dark set. Values: spec section 6, else the same element on its Juice dark page. */
 :root[data-theme="dark"] {
   color-scheme: dark;
   --f-num: var(--f-ui);
+  --toggle-track: #1b1919;
   --ink: #f1efec;
   --ink-2: #999999;
   --ink-3: #8f8a8a;
+  --ink-quiet: var(--ink-3);
+  --logo-mark: var(--salmon-b);
   --line: #242120;
   --bg: #1b1919;
   --bg-side: #171515;

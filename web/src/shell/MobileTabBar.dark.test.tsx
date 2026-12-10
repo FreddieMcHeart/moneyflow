@@ -36,12 +36,10 @@ describe('MobileTabBar dark markup (MF-25/T3)', () => {
     expect(iconOf('Categories')).toBe('tag');
   });
 
-  it('light: neither data-icon value is present', () => {
+  it('light: the Plan link icon is "window" and the Categories link icon is "tag" (MF-27/T1 row 6)', () => {
     setTheme('light');
     renderIt();
-    expect(iconOf('Plan')).not.toBe('window');
-    expect(iconOf('Categories')).not.toBe('tag');
-    expect(document.querySelector('[data-icon="window"]')).toBeNull();
-    expect(document.querySelector('[data-icon="tag"]')).toBeNull();
+    expect(iconOf('Plan')).toBe('window');
+    expect(iconOf('Categories')).toBe('tag');
   });
 });

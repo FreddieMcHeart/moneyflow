@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { useTheme } from '../theme';
 
 type IconProps = { size: number; sw: number; children: ReactNode; dataIcon?: string };
 
@@ -25,11 +24,9 @@ function Icon({ size, sw, children, dataIcon }: IconProps) {
 export type NavIconName = 'cycle' | 'months' | 'transactions' | 'plan' | 'categories';
 
 // Paths copied from this-cycle.html (sidebar) and mobile-this-cycle.html (tab bar).
-// In dark, Plan and Categories take the Juice dark-page icons "window" and "tag" (MF-25/T3); light keeps its own.
+// Plan and Categories take the Juice icons "window" and "tag" in both themes (MF-25/T3, shared in light by MF-27/T1).
 export function NavIcon({ name }: { name: NavIconName }) {
-  const [theme] = useTheme();
-  const dark = theme === 'dark';
-  if (dark && name === 'plan') {
+  if (name === 'plan') {
     return (
       <Icon size={18} sw={1.8} dataIcon="window">
         <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -37,7 +34,7 @@ export function NavIcon({ name }: { name: NavIconName }) {
       </Icon>
     );
   }
-  if (dark && name === 'categories') {
+  if (name === 'categories') {
     return (
       <Icon size={18} sw={1.8} dataIcon="tag">
         <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
@@ -60,15 +57,6 @@ export function NavIcon({ name }: { name: NavIconName }) {
         </>
       ) : null}
       {name === 'transactions' ? <path d="M4 7h16M4 12h16M4 17h10" /> : null}
-      {name === 'plan' ? <path d="M4 19V9M10 19V5M16 19v-7M22 19H2" /> : null}
-      {name === 'categories' ? (
-        <>
-          <rect x="3" y="3" width="7" height="7" rx="2" />
-          <rect x="14" y="3" width="7" height="7" rx="2" />
-          <rect x="3" y="14" width="7" height="7" rx="2" />
-          <rect x="14" y="14" width="7" height="7" rx="2" />
-        </>
-      ) : null}
     </Icon>
   );
 }

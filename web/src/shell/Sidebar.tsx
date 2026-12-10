@@ -1,6 +1,5 @@
 import { NavLink } from 'react-router-dom';
 import { NavIcon, type NavIconName } from './icons';
-import { useTheme } from '../theme';
 import { navClass, useCurrencyQuery } from './nav';
 
 const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
@@ -15,12 +14,11 @@ export type SidebarProps = { toReviewCount?: number };
 
 export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
   const query = useCurrencyQuery();
-  const [theme] = useTheme();
   return (
     <aside className="sidebar">
       <div className="brand">
         <span className="logo" aria-hidden="true">
-          {theme === 'dark' ? 'MF' : 'm'}
+          MF
         </span>
         MoneyFlow
       </div>

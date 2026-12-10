@@ -34,8 +34,8 @@ describe('App top bar brand (MF-25/T3)', () => {
     expect(topbarLogo()).toBe('MF');
   });
 
-  it('light: the top bar brand .logo text is "m"', () => {
+  it('light: the top bar brand .logo text is "MF" (MF-27/T1 row 2)', () => {
     setTheme('light');
-    expect(topbarLogo()).toBe('m');
+    expect(topbarLogo()).toBe('MF');
   });
 });
