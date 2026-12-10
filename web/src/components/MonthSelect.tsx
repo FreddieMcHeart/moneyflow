@@ -2,7 +2,7 @@ export function MonthSelect(props: { months: string[]; value: string; onChange: 
   const { months, value, onChange } = props;
   return (
     <label className="field">
-      Month
+      <span className="field-label">Month</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {months.map((m) => (
           <option key={m} value={m}>

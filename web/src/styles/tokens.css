@@ -6,6 +6,8 @@
   --ink-2: #5f5f66;
   --ink-3: #8a8a91;
   --ink-quiet: #71716a; /* MF-27 axe ruling: secondary text at AA */
+  --th-ink: #71716a; /* MF-27/T2: table header ink */
+  --review-border: #e07a5f47; /* MF-27/T2: Transactions To review border */
   --logo-mark: #b94a2c; /* MF-27 axe ruling: white MF at AA */
   --line: #ececea;
   --bg: #ffffff;
@@ -127,6 +129,8 @@
   --ink-2: #999999;
   --ink-3: #8f8a8a;
   --ink-quiet: var(--ink-3);
+  --th-ink: var(--ink-3);
+  --review-border: var(--row-editing-border);
   --logo-mark: var(--salmon-b);
   --line: #242120;
   --bg: #1b1919;

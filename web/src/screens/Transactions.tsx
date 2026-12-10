@@ -16,17 +16,17 @@ function parseView(raw: string | null): View {
 }
 
 const COLUMNS: Column[] = [
-  { key: 'date', label: 'Date' },
+  { key: 'date', label: 'Date', className: 'col-date' },
   { key: 'description', label: 'Description' },
   { key: 'account', label: 'Account' },
   { key: 'amount', label: 'Amount', align: 'right' },
 ];
 
 const REVIEW_COLUMNS: Column[] = [
-  { key: 'date', label: 'Date' },
+  { key: 'date', label: 'Date', className: 'col-date' },
   { key: 'description', label: 'Description' },
   { key: 'account', label: 'Account' },
-  { key: 'mcc', label: 'MCC' },
+  { key: 'mcc', label: 'MCC', className: 'col-mcc' },
   { key: 'amount', label: 'Amount', align: 'right' },
 ];
 
