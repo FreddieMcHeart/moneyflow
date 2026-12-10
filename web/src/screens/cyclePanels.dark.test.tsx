@@ -1,10 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CycleScreen } from '../api';
 import cycleMock from '../mocks/cycle.json';
-import { ToReviewPanel } from './cyclePanels';
+import { CategoriesPanel, ToReviewPanel } from './cyclePanels';
 
 const BASE = cycleMock as unknown as CycleScreen;
 
@@ -62,5 +63,38 @@ describe('To review panel MCC chip (MF-25/T3)', () => {
     const { container } = renderPanel('5411');
     expect(container.querySelector('.mcc-chip')).toBeNull();
     expect(screen.getByText('MCC 5411')).toBeInTheDocument();
+  });
+});
+
+describe('MF-25/T5', () => {
+  it('dark: the "View all" link has class panel-link', () => {
+    setTheme('dark');
+    renderPanel('5411');
+    expect(screen.getByRole('link', { name: 'View all' })).toHaveClass('panel-link');
+  });
+
+  function mobileL2(): string {
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <CategoriesPanel data={BASE} view="UAH" mobile />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return container.querySelector('li.cat-stripe .l2')?.textContent ?? '';
+  }
+
+  it('dark: phone category row shows "/" instead of "of"', () => {
+    setTheme('dark');
+    const t = mobileL2();
+    expect(t).toMatch(/\s\/\s/);
+    expect(t).not.toMatch(/\bof\b/);
+  });
+
+  it('light: phone category row keeps "of" and has no " / "', () => {
+    setTheme('light');
+    const t = mobileL2();
+    expect(t).toMatch(/\bof\b/);
+    expect(t).not.toMatch(/\s\/\s/);
   });
 });

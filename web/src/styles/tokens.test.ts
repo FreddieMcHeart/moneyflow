@@ -209,3 +209,11 @@ describe('MF-25/T2 active count colour lands on .cnt', () => {
     expect(norm(stripComments(appCss))).toMatch(/\[data-theme="dark"\] \.nav-link\.active \.cnt \{[^}]*color: var\(--nav-active-ink\)/);
   });
 });
+
+describe('MF-25/T5 dark panel link', () => {
+  it('[data-theme="dark"] .panel-link colours with var(--fill-strong)', () => {
+    const body = ruleBody(stripComments(appCss), '[data-theme="dark"] .panel-link');
+    expect(body).toBeDefined();
+    expect(body).toMatch(/color:\s*var\(--fill-strong\)/);
+  });
+});
