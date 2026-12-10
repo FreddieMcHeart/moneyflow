@@ -1,0 +1,1 @@
+Screenshots for the MF-28 pull requests: MoneyFlow on the left, the Juice anchor (Plan page, MF-24) on the right. Mock data only. At 390 the table is scrolled to the last month. This branch is deleted when MF-28 closes.

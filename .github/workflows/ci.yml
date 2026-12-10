@@ -1,0 +1,91 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MONEYFLOW_TEST_MONGO_URL: mongodb://localhost:27017/moneyflow_test?directConnection=true
+      UB_TOOLS: ${{ github.workspace }}/../ub-tools
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Install Python 3.12
+        run: uv python install 3.12
+      - name: Fetch ub tools (crapper, dryer, mutator)
+        run: |
+          # The repos have no tags: pinned by full commit sha.
+          fetch_tool() {
+            git init -q "$UB_TOOLS/$1"
+            git -C "$UB_TOOLS/$1" fetch -q --depth 1 "https://github.com/unclebob/$1" "$2"
+            git -C "$UB_TOOLS/$1" checkout -q FETCH_HEAD
+          }
+          mkdir -p "$UB_TOOLS"
+          fetch_tool crapper 6fd92c4c9bcc56efb64a2f8743d5a2993bcfd42d
+          fetch_tool dryer 66ff6d21a42c04afcad89c78a80066176d1294b0
+          fetch_tool mutator a5a0cb803b66e0cdb8bf471b3b08af701d424a41
+          # The ub tools pin tree-sitter-language-pack >=0.7 only; 2.0.0 dropped `download`.
+          # Build each venv here with a known-good version so the tool's own first-run install is skipped.
+          for t in crapper dryer mutator; do
+            python3 -m venv "$UB_TOOLS/$t/.venv"
+            "$UB_TOOLS/$t/.venv/bin/pip" install -q "tree-sitter-language-pack==1.23.1" -e "$UB_TOOLS/$t"
+          done
+      - name: Sync dev environment
+        run: uv sync
+      - name: Start MongoDB replica set
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:8.0.38 --replSet rs0 --bind_ip_all
+          # rs.initiate() returning ok=1 is not a primary yet: poll until the node is a writable primary.
+          for _ in $(seq 30); do
+            if [ "$(docker inspect -f '{{.State.Running}}' mongo)" != "true" ]; then
+              echo "MongoDB container stopped" >&2
+              docker logs mongo >&2
+              exit 1
+            fi
+            ready="$(docker exec mongo mongosh --quiet --eval "try { rs.status() } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27017'}]}) }; db.hello().isWritablePrimary" || true)"
+            if [ "$ready" = "true" ]; then exit 0; fi
+            sleep 1
+          done
+          echo "MongoDB replica set did not become ready in 30 tries" >&2
+          docker logs mongo >&2
+          exit 1
+      - name: Quality gates 1-4
+        run: ./check.sh fast
+
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UB_TOOLS: ${{ github.workspace }}/../ub-tools
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Install Python 3.12
+        run: uv python install 3.12
+      - name: Fetch ub tools (crapper, dryer, mutator)
+        run: |
+          # The repos have no tags: pinned by full commit sha.
+          fetch_tool() {
+            git init -q "$UB_TOOLS/$1"
+            git -C "$UB_TOOLS/$1" fetch -q --depth 1 "https://github.com/unclebob/$1" "$2"
+            git -C "$UB_TOOLS/$1" checkout -q FETCH_HEAD
+          }
+          mkdir -p "$UB_TOOLS"
+          fetch_tool crapper 6fd92c4c9bcc56efb64a2f8743d5a2993bcfd42d
+          fetch_tool dryer 66ff6d21a42c04afcad89c78a80066176d1294b0
+          fetch_tool mutator a5a0cb803b66e0cdb8bf471b3b08af701d424a41
+          # The ub tools pin tree-sitter-language-pack >=0.7 only; 2.0.0 dropped `download`.
+          # Build each venv here with a known-good version so the tool's own first-run install is skipped.
+          for t in crapper dryer mutator; do
+            python3 -m venv "$UB_TOOLS/$t/.venv"
+            "$UB_TOOLS/$t/.venv/bin/pip" install -q "tree-sitter-language-pack==1.23.1" -e "$UB_TOOLS/$t"
+          done
+      - name: Sync dev environment
+        run: uv sync
+      - name: Mutation gate
+        run: ./check.sh mutation

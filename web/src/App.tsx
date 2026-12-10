@@ -1,0 +1,50 @@
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Route, Routes } from 'react-router-dom';
+import { ApiError, getMeta } from './api';
+import { CategoriesScreen } from './screens/Categories';
+import { MonthsScreen } from './screens/Months';
+import { PlanScreen } from './screens/Plan';
+import { TransactionsScreen } from './screens/Transactions';
+import { ThisCycleScreen } from './screens/ThisCycle';
+import { MobileTabBar } from './shell/MobileTabBar';
+import { Sidebar } from './shell/Sidebar';
+import { ThemeToggle } from './shell/ThemeToggle';
+import { useTheme } from './theme';
+
+function Shell() {
+  const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
+  const toReviewCount = meta.data?.to_review_count ?? 0;
+  const [theme] = useTheme();
+  return (
+    <div className="app">
+      <Sidebar toReviewCount={toReviewCount} />
+      <main className="main">
+        <header className="topbar">
+          <div className="brand"><span className="logo" aria-hidden="true">{theme === 'dark' ? 'MF' : 'm'}</span>MoneyFlow</div>
+          <ThemeToggle />
+        </header>
+        <Routes>
+          <Route path="/" element={<ThisCycleScreen />} />
+          <Route path="/months" element={<MonthsScreen />} />
+          <Route path="/transactions" element={<TransactionsScreen />} />
+          <Route path="/plan" element={<PlanScreen />} />
+          <Route path="/categories" element={<CategoriesScreen />} />
+        </Routes>
+      </main>
+      <MobileTabBar toReviewCount={toReviewCount} />
+    </div>
+  );
+}
+
+// A 404 is an answer (no such month, no open cycle), not a transient fault: retry other errors up to 3 times, never a 404.
+const retry = (failures: number, error: Error) => !(error instanceof ApiError && error.status === 404) && failures < 3;
+
+export default function App() {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry } } }));
+  return (
+    <QueryClientProvider client={client}>
+      <Shell />
+    </QueryClientProvider>
+  );
+}

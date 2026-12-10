@@ -1,0 +1,138 @@
+"""python -m tools.import_old --old-repo PATH --db URL"""
+
+import argparse
+import os
+from dataclasses import replace
+from pathlib import Path
+
+from moneyflow.core.model import Ruling
+from moneyflow.core.names import apply_changes
+from moneyflow.storage import store
+from tools.import_old.read import (
+    read_accounts,
+    read_attribute_rulings,
+    read_cash,
+    read_categories,
+    read_category_colours,
+    read_debt_rulings,
+    read_exclude_rules,
+    read_exclude_rulings,
+    read_fx_floor_steps,
+    read_fx_rates,
+    read_manual_transactions,
+    read_overrides,
+    read_owners,
+    read_people,
+    read_raw,
+    read_reclassify_rules,
+    read_reimbursement_rulings,
+    read_rules,
+    read_split_rulings,
+    read_white_card_rulings,
+)
+
+
+def _report_absent(label: str, rulings: tuple[Ruling, ...], known: set[str]) -> tuple[Ruling, ...]:
+    kept = tuple(g for g in rulings if g.transaction_id in known)
+    dropped = [g for g in rulings if g.transaction_id not in known]
+    print(f"not imported: {len(dropped)} {label} for transactions outside phase 0 input")
+    for g in dropped:
+        print(f"  {g.transaction_id}")
+    return kept
+
+
+def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
+    """Import the old repo into the database.
+
+    A10's old regex read the description only; the new `description_contains` rule reads description and
+    comment. 0 live rows differ and no new match key was added (see `read_exclude_rules`).
+    """
+    data = Path(old_repo) / "data"
+    source = Path(old_repo) / "scripts" / "python" / "finance"
+    cash_account, cash_from, cash_opening = read_cash(source / "cash.py")
+    read = read_accounts(data / "accounts.yaml")
+    if cash_account not in {a.id for a in read}:
+        raise ValueError(f"cash account {cash_account!r} is not among the imported accounts")
+    steps = read_fx_floor_steps(source / "fx.py", read)
+    accounts = tuple(
+        replace(a, fx_income_floor_step=steps[a.id], **({"cash_from": cash_from, "cash_opening": cash_opening} if a.id == cash_account else {}))
+        for a in read
+    )
+    manual = data / "manual.yaml"
+    manual_transactions, manual_rulings = read_manual_transactions(manual, accounts)
+    transactions = read_raw(data / "monobank_import", accounts) + manual_transactions
+    known = {t.id for t in transactions}
+    overrides = read_overrides(manual)
+    groups = (
+        ("overrides", overrides),
+        ("exclude rulings", read_exclude_rulings(manual, source / "exclusions.py")),
+        ("white_card rulings", read_white_card_rulings(manual)),
+        ("split rulings", read_split_rulings(manual)),
+        ("reimbursement rulings", read_reimbursement_rulings(manual)),
+        ("debt rulings", read_debt_rulings(manual)),
+        ("manual rulings", manual_rulings),
+    )
+    rulings: tuple[Ruling, ...] = ()
+    for label, group in groups:
+        rulings += _report_absent(label, group, known)
+    attribution = read_attribute_rulings(manual)
+    absent = [g.transaction_id for g in attribution if g.transaction_id not in known]
+    if absent:
+        raise ValueError(f"attribution entries for {len(absent)} transactions not in the raw files: {', '.join(absent)}")
+    rulings += attribution
+    stale = store.stale_transaction_ids(conn, known)
+    print(f"not in source: {len(stale)} stored transactions")
+    for tid in stale:
+        print(f"  {tid}")
+    exclude_rules = read_exclude_rules(source / "exclusions.py")
+    reclassify_rules = read_reclassify_rules(source)
+    translated = apply_changes(
+        store.load_name_changes(conn),
+        categories=frozenset(read_categories(data / "categories.yaml")),
+        category_colours=read_category_colours(data / "categories.yaml"),
+        rules=tuple(read_rules(data / "rules.yaml") + exclude_rules + reclassify_rules),
+        rulings=tuple(rulings),
+        plan_lines=None,
+    )
+    counts = store.replace_imported(
+        conn,
+        owners=read_owners(data / "accounts.yaml"),
+        accounts=accounts,
+        transactions=transactions,
+        rules=translated.rules,
+        rulings=translated.rulings,
+        categories=sorted(translated.categories),
+        category_colours=translated.category_colours,
+        people=read_people(manual),
+        fx_rates=read_fx_rates(data / "history" / "usd_rate.csv"),
+        plan_lines=None,
+    )
+    for table, c in counts.items():
+        print(f"{table}: {c.inserted} inserted, {c.updated} updated, {c.deleted} deleted, {c.unchanged} unchanged")
+    print(f"name changes applied: {len(translated.applied)}")
+    for change, n in translated.applied:
+        name = change.category + (f" / {change.subcategory}" if change.subcategory else "")
+        target = (change.new_subcategory if change.subcategory else change.new_category) or "removed"
+        print(f"name change {change.seq}: {name} -> {target} ({n})")
+    print(f"imported exclude rules: {len(exclude_rules)}")
+    print(f"imported reclassify rules: {len(reclassify_rules)}")
+    for kind, group in groups[1:]:
+        print(f"imported {kind}: {sum(1 for g in group if g.transaction_id in known)}")
+    print(f"imported attribute rulings: {len(attribution)}")
+    print("plan_lines: kept (the plan lives in the app)")
+    return counts
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="python -m tools.import_old")
+    parser.add_argument("--old-repo", required=True, type=Path)
+    parser.add_argument("--db", default=os.environ.get("MONEYFLOW_DATABASE_URL"))
+    args = parser.parse_args(argv)
+    if not args.db:
+        parser.error("--db or MONEYFLOW_DATABASE_URL is required")
+    with store.connect(args.db) as conn:
+        run(args.old_repo, conn)
+
+
+if __name__ == "__main__":
+    main()

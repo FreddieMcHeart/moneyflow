@@ -1,0 +1,213 @@
+/* MoneyFlow UI tokens, taken from the "hilos" reference (Mobbin), see rules.md.
+   Use only these variables in screens. */
+:root {
+  /* ink */
+  --ink: #18181b;
+  --ink-2: #5f5f66;
+  --ink-3: #8a8a91;
+  --line: #ececea;
+  --bg: #ffffff;
+  --bg-side: #fafaf8;
+  --row: rgba(255,255,255,.72);
+
+  /* stat card pairs: fill / border */
+  --salmon: #f7b6a3;  --salmon-b: #e9927d;
+  --butter: #f6e08e;  --butter-b: #e3c763;
+  --rose:   #f3cde1;  --rose-b:   #e2a7c6;
+  --sky:    #b5d4f2;  --sky-b:    #8db8e6;
+
+  /* panel tints: fill / border */
+  --t-sky: #f3f7fc;    --t-sky-b: #dce7f5;
+  --t-salmon: #fdf2ef; --t-salmon-b: #f6dcd5;
+  --t-butter: #fefbee; --t-butter-b: #f3ebc8;
+
+  /* status: the only colour that carries meaning */
+  --over: #b4441f;  --over-bg: #fde6dd;
+  --ok:   #3c6a4c;  --ok-bg:   #e3efe6;
+
+  /* category colour fallback: no colour in the meta, or the donut's Other slice */
+  --cat-none: #bdbdbd;
+
+  /* type */
+  --f-ui: "DM Sans", -apple-system, system-ui, sans-serif;
+  --f-num: "JetBrains Mono", ui-monospace, monospace;
+  --fs-h1: 56px; --fs-h2: 19px; --fs-body: 15px; --fs-small: 13px; --fs-eyebrow: 12px; --fs-stat: 44px;
+
+  /* shape and space (4px grid) */
+  --r-card: 24px; --r-row: 14px; --r-pill: 999px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s8: 48px;
+
+  /* MF-25 colour tokens: light values, taken from the literals that were in app.css */
+  /* buttons */
+  --border-control: #dddddd;
+  --border-control-hover: #c8c1b4;
+  --btn-bg: #ffffff;
+  --btn-disabled-ink: #888888;
+  --btn-ghost-bg: rgba(0, 0, 0, 0.04);
+  --btn-ghost-hover-bg: rgba(0, 0, 0, 0.08);
+  --btn-hover: #7a7a70;
+  --btn-save-bg: #f4b79e;
+  --btn-save-border: rgba(23, 23, 22, 0.12);
+  --btn-save-disabled-bg: #ece8e0;
+  --btn-save-hover-bg: #eeaa8d;
+  --btn-subtle-hover-bg: #faf9f6;
+  --btn-token-bg: #8e8e83;
+  --btn-token-hover-bg: #e6e5df;
+  --btn-token-hover-border: #c2c0b8;
+  --btn-token-ink: #ffffff;
+  --ctl-ink-muted: #777777;
+  --icon-btn-danger-hover-bg: rgba(217, 67, 54, 0.1);
+  --icon-btn-hover-bg: rgba(0, 0, 0, 0.05);
+  /* fields */
+  --cat-input-bg: #ffffff;
+  --error-ink: #c94a4d;
+  --field-bg: #fffdfa;
+  --field-border: #c8c1b4;
+  --field-error-border: #c94a4d;
+  --field-ink: #333333;
+  --note-ink: #888888;
+  --placeholder-ink: #888888;
+  --placeholder-ink-amount: #aaaaaa;
+  --scope-bg: #faf8f8;
+  --scope-border: #eeeeee;
+  /* rows */
+  --chip-bg: #ffffff;
+  --nav-active-bg: #efefec;
+  --row-border: rgba(0, 0, 0, 0.05);
+  --row-editing: #ffffff;
+  --row-editing-border: #dddddd;
+  --stat-ink-soft: rgba(24, 24, 27, 0.72);
+  --track-bg: rgba(0, 0, 0, 0.06);
+  /* shadows */
+  --shadow-btn-primary: rgba(24, 24, 27, 0.12);
+  --shadow-card-hover: rgba(0, 0, 0, 0.04);
+  --shadow-color-dot-ring: rgba(0, 0, 0, 0.05);
+  --shadow-popover: rgba(0, 0, 0, 0.12);
+  --shadow-pin: rgba(24, 24, 27, 0.12);
+  /* misc */
+  --border-card-soft: #dddddd;
+  --cat-token-border: #e5e0d4;
+  --kept-dot: #67c48a;
+  --on-fill-strong: #ffffff;
+  --popover-bg: #ffffff;
+  /* MF-25/T2 new tokens: light values equal today's look (or inert) */
+  color-scheme: light;
+  --fill-strong: var(--ink);
+  --fill-strong-hover: #2e2e33;
+  --nav-active-ink: var(--ink);
+  --page: #ffffff;
+  --page-glow: none;
+  --border-strong: #d4d3cc;
+  --nav-ink: var(--ink-2);
+  --tabbar-bg: var(--bg);
+  --row-hover: transparent;
+  /* MF-25/T3: inset card/pill background; inert in light */
+  --inner-bg: var(--row);
+  --stat-icon-income-ink: currentColor;
+  --stat-icon-income-bg: transparent;
+  --stat-icon-planned-ink: currentColor;
+  --stat-icon-planned-bg: transparent;
+  --stat-icon-spent-ink: currentColor;
+  --stat-icon-spent-bg: transparent;
+  --stat-icon-left-ink: currentColor;
+  --stat-icon-left-bg: transparent;
+  --chip-review-ink: currentColor;
+}
+
+/* MF-25/T2 dark set. Values: spec section 6, else the same element on its Juice dark page. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --f-num: var(--f-ui);
+  --ink: #f1efec;
+  --ink-2: #999999;
+  --ink-3: #8f8a8a;
+  --line: #242120;
+  --bg: #1b1919;
+  --bg-side: #171515;
+  --row: #ffffff0a;
+  --salmon: #1b1919;
+  --butter: #1b1919;
+  --rose: #1b1919;
+  --sky: #1b1919;
+  --salmon-b: #ffffff12;
+  --butter-b: #ffffff12;
+  --rose-b: #ffffff12;
+  --sky-b: #ffffff12;
+  --t-sky: #1b1919;
+  --t-salmon: #1b1919;
+  --t-butter: #1b1919;
+  --t-sky-b: #ffffff12;
+  --t-salmon-b: #ffffff12;
+  --t-butter-b: #ffffff12;
+  --over: #ff8b80;
+  --over-bg: #d9433624;
+  --ok: #6cc293;
+  --ok-bg: #306f4e33;
+  --cat-none: #8c8580;
+  --border-card-soft: #ffffff12;
+  --border-control: #ffffff24;
+  --border-control-hover: #ffffff3d;
+  --btn-bg: #ffffff0f;
+  --btn-disabled-ink: #8f8a8a;
+  --btn-ghost-bg: #ffffff0d;
+  --btn-ghost-hover-bg: #ffffff1a;
+  --btn-hover: #3d3938;
+  --btn-save-bg: #c97b43;
+  --btn-save-border: #00000000;
+  --btn-save-disabled-bg: #302d2c;
+  --btn-save-hover-bg: #c97736;
+  --btn-subtle-hover-bg: #ffffff1f;
+  --btn-token-bg: #302d2c;
+  --btn-token-hover-bg: #3b3736;
+  --btn-token-hover-border: #ffffff3d;
+  --btn-token-ink: #ffffff;
+  --cat-input-bg: #151313;
+  --cat-token-border: #ffffff12;
+  --chip-bg: #ffffff0f;
+  --ctl-ink-muted: #999999;
+  --error-ink: #ff7b70;
+  --field-bg: #100e0e;
+  --field-border: #5a5350;
+  --field-error-border: #d94336;
+  --field-ink: #ffffff;
+  --icon-btn-danger-hover-bg: #d9433629;
+  --icon-btn-hover-bg: #ffffff14;
+  --kept-dot: #6cc293;
+  --nav-active-bg: #c87838;
+  --note-ink: #b98d55;
+  --on-fill-strong: #111111;
+  --placeholder-ink: #8f8a8a;
+  --placeholder-ink-amount: #8f8a8a;
+  --popover-bg: #302d2c;
+  --row-border: #ffffff0a;
+  --row-editing: #211e1d;
+  --row-editing-border: #c97b4359;
+  --scope-bg: #151313;
+  --scope-border: #ffffff12;
+  --shadow-btn-primary: #100e0e24;
+  --shadow-card-hover: #0000004d;
+  --shadow-color-dot-ring: #ffffff0f;
+  --shadow-popover: #00000073;
+  --shadow-pin: #0000008c;
+  --stat-ink-soft: #999999;
+  --track-bg: #ffffff12;
+  --fill-strong: #c97b43;
+  --fill-strong-hover: #c97736;
+  --nav-active-ink: #111111;
+  --page: #100e0e;
+  --page-glow: radial-gradient(640px 320px at 88% 0%, #9a4d1f24, transparent 70%);
+  --border-strong: #5a5350;
+  --nav-ink: #ffffffa3;
+  --tabbar-bg: #171515f0;
+  --row-hover: #1f1c1c;
+  --inner-bg: #151313;
+  --stat-icon-income-ink: #6cc293;
+  --stat-icon-income-bg: #306f4e29;
+  --stat-icon-planned-ink: #b98d55;
+  --stat-icon-planned-bg: #b98d5524;
+  --stat-icon-spent-ink: #c97b43;
+  --stat-icon-spent-bg: #c97b4326;
+  --stat-icon-left-ink: #8ca4ff;
+  --stat-icon-left-bg: #5b7cfa24;
+  --chip-review-ink: #f3b584;
+}

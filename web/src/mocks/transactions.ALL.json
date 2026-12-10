@@ -1,0 +1,237 @@
+{
+  "month": "2099-01",
+  "to_review": [
+    {
+      "transaction_id": "tx-1",
+      "part": 0,
+      "date": "2099-01-05",
+      "description": "Sample purchase",
+      "account": "Main card",
+      "category": null,
+      "subcategory": null,
+      "amount": "-120.50",
+      "currency": "UAH",
+      "amount_uah": "-120.50",
+      "mcc": "5411"
+    }
+  ],
+  "groups": [
+    {
+      "category": "Food",
+      "subcategory": "Groceries",
+      "count": 3,
+      "total": "-560.50",
+      "rows": [
+        {
+          "transaction_id": "tx-2",
+          "part": 0,
+          "date": "2099-01-03",
+          "description": "Sample groceries",
+          "account": "Main card",
+          "category": "Food",
+          "subcategory": "Groceries",
+          "amount": "-120.50",
+          "currency": "UAH",
+          "amount_uah": "-120.50",
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-3",
+          "part": 0,
+          "date": "2099-01-07",
+          "description": "Sample market",
+          "account": "Main card",
+          "category": "Food",
+          "subcategory": "Groceries",
+          "amount": "-30.00",
+          "currency": "UAH",
+          "amount_uah": "-30.00",
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-5",
+          "part": 0,
+          "date": "2099-01-09",
+          "description": "Sample import",
+          "account": "Main card",
+          "category": "Food",
+          "subcategory": "Groceries",
+          "amount": "-10.00",
+          "currency": "USD",
+          "amount_uah": "-410.00",
+          "mcc": null
+        }
+      ]
+    },
+    {
+      "category": "Rent",
+      "subcategory": null,
+      "count": 1,
+      "total": "-100.00",
+      "rows": [
+        {
+          "transaction_id": "tx-4",
+          "part": 0,
+          "date": "2099-01-01",
+          "description": "Sample rent",
+          "account": "Main card",
+          "category": "Rent",
+          "subcategory": null,
+          "amount": "-100.00",
+          "currency": "UAH",
+          "amount_uah": "-100.00",
+          "mcc": null
+        }
+      ]
+    },
+    {
+      "category": "Food",
+      "subcategory": "Market",
+      "count": 2,
+      "total": "-70.00",
+      "rows": [
+        {
+          "transaction_id": "tx-6",
+          "part": 0,
+          "date": "2099-01-12",
+          "description": "Sample market stall",
+          "account": "Main card",
+          "category": "Food",
+          "subcategory": "Market",
+          "amount": "-45.00",
+          "currency": "UAH",
+          "amount_uah": "-45.00",
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-7",
+          "part": 0,
+          "date": "2099-01-15",
+          "description": "Sample bakery",
+          "account": "Main card",
+          "category": "Food",
+          "subcategory": "Market",
+          "amount": "-25.00",
+          "currency": "UAH",
+          "amount_uah": "-25.00",
+          "mcc": null
+        }
+      ]
+    },
+    {
+      "category": "Transport",
+      "subcategory": "Fuel",
+      "count": 3,
+      "total": "-165.00",
+      "rows": [
+        {
+          "transaction_id": "tx-8",
+          "part": 0,
+          "date": "2099-01-04",
+          "description": "Sample fuel",
+          "account": "Main card",
+          "category": "Transport",
+          "subcategory": "Fuel",
+          "amount": "-60.00",
+          "currency": "UAH",
+          "amount_uah": "-60.00",
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-9",
+          "part": 0,
+          "date": "2099-01-11",
+          "description": "Sample fuel",
+          "account": "Main card",
+          "category": "Transport",
+          "subcategory": "Fuel",
+          "amount": "-55.00",
+          "currency": "UAH",
+          "amount_uah": "-55.00",
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-10",
+          "part": 0,
+          "date": "2099-01-18",
+          "description": "Sample fuel",
+          "account": "Main card",
+          "category": "Transport",
+          "subcategory": "Fuel",
+          "amount": "-50.00",
+          "currency": "UAH",
+          "amount_uah": "-50.00",
+          "mcc": null
+        }
+      ]
+    },
+    {
+      "category": "Transport",
+      "subcategory": "Taxi",
+      "count": 2,
+      "total": "-35.00",
+      "rows": [
+        {
+          "transaction_id": "tx-11",
+          "part": 0,
+          "date": "2099-01-09",
+          "description": "Sample ride",
+          "account": "Main card",
+          "category": "Transport",
+          "subcategory": "Taxi",
+          "amount": "-15.00",
+          "currency": "UAH",
+          "amount_uah": "-15.00",
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-12",
+          "part": 0,
+          "date": "2099-01-20",
+          "description": "Sample ride",
+          "account": "Main card",
+          "category": "Transport",
+          "subcategory": "Taxi",
+          "amount": "-20.00",
+          "currency": "UAH",
+          "amount_uah": "-20.00",
+          "mcc": null
+        }
+      ]
+    },
+    {
+      "category": "Health",
+      "subcategory": "Pharmacy",
+      "count": 2,
+      "total": "-40.00",
+      "rows": [
+        {
+          "transaction_id": "tx-13",
+          "part": 0,
+          "date": "2099-01-06",
+          "description": "Sample pharmacy",
+          "account": "Main card",
+          "category": "Health",
+          "subcategory": "Pharmacy",
+          "amount": "-22.00",
+          "currency": "UAH",
+          "amount_uah": "-22.00",
+          "mcc": null
+        },
+        {
+          "transaction_id": "tx-14",
+          "part": 0,
+          "date": "2099-01-22",
+          "description": "Sample pharmacy",
+          "account": "Main card",
+          "category": "Health",
+          "subcategory": "Pharmacy",
+          "amount": "-18.00",
+          "currency": "UAH",
+          "amount_uah": "-18.00",
+          "mcc": null
+        }
+      ]
+    }
+  ]
+}

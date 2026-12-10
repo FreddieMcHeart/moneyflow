@@ -1,0 +1,656 @@
+{
+  "rate": {
+    "day": "2098-12-28",
+    "rate": "41.50"
+  },
+  "months": [
+    "2099-01",
+    "2099-02",
+    "2099-03",
+    "2099-04",
+    "2099-05",
+    "2099-06"
+  ],
+  "categories": [
+    {
+      "category": "Eating out",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "3850.00"
+        },
+        {
+          "month": "2099-02",
+          "amount": "4042.50"
+        },
+        {
+          "month": "2099-03",
+          "amount": "4235.00"
+        },
+        {
+          "month": "2099-04",
+          "amount": "3850.00"
+        },
+        {
+          "month": "2099-05",
+          "amount": "4042.50"
+        },
+        {
+          "month": "2099-06",
+          "amount": "4235.00"
+        }
+      ],
+      "subcategories": []
+    },
+    {
+      "category": "Food",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "13282.50"
+        },
+        {
+          "month": "2099-02",
+          "amount": "13915.00"
+        },
+        {
+          "month": "2099-03",
+          "amount": "12650.00"
+        },
+        {
+          "month": "2099-04",
+          "amount": "13282.50"
+        },
+        {
+          "month": "2099-05",
+          "amount": "13915.00"
+        },
+        {
+          "month": "2099-06",
+          "amount": "12650.00"
+        }
+      ],
+      "subcategories": [
+        {
+          "subcategory": "Groceries",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "10395.00",
+              "currency": "UAH",
+              "native": "10395.00"
+            },
+            {
+              "month": "2099-02",
+              "amount": "10890.00",
+              "currency": "UAH",
+              "native": "10890.00"
+            },
+            {
+              "month": "2099-03",
+              "amount": "9900.00",
+              "currency": "UAH",
+              "native": "9900.00"
+            },
+            {
+              "month": "2099-04",
+              "amount": "10395.00",
+              "currency": "UAH",
+              "native": "10395.00"
+            },
+            {
+              "month": "2099-05",
+              "amount": "10890.00",
+              "currency": "UAH",
+              "native": "10890.00"
+            },
+            {
+              "month": "2099-06",
+              "amount": "9900.00",
+              "currency": "UAH",
+              "native": "9900.00"
+            }
+          ]
+        },
+        {
+          "subcategory": "Markets",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "2887.50",
+              "currency": "USD",
+              "native": "69.58"
+            },
+            {
+              "month": "2099-02",
+              "amount": "3025.00",
+              "currency": "USD",
+              "native": "72.89"
+            },
+            {
+              "month": "2099-03",
+              "amount": "2750.00",
+              "currency": "USD",
+              "native": "66.27"
+            },
+            {
+              "month": "2099-04",
+              "amount": "2887.50",
+              "currency": "USD",
+              "native": "69.58"
+            },
+            {
+              "month": "2099-05",
+              "amount": "3025.00",
+              "currency": "USD",
+              "native": "72.89"
+            },
+            {
+              "month": "2099-06",
+              "amount": "2750.00",
+              "currency": "USD",
+              "native": "66.27"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "category": "Fun",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "1452.00"
+        },
+        {
+          "month": "2099-02",
+          "amount": "1320.00"
+        },
+        {
+          "month": "2099-03",
+          "amount": "1386.00"
+        },
+        {
+          "month": "2099-04",
+          "amount": "1452.00"
+        },
+        {
+          "month": "2099-05",
+          "amount": "1320.00"
+        },
+        {
+          "month": "2099-06",
+          "amount": "1386.00"
+        }
+      ],
+      "subcategories": [
+        {
+          "subcategory": "Cinema",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "847.00",
+              "currency": "UAH",
+              "native": "847.00"
+            },
+            {
+              "month": "2099-02",
+              "amount": "770.00",
+              "currency": "UAH",
+              "native": "770.00"
+            },
+            {
+              "month": "2099-03",
+              "amount": "808.50",
+              "currency": "UAH",
+              "native": "808.50"
+            },
+            {
+              "month": "2099-04",
+              "amount": "847.00",
+              "currency": "UAH",
+              "native": "847.00"
+            },
+            {
+              "month": "2099-05",
+              "amount": "770.00",
+              "currency": null,
+              "native": null
+            },
+            {
+              "month": "2099-06",
+              "amount": "808.50",
+              "currency": "UAH",
+              "native": "808.50"
+            }
+          ]
+        },
+        {
+          "subcategory": "Games",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "605.00",
+              "currency": "UAH",
+              "native": "605.00"
+            },
+            {
+              "month": "2099-02",
+              "amount": "550.00",
+              "currency": "UAH",
+              "native": "550.00"
+            },
+            {
+              "month": "2099-03",
+              "amount": "577.50",
+              "currency": "UAH",
+              "native": "577.50"
+            },
+            {
+              "month": "2099-04",
+              "amount": "605.00",
+              "currency": "UAH",
+              "native": "605.00"
+            },
+            {
+              "month": "2099-05",
+              "amount": "550.00",
+              "currency": "UAH",
+              "native": "550.00"
+            },
+            {
+              "month": "2099-06",
+              "amount": "577.50",
+              "currency": "UAH",
+              "native": "577.50"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "category": "Health",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "2970.00"
+        },
+        {
+          "month": "2099-02",
+          "amount": "3118.50"
+        },
+        {
+          "month": "2099-03",
+          "amount": "3267.00"
+        },
+        {
+          "month": "2099-04",
+          "amount": "2970.00"
+        },
+        {
+          "month": "2099-05",
+          "amount": "3118.50"
+        },
+        {
+          "month": "2099-06",
+          "amount": "3267.00"
+        }
+      ],
+      "subcategories": [
+        {
+          "subcategory": "Pharmacy",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "990.00",
+              "currency": "UAH",
+              "native": "990.00"
+            },
+            {
+              "month": "2099-02",
+              "amount": "1039.50",
+              "currency": "UAH",
+              "native": "1039.50"
+            },
+            {
+              "month": "2099-03",
+              "amount": "1089.00",
+              "currency": "UAH",
+              "native": "1089.00"
+            },
+            {
+              "month": "2099-04",
+              "amount": "990.00",
+              "currency": "UAH",
+              "native": "990.00"
+            },
+            {
+              "month": "2099-05",
+              "amount": "1039.50",
+              "currency": "UAH",
+              "native": "1039.50"
+            },
+            {
+              "month": "2099-06",
+              "amount": "1089.00",
+              "currency": "UAH",
+              "native": "1089.00"
+            }
+          ]
+        },
+        {
+          "subcategory": "Clinic",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "1980.00",
+              "currency": "UAH",
+              "native": "1980.00"
+            },
+            {
+              "month": "2099-02",
+              "amount": "2079.00",
+              "currency": "UAH",
+              "native": "2079.00"
+            },
+            {
+              "month": "2099-03",
+              "amount": "2178.00",
+              "currency": "UAH",
+              "native": "2178.00"
+            },
+            {
+              "month": "2099-04",
+              "amount": "1980.00",
+              "currency": "UAH",
+              "native": "1980.00"
+            },
+            {
+              "month": "2099-05",
+              "amount": "2079.00",
+              "currency": "UAH",
+              "native": "2079.00"
+            },
+            {
+              "month": "2099-06",
+              "amount": "2178.00",
+              "currency": "UAH",
+              "native": "2178.00"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "category": "Kids",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "6930.00"
+        },
+        {
+          "month": "2099-02",
+          "amount": "7260.00"
+        },
+        {
+          "month": "2099-03",
+          "amount": "6600.00"
+        },
+        {
+          "month": "2099-04",
+          "amount": "6930.00"
+        },
+        {
+          "month": "2099-05",
+          "amount": "7260.00"
+        },
+        {
+          "month": "2099-06",
+          "amount": "6600.00"
+        }
+      ],
+      "subcategories": []
+    },
+    {
+      "category": "Rent",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "21780.00"
+        },
+        {
+          "month": "2099-02",
+          "amount": "19800.00"
+        },
+        {
+          "month": "2099-03",
+          "amount": "20790.00"
+        },
+        {
+          "month": "2099-04",
+          "amount": "21780.00"
+        },
+        {
+          "month": "2099-05",
+          "amount": "19800.00"
+        },
+        {
+          "month": "2099-06",
+          "amount": "20790.00"
+        }
+      ],
+      "subcategories": []
+    },
+    {
+      "category": "Subscriptions",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "1210.00"
+        },
+        {
+          "month": "2099-02",
+          "amount": "1270.50"
+        },
+        {
+          "month": "2099-03",
+          "amount": "1331.00"
+        },
+        {
+          "month": "2099-04",
+          "amount": "1210.00"
+        },
+        {
+          "month": "2099-05",
+          "amount": "1270.50"
+        },
+        {
+          "month": "2099-06",
+          "amount": "1331.00"
+        }
+      ],
+      "subcategories": []
+    },
+    {
+      "category": "Transport",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "5544.00"
+        },
+        {
+          "month": "2099-02",
+          "amount": "5808.00"
+        },
+        {
+          "month": "2099-03",
+          "amount": "5280.00"
+        },
+        {
+          "month": "2099-04",
+          "amount": "5544.00"
+        },
+        {
+          "month": "2099-05",
+          "amount": "5808.00"
+        },
+        {
+          "month": "2099-06",
+          "amount": "5280.00"
+        }
+      ],
+      "subcategories": [
+        {
+          "subcategory": "Fuel",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "3465.00",
+              "currency": "UAH",
+              "native": "3465.00"
+            },
+            {
+              "month": "2099-02",
+              "amount": "3630.00",
+              "currency": "UAH",
+              "native": "3630.00"
+            },
+            {
+              "month": "2099-03",
+              "amount": "3300.00",
+              "currency": "UAH",
+              "native": "3300.00"
+            },
+            {
+              "month": "2099-04",
+              "amount": "3465.00",
+              "currency": "UAH",
+              "native": "3465.00"
+            },
+            {
+              "month": "2099-05",
+              "amount": "3630.00",
+              "currency": "UAH",
+              "native": "3630.00"
+            },
+            {
+              "month": "2099-06",
+              "amount": "3300.00",
+              "currency": "UAH",
+              "native": "3300.00"
+            }
+          ]
+        },
+        {
+          "subcategory": "Taxi",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "1386.00",
+              "currency": "UAH",
+              "native": "1386.00"
+            },
+            {
+              "month": "2099-02",
+              "amount": "1452.00",
+              "currency": "UAH",
+              "native": "1452.00"
+            },
+            {
+              "month": "2099-03",
+              "amount": "1320.00",
+              "currency": "UAH",
+              "native": "1320.00"
+            },
+            {
+              "month": "2099-04",
+              "amount": "1386.00",
+              "currency": "UAH",
+              "native": "1386.00"
+            },
+            {
+              "month": "2099-05",
+              "amount": "1452.00",
+              "currency": "UAH",
+              "native": "1452.00"
+            },
+            {
+              "month": "2099-06",
+              "amount": "1320.00",
+              "currency": "UAH",
+              "native": "1320.00"
+            }
+          ]
+        },
+        {
+          "subcategory": "Transit",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "693.00",
+              "currency": "UAH",
+              "native": "693.00"
+            },
+            {
+              "month": "2099-02",
+              "amount": "726.00",
+              "currency": "UAH",
+              "native": "726.00"
+            },
+            {
+              "month": "2099-03",
+              "amount": "660.00",
+              "currency": "UAH",
+              "native": "660.00"
+            },
+            {
+              "month": "2099-04",
+              "amount": "693.00",
+              "currency": "UAH",
+              "native": "693.00"
+            },
+            {
+              "month": "2099-05",
+              "amount": "726.00",
+              "currency": "UAH",
+              "native": "726.00"
+            },
+            {
+              "month": "2099-06",
+              "amount": "660.00",
+              "currency": "UAH",
+              "native": "660.00"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "total": [
+    {
+      "month": "2099-01",
+      "amount": "57018.50"
+    },
+    {
+      "month": "2099-02",
+      "amount": "56534.50"
+    },
+    {
+      "month": "2099-03",
+      "amount": "55539.00"
+    },
+    {
+      "month": "2099-04",
+      "amount": "57018.50"
+    },
+    {
+      "month": "2099-05",
+      "amount": "56534.50"
+    },
+    {
+      "month": "2099-06",
+      "amount": "55539.00"
+    }
+  ],
+  "open_month": "2099-03"
+}

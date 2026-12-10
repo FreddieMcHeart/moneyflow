@@ -1,0 +1,211 @@
+"""Response models of the web API: the shapes of `core.screens`, with money sent as a string rounded to 0.01."""
+
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, PlainSerializer
+
+_CENTS = Decimal("0.01")
+
+
+def _money(amount: Decimal) -> str:
+    return str(amount.quantize(_CENTS, rounding=ROUND_HALF_UP))
+
+
+Money = Annotated[Decimal, PlainSerializer(_money, return_type=str)]
+State = Literal["unplanned", "over", "near", "ok"]
+
+
+class TxRow(BaseModel):
+    transaction_id: str
+    part: int
+    date: date
+    description: str
+    account: str
+    category: str | None
+    subcategory: str | None
+    amount: Money
+    currency: str
+    amount_uah: Money | None
+    mcc: str | None
+
+
+class PlanCell(BaseModel):
+    month: str
+    amount: Money
+    currency: str | None = None
+    native: Money | None = None
+
+
+class Meta(BaseModel):
+    months: list[str]
+    open_month: str | None
+    categories: list[str]
+    category_colours: dict[str, str]
+    to_review_count: int
+    today: date
+
+
+class Headline(BaseModel):
+    month: str
+    start: date
+    end: date | None
+    open: bool
+    day: int | None
+    days_total: int | None
+    days_left: int | None
+
+
+class Stats(BaseModel):
+    income: Money
+    income_count: int
+    plan: Money
+    plan_categories: int
+    spent: Money
+    spent_pct_of_plan: int | None
+    left: Money
+    per_day_left: Money | None
+
+
+class SubLine(BaseModel):
+    subcategory: str | None
+    plan: Money
+    spent: Money
+    left: Money
+    state: State
+    count: int
+
+
+class CategoryLine(BaseModel):
+    category: str
+    plan: Money
+    spent: Money
+    left: Money
+    state: State
+    count: int
+    subcategories: list[SubLine]
+
+
+class PieSlice(BaseModel):
+    label: str
+    spent: Money
+    share_pct: int
+
+
+class ComingUp(BaseModel):
+    category: str
+    subcategory: str | None
+    plan: Money
+    spent: Money
+    left: Money
+
+
+class CycleScreen(BaseModel):
+    headline: Headline
+    stats: Stats
+    categories: list[CategoryLine]
+    pie: list[PieSlice]
+    coming_up: list[ComingUp]
+    to_review: list[TxRow]
+
+
+class Averages(BaseModel):
+    income: Money
+    plan: Money
+    spent: Money
+    balance: Money
+    cycles_counted: int
+
+
+class OverviewRow(BaseModel):
+    month: str
+    open: bool
+    income: Money
+    plan: Money
+    spent: Money
+    balance: Money
+    days_left: int | None
+
+
+class HistoryCell(BaseModel):
+    month: str
+    spent: Money
+    plan: Money
+    count: int
+
+
+class HistoryRow(BaseModel):
+    category: str
+    cells: list[HistoryCell]
+
+
+class History(BaseModel):
+    months: list[str]
+    rows: list[HistoryRow]
+
+
+class MonthsScreen(BaseModel):
+    averages: Averages
+    overview: list[OverviewRow]
+    history: History
+
+
+class TxGroup(BaseModel):
+    category: str | None
+    subcategory: str | None
+    count: int
+    total: Money
+    rows: list[TxRow]
+
+
+class TransactionsScreen(BaseModel):
+    month: str
+    to_review: list[TxRow]
+    groups: list[TxGroup]
+
+
+class PlanSub(BaseModel):
+    subcategory: str | None
+    cells: list[PlanCell]
+
+
+class PlanCategory(BaseModel):
+    category: str
+    cells: list[PlanCell]
+    subcategories: list[PlanSub]
+
+
+class PlanRate(BaseModel):
+    day: date
+    rate: Money
+
+
+class PlanScreen(BaseModel):
+    months: list[str]
+    categories: list[PlanCategory]
+    total: list[PlanCell]
+    rate: PlanRate | None = None
+    open_month: str | None = None
+
+
+class CatEntry(BaseModel):
+    category: str
+    subcategories: list[str | None]
+
+
+class CategoriesScreen(BaseModel):
+    categories: list[CatEntry]
+
+
+class PlanLineOut(BaseModel):
+    month: str
+    category: str
+    subcategory: str
+    currency: str
+    amount: Money
+
+
+class ColourOut(BaseModel):
+    category: str
+    colour: str

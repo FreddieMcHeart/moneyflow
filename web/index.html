@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MoneyFlow</title>
+    <script>
+      // First paint: set data-theme before the bundle loads so a saved dark page never flashes light.
+      // Same logic as initialTheme in src/theme.ts; keep the two in step.
+      (function () {
+        var s = null;
+        try { s = localStorage.getItem('moneyflow-theme'); } catch (e) {}
+        var t = s === 'dark' || s === 'light' ? s : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

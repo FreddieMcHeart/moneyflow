@@ -1,0 +1,351 @@
+{
+  "averages": {
+    "income": "1030.00",
+    "plan": "800.00",
+    "spent": "358.00",
+    "balance": "672.00",
+    "cycles_counted": 5
+  },
+  "overview": [
+    {
+      "month": "2099-06",
+      "open": true,
+      "income": "1000.00",
+      "plan": "800.00",
+      "spent": "150.00",
+      "balance": "850.00",
+      "days_left": 12
+    },
+    {
+      "month": "2099-05",
+      "open": false,
+      "income": "1100.00",
+      "plan": "820.00",
+      "spent": "410.00",
+      "balance": "690.00",
+      "days_left": null
+    },
+    {
+      "month": "2099-04",
+      "open": false,
+      "income": "1000.00",
+      "plan": "800.00",
+      "spent": "390.00",
+      "balance": "610.00",
+      "days_left": null
+    },
+    {
+      "month": "2099-03",
+      "open": false,
+      "income": "1000.00",
+      "plan": "800.00",
+      "spent": "330.00",
+      "balance": "670.00",
+      "days_left": null
+    },
+    {
+      "month": "2099-02",
+      "open": false,
+      "income": "1050.00",
+      "plan": "800.00",
+      "spent": "360.00",
+      "balance": "690.00",
+      "days_left": null
+    },
+    {
+      "month": "2099-01",
+      "open": false,
+      "income": "1000.00",
+      "plan": "780.00",
+      "spent": "300.00",
+      "balance": "700.00",
+      "days_left": null
+    }
+  ],
+  "history": {
+    "months": [
+      "2099-01",
+      "2099-02",
+      "2099-03",
+      "2099-04",
+      "2099-05",
+      "2099-06"
+    ],
+    "rows": [
+      {
+        "category": "Food",
+        "cells": [
+          {
+            "month": "2099-01",
+            "spent": "100.00",
+            "plan": "120.00",
+            "count": 5
+          },
+          {
+            "month": "2099-02",
+            "spent": "160.00",
+            "plan": "120.00",
+            "count": 6
+          },
+          {
+            "month": "2099-03",
+            "spent": "110.00",
+            "plan": "120.00",
+            "count": 4
+          },
+          {
+            "month": "2099-04",
+            "spent": "120.00",
+            "plan": "120.00",
+            "count": 5
+          },
+          {
+            "month": "2099-05",
+            "spent": "130.00",
+            "plan": "120.00",
+            "count": 5
+          },
+          {
+            "month": "2099-06",
+            "spent": "50.00",
+            "plan": "120.00",
+            "count": 2
+          }
+        ]
+      },
+      {
+        "category": "Rent",
+        "cells": [
+          {
+            "month": "2099-01",
+            "spent": "100.00",
+            "plan": "500.00",
+            "count": 1
+          },
+          {
+            "month": "2099-03",
+            "spent": "100.00",
+            "plan": "500.00",
+            "count": 1
+          },
+          {
+            "month": "2099-04",
+            "spent": "100.00",
+            "plan": "500.00",
+            "count": 1
+          },
+          {
+            "month": "2099-05",
+            "spent": "100.00",
+            "plan": "500.00",
+            "count": 1
+          },
+          {
+            "month": "2099-06",
+            "spent": "100.00",
+            "plan": "500.00",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "category": "Transport",
+        "cells": [
+          {
+            "month": "2099-01",
+            "spent": "30.00",
+            "plan": "50.00",
+            "count": 3
+          },
+          {
+            "month": "2099-02",
+            "spent": "60.00",
+            "plan": "50.00",
+            "count": 4
+          },
+          {
+            "month": "2099-03",
+            "spent": "40.00",
+            "plan": "50.00",
+            "count": 3
+          },
+          {
+            "month": "2099-04",
+            "spent": "50.00",
+            "plan": "50.00",
+            "count": 4
+          },
+          {
+            "month": "2099-05",
+            "spent": "60.00",
+            "plan": "50.00",
+            "count": 5
+          }
+        ]
+      },
+      {
+        "category": "Kids",
+        "cells": [
+          {
+            "month": "2099-01",
+            "spent": "20.00",
+            "plan": "40.00",
+            "count": 2
+          },
+          {
+            "month": "2099-02",
+            "spent": "50.00",
+            "plan": "40.00",
+            "count": 3
+          },
+          {
+            "month": "2099-03",
+            "spent": "30.00",
+            "plan": "40.00",
+            "count": 2
+          },
+          {
+            "month": "2099-04",
+            "spent": "30.00",
+            "plan": "40.00",
+            "count": 2
+          },
+          {
+            "month": "2099-05",
+            "spent": "40.00",
+            "plan": "40.00",
+            "count": 3
+          }
+        ]
+      },
+      {
+        "category": "Eating out",
+        "cells": [
+          {
+            "month": "2099-01",
+            "spent": "20.00",
+            "plan": "30.00",
+            "count": 2
+          },
+          {
+            "month": "2099-02",
+            "spent": "40.00",
+            "plan": "30.00",
+            "count": 3
+          },
+          {
+            "month": "2099-03",
+            "spent": "20.00",
+            "plan": "30.00",
+            "count": 2
+          },
+          {
+            "month": "2099-04",
+            "spent": "30.00",
+            "plan": "30.00",
+            "count": 2
+          },
+          {
+            "month": "2099-05",
+            "spent": "30.00",
+            "plan": "30.00",
+            "count": 2
+          }
+        ]
+      },
+      {
+        "category": "Health",
+        "cells": [
+          {
+            "month": "2099-02",
+            "spent": "30.00",
+            "plan": "30.00",
+            "count": 1
+          },
+          {
+            "month": "2099-04",
+            "spent": "40.00",
+            "plan": "30.00",
+            "count": 2
+          },
+          {
+            "month": "2099-05",
+            "spent": "30.00",
+            "plan": "30.00",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "category": "Subscriptions",
+        "cells": [
+          {
+            "month": "2099-01",
+            "spent": "10.00",
+            "plan": "10.00",
+            "count": 1
+          },
+          {
+            "month": "2099-02",
+            "spent": "10.00",
+            "plan": "10.00",
+            "count": 1
+          },
+          {
+            "month": "2099-03",
+            "spent": "10.00",
+            "plan": "10.00",
+            "count": 1
+          },
+          {
+            "month": "2099-04",
+            "spent": "10.00",
+            "plan": "10.00",
+            "count": 1
+          },
+          {
+            "month": "2099-05",
+            "spent": "10.00",
+            "plan": "10.00",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "category": "Fun",
+        "cells": [
+          {
+            "month": "2099-01",
+            "spent": "20.00",
+            "plan": "20.00",
+            "count": 2
+          },
+          {
+            "month": "2099-02",
+            "spent": "10.00",
+            "plan": "20.00",
+            "count": 1
+          },
+          {
+            "month": "2099-03",
+            "spent": "20.00",
+            "plan": "20.00",
+            "count": 2
+          },
+          {
+            "month": "2099-04",
+            "spent": "10.00",
+            "plan": "20.00",
+            "count": 1
+          },
+          {
+            "month": "2099-05",
+            "spent": "10.00",
+            "plan": "20.00",
+            "count": 1
+          }
+        ]
+      }
+    ]
+  }
+}

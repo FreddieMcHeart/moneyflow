@@ -1,0 +1,652 @@
+"""Screen numbers (MF-10/T1, spec 3.1): one definition of spent, income, plan and state for every screen.
+
+Pure: stdlib and moneyflow.core only. Money leaves this module unrounded.
+"""
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal, cast
+
+from moneyflow.core.fx import latest_official_day, official_rate_for, to_uah
+from moneyflow.core.model import BuildRefused, FxRate, Ledger, LedgerEntry, PlanLine, Transaction
+from moneyflow.core.reports import MonthSummary
+
+View = Literal["UAH", "USD", "ALL"]
+State = Literal["unplanned", "over", "near", "ok"]
+Key = tuple[str, str | None]
+ZERO = Decimal(0)
+_CENTS = Decimal("0.01")
+_NEAR = Decimal("0.9")
+_AVERAGE_CYCLES = 6
+_PIE_SLICES = 5
+_COMING_UP = 5
+
+@dataclass(frozen=True)
+class Data:
+    ledger: Ledger
+    plan_lines: tuple[PlanLine, ...]
+    fx_rates: tuple[FxRate, ...]
+    transactions: Mapping[str, Transaction]
+    account_names: Mapping[str, str]
+    summaries: tuple[MonthSummary, ...]
+    categories: tuple[str, ...]
+    category_colours: Mapping[str, str]
+    subcategories: tuple[tuple[str, str, date], ...]
+    today: date
+
+@dataclass(frozen=True)
+class TxRow:
+    transaction_id: str
+    part: int
+    date: date
+    description: str
+    account: str
+    category: str | None
+    subcategory: str | None
+    amount: Decimal
+    currency: str
+    amount_uah: Decimal | None
+    mcc: str | None
+
+@dataclass(frozen=True)
+class Headline:
+    month: str
+    start: date
+    end: date | None
+    open: bool
+    day: int | None
+    days_total: int | None
+    days_left: int | None
+
+@dataclass(frozen=True)
+class Stats:
+    income: Decimal
+    income_count: int
+    plan: Decimal
+    plan_categories: int
+    spent: Decimal
+    spent_pct_of_plan: int | None
+    left: Decimal
+    per_day_left: Decimal | None
+
+@dataclass(frozen=True)
+class SubLine:
+    subcategory: str | None
+    plan: Decimal
+    spent: Decimal
+    left: Decimal
+    state: State
+    count: int
+
+@dataclass(frozen=True)
+class CategoryLine:
+    category: str
+    plan: Decimal
+    spent: Decimal
+    left: Decimal
+    state: State
+    count: int
+    subcategories: tuple[SubLine, ...]
+
+@dataclass(frozen=True)
+class PieSlice:
+    label: str
+    spent: Decimal
+    share_pct: int
+
+@dataclass(frozen=True)
+class ComingUp:
+    category: str
+    subcategory: str | None
+    plan: Decimal
+    spent: Decimal
+    left: Decimal
+
+@dataclass(frozen=True)
+class CycleScreen:
+    headline: Headline
+    stats: Stats
+    categories: tuple[CategoryLine, ...]
+    pie: tuple[PieSlice, ...]
+    coming_up: tuple[ComingUp, ...]
+    to_review: tuple[TxRow, ...]
+
+@dataclass(frozen=True)
+class Averages:
+    income: Decimal
+    plan: Decimal
+    spent: Decimal
+    balance: Decimal
+    cycles_counted: int
+
+@dataclass(frozen=True)
+class OverviewRow:
+    month: str
+    open: bool
+    income: Decimal
+    plan: Decimal
+    spent: Decimal
+    balance: Decimal
+    days_left: int | None
+
+@dataclass(frozen=True)
+class HistoryCell:
+    month: str
+    spent: Decimal
+    plan: Decimal
+    count: int
+
+@dataclass(frozen=True)
+class HistoryRow:
+    category: str
+    cells: tuple[HistoryCell, ...]
+
+@dataclass(frozen=True)
+class History:
+    months: tuple[str, ...]
+    rows: tuple[HistoryRow, ...]
+
+@dataclass(frozen=True)
+class MonthsScreen:
+    averages: Averages
+    overview: tuple[OverviewRow, ...]
+    history: History
+
+@dataclass(frozen=True)
+class TxGroup:
+    category: str | None
+    subcategory: str | None
+    count: int
+    total: Decimal
+    rows: tuple[TxRow, ...]
+
+@dataclass(frozen=True)
+class TransactionsScreen:
+    month: str
+    to_review: tuple[TxRow, ...]
+    groups: tuple[TxGroup, ...]
+
+@dataclass(frozen=True)
+class PlanCell:
+    month: str
+    amount: Decimal
+    currency: str | None = None
+    native: Decimal | None = None
+
+@dataclass(frozen=True)
+class PlanSub:
+    subcategory: str | None
+    cells: tuple[PlanCell, ...]
+
+@dataclass(frozen=True)
+class PlanCategory:
+    category: str
+    cells: tuple[PlanCell, ...]
+    subcategories: tuple[PlanSub, ...]
+
+@dataclass(frozen=True)
+class PlanRate:
+    day: date
+    rate: Decimal
+
+@dataclass(frozen=True)
+class PlanScreen:
+    months: tuple[str, ...]
+    categories: tuple[PlanCategory, ...]
+    total: tuple[PlanCell, ...]
+    rate: PlanRate | None = None
+    open_month: str | None = None
+
+@dataclass(frozen=True)
+class CatEntry:
+    category: str
+    subcategories: tuple[str | None, ...]
+
+@dataclass(frozen=True)
+class CategoriesScreen:
+    categories: tuple[CatEntry, ...]
+
+@dataclass(frozen=True)
+class Meta:
+    months: tuple[str, ...]
+    open_month: str | None
+    categories: tuple[str, ...]
+    category_colours: dict[str, str]
+    to_review_count: int
+    today: date
+
+
+def value(entry: LedgerEntry, view: View) -> Decimal | None:
+    if view == "ALL":
+        if entry.amount_uah is None:
+            raise BuildRefused("not converted to UAH", entry.transaction_id)
+        return entry.amount_uah
+    return entry.amount if entry.currency == view else None
+
+
+def _priced(entries: Iterable[LedgerEntry], view: View) -> list[tuple[LedgerEntry, Decimal]]:
+    pairs = [(e, value(e, view)) for e in entries]
+    return [(e, v) for e, v in pairs if v is not None]
+
+
+def _counts_as_spent(e: LedgerEntry) -> bool:
+    return e.status == "kept" and e.direction != "income" and e.category is not None
+
+
+def _counts_as_income(e: LedgerEntry) -> bool:
+    return e.status in ("kept", "unresolved") and e.direction == "income"
+
+
+def spent_rows(ledger: Ledger, month: str, view: View) -> list[tuple[LedgerEntry, Decimal]]:
+    return _priced((e for e in ledger if e.budget_month == month and _counts_as_spent(e)), view)
+
+
+def income_rows(ledger: Ledger, month: str, view: View) -> list[tuple[LedgerEntry, Decimal]]:
+    return _priced((e for e in ledger if e.budget_month == month and _counts_as_income(e)), view)
+
+
+def plan_value(line: PlanLine, view: View, rate_day: date, fx_rates: tuple[FxRate, ...]) -> Decimal | None:
+    if view != "ALL":
+        return line.amount if line.currency == view else None
+    if line.currency == "UAH":
+        return line.amount
+    found = official_rate_for(rate_day, fx_rates)
+    if found is None:
+        raise BuildRefused(f"no official rate on or before {rate_day}", None)
+    return to_uah(line.amount, found[0], _CENTS)
+
+
+def plan_cells(
+    lines: Iterable[PlanLine], month: str, view: View, rate_day: date, fx_rates: tuple[FxRate, ...]
+) -> dict[Key, Decimal]:
+    cells: dict[Key, Decimal] = {}
+    for line in lines:
+        amount = plan_value(line, view, rate_day, fx_rates) if line.budget_month == month else None
+        if amount is not None:
+            key = (line.category, line.subcategory or None)
+            cells[key] = cells.get(key, ZERO) + amount
+    return cells
+
+
+def plan_total(
+    lines: Iterable[PlanLine], month: str, view: View, cycle_start: date, fx_rates: tuple[FxRate, ...]
+) -> Decimal:
+    return sum(plan_cells(lines, month, view, cycle_start, fx_rates).values(), ZERO)
+
+
+def state(plan: Decimal, spent: Decimal) -> State:
+    if plan == 0:
+        return "unplanned" if spent > 0 else "ok"
+    if spent > plan:
+        return "over"
+    return "near" if spent >= _NEAR * plan else "ok"
+
+
+def percent(part: Decimal, whole: Decimal) -> int | None:
+    if whole == 0:
+        return None
+    return int((100 * part / whole).to_integral_value(rounding=ROUND_HALF_UP))
+
+
+def per_day_left(left: Decimal, days_left: int | None) -> Decimal | None:
+    if not days_left:
+        return None
+    return (left / days_left).quantize(_CENTS, rounding=ROUND_HALF_UP)
+
+
+class NoSuchMonth(LookupError):
+    pass
+
+
+def _open_month(data: Data) -> str | None:
+    return next((s.budget_month for s in data.summaries if s.cycle_open), None)
+
+
+def resolve_month(data: Data, month: str | None) -> str:
+    target = _open_month(data) if month is None else month
+    if target not in {s.budget_month for s in data.summaries}:
+        raise NoSuchMonth(f"no such month: {target}")
+    return cast(str, target)
+
+
+def _summary(data: Data, month: str) -> MonthSummary:
+    return next(s for s in data.summaries if s.budget_month == month)
+
+
+# ---------------------------------------------------------------- per (category, subcategory) figures
+
+
+@dataclass(frozen=True)
+class _Cell:
+    plan: Decimal
+    spent: Decimal
+    count: int
+
+    def __add__(self, other: "_Cell") -> "_Cell":
+        return _Cell(self.plan + other.plan, self.spent + other.spent, self.count + other.count)
+
+
+_EMPTY = _Cell(ZERO, ZERO, 0)
+
+
+def _total(cells: Iterable[_Cell]) -> _Cell:
+    return sum(cells, _EMPTY)
+
+
+def _name_key(name: str | None) -> tuple[bool, str]:
+    return (name is not None, name or "")
+
+
+def _row_key(e: LedgerEntry) -> Key:
+    return (cast(str, e.category), e.subcategory)
+
+
+def _spent_cells(data: Data, month: str, view: View) -> dict[Key, _Cell]:
+    cells: dict[Key, _Cell] = {}
+    for e, v in spent_rows(data.ledger, month, view):
+        cells[_row_key(e)] = cells.get(_row_key(e), _EMPTY) + _Cell(ZERO, -v, 1)
+    return cells
+
+
+def _merge(plan: dict[Key, Decimal], spent: dict[Key, _Cell]) -> dict[Key, _Cell]:
+    return {k: _Cell(plan.get(k, ZERO), spent.get(k, _EMPTY).spent, spent.get(k, _EMPTY).count) for k in plan | spent}
+
+
+def _by_category(cells: dict[Key, _Cell]) -> dict[str, dict[str | None, _Cell]]:
+    grouped: dict[str, dict[str | None, _Cell]] = {}
+    for (category, sub), cell in cells.items():
+        grouped.setdefault(category, {})[sub] = cell
+    return grouped
+
+
+def _plan_of(data: Data, s: MonthSummary, view: View) -> dict[Key, Decimal]:
+    return plan_cells(data.plan_lines, s.budget_month, view, s.cycle_start, data.fx_rates)
+
+
+def _cells(data: Data, s: MonthSummary, view: View) -> dict[Key, _Cell]:
+    return _merge(_plan_of(data, s, view), _spent_cells(data, s.budget_month, view))
+
+
+def _income(data: Data, month: str, view: View) -> tuple[Decimal, int]:
+    rows = income_rows(data.ledger, month, view)
+    return sum((v for _, v in rows), ZERO), len(rows)
+
+
+# ---------------------------------------------------------------- rows
+
+
+def _tx_row(data: Data, e: LedgerEntry) -> TxRow:
+    t = data.transactions[e.transaction_id]
+    return TxRow(
+        transaction_id=e.transaction_id, part=e.part, date=e.date, description=t.description,
+        account=data.account_names[e.account_id], category=e.category, subcategory=e.subcategory,
+        amount=e.amount, currency=e.currency, amount_uah=e.amount_uah,
+        mcc=None if t.mcc is None else str(t.mcc),
+    )
+
+
+def _row_order(e: LedgerEntry) -> tuple[int, str, int]:
+    return (-e.date.toordinal(), e.transaction_id, e.part)
+
+
+def _to_review(data: Data, month: str) -> tuple[TxRow, ...]:
+    rows = [e for e in data.ledger if e.budget_month == month and e.status == "unresolved"]
+    return tuple(_tx_row(data, e) for e in sorted(rows, key=_row_order))
+
+
+def meta(data: Data) -> Meta:
+    return Meta(
+        months=tuple(sorted((s.budget_month for s in data.summaries), reverse=True)),
+        open_month=_open_month(data),
+        categories=tuple(sorted(data.categories)),
+        category_colours=dict(data.category_colours),
+        to_review_count=sum(1 for e in data.ledger if e.status == "unresolved"),
+        today=data.today,
+    )
+
+
+# ---------------------------------------------------------------- This cycle
+
+
+def _headline(s: MonthSummary) -> Headline:
+    known = s.days_total is not None and s.days_left is not None
+    day = cast(int, s.days_total) - cast(int, s.days_left) if known else None
+    return Headline(month=s.budget_month, start=s.cycle_start, end=s.cycle_end, open=s.cycle_open, day=day,
+                    days_total=s.days_total, days_left=s.days_left)
+
+
+def _sub_line(sub: str | None, c: _Cell) -> SubLine:
+    return SubLine(sub, c.plan, c.spent, c.plan - c.spent, state(c.plan, c.spent), c.count)
+
+
+def _category_line(category: str, subs: dict[str | None, _Cell]) -> CategoryLine:
+    c = _total(subs.values())
+    lines = sorted((_sub_line(sub, cell) for sub, cell in subs.items()), key=lambda l: (-l.spent, *_name_key(l.subcategory)))
+    return CategoryLine(category, c.plan, c.spent, c.plan - c.spent, state(c.plan, c.spent), c.count, tuple(lines))
+
+
+def _category_lines(cells: dict[Key, _Cell]) -> tuple[CategoryLine, ...]:
+    lines = [_category_line(category, subs) for category, subs in _by_category(cells).items()]
+    return tuple(sorted(lines, key=lambda l: (-l.spent, l.category)))
+
+
+def _pie(lines: Iterable[CategoryLine]) -> tuple[PieSlice, ...]:
+    positive = [(c.category, c.spent) for c in lines if c.spent > 0]
+    total = sum((spent for _, spent in positive), ZERO)
+    rest = positive[_PIE_SLICES:]
+    slices = positive[:_PIE_SLICES] + ([("Other", sum((spent for _, spent in rest), ZERO))] if rest else [])
+    return tuple(PieSlice(label, spent, cast(int, percent(spent, total))) for label, spent in slices)
+
+
+def _coming_up(plan: dict[Key, Decimal], spent: dict[Key, _Cell]) -> tuple[ComingUp, ...]:
+    items = [
+        ComingUp(category, sub, amount, spent.get((category, sub), _EMPTY).spent,
+                 amount - spent.get((category, sub), _EMPTY).spent)
+        for (category, sub), amount in plan.items()
+    ]
+    ahead = sorted((c for c in items if c.left > 0), key=lambda c: (-c.left, c.category, _name_key(c.subcategory)))
+    return tuple(ahead[:_COMING_UP])
+
+
+def _stats(s: MonthSummary, plan: Decimal, plan_categories: int, spent: Decimal, income: tuple[Decimal, int]) -> Stats:
+    left = plan - spent
+    return Stats(income=income[0], income_count=income[1], plan=plan, plan_categories=plan_categories, spent=spent,
+                 spent_pct_of_plan=percent(spent, plan), left=left, per_day_left=per_day_left(left, s.days_left))
+
+
+def cycle_screen(data: Data, month: str, view: View) -> CycleScreen:
+    month = resolve_month(data, month)
+    s = _summary(data, month)
+    plan, spent = _plan_of(data, s, view), _spent_cells(data, month, view)
+    lines = _category_lines(_merge(plan, spent))
+    stats = _stats(s, sum(plan.values(), ZERO), len({category for category, _ in plan}),
+                   sum((c.spent for c in lines), ZERO), _income(data, month, view))
+    return CycleScreen(headline=_headline(s), stats=stats, categories=lines, pie=_pie(lines),
+                       coming_up=_coming_up(plan, spent), to_review=_to_review(data, month))
+
+
+# ---------------------------------------------------------------- Months
+
+
+def _overview_row(s: MonthSummary, cells: dict[Key, _Cell], income: Decimal) -> OverviewRow:
+    c = _total(cells.values())
+    return OverviewRow(month=s.budget_month, open=s.cycle_open, income=income, plan=c.plan, spent=c.spent,
+                       balance=income - c.spent, days_left=s.days_left)
+
+
+def _averages(rows: list[OverviewRow]) -> Averages:
+    n = Decimal(len(rows) or 1)
+    return Averages(
+        income=sum((r.income for r in rows), ZERO) / n, plan=sum((r.plan for r in rows), ZERO) / n,
+        spent=sum((r.spent for r in rows), ZERO) / n, balance=sum((r.balance for r in rows), ZERO) / n,
+        cycles_counted=len(rows),
+    )
+
+
+def _history(cells_by_month: dict[str, dict[Key, _Cell]]) -> History:
+    per = {m: {c: _total(subs.values()) for c, subs in _by_category(cells).items()} for m, cells in cells_by_month.items()}
+    months = tuple(sorted(per))
+    names = sorted({c for totals in per.values() for c in totals})
+    rows = tuple(
+        HistoryRow(name, tuple(HistoryCell(m, t.spent, t.plan, t.count) for m in months
+                               for t in (per[m].get(name, _EMPTY),)))
+        for name in names
+    )
+    return History(months=months, rows=rows)
+
+
+def months_screen(data: Data, view: View) -> MonthsScreen:
+    newest_first = sorted(data.summaries, key=lambda s: s.budget_month, reverse=True)
+    cells = {s.budget_month: _cells(data, s, view) for s in newest_first}
+    overview = tuple(_overview_row(s, cells[s.budget_month], _income(data, s.budget_month, view)[0]) for s in newest_first)
+    closed = [r for r in overview if not r.open][:_AVERAGE_CYCLES]
+    return MonthsScreen(averages=_averages(closed), overview=overview, history=_history(cells))
+
+
+# ---------------------------------------------------------------- Transactions
+
+
+def _wanted(data: Data, e: LedgerEntry, category: str | None, text: str | None) -> bool:
+    if category is not None and e.category != category:
+        return False
+    if text is None:
+        return True
+    t = data.transactions[e.transaction_id]
+    return text.lower() in f"{t.description} {t.comment}".lower()
+
+
+def _group(data: Data, key: Key | tuple[None, str | None], rows: list[tuple[LedgerEntry, Decimal]]) -> TxGroup:
+    ordered = sorted(rows, key=lambda r: _row_order(r[0]))
+    return TxGroup(category=key[0], subcategory=key[1], count=len(rows), total=-sum((v for e, v in rows if _counts_as_spent(e)), ZERO),
+                   rows=tuple(_tx_row(data, e) for e, _ in ordered))
+
+
+def transactions_screen(
+    data: Data, month: str, view: View, category: str | None, text: str | None
+) -> TransactionsScreen:
+    month = resolve_month(data, month)
+    kept = [e for e in data.ledger if e.budget_month == month and e.status == "kept" and _wanted(data, e, category, text)]
+    grouped: dict[tuple[str | None, str | None], list[tuple[LedgerEntry, Decimal]]] = {}
+    for e, v in _priced(kept, view):
+        grouped.setdefault((e.category, e.subcategory), []).append((e, v))
+    keys = sorted(grouped, key=lambda k: (_name_key(k[0]), _name_key(k[1])))
+    return TransactionsScreen(month=month, to_review=_to_review(data, month),
+                              groups=tuple(_group(data, k, grouped[k]) for k in keys))
+
+
+# ---------------------------------------------------------------- Plan ahead
+
+
+def _plan_months(data: Data) -> tuple[str, ...]:
+    months = sorted({line.budget_month for line in data.plan_lines})
+    opened = _open_month(data)
+    later = [m for m in months if opened is not None and m >= opened]
+    return tuple(later or months[-1:])
+
+
+def _unmoved_day(data: Data, month: str) -> date:
+    starts = {s.budget_month: s.cycle_start for s in data.summaries}
+    return starts.get(month) or date(int(month[:4]), int(month[5:7]), 1)
+
+
+def _rate_day(data: Data, month: str) -> date:
+    day = _unmoved_day(data, month)
+    if day <= data.today:
+        return day
+    return latest_official_day(data.today, data.fx_rates) or data.today
+
+
+def _plan_cells_of(keys: list[Key], months: tuple[str, ...], per_month: dict[str, dict[Key, Decimal]]) -> tuple[PlanCell, ...]:
+    return tuple(PlanCell(m, sum((per_month[m].get(k, ZERO) for k in keys), ZERO)) for m in months)
+
+
+def _plan_sub_cells(
+    data: Data, key: Key, months: tuple[str, ...], per_month: dict[str, dict[Key, Decimal]]
+) -> tuple[PlanCell, ...]:
+    """A subcategory's cells, each carrying the currency and native amount of its one stored line (see spec 6)."""
+    cells = []
+    for cell in _plan_cells_of([key], months, per_month):
+        lines = [
+            l for l in data.plan_lines
+            if l.budget_month == cell.month and (l.category, l.subcategory or None) == key
+        ]
+        if len(lines) == 1:
+            cell = replace(cell, currency=lines[0].currency, native=lines[0].amount)
+        elif not lines:
+            cell = replace(cell, currency="UAH")
+        cells.append(cell)
+    return tuple(cells)
+
+
+def _plan_rate(data: Data, view: View, months: tuple[str, ...]) -> PlanRate | None:
+    """The rate behind estimated months ahead: only in All, only when a shown month's day was moved and a USD line sits in one."""
+    if view != "ALL":
+        return None
+    moved = [m for m in months if _rate_day(data, m) != _unmoved_day(data, m)]
+    if not moved or not any(l.currency == "USD" and l.budget_month in months for l in data.plan_lines):
+        return None
+    day = _rate_day(data, moved[0])
+    found = official_rate_for(day, data.fx_rates)
+    return PlanRate(day, found[0]) if found else None
+
+
+def plan_screen(data: Data, view: View) -> PlanScreen:
+    months = _plan_months(data)
+    per_month = {m: plan_cells(data.plan_lines, m, view, _rate_day(data, m), data.fx_rates) for m in months}
+    keys = sorted({k for cells in per_month.values() for k in cells}, key=lambda k: (k[0], _name_key(k[1])))
+    categories = []
+    for category in sorted({k[0] for k in keys}):
+        own = [k for k in keys if k[0] == category]
+        subs = tuple(PlanSub(k[1], _plan_sub_cells(data, k, months, per_month)) for k in own)
+        categories.append(PlanCategory(category, _plan_cells_of(own, months, per_month), subs))
+    return PlanScreen(
+        months=months, categories=tuple(categories), total=_plan_cells_of(keys, months, per_month), rate=_plan_rate(data, view, months),
+        open_month=_open_month(data),
+    )
+
+
+# ---------------------------------------------------------------- Categories
+
+
+HIDE_SUBCATEGORY_AFTER_DAYS = 64
+
+
+def _in_use(data: Data) -> set[tuple[str, str | None]]:
+    cutoff = data.today - timedelta(days=HIDE_SUBCATEGORY_AFTER_DAYS)
+    keys: set[tuple[str, str | None]] = {
+        (e.category, e.subcategory)
+        for e in data.ledger
+        if e.status == "kept" and e.category is not None and e.date >= cutoff
+    }
+    keys |= {(c, s) for c, s, created in data.subcategories if created >= cutoff}
+    open_month = _open_month(data)
+    if open_month is not None:
+        keys |= {
+            (p.category, p.subcategory or None)
+            for p in data.plan_lines
+            if p.amount > 0 and p.budget_month >= open_month
+        }
+    return keys
+
+
+def known_subcategories(data: Data) -> dict[str, set[str | None]]:
+    """Every category with the subcategories it knows (kept rows, plan lines, created ones), before any 64-day filter."""
+    subs: dict[str, set[str | None]] = {c: set() for c in data.categories}
+    for e in data.ledger:
+        if e.status == "kept" and e.category is not None:
+            subs.setdefault(e.category, set()).add(e.subcategory)
+    for p in data.plan_lines:
+        subs.setdefault(p.category, set()).add(p.subcategory or None)
+    for c, s, _ in data.subcategories:
+        subs.setdefault(c, set()).add(s)
+    return subs
+
+
+def categories_screen(data: Data) -> CategoriesScreen:
+    subs = known_subcategories(data)
+    in_use = _in_use(data)
+    return CategoriesScreen(
+        categories=tuple(CatEntry(c, tuple(sorted((s for s in subs[c] if (c, s) in in_use), key=_name_key))) for c in sorted(subs))
+    )
