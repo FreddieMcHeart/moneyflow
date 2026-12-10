@@ -52,10 +52,13 @@ describe('To review panel MCC chip (MF-25/T3)', () => {
     expect(chip).toHaveTextContent('MCC none');
   });
 
-  it('light, mcc null: no "MCC none" text anywhere', () => {
+  it('light, mcc null: a grey <span class="muted small mcc-none">MCC none</span>, no .mcc-chip (MF-27/T1 row 13)', () => {
     setTheme('light');
-    renderPanel(null);
-    expect(screen.queryByText(/MCC none/)).toBeNull();
+    const { container } = renderPanel(null);
+    expect(container.querySelector('.mcc-chip')).toBeNull();
+    expect(container.querySelector('.review-row .mcc-none')?.outerHTML).toBe(
+      '<span class="muted small mcc-none">MCC none</span>',
+    );
   });
 
   it('light, mcc 5411: no .mcc-chip, the plain "MCC 5411" line stays', () => {
@@ -91,10 +94,10 @@ describe('MF-25/T5', () => {
     expect(t).not.toMatch(/\bof\b/);
   });
 
-  it('light: phone category row keeps "of" and has no " / "', () => {
+  it('light: phone category row shows " / " instead of "of" (MF-27/T1 row 15)', () => {
     setTheme('light');
     const t = mobileL2();
-    expect(t).toMatch(/\bof\b/);
-    expect(t).not.toMatch(/\s\/\s/);
+    expect(t).toMatch(/\s\/\s/);
+    expect(t).not.toMatch(/\bof\b/);
   });
 });

@@ -92,7 +92,7 @@ const LIGHT: [string, string][] = [
   ['--btn-token-ink', '#ffffff'],
   ['--cat-input-bg', '#ffffff'],
   ['--cat-token-border', '#e5e0d4'],
-  ['--chip-bg', '#ffffff'],
+  ['--chip-bg', '#f1f0ec'],
   ['--ctl-ink-muted', '#777777'],
   ['--error-ink', '#c94a4d'],
   ['--field-bg', '#fffdfa'],

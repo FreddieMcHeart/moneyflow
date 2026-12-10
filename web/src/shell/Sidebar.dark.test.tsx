@@ -35,10 +35,10 @@ describe('Sidebar dark markup (MF-25/T3)', () => {
     expect(container.querySelector('.logo')?.textContent?.trim()).toBe('MF');
   });
 
-  it('light: the .logo text is "m"', () => {
+  it('light: the .logo text is "MF" (MF-27/T1 row 2)', () => {
     setTheme('light');
     const { container } = renderIt();
-    expect(container.querySelector('.logo')?.textContent?.trim()).toBe('m');
+    expect(container.querySelector('.logo')?.textContent?.trim()).toBe('MF');
   });
 
   it('dark: the Plan link icon is "window" and the Categories link icon is "tag"', () => {
@@ -48,12 +48,10 @@ describe('Sidebar dark markup (MF-25/T3)', () => {
     expect(iconOf('Categories')).toBe('tag');
   });
 
-  it('light: neither data-icon value is present', () => {
+  it('light: the Plan link icon is "window" and the Categories link icon is "tag" (MF-27/T1 row 4)', () => {
     setTheme('light');
     renderIt();
-    expect(iconOf('Plan')).not.toBe('window');
-    expect(iconOf('Categories')).not.toBe('tag');
-    expect(document.querySelector('[data-icon="window"]')).toBeNull();
-    expect(document.querySelector('[data-icon="tag"]')).toBeNull();
+    expect(iconOf('Plan')).toBe('window');
+    expect(iconOf('Categories')).toBe('tag');
   });
 });

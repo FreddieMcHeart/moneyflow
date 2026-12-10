@@ -139,7 +139,9 @@ describe('This cycle edge cases', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'November cycle' })).toBeInTheDocument();
   });
 
-  it('handles an open-ended cycle with no day, and a review row with no MCC', () => {
+  it('handles an open-ended cycle with no day, and a review row with no MCC (light shows a grey "MCC none", MF-27/T1 row 13)', () => {
+    document.documentElement.dataset.theme = 'light';
+    try {
     const row = { ...(UAH.to_review[0] as CycleScreen['to_review'][number]), mcc: null };
     const data = {
       ...UAH,
@@ -152,6 +154,9 @@ describe('This cycle edge cases', () => {
       </MemoryRouter></QueryClientProvider>,
     );
     expect(screen.getByText('from 10 Nov')).toBeInTheDocument();
-    expect(screen.queryByText(/MCC/)).toBeNull();
+    expect(screen.getByText('MCC none')).toHaveClass('muted', 'small', 'mcc-none');
+    } finally {
+      delete document.documentElement.dataset.theme;
+    }
   });
 });
