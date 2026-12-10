@@ -24,6 +24,7 @@
   --t-sky: #f4f7fb;    --t-sky-b: #e6e6e1;
   --t-salmon: #fdf5f2; --t-salmon-b: #e6e6e1;
   --t-butter: #fcf9eb; --t-butter-b: #e6e6e1;
+  --t-plan: #fbf8f1;
 
   /* status: the only colour that carries meaning */
   --over: #b4441f;  --over-bg: #fde6dd;
@@ -147,6 +148,7 @@
   --t-sky: #1b1919;
   --t-salmon: #1b1919;
   --t-butter: #1b1919;
+  --t-plan: var(--t-butter);
   --t-sky-b: #ffffff12;
   --t-salmon-b: #ffffff12;
   --t-butter-b: #ffffff12;
