@@ -97,12 +97,12 @@ describe('MF-27/T1 light tokens (plan T1 value table)', () => {
     expect(lightTok.get('--f-num')).toBe('var(--f-ui)');
   });
 
-  it('row 9: --toggle-track is #f6f6f3 in light', () => {
-    expect(lightTok.get('--toggle-track')).toBe('#f6f6f3');
+  it('row 9: --toggle-track is #f0eef0 in light (MF-29/T3)', () => {
+    expect(lightTok.get('--toggle-track')).toBe('#f0eef0');
   });
 
-  it('row 9: --toggle-track has a dark declaration equal to what dark renders today (#1b1919)', () => {
-    expect(darkTok.get('--toggle-track')).toBe('#1b1919');
+  it('row 9: --toggle-track dark is #252329 (MF-29/T3)', () => {
+    expect(darkTok.get('--toggle-track')).toBe('#252329');
   });
 
   it('row 9: the .toggle track background uses var(--toggle-track)', () => {
@@ -110,35 +110,35 @@ describe('MF-27/T1 light tokens (plan T1 value table)', () => {
   });
 
   it.each([
-    ['--t-sky', '#f4f7fb'],
-    ['--t-salmon', '#fdf5f2'],
-    ['--t-butter', '#fcf9eb'],
-    ['--t-sky-b', '#e6e6e1'],
-    ['--t-salmon-b', '#e6e6e1'],
-    ['--t-butter-b', '#e6e6e1'],
+    ['--t-sky', 'var(--bg)'],
+    ['--t-salmon', 'var(--bg)'],
+    ['--t-butter', '#fff5df'],
+    ['--t-sky-b', 'var(--line)'],
+    ['--t-salmon-b', 'var(--line)'],
+    ['--t-butter-b', '#f3e2bc'],
   ])('row 14: light %s is %s', (name, literal) => {
     expect(lightTok.get(name)).toBe(literal);
   });
 });
 
 describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () => {
-  it('row 3: the active nav link has font-weight 600 in light', () => {
-    expect(last(pick({ lightOnly: true, has: /\.nav-link\.active$/ }), 'font-weight')).toBe('600');
+  it('row 3: the active nav link has font-weight 500 in light, from the base rule (MF-29/T3)', () => {
+    expect(last(pick({ has: /\.nav-link\.active$/, phone: false }), 'font-weight')).toBe('500');
   });
 
-  it('row 2: the logo mark is 12px in light', () => {
-    expect(last(pick({ end: '.logo' }), 'font-size')).toBe('12px');
+  it('row 2: the logo mark is 10px in light (MF-29/T3)', () => {
+    expect(last(pick({ end: '.logo' }), 'font-size')).toBe('10px');
   });
 
-  it('row 7: the headline is 34px / 600 / -0.025em in light on desktop', () => {
-    const r = pick({ lightOnly: true, end: '.headline h1', phone: false });
-    expect(last(r, 'font-size')).toBe('34px');
-    expect(last(r, 'font-weight')).toBe('600');
-    expect(last(r, 'letter-spacing')).toBe('-0.025em');
+  it('row 7: the headline is clamp(24px, 2.15vw, 34px) / 500 / -0.03em from the base rule (MF-29/T3)', () => {
+    const r = pick({ end: '.headline h1', phone: false });
+    expect(last(r, 'font-size')).toBe('clamp(24px, 2.15vw, 34px)');
+    expect(last(r, 'font-weight')).toBe('500');
+    expect(last(r, 'letter-spacing')).toBe('-0.03em');
   });
 
-  it('row 7: the headline is 28px under 640px in light', () => {
-    expect(last(pick({ lightOnly: true, end: '.headline h1', phone: true }), 'font-size')).toBe('28px');
+  it('row 7: the headline has no font-size override under 640px (the clamp covers it; MF-29/T3)', () => {
+    expect(last(pick({ end: '.headline h1', phone: true }), 'font-size')).toBeUndefined();
   });
 
   it('row 8: the This cycle stat value is 700 weight, -0.02em, 28px in light', () => {
@@ -162,12 +162,13 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(last(pick({ lightOnly: true, has: /\.scard$/, phone: true }), 'min-height')).toBe('118px');
   });
 
-  it('row 5: the sidebar count badge .cnt has no border in light', () => {
-    expect(last(pick({ end: '.cnt' }), 'border', 'border-color') ?? '').toMatch(/transparent|none|^0/);
+  it('row 5: the sidebar count badge .cnt has a transparent border from its base rule (MF-29/T3)', () => {
+    expect(last(RULES.filter((r) => r.selector === '.cnt' && r.media === null), 'border', 'border-color') ?? '').toMatch(/transparent/);
   });
 
-  it('row 11: the status chip .cchip has no outline in light', () => {
-    expect(last(pick({ end: '.cchip' }), 'border', 'border-color') ?? '').toMatch(/transparent|none|^0/);
+  it('row 11: the status chip .cchip has a transparent border from its base rule, and .cchip-none keeps var(--line) there (MF-29/T3)', () => {
+    expect(last(RULES.filter((r) => r.selector === '.cchip' && r.media === null), 'border', 'border-color') ?? '').toMatch(/transparent/);
+    expect(last(RULES.filter((r) => r.selector === '.cchip-none' && r.media === null), 'border', 'border-color') ?? '').toContain('var(--line)');
   });
 
   it('row 10: a category row (.row.cat-stripe) has a 4px left border in var(--cat) in light', () => {
@@ -189,17 +190,20 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
   });
 
   // Superseded by the operator's axe ruling 2026-12-10 (B, through Juice gen_XFFbPMmG8oys2TBuccSBO8UE): was var(--ink-3)
-  it('row 13: .mcc-none uses --ink-quiet (#71716a, AA on the butter tint) in light', () => {
+  // MF-29/T3: --ink-3 itself is now the AA value and --ink-quiet is an alias of it in both blocks
+  it('row 13: .mcc-none uses --ink-quiet, which is var(--ink-3) (#6a666e light, #9c98a1 dark) (MF-29/T3)', () => {
     const r = pick({ has: /\.mcc-none$/ });
     expect(last(r, 'color')).toBe('var(--ink-quiet)');
-    expect(lightTok.get('--ink-quiet')).toBe('#71716a');
-    expect(darkTok.has('--ink-quiet')).toBe(true);
+    expect(lightTok.get('--ink-quiet')).toBe('var(--ink-3)');
+    expect(darkTok.get('--ink-quiet')).toBe('var(--ink-3)');
+    expect(lightTok.get('--ink-3')).toBe('#6a666e');
+    expect(darkTok.get('--ink-3')).toBe('#9c98a1');
   });
 
-  it('row 2: the logo mark sits on --logo-mark (#b94a2c, white text at AA) in light', () => {
+  it('row 2: the logo mark sits on --logo-mark, which is var(--fill-strong) in both blocks (MF-29/T3)', () => {
     expect(last(pick({ end: '.logo' }), 'background')).toBe('var(--logo-mark)');
-    expect(lightTok.get('--logo-mark')).toBe('#b94a2c');
-    expect(darkTok.has('--logo-mark')).toBe(true);
+    expect(lightTok.get('--logo-mark')).toBe('var(--fill-strong)');
+    expect(darkTok.get('--logo-mark')).toBe('var(--fill-strong)');
   });
 
   it('row 15: the phone category row is one flex line with a 4px stripe in light', () => {

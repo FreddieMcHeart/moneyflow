@@ -32,13 +32,42 @@ describe('ThemeToggle', () => {
     expect(b).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it("App's Shell renders exactly one theme toggle (rendered App, as App.test.tsx does)", () => {
+  it("App's Shell renders two theme toggles, one per container: .sidebar .brand and header.topbar (MF-29/T3)", () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <App />
       </MemoryRouter>,
     );
-    expect(screen.getAllByTestId('theme-toggle')).toHaveLength(1);
+    expect(screen.getAllByTestId('theme-toggle')).toHaveLength(2);
+    expect(document.querySelectorAll('.sidebar .brand [data-testid="theme-toggle"]')).toHaveLength(1);
+    expect(document.querySelectorAll('header.topbar [data-testid="theme-toggle"]')).toHaveLength(1);
+  });
+
+  it('above 639px the toggle sits in the sidebar brand row, after the brand name (MF-29/T3)', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>,
+    );
+    const brand = document.querySelector('.sidebar .brand');
+    expect(brand, 'no .sidebar .brand').not.toBeNull();
+    const toggle = brand!.querySelector('[data-testid="theme-toggle"]');
+    expect(toggle, 'no toggle inside .sidebar .brand').not.toBeNull();
+    expect(brand!.textContent).toContain('MoneyFlow');
+    expect(brand!.lastElementChild).toBe(toggle);
+    expect(brand!.querySelector('.logo')).not.toBeNull();
+  });
+
+  it('the sidebar toggle flips the theme like the top bar one (MF-29/T3)', async () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>,
+    );
+    const toggle = document.querySelector('.sidebar .brand [data-testid="theme-toggle"]') as HTMLElement | null;
+    expect(toggle, 'no toggle inside .sidebar .brand').not.toBeNull();
+    await userEvent.click(toggle!);
+    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
   it('the theme toggle sits in the top bar, first in main, with the brand', () => {
@@ -47,9 +76,9 @@ describe('ThemeToggle', () => {
         <App />
       </MemoryRouter>,
     );
-    const toggles = screen.getAllByTestId('theme-toggle');
-    expect(toggles).toHaveLength(1);
-    const header = toggles[0].closest('header.topbar');
+    const phoneToggle = document.querySelector('header.topbar [data-testid="theme-toggle"]');
+    expect(phoneToggle).not.toBeNull();
+    const header = phoneToggle!.closest('header.topbar');
     expect(header).not.toBeNull();
     const main = header!.parentElement;
     expect(main).toBe(document.querySelector('main.main'));

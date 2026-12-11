@@ -74,7 +74,7 @@ describe('MF-25/T1 token rule (spec section 6)', () => {
 // One entry per token of token-map.md tables 1 and 2: name -> exact light literal.
 const LIGHT: [string, string][] = [
   ['--border-card-soft', '#dddddd'],
-  ['--border-control', '#dddddd'],
+  ['--border-control', '#e5e2e7'],
   ['--border-control-hover', '#c8c1b4'],
   ['--btn-bg', '#ffffff'],
   ['--btn-disabled-ink', '#888888'],
@@ -92,7 +92,7 @@ const LIGHT: [string, string][] = [
   ['--btn-token-ink', '#ffffff'],
   ['--cat-input-bg', '#ffffff'],
   ['--cat-token-border', '#e5e0d4'],
-  ['--chip-bg', '#f1f0ec'],
+  ['--chip-bg', '#f0eef0'],
   ['--ctl-ink-muted', '#777777'],
   ['--error-ink', '#c94a4d'],
   ['--field-bg', '#fffdfa'],
@@ -102,13 +102,13 @@ const LIGHT: [string, string][] = [
   ['--icon-btn-danger-hover-bg', 'rgba(217, 67, 54, 0.1)'],
   ['--icon-btn-hover-bg', 'rgba(0, 0, 0, 0.05)'],
   ['--kept-dot', '#67c48a'],
-  ['--nav-active-bg', '#efefec'],
+  ['--nav-active-bg', 'var(--fill-strong)'],
   ['--note-ink', '#888888'],
   ['--on-fill-strong', '#ffffff'],
   ['--placeholder-ink', '#888888'],
   ['--placeholder-ink-amount', '#aaaaaa'],
   ['--popover-bg', '#ffffff'],
-  ['--row-border', 'rgba(0, 0, 0, 0.05)'],
+  ['--row-border', '#eceaed'],
   ['--row-editing', '#ffffff'],
   ['--row-editing-border', '#dddddd'],
   ['--scope-bg', '#faf8f8'],
@@ -118,7 +118,7 @@ const LIGHT: [string, string][] = [
   ['--shadow-color-dot-ring', 'rgba(0, 0, 0, 0.05)'],
   ['--shadow-popover', 'rgba(0, 0, 0, 0.12)'],
   ['--stat-ink-soft', 'rgba(24, 24, 27, 0.72)'],
-  ['--track-bg', 'rgba(0, 0, 0, 0.06)'],
+  ['--track-bg', '#e9e7ea'],
   ['--bg', '#ffffff'],
 ];
 
@@ -196,8 +196,9 @@ describe('MF-25/T2 dark token parity', () => {
 // MF-25/T2 review fix: the switch scrolls with the page (a fixed one covers content at 640-1280 once scrolled).
 describe('MF-25/T2 review fixes in app.css', () => {
   const flat = norm(stripComments(appCss));
-  it('the theme toggle is position: absolute, not fixed', () => {
-    expect(flat).toMatch(/\.theme-toggle \{[^}]*position: absolute/);
+  it('the theme toggle is in the flow (MF-29/T3): neither position: absolute nor fixed in its base rule', () => {
+    expect(flat).toMatch(/\.theme-toggle \{/);
+    expect(flat).not.toMatch(/\.theme-toggle \{[^}]*position: absolute/);
     expect(flat).not.toMatch(/\.theme-toggle \{[^}]*position: fixed/);
   });
 });
@@ -205,15 +206,18 @@ describe('MF-25/T2 review fixes in app.css', () => {
 // MF-25/T2: the count text is span.cnt inside .k, and .cnt sets its own colour (#999999 on the active link is 1.10:1),
 // so the readable-count rule must target .cnt (measured on the rendered page, not only on the rule text).
 describe('MF-25/T2 active count colour lands on .cnt', () => {
-  it('dark gives span.cnt on the active nav link the active ink', () => {
-    expect(norm(stripComments(appCss))).toMatch(/\[data-theme="dark"\] \.nav-link\.active \.cnt \{[^}]*color: var\(--nav-active-ink\)/);
+  it('the base rule gives span.cnt on the active nav link var(--on-fill-strong), with no dark copy (MF-29/T3)', () => {
+    const flat = norm(stripComments(appCss));
+    expect(flat).toMatch(/(?:^|\} )\.nav-link\.active \.cnt \{[^}]*color: var\(--on-fill-strong\)/);
+    expect(flat).not.toMatch(/\[data-theme="dark"\] \.nav-link\.active \.cnt/);
   });
 });
 
-describe('MF-25/T5 dark panel link', () => {
-  it('[data-theme="dark"] .panel-link colours with var(--fill-strong)', () => {
-    const body = ruleBody(stripComments(appCss), '[data-theme="dark"] .panel-link');
-    expect(body).toBeDefined();
-    expect(body).toMatch(/color:\s*var\(--fill-strong\)/);
+describe('MF-25/T5 panel link (MF-29/T3: base rule, accent-ink as text)', () => {
+  it('.panel-link colours with var(--accent-ink) in its base rule and has no dark copy', () => {
+    const body = ruleBody(stripComments(appCss), '.panel-link');
+    expect(body, 'no base .panel-link rule').toBeDefined();
+    expect(body).toMatch(/color:\s*var\(--accent-ink\)/);
+    expect(ruleBody(stripComments(appCss), '[data-theme="dark"] .panel-link')).toBeUndefined();
   });
 });
