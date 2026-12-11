@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { NavIcon, type NavIconName } from './icons';
+import { ThemeToggle } from './ThemeToggle';
 import { navClass, useCurrencyQuery } from './nav';
 
 const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
@@ -21,6 +22,7 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
           MF
         </span>
         MoneyFlow
+        <ThemeToggle />
       </div>
       <nav aria-label="Main" className="nav-list">
         {ITEMS.map((i) => (

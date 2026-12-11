@@ -60,22 +60,7 @@ function parseRules(css: string): Rule[] {
 
 const RULES = parseRules(appCss);
 const PHONE = /max-width:\s*(?:639(?:\.98)?|640)px/;
-const DARK = 'data-theme="dark"';
-const LIGHT = 'data-theme="light"';
 
-type Q = { end?: string; has?: RegExp; lightOnly?: boolean; phone?: boolean };
-// Rules that apply in light: no dark prefix; lightOnly: the selector names [data-theme="light"].
-function pick(q: Q): Rule[] {
-  return RULES.filter((r) => {
-    if (r.selector.includes(DARK)) return false;
-    if (q.lightOnly && !r.selector.includes(LIGHT)) return false;
-    if (q.phone === true && !(r.media !== null && PHONE.test(r.media))) return false;
-    if (q.phone === false && r.media !== null) return false;
-    if (q.end !== undefined && !r.selector.endsWith(q.end)) return false;
-    if (q.has !== undefined && !q.has.test(r.selector)) return false;
-    return true;
-  });
-}
 // The last declaration of prop among the picked rules, in file order (the cascade winner for equal specificity).
 function last(rules: Rule[], ...props: string[]): string | undefined {
   let v: string | undefined;
@@ -258,9 +243,9 @@ describe('MF-29/T3 shell CSS from the base rules', () => {
     expect(last(r, 'background')).toBe('var(--nav-active-bg)');
     expect(last(r, 'color')).toBe('var(--nav-active-ink)');
   });
-  it('.nav-link.active .cnt: white at .22 alpha on a var(--on-fill-strong) number', () => {
+  it('.nav-link.active .cnt: var(--nav-count-active-bg) behind a var(--on-fill-strong) number', () => {
     const r = exact('.nav-link.active .cnt');
-    expect(val(r, 'background', 'background-color')).toBe(canon('rgb(255 255 255 / .22)'));
+    expect(val(r, 'background', 'background-color')).toBe(canon('var(--nav-count-active-bg)'));
     expect(last(r, 'color')).toBe('var(--on-fill-strong)');
   });
   it('.nav-link:hover:not(.active) uses var(--nav-hover-bg)', () => {

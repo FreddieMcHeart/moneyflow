@@ -103,7 +103,7 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
   });
   it('.plan-editor .btn-primary is the Save look and comes after the .plan-editor .btn rule', () => {
     expectDecls('.plan-editor .btn-primary', [
-      ['padding', '0 9px'], ['border', '1px solid var(--btn-save-border)'], ['background', 'var(--btn-save-bg)'], ['color', 'var(--ink)'],
+      ['padding', '0 9px'], ['border', '1px solid var(--btn-save-border)'], ['background', 'var(--btn-save-bg)'], ['color', 'var(--on-fill-strong)'],
       ['font-weight', '500'], ['transition', 'background 150ms ease, transform 100ms ease, opacity 150ms ease'],
     ]);
     expectAfter(ruleIndex('.plan-editor .btn-primary'), ruleIndex('.plan-editor .btn'), '.plan-editor .btn-primary after .plan-editor .btn');
