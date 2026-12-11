@@ -133,13 +133,13 @@ const COLOUR_DATA: CycleScreen = {
 };
 
 describe('Variant B colours on This cycle (MF-15/T3)', () => {
-  it('category row carries cat-stripe with the category colour, Kids the fallback', () => {
+  it('category group (li.cat-group) carries --cat with the category colour, Kids the fallback (MF-29/T4 D7)', () => {
     renderWithMeta(<CategoriesPanel data={COLOUR_DATA} view="UAH" />);
-    const food = screen.getByText('Food').closest('li');
-    const kids = screen.getByText('Kids').closest('li');
-    expect(food?.classList.contains('cat-stripe')).toBe(true);
+    const food = screen.getByText('Food').closest('.cat-group');
+    const kids = screen.getByText('Kids').closest('.cat-group');
+    expect(food?.tagName).toBe('LI');
     expect(catOf(food)).toBe('#e8a87c');
-    expect(kids?.classList.contains('cat-stripe')).toBe(true);
+    expect(kids?.tagName).toBe('LI');
     expect(catOf(kids)).toBe(NONE);
   });
 

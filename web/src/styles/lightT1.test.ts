@@ -141,25 +141,26 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(last(pick({ end: '.headline h1', phone: true }), 'font-size')).toBeUndefined();
   });
 
-  it('row 8: the This cycle stat value is 700 weight, -0.02em, 28px in light', () => {
-    const r = pick({ lightOnly: true, has: /\.scard-big$/, phone: false });
-    expect(last(r, 'font-weight')).toBe('700');
-    expect(last(r, 'letter-spacing')).toBe('-0.02em');
-    expect(last(r, 'font-size') ?? '').toContain('28px');
+  it('row 8: the This cycle stat value is 500 weight, -0.03em, up to 25px in light (MF-29/T4 D1, V10)', () => {
+    const r = pick({ has: /\.scard-big$/, phone: false });
+    expect(last(r, 'font-weight')).toBe('500');
+    expect(last(r, 'letter-spacing')).toBe('-0.03em');
+    expect(last(r, 'font-size') ?? '').toContain('25px');
   });
 
-  it('row 8: the This cycle stat value is 22px under 640px in light', () => {
-    expect(last(pick({ lightOnly: true, has: /\.scard-big$/, phone: true }), 'font-size') ?? '').toContain('22px');
+  it('row 8: the This cycle stat value is 24px under 640px, with no light override (MF-29/T4 D1)', () => {
+    expect(last(pick({ has: /\.scard-big$/, phone: true }), 'font-size') ?? '').toBe('24px');
   });
 
-  it('row 8: the stat card is min-height 138px with padding 18px 20px in light', () => {
-    const r = pick({ lightOnly: true, has: /\.scard$/, phone: false });
-    expect(last(r, 'min-height')).toBe('138px');
-    expect(last(r, 'padding')).toBe('18px 20px');
+  it('row 8: the stat card is min-height 126px with padding 15px 15px 16px in light (MF-29/T4 D1)', () => {
+    const r = pick({ has: /\.scard$/, phone: false });
+    expect(last(r, 'min-height')).toBe('126px');
+    expect(last(r, 'padding')).toBe('15px 15px 16px');
   });
 
-  it('row 8: the stat card is min-height 118px under 640px in light', () => {
-    expect(last(pick({ lightOnly: true, has: /\.scard$/, phone: true }), 'min-height')).toBe('118px');
+  it('row 8: the stat card is min-height 118px and radius var(--r-card) under 640px (MF-29/T4 D1)', () => {
+    expect(last(pick({ has: /\.scard$/, phone: true }), 'min-height')).toBe('118px');
+    expect(last(pick({ has: /\.scard$/, phone: true }), 'border-radius')).toBe('var(--r-card)');
   });
 
   it('row 5: the sidebar count badge .cnt has a transparent border from its base rule (MF-29/T3)', () => {
@@ -171,9 +172,9 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(last(RULES.filter((r) => r.selector === '.cchip-none' && r.media === null), 'border', 'border-color') ?? '').toContain('var(--line)');
   });
 
-  it('row 10: a category row (.row.cat-stripe) has a 4px left border in var(--cat) in light', () => {
-    const v = last(pick({ has: /\.row\.cat-stripe/, phone: false }), 'border-left');
-    expect(v ?? '').toBe('4px solid var(--cat)');
+  it('row 10: a category group (.cat-group) has a 3px left border in var(--cat) in light (MF-29/T4 D7)', () => {
+    const v = last(pick({ has: /\.cat-group$/, phone: false }), 'border-left');
+    expect(v ?? '').toBe('3px solid var(--cat)');
   });
 
   it('row 12: the donut track and slice stroke-width is 5.6 in light', () => {
@@ -185,15 +186,11 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(last(pick({ end: '.swatch' }), 'border-radius')).toBe('50%');
   });
 
-  it('row 13: .mcc-none is hidden under 640px', () => {
-    expect(last(pick({ has: /\.mcc-none$/, phone: true }), 'display')).toBe('none');
-  });
-
   // Superseded by the operator's axe ruling 2026-12-10 (B, through Juice gen_XFFbPMmG8oys2TBuccSBO8UE): was var(--ink-3)
   // MF-29/T3: --ink-3 itself is now the AA value and --ink-quiet is an alias of it in both blocks
-  it('row 13: .mcc-none uses --ink-quiet, which is var(--ink-3) (#6a666e light, #9c98a1 dark) (MF-29/T3)', () => {
-    const r = pick({ has: /\.mcc-none$/ });
-    expect(last(r, 'color')).toBe('var(--ink-quiet)');
+  it('row 13: the .mcc-chip text is var(--ink-3) (#6a666e light, #9c98a1 dark), --ink-quiet an alias (MF-29/T3, T4 D6)', () => {
+    const r = pick({ has: /\.mcc-chip$/ });
+    expect(last(r, 'color')).toBe('var(--ink-3)');
     expect(lightTok.get('--ink-quiet')).toBe('var(--ink-3)');
     expect(darkTok.get('--ink-quiet')).toBe('var(--ink-3)');
     expect(lightTok.get('--ink-3')).toBe('#6a666e');
@@ -206,10 +203,10 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(darkTok.get('--logo-mark')).toBe('var(--fill-strong)');
   });
 
-  it('row 15: the phone category row is one flex line with a 4px stripe in light', () => {
+  it('row 15: the phone category row is one flex line with a 3px stripe in light (MF-29/T4 D7)', () => {
     const r = pick({ has: /\.row\.cat-stripe:not\(\.cat\)$/, phone: true });
     expect(last(r, 'display')).toBe('flex');
-    expect(last(r, 'border-left') ?? '').toBe('4px solid var(--cat)');
+    expect(last(r, 'border-left') ?? '').toBe('3px solid var(--cat)');
   });
 
   it('row 15: the phone category row name, amounts and chip are ordered on one line in light', () => {
