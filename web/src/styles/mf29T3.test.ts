@@ -88,7 +88,7 @@ const TOKENS: [string, string, string][] = [
   ['--fill-strong', '#ad6228', '#ad6228'],
   ['--fill-strong-hover', '#96541f', '#96541f'],
   ['--on-fill-strong', '#ffffff', '#ffffff'],
-  ['--accent-ink', '#ad6228', '#d98b4a'],
+  ['--accent-ink', '#96541f', '#d98b4a'],
   ['--nav-active-bg', 'var(--fill-strong)', 'var(--fill-strong)'],
   ['--nav-active-ink', 'var(--on-fill-strong)', 'var(--on-fill-strong)'],
   ['--nav-hover-bg', '#f0eef0', '#222026'],
