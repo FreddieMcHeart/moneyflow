@@ -60,7 +60,7 @@ export function CycleHeadline({ data, aside }: HeadlineProps) {
 
 type StatProps = Props & { mobile?: boolean };
 
-function StatCard(props: { cls: string; icon: CardIconName; label: string; value: string; children?: ReactNode }) {
+export function StatCard(props: { cls: string; icon: CardIconName; label: string; value: string; children?: ReactNode }) {
   return (
     <section className={'scard ' + props.cls}>
       <div className="scard-top">

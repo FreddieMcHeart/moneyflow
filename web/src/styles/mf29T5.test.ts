@@ -59,7 +59,6 @@ function parseRules(css: string): Rule[] {
 }
 
 const RULES = parseRules(appCss);
-const PHONE = /max-width:\s*(?:639(?:\.98)?|640)px/;
 
 // The last declaration of prop among the picked rules, in file order (the cascade winner for equal specificity).
 function last(rules: Rule[], ...props: string[]): string | undefined {
@@ -78,8 +77,6 @@ const lightTok = rootDecls(':root');
 const darkTok = rootDecls(':root[data-theme="dark"]');
 
 const canon = (s: string | undefined): string | undefined => s?.toLowerCase().replace(/\s+/g, '').replace(/(^|[^0-9])0\./g, '$1.');
-const exact = (sel: string, media: 'none' | 'phone' = 'none'): Rule[] =>
-  RULES.filter((r) => r.selector === sel && (media === 'none' ? r.media === null : r.media !== null && PHONE.test(r.media)));
 const themed = (re: RegExp): string[] => RULES.filter((r) => /data-theme=/.test(r.selector) && re.test(r.selector)).map((r) => r.selector);
 
 
