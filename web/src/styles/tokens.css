@@ -2,49 +2,49 @@
    Use only these variables in screens. */
 :root {
   /* ink */
-  --ink: #18181b;
-  --ink-2: #5f5f66;
-  --ink-3: #8a8a91;
-  --ink-quiet: #71716a; /* MF-27 axe ruling: secondary text at AA */
+  --ink: #171519;
+  --ink-2: #5d5b5e;
+  --ink-3: #6a666e;
+  --ink-quiet: var(--ink-3); /* MF-27 axe ruling: secondary text at AA */
   --th-ink: #71716a; /* MF-27/T2: table header ink */
-  --review-border: #e07a5f47; /* MF-27/T2: Transactions To review border */
-  --logo-mark: #b94a2c; /* MF-27 axe ruling: white MF at AA */
-  --line: #ececea;
+  --review-border: #f3e2bc; /* MF-27/T2: Transactions To review border */
+  --logo-mark: var(--fill-strong); /* MF-27 axe ruling: white MF at AA */
+  --line: #eceaed;
   --bg: #ffffff;
-  --bg-side: #fafaf8;
-  --row: rgba(255,255,255,.72);
+  --bg-side: #fdfcfd;
+  --row: #ffffff;
 
   /* stat card pairs: fill / border */
-  --salmon: #f7b6a3;  --salmon-b: #e9927d;
-  --butter: #f6e08e;  --butter-b: #e3c763;
-  --rose:   #f3cde1;  --rose-b:   #e2a7c6;
-  --sky:    #b5d4f2;  --sky-b:    #8db8e6;
+  --salmon: #f7c3aa;  --salmon-b: #f7c3aa;
+  --butter: #f7e082;  --butter-b: #f7e082;
+  --rose:   #f7bce4;  --rose-b:   #f7bce4;
+  --sky:    #a4cdfb;  --sky-b:    #a4cdfb;
 
   /* panel tints: fill / border */
-  --t-sky: #f4f7fb;    --t-sky-b: #e6e6e1;
-  --t-salmon: #fdf5f2; --t-salmon-b: #e6e6e1;
-  --t-butter: #fcf9eb; --t-butter-b: #e6e6e1;
+  --t-sky: var(--bg);    --t-sky-b: var(--line);
+  --t-salmon: var(--bg); --t-salmon-b: var(--line);
+  --t-butter: #fff5df; --t-butter-b: #f3e2bc;
   --t-plan: #fbf8f1;
 
   /* status: the only colour that carries meaning */
   --over: #b4441f;  --over-bg: #fde6dd;
-  --ok:   #3c6a4c;  --ok-bg:   #e3efe6;
+  --ok:   #1f6b36;  --ok-bg:   #e3f4e6;
 
   /* category colour fallback: no colour in the meta, or the donut's Other slice */
   --cat-none: #bdbdbd;
 
   /* type */
-  --f-ui: "DM Sans", -apple-system, system-ui, sans-serif;
+  --f-ui: "Inter", -apple-system, system-ui, sans-serif;
   --f-num: var(--f-ui);
-  --fs-h1: 56px; --fs-h2: 19px; --fs-body: 15px; --fs-small: 13px; --fs-eyebrow: 12px; --fs-stat: 44px;
+  --fs-h2: 19px; --fs-body: 15px; --fs-small: 13px; --fs-eyebrow: 12px; --fs-stat: 44px;
 
   /* shape and space (4px grid) */
-  --r-card: 24px; --r-row: 14px; --r-pill: 999px;
+  --r-card: 14px; --r-row: 9px; --r-pill: 999px;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s8: 48px;
 
   /* MF-25 colour tokens: light values, taken from the literals that were in app.css */
   /* buttons */
-  --border-control: #dddddd;
+  --border-control: #e5e2e7;
   --border-control-hover: #c8c1b4;
   --btn-bg: #ffffff;
   --btn-disabled-ink: #888888;
@@ -76,13 +76,13 @@
   --scope-bg: #faf8f8;
   --scope-border: #eeeeee;
   /* rows */
-  --chip-bg: #f1f0ec;
-  --nav-active-bg: #efefec;
-  --row-border: rgba(0, 0, 0, 0.05);
+  --chip-bg: #f0eef0;
+  --nav-active-bg: var(--fill-strong);
+  --row-border: #eceaed;
   --row-editing: #ffffff;
   --row-editing-border: #dddddd;
   --stat-ink-soft: rgba(24, 24, 27, 0.72);
-  --track-bg: rgba(0, 0, 0, 0.06);
+  --track-bg: #e9e7ea;
   /* shadows */
   --shadow-btn-primary: rgba(24, 24, 27, 0.12);
   --shadow-card-hover: rgba(0, 0, 0, 0.04);
@@ -97,70 +97,74 @@
   --popover-bg: #ffffff;
   /* MF-25/T2 new tokens: light values equal today's look (or inert) */
   color-scheme: light;
-  --fill-strong: var(--ink);
-  --fill-strong-hover: #2e2e33;
-  --nav-active-ink: var(--ink);
-  --page: #ffffff;
+  --fill-strong: #ad6228;
+  --fill-strong-hover: #96541f;
+  --nav-active-ink: var(--on-fill-strong);
+  --nav-count-active-bg: rgb(255 255 255 / .22);
+  --page: #fafafa;
   --page-glow: none;
   --border-strong: #d4d3cc;
   --nav-ink: var(--ink-2);
-  --tabbar-bg: var(--bg);
+  --tabbar-bg: var(--bg-side);
   --row-hover: transparent;
   /* MF-25/T3: inset card/pill background; inert in light */
-  --inner-bg: var(--row);
-  --stat-icon-income-ink: currentColor;
+  --inner-bg: #fafafa;
+  --stat-icon-income-ink: #8d4b2d;
   --stat-icon-income-bg: transparent;
-  --stat-icon-planned-ink: currentColor;
+  --stat-icon-planned-ink: #856717;
   --stat-icon-planned-bg: transparent;
-  --stat-icon-spent-ink: currentColor;
+  --stat-icon-spent-ink: #873b6e;
   --stat-icon-spent-bg: transparent;
-  --stat-icon-left-ink: currentColor;
+  --stat-icon-left-ink: #2d5c91;
   --stat-icon-left-bg: transparent;
   --chip-review-ink: currentColor;
   /* MF-27/T1: currency toggle track; dark keeps what it rendered (the page bg) */
-  --toggle-track: #f6f6f3;
+  --toggle-track: #f0eef0;
+  --accent: #c27937;
+  --accent-ink: #96541f;
+  --nav-hover-bg: #f0eef0;
 }
 
 /* MF-25/T2 dark set. Values: spec section 6, else the same element on its Juice dark page. */
 :root[data-theme="dark"] {
   color-scheme: dark;
   --f-num: var(--f-ui);
-  --toggle-track: #1b1919;
-  --ink: #f1efec;
-  --ink-2: #999999;
-  --ink-3: #8f8a8a;
+  --toggle-track: #252329;
+  --ink: #f7f6f7;
+  --ink-2: #b4b0b8;
+  --ink-3: #9c98a1;
   --ink-quiet: var(--ink-3);
   --th-ink: var(--ink-3);
-  --review-border: var(--row-editing-border);
-  --logo-mark: var(--salmon-b);
-  --line: #242120;
-  --bg: #1b1919;
-  --bg-side: #171515;
-  --row: #ffffff0a;
-  --salmon: #1b1919;
-  --butter: #1b1919;
-  --rose: #1b1919;
-  --sky: #1b1919;
-  --salmon-b: #ffffff12;
-  --butter-b: #ffffff12;
-  --rose-b: #ffffff12;
-  --sky-b: #ffffff12;
-  --t-sky: #1b1919;
-  --t-salmon: #1b1919;
-  --t-butter: #1b1919;
-  --t-plan: var(--t-butter);
-  --t-sky-b: #ffffff12;
-  --t-salmon-b: #ffffff12;
-  --t-butter-b: #ffffff12;
+  --review-border: #3a3027;
+  --logo-mark: var(--fill-strong);
+  --line: #2b2830;
+  --bg: #1e1c21;
+  --bg-side: #141316;
+  --row: #252329;
+  --salmon: #33241e;
+  --butter: #332c18;
+  --rose: #302530;
+  --sky: #212c39;
+  --salmon-b: #33241e;
+  --butter-b: #332c18;
+  --rose-b: #302530;
+  --sky-b: #212c39;
+  --t-sky: var(--bg);
+  --t-salmon: var(--bg);
+  --t-butter: #241f1c;
+  --t-plan: var(--bg);
+  --t-sky-b: var(--line);
+  --t-salmon-b: var(--line);
+  --t-butter-b: #3a3027;
   --over: #ff8b80;
   --over-bg: #d9433624;
-  --ok: #6cc293;
-  --ok-bg: #306f4e33;
+  --ok: #72d490;
+  --ok-bg: rgba(74,181,108,.16);
   --cat-none: #8c8580;
   --border-card-soft: #ffffff12;
-  --border-control: #ffffff24;
+  --border-control: #35323b;
   --border-control-hover: #ffffff3d;
-  --btn-bg: #ffffff0f;
+  --btn-bg: #252329;
   --btn-disabled-ink: #8f8a8a;
   --btn-ghost-bg: #ffffff0d;
   --btn-ghost-hover-bg: #ffffff1a;
@@ -176,7 +180,7 @@
   --btn-token-ink: #ffffff;
   --cat-input-bg: #151313;
   --cat-token-border: #ffffff12;
-  --chip-bg: #ffffff0f;
+  --chip-bg: #2c2931;
   --ctl-ink-muted: #999999;
   --error-ink: #ff7b70;
   --field-bg: #100e0e;
@@ -186,13 +190,13 @@
   --icon-btn-danger-hover-bg: #d9433629;
   --icon-btn-hover-bg: #ffffff14;
   --kept-dot: #6cc293;
-  --nav-active-bg: #c87838;
+  --nav-active-bg: var(--fill-strong);
   --note-ink: #b98d55;
-  --on-fill-strong: #111111;
+  --on-fill-strong: #ffffff;
   --placeholder-ink: #8f8a8a;
   --placeholder-ink-amount: #8f8a8a;
   --popover-bg: #302d2c;
-  --row-border: #ffffff0a;
+  --row-border: #35323b;
   --row-editing: #211e1d;
   --row-editing-border: #c97b4359;
   --scope-bg: #151313;
@@ -203,24 +207,28 @@
   --shadow-popover: #00000073;
   --shadow-pin: #0000008c;
   --stat-ink-soft: #999999;
-  --track-bg: #ffffff12;
-  --fill-strong: #c97b43;
-  --fill-strong-hover: #c97736;
-  --nav-active-ink: #111111;
-  --page: #100e0e;
-  --page-glow: radial-gradient(640px 320px at 88% 0%, #9a4d1f24, transparent 70%);
+  --track-bg: #35323b;
+  --fill-strong: #ad6228;
+  --fill-strong-hover: #96541f;
+  --nav-active-ink: var(--on-fill-strong);
+  --nav-count-active-bg: rgb(255 255 255 / .22);
+  --page: #171519;
+  --page-glow: radial-gradient(520px 360px at 94% 6%, rgba(56, 32, 14, 0.72), transparent 72%), radial-gradient(520px 360px at 14% 94%, rgba(22, 38, 54, 0.65), transparent 72%);
   --border-strong: #5a5350;
-  --nav-ink: #ffffffa3;
-  --tabbar-bg: #171515f0;
+  --nav-ink: var(--ink-2);
+  --tabbar-bg: var(--bg-side);
   --row-hover: #1f1c1c;
-  --inner-bg: #151313;
-  --stat-icon-income-ink: #6cc293;
-  --stat-icon-income-bg: #306f4e29;
-  --stat-icon-planned-ink: #b98d55;
-  --stat-icon-planned-bg: #b98d5524;
-  --stat-icon-spent-ink: #c97b43;
-  --stat-icon-spent-bg: #c97b4326;
-  --stat-icon-left-ink: #8ca4ff;
-  --stat-icon-left-bg: #5b7cfa24;
+  --inner-bg: #252329;
+  --stat-icon-income-ink: #e5925d;
+  --stat-icon-income-bg: transparent;
+  --stat-icon-planned-ink: #c8a24a;
+  --stat-icon-planned-bg: transparent;
+  --stat-icon-spent-ink: #d48ab8;
+  --stat-icon-spent-bg: transparent;
+  --stat-icon-left-ink: #80a9d6;
+  --stat-icon-left-bg: transparent;
   --chip-review-ink: #f3b584;
+  --accent: #c27937;
+  --accent-ink: #d98b4a;
+  --nav-hover-bg: #222026;
 }

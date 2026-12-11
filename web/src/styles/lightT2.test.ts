@@ -156,12 +156,12 @@ describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
     expect(last(pick({ lightOnly: true, has: /(select|input)/, phone: true }), 'text-align')).toBe('right');
   });
 
-  it('row 23: --review-border is #e07a5f47 in light', () => {
-    expect(lightTok.get('--review-border')).toBe('#e07a5f47');
+  it('row 23: --review-border is #f3e2bc in light (MF-29/T3)', () => {
+    expect(lightTok.get('--review-border')).toBe('#f3e2bc');
   });
 
-  it('row 23: --review-border has a dark declaration equal to the dark review-panel border today (var(--row-editing-border), #c97b4359)', () => {
-    expect(darkTok.get('--review-border') ?? '').toMatch(/^(var\(--row-editing-border\)|#c97b4359)$/);
+  it('row 23: --review-border dark is #3a3027 (MF-29/T3)', () => {
+    expect(darkTok.get('--review-border') ?? '').toBe('#3a3027');
   });
 
   it('row 23: the review panel border uses var(--review-border) in light', () => {

@@ -102,8 +102,8 @@ describe('MF-27/T3 Plan (rows 29-32)', () => {
     expect(lightTok.get('--t-plan')).toBe('#fbf8f1');
   });
 
-  it('row 29: tokens.css dark block has --t-plan equal to var(--t-butter) or #1b1919 (dark unchanged)', () => {
-    expect(darkTok.get('--t-plan') ?? '').toMatch(/^(var\(--t-butter\)|#1b1919)$/);
+  it('row 29: tokens.css dark block has --t-plan equal to var(--bg) (MF-29/T3)', () => {
+    expect(darkTok.get('--t-plan') ?? '').toBe('var(--bg)');
   });
 
   it('row 29: .panel-plan has background var(--t-plan), border-color var(--cat-token-border), and comes after .panel-cream', () => {
