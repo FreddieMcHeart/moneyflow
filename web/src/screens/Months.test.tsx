@@ -122,7 +122,9 @@ describe('MonthsScreen averages', () => {
     ];
     for (const [label, value] of pairs) {
       const el = within(avg).getByText(leafText(label));
-      expect(el.parentElement?.textContent).toContain(money(value, 'UAH'));
+      const card = el.closest('.scard');
+      expect(card, label + ' card is a .scard (MF-29/T5 D1)').not.toBeNull();
+      expect(card?.textContent).toContain(money(value, 'UAH'));
     }
   });
 
@@ -136,7 +138,9 @@ describe('MonthsScreen averages', () => {
     const avg = await screen.findByRole('region', { name: 'Averages' });
     for (const label of ['Income', 'Plan', 'Spent', 'Balance']) {
       const el = within(avg).getByText(leafText(label));
-      expect(el.parentElement?.textContent).toContain(money('0.00', 'UAH'));
+      const card = el.closest('.scard');
+      expect(card, label + ' card is a .scard (MF-29/T5 D1)').not.toBeNull();
+      expect(card?.textContent).toContain(money('0.00', 'UAH'));
     }
   });
 });

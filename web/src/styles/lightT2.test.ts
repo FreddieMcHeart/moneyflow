@@ -97,49 +97,26 @@ const exact = (sel: string, media: 'any' | 'none' = 'none'): Rule[] =>
 const NO_BORDER = /transparent|none|^0/;
 
 describe('MF-27/T2 Months (rows 16, 17, 19)', () => {
-  it('row 16: the Months stat value is 26px / 700 / -0.025em in light on desktop', () => {
-    const r = pick({ lightOnly: true, has: /\.stat-value$/, phone: false });
-    expect(last(r, 'font-size') ?? '').toContain('26px');
-    expect(last(r, 'font-weight')).toBe('700');
-    expect(last(r, 'letter-spacing')).toBe('-0.025em');
+  // row 16 (Months stat card light-only rules) deleted in MF-29/T5 D1: the cards are the This cycle StatCard, pinned in mf29T4/mf29T5
+
+  // row 17 (--th-ink tokens, 11.5px/600 light header) replaced in MF-29/T5 V9: one header look in both themes
+  it('row 17: the table header is 10.5px / 500 / var(--ink-3) from a rule with no theme (MF-29/T5 V9)', () => {
+    const r = RULES.filter((x) => x.media === null && x.selector.endsWith('.data-table th') && !/data-theme=|plan-ahead/.test(x.selector));
+    expect(last(r, 'color')).toBe('var(--ink-3)');
+    expect(last(r, 'font-size')).toBe('10.5px');
+    expect(last(r, 'font-weight')).toBe('500');
   });
 
-  it('row 16: the Months stat card has padding 18px 20px in light', () => {
-    expect(last(pick({ lightOnly: true, has: /\.months-stats \.stat$/, phone: false }), 'padding')).toBe('18px 20px');
-  });
-
-  it('row 16: the Months stat value is 21px under 640px in light', () => {
-    expect(last(pick({ lightOnly: true, has: /\.stat-value$/, phone: true }), 'font-size') ?? '').toContain('21px');
-  });
-
-  it('row 16: the Months stat card is shorter in light (no 160px floor; Juice sizes it by content)', () => {
-    const r = pick({ lightOnly: true, has: /months-stats \.stat$/ });
-    expect(last(r, 'min-height')).toBe('0');
-  });
-
-  it('row 17: --th-ink is #71716a in light', () => {
-    expect(lightTok.get('--th-ink')).toBe('#71716a');
-  });
-
-  it('row 17: --th-ink has a dark declaration equal to the header colour dark renders today (var(--ink-3), #8f8a8a)', () => {
-    expect(darkTok.get('--th-ink') ?? '').toMatch(/^(var\(--ink-3\)|#8f8a8a)$/);
-  });
-
-  it('row 17: the Months table header uses var(--th-ink), 11.5px, weight 600 in light', () => {
-    const color = last(pick({ has: /\.data-table th$/ }), 'color');
-    const r = pick({ lightOnly: true, has: /\.data-table th$/ });
-    expect(color).toBe('var(--th-ink)');
-    expect(last(r, 'font-size')).toBe('11.5px');
-    expect(last(r, 'font-weight')).toBe('600');
-  });
-
-  it('row 19: the Closed pill (.months-chip) is var(--chip-bg) with no visible border in light; Open keeps its look', () => {
-    const r = pick({ has: /\.months-chip$/ });
+  it('row 19: the Closed chip (.months-chip) is var(--chip-bg) / var(--ink-3), Open is var(--ok-bg) / var(--ok), 10.5px / 500, no ::before (MF-29/T5 V12)', () => {
+    const r = RULES.filter((x) => x.media === null && x.selector === '.months-chip');
     expect(last(r, 'background')).toBe('var(--chip-bg)');
-    expect(last(r, 'border', 'border-color') ?? '').toMatch(NO_BORDER);
-    const open = pick({ has: /\.months-chip\.chip-ok$/ });
+    expect(last(r, 'color')).toBe('var(--ink-3)');
+    expect(last(r, 'font-size')).toBe('10.5px');
+    expect(last(r, 'font-weight')).toBe('500');
+    const open = RULES.filter((x) => x.media === null && x.selector === '.months-chip.chip-ok');
     expect(last(open, 'background')).toBe('var(--ok-bg)');
     expect(last(open, 'color')).toBe('var(--ok)');
+    expect(RULES.filter((x) => /months-chip/.test(x.selector) && /::?before/.test(x.selector)).length).toBe(0);
   });
 });
 
@@ -156,21 +133,20 @@ describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
     expect(last(pick({ lightOnly: true, has: /(select|input)/, phone: true }), 'text-align')).toBe('right');
   });
 
-  it('row 23: --review-border is #f3e2bc in light (MF-29/T3)', () => {
-    expect(lightTok.get('--review-border')).toBe('#f3e2bc');
+  it('row 23: --border-review is #f3e2bc in light (MF-29/T5 V8)', () => {
+    expect(lightTok.get('--border-review')).toBe('#f3e2bc');
   });
 
-  it('row 23: --review-border dark is #3a3027 (MF-29/T3)', () => {
-    expect(darkTok.get('--review-border') ?? '').toBe('#3a3027');
+  it('row 23: --border-review dark is #3a3027 (MF-29/T5 V8)', () => {
+    expect(darkTok.get('--border-review') ?? '').toBe('#3a3027');
   });
 
-  it('row 23: the review panel border uses var(--review-border) in light', () => {
-    expect(last(pick({ has: /\.panel-review$/ }), 'border', 'border-color') ?? '').toContain('var(--review-border)');
+  it('row 23: the review panel border uses var(--border-review) from a rule with no theme (MF-29/T5 V8)', () => {
+    const r = RULES.filter((x) => x.media === null && x.selector === '.panel-review');
+    expect(last(r, 'border', 'border-color') ?? '').toContain('var(--border-review)');
   });
 
-  it('row 24: the MCC value cell (.col-mcc) is var(--ink-quiet) in light', () => {
-    expect(last(pick({ has: /\.col-mcc$/ }), 'color')).toBe('var(--ink-quiet)');
-  });
+  // row 24 (.col-mcc grey cell) deleted in MF-29/T5 V13: the cell holds a span.mcc-chip, which carries the colour (mf29T5.test.tsx)
 
   it('row 25: the group card title is 15.5px / 600 in light', () => {
     const r = pick({ lightOnly: true, has: /card-rows.*h2$/ });
@@ -211,12 +187,11 @@ describe('MF-27/T2 review follow-ups (scope and order)', () => {
     }
   });
 
-  it('rows 17, 24, 27, 28: the new grey, header ink and chip rules apply in light only', () => {
+  it('rows 27, 28: the date grey and chip rules apply in light only (th and MCC dropped in MF-29/T5)', () => {
     const leaks = RULES.filter((r) => !r.selector.includes(LIGHT) && !r.selector.includes(DARK)).filter(
       (r) =>
-        (/col-(mcc|date)$/.test(r.selector) && r.decls.get('color') === 'var(--ink-quiet)') ||
-        (/\.count-pill$/.test(r.selector) && r.decls.get('background') === 'var(--chip-bg)') ||
-        (/\.data-table th$/.test(r.selector) && r.decls.get('color') === 'var(--th-ink)'),
+        (/col-date$/.test(r.selector) && r.decls.get('color') === 'var(--ink-quiet)') ||
+        (/\.count-pill$/.test(r.selector) && r.decls.get('background') === 'var(--chip-bg)'),
     );
     expect(leaks.map((r) => r.selector)).toEqual([]);
   });
