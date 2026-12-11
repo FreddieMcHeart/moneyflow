@@ -313,3 +313,10 @@ describe('MF-29/T3 theme toggle CSS (V5)', () => {
     expect(phone).not.toBe('none');
   });
 });
+
+describe('MF-29/T3 text never uses the fill colour', () => {
+  it('no app.css rule sets color: var(--fill-strong) (text uses var(--accent-ink))', () => {
+    const offenders = RULES.filter((r) => r.decls.get('color') === 'var(--fill-strong)').map((r) => r.selector);
+    expect(offenders).toEqual([]);
+  });
+});
