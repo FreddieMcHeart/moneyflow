@@ -79,7 +79,6 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 639px) {
   .sidebar { display: none; }
   .main { padding: var(--s5) var(--s4) 88px; }
-  .mcc-none { display: none; }
   .tabbar {
     display: flex;
     position: fixed;
@@ -119,20 +118,25 @@ a { color: inherit; text-decoration: none; }
 /* Months still uses .stat-grid, .stat and .stat-value */
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s4); }
 .stat { border: 1px solid var(--line); border-radius: var(--r-card); padding: var(--s5); }
-.stat-income { background: var(--salmon); border-color: var(--salmon-b); }
-.stat-plan { background: var(--butter); border-color: var(--butter-b); }
-.stat-spent { background: var(--rose); border-color: var(--rose-b); }
-.stat-left { background: var(--sky); border-color: var(--sky-b); }
+.stat-income { background: var(--card-income-bg); color: var(--card-income-ink); border-color: var(--card-income-bg); }
+.stat-plan { background: var(--card-plan-bg); color: var(--card-plan-ink); border-color: var(--card-plan-bg); }
+.stat-spent { background: var(--card-spent-bg); color: var(--card-spent-ink); border-color: var(--card-spent-bg); }
+.stat-left { background: var(--card-left-bg); color: var(--card-left-ink); border-color: var(--card-left-bg); }
+.stat-income .scard-top svg { color: var(--card-income-icon); }
+.stat-plan .scard-top svg { color: var(--card-plan-icon); }
+.stat-spent .scard-top svg { color: var(--card-spent-icon); }
+.stat-left .scard-top svg { color: var(--card-left-icon); }
 .stat-value { margin: var(--s2) 0 var(--s1); font-size: var(--fs-h2); font-weight: 500; }
 .stat-note { margin: 0; font-size: var(--fs-small); color: var(--ink-2); }
 
 .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s5); }
-.scard { border-width: 1.5px; border-style: solid; border-radius: var(--r-card); padding: var(--s5); min-height: 180px; display: flex; flex-direction: column; container-type: inline-size; }
-.scard-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
-.scard-lab { font-size: var(--fs-eyebrow); letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600; color: var(--stat-ink-soft); }
+.scard { border: none; border-radius: var(--r-card); padding: 15px 15px 16px; min-height: 126px; display: flex; flex-direction: column; container-type: inline-size; }
+.scard-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.scard-top svg { width: 15px; height: 15px; flex: none; }
+.scard-lab { font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 500; opacity: 0.78; }
 /* deliberate gap from the design: the design's fixed 44px overflows four cards at 1320px */
-.scard-big { margin: auto 0 0; font-size: min(var(--fs-stat), calc(100cqi / (var(--chars, 15) * 0.6))); font-weight: 500; letter-spacing: -0.03em; white-space: nowrap; }
-.scard-cap { margin: var(--s1) 0 0; color: var(--stat-ink-soft); }
+.scard-big { margin: 14px 0 0; font-size: min(25px, calc(100cqi / (var(--chars, 15) * 0.6))); font-weight: 500; letter-spacing: -0.03em; white-space: nowrap; }
+.scard-cap { margin: 8px 0 0; font-size: 11px; line-height: 1.35; opacity: 0.74; white-space: nowrap; }
 
 .cycle-cols { display: grid; grid-template-columns: 1.55fr 1fr; gap: var(--s5); }
 .panel { background: var(--t-sky); border: 1px solid var(--t-sky-b); border-radius: var(--r-card); padding: var(--s5); container: panel / inline-size; }
@@ -142,20 +146,24 @@ a { color: inherit; text-decoration: none; }
 .p-plain { background: var(--bg); border-color: var(--line); }
 .panel h2 { margin: 0 0 var(--s4); font-size: var(--fs-h2); font-weight: 600; }
 .ph { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
-.ph h2 { margin: 0; }
+.ph h2 { margin: 0; font-size: 14px; font-weight: 500; }
 .cnt { border: 1px solid transparent; background: var(--chip-bg); border-radius: var(--r-pill); font-size: 12px; padding: 1px 8px; color: var(--ink-2); }
 .ph .va { margin-left: auto; color: var(--ink-2); font-size: var(--fs-small); }
 .row-list, .legend, .coming-list { list-style: none; margin: 0; padding: 0; }
 .cycle[data-layout] > *, .cycle-cols > *, .row > * { min-width: 0; }
 .row { background: var(--row); border: 1px solid var(--row-border); border-radius: var(--r-row); padding: 12px var(--s4); display: grid; align-items: center; gap: var(--s4); margin-bottom: var(--s2); }
 .cat { grid-template-columns: minmax(0, 1fr) auto 130px; }
-.cat .bar { grid-column: 1 / -1; order: 9; height: 6px; }
-.cat.sub { background: transparent; border-color: transparent; padding-top: 4px; padding-bottom: 4px; margin-left: 18px; }
+.cat .bar { grid-column: 1 / -1; order: 9; }
 .cat.sub .cname { font-weight: 400; color: var(--ink); }
+.cat-group { border: 1px solid var(--row-border); border-left: 3px solid var(--cat); border-radius: var(--r-row); background: var(--row); overflow: hidden; margin-bottom: 10px; }
+.cat-group > .cat { padding: 11px 13px 10px; border: 0; border-radius: 0; background: transparent; margin: 0; }
+.cat-group > ul { list-style: none; margin: 0; padding: 0; }
+.cat-group > ul > .cat.sub { padding: 9px 13px 9px 26px; border: 0; border-top: 1px solid var(--row-border); border-radius: 0; background: transparent; margin: 0; }
 .cname { font-weight: 500; }
+.mcc-chip { display: inline-block; font-size: 10px; color: var(--ink-3); background: var(--chip-bg); padding: 2px 6.5px; border-radius: var(--r-pill); white-space: nowrap; }
 .cat-amounts { font-size: 14px; text-align: right; white-space: nowrap; }
-.bar { height: 8px; border-radius: 99px; background: var(--track-bg); overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--sky-b); border-radius: 99px; }
+.bar { height: 4px; border-radius: var(--r-bar); background: var(--track-bg); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--cat, var(--fill-strong)); border-radius: var(--r-bar); }
 .bar i.o { background: var(--over); }
 .cchip { justify-self: end; font-size: 12px; border: 1px solid transparent; background: var(--chip-bg); border-radius: var(--r-pill); padding: 3px 10px; color: var(--ink-2); white-space: nowrap; }
 .cchip-over { background: var(--over-bg); border-color: transparent; color: var(--over); font-weight: 500; }
@@ -172,8 +180,8 @@ a { color: inherit; text-decoration: none; }
 [data-theme="dark"] .donut-track, [data-theme="dark"] .donut-slice { stroke-width: 7.44; }
 .donut-hole { position: absolute; inset: 36px; border-radius: 50%; background: var(--t-salmon); display: grid; place-items: center; text-align: center; }
 .donut-hole b { font-weight: 500; font-size: 20px; display: block; }
-.leg { display: grid; grid-template-columns: 14px 1fr auto 44px; gap: var(--s3); align-items: center; padding: 8px var(--s2); border-bottom: 1px solid var(--t-salmon-b); }
-.leg:last-child { border-bottom: 0; }
+.legend { display: flex; flex-direction: column; gap: 8px; }
+.leg { display: grid; grid-template-columns: 14px 1fr auto 44px; gap: var(--s3); align-items: center; padding: 10px 12px; border-radius: var(--r-row); background: var(--inner-bg); border: 1px solid var(--row-border); font-size: 12.5px; }
 .leg .num { font-size: 14px; text-align: right; }
 .pc { text-align: right; font-size: var(--fs-small); }
 .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
@@ -198,10 +206,10 @@ a { color: inherit; text-decoration: none; }
   /* everything below is This cycle only: its root carries data-layout, Months' does not */
   .cycle[data-layout] .head { flex-direction: column; align-items: flex-start; gap: var(--s3); }
   .cycle[data-layout] .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-  .cycle[data-layout] .scard { border-radius: 20px; padding: var(--s4); min-height: 118px; }
+  .cycle[data-layout] .scard { border-radius: var(--r-card); padding: var(--s4); min-height: 118px; }
   .cycle[data-layout] .scard-lab { font-size: 11px; }
   .cycle[data-layout] .scard-big { font-size: 24px; white-space: normal; overflow-wrap: anywhere; }
-  .cycle[data-layout] .scard-cap { font-size: var(--fs-small); margin-top: 2px; }
+  .cycle[data-layout] .scard-cap { font-size: var(--fs-small); margin-top: 2px; white-space: normal; }
   .cycle[data-layout] .cycle-cols { grid-template-columns: minmax(0, 1fr); }
   .cycle[data-layout] .panel { width: 100%; }
   .cycle[data-layout] .ph { gap: var(--s2); margin-bottom: var(--s3); }
@@ -498,7 +506,6 @@ a { color: inherit; text-decoration: none; }
   --j-accent-hover: #c97736;
 }
 [data-theme="dark"] .al-select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23b5b0ac' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
-[data-theme="dark"] .bar i { background: var(--fill-strong); }
 
 /* MF-25/T2: theme switch, fixed top-right, on every screen */
 .theme-toggle { flex: none; margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink-3); cursor: pointer; }
@@ -515,39 +522,16 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* MF-25/T3: dark layout, shell and This cycle (Juice dark page). Every selector is under [data-theme="dark"]. */
-/* stat cards: caps label top-left, icon in a tinted square top-right */
-[data-theme="dark"] .scard { min-height: 140px; gap: 10px; }
-[data-theme="dark"] .scard-top { flex-direction: row-reverse; }
-[data-theme="dark"] .scard-top svg { width: 26px; height: 26px; padding: 5px; border-radius: 8px; flex: none; }
-[data-theme="dark"] .stat-income .scard-top svg { color: var(--stat-icon-income-ink); background: var(--stat-icon-income-bg); }
-[data-theme="dark"] .stat-plan .scard-top svg { color: var(--stat-icon-planned-ink); background: var(--stat-icon-planned-bg); }
-[data-theme="dark"] .stat-spent .scard-top svg { color: var(--stat-icon-spent-ink); background: var(--stat-icon-spent-bg); }
-[data-theme="dark"] .stat-left .scard-top svg { color: var(--stat-icon-left-ink); background: var(--stat-icon-left-bg); }
-/* Plan vs actual: a category and the sub rows after it read as one card with a left stripe */
-[data-theme="dark"] .row.cat { background: var(--inner-bg); border: 1px solid var(--row-border); border-left: 4px solid var(--cat); border-radius: 14px; margin-bottom: 10px; padding: 14px 16px; }
-[data-theme="dark"] .row.cat:has(+ .row.cat.sub) { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-color: transparent; }
-[data-theme="dark"] .row.cat.sub { margin-left: 0; margin-bottom: 0; border-radius: 0; border-top-color: transparent; border-bottom-color: transparent; padding: 6px 16px 6px 30px; }
-[data-theme="dark"] .row.cat.sub:not(:has(+ .row.cat.sub)) { margin-bottom: 10px; border-bottom-color: var(--row-border); border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; padding-bottom: 12px; }
-[data-theme="dark"] .row.cat .bar { height: 6px; }
-[data-theme="dark"] .row .bar i:not(.o) { background: var(--cat); }
-[data-theme="dark"] .bar i.o { background: var(--over); }
 /* status chips: filled, no outline */
-[data-theme="dark"] .cchip-over { background: var(--over-bg); color: var(--over); }
-[data-theme="dark"] .cchip-paid { background: var(--ok-bg); color: var(--ok); }
-/* donut legend rows as dark pills */
-[data-theme="dark"] .leg, [data-theme="dark"] .leg:last-child { background: var(--inner-bg); border: 1px solid var(--row-border); border-radius: 11px; padding: 8px 12px; margin-bottom: 10px; }
-[data-theme="dark"] .leg:last-child { margin-bottom: 0; }
-/* To review: MCC chip */
-[data-theme="dark"] .mcc-chip { display: inline-block; font-size: 11px; color: var(--ink-3); background: var(--chip-bg); padding: 2px 8px; border-radius: var(--r-pill); white-space: nowrap; }
-[data-theme="dark"] .review-row .tname { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-[data-theme="dark"] .review-row { background: var(--inner-bg); }
+.review-row .tname { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.review-row { background: var(--inner-bg); }
 @media (max-width: 639px) {
   /* To review on two lines: description, then the chip */
-  [data-theme="dark"] .review-row .tname { display: block; }
-  [data-theme="dark"] .review-row .review-desc { display: block; }
-  [data-theme="dark"] .review-row .mcc-chip { margin-top: 4px; }
+  .review-row .tname { display: block; }
+  .review-row .review-desc { display: block; }
+  .review-row .mcc-chip { margin-top: 4px; }
   /* category rows: left stripe, name, amounts and chip on one line, the bar under them */
-  .cycle[data-layout] .row.cat-stripe:not(.cat) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s3); background: var(--inner-bg); border: 1px solid var(--row-border); border-left: 4px solid var(--cat); border-radius: 14px; }
+  .cycle[data-layout] .row.cat-stripe:not(.cat) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s3); background: var(--inner-bg); border: 1px solid var(--row-border); border-left: 3px solid var(--cat); border-radius: 14px; }
   .cycle[data-layout] .row.cat-stripe:not(.cat) .l1 { display: contents; }
   .cycle[data-layout] .row.cat-stripe:not(.cat) .cname { order: 1; flex: 1 1 auto; min-width: 0; }
   .cycle[data-layout] .row.cat-stripe:not(.cat) .l2 { order: 2; margin-top: 0; gap: var(--s2); }
@@ -557,12 +541,6 @@ a { color: inherit; text-decoration: none; }
 
 /* MF-25/T4: dark layout, Months, Transactions and Plan (Juice dark pages). Every selector is under [data-theme="dark"]. */
 /* Months: stat cards with a thin coloured top line */
-[data-theme="dark"] .months-stats .stat { position: relative; overflow: hidden; }
-[data-theme="dark"] .months-stats .stat::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
-[data-theme="dark"] .months-stats .stat-income::before { background: var(--fill-strong); }
-[data-theme="dark"] .months-stats .stat-plan::before { background: var(--fill-strong); }
-[data-theme="dark"] .months-stats .stat-spent::before { background: var(--over); }
-[data-theme="dark"] .months-stats .stat-left::before { background: var(--ok); }
 /* Months: cycle status, Open with a green dot, Closed dark grey */
 [data-theme="dark"] .months-chip { background: var(--chip-bg); border-color: transparent; color: var(--ink-3); }
 [data-theme="dark"] .months-chip.chip-ok { background: var(--ok-bg); color: var(--ok); }
@@ -606,15 +584,6 @@ a { color: inherit; text-decoration: none; }
   [aria-labelledby="plan-ahead"] .data-table th:first-child, [aria-labelledby="plan-ahead"] .data-table td:first-child { width: 164px; min-width: 164px; max-width: 164px; white-space: normal; overflow-wrap: anywhere; box-shadow: 6px 0 10px -6px var(--shadow-pin); }
 }
 
-/* MF-27/T1: light look of the shell and This cycle. Scoped to light where dark already renders differently. */
-.mcc-none { color: var(--ink-quiet); }
-[data-theme="light"] .scard { min-height: 138px; padding: 18px 20px; }
-[data-theme="light"] .scard-big { font-size: min(28px, calc(100cqi / (var(--chars, 15) * 0.6))); font-weight: 700; letter-spacing: -0.02em; }
-[data-theme="light"] .row.cat-stripe { border-left: 4px solid var(--cat); }
-@media (max-width: 639px) {
-  [data-theme="light"] .cycle[data-layout] .scard { min-height: 118px; padding: 18px 20px; }
-  [data-theme="light"] .cycle[data-layout] .scard-big { font-size: 22px; }
-}
 
 /* MF-27/T2: light look of Months and Transactions. Rows 16-28; dark is unchanged. */
 [data-theme="light"] .months-stats .stat { padding: 18px 20px; min-height: 0; }

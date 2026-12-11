@@ -4,7 +4,6 @@ import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
 import { approx, money, signed, type View } from '../format';
 import { CardIcon, type CardIconName } from '../shell/icons';
 import { CAT_NONE, useCategoryColour } from '../categoryColour';
-import { useTheme } from '../theme';
 import { ComingUp } from './ComingUp';
 
 type Props = { data: CycleScreen; view: View };
@@ -65,8 +64,8 @@ function StatCard(props: { cls: string; icon: CardIconName; label: string; value
   return (
     <section className={'scard ' + props.cls}>
       <div className="scard-top">
-        <CardIcon name={props.icon} size={20} />
         <span className="scard-lab">{props.label}</span>
+        <CardIcon name={props.icon} size={20} />
       </div>
       <p className="scard-big num">{props.value}</p>
       {props.children ? <p className="scard-cap">{props.children}</p> : null}
@@ -144,11 +143,8 @@ function Amounts({ line, view }: { line: Line; view: View }) {
 
 function SubRow({ sub, view, colour }: { sub: SubLine; view: View; colour: string }) {
   const chip = chipOf(sub, view);
-  const [theme] = useTheme();
-  // Dark only: the sub row carries the category colour so its stripe and bar match the card.
-  const style = theme === 'dark' ? ({ '--cat': colour } as CSSProperties) : undefined;
   return (
-    <li className="row cat sub" style={style}>
+    <li className="row cat sub" style={{ '--cat': colour } as CSSProperties}>
       <div className="cname">
         <span className="cat-dot" aria-hidden="true" style={{ '--cat': colour } as CSSProperties} />
         <span>{sub.subcategory ?? 'Other'}</span> <span className="muted small">{sub.count} tx</span>
@@ -203,19 +199,27 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
       <ul className="row-list">
         {mobile
           ? shown.map((c) => <MobileCategoryRow key={c.category} c={c} view={view} colour={colourOf(c.category)} />)
-          : shown.flatMap((c) => {
+          : shown.map((c) => {
               const chip = chipOf(c, view);
-              return [
-                <li key={c.category} className="row cat cat-stripe" style={{ '--cat': colourOf(c.category) } as CSSProperties}>
-                  <div className="cname">
-                    <span>{c.category}</span> <span className="muted small">{c.count} tx</span>
+              return (
+                <li key={c.category} className="cat-group" style={{ '--cat': colourOf(c.category) } as CSSProperties}>
+                  <div className="row cat">
+                    <div className="cname">
+                      <span>{c.category}</span> <span className="muted small">{c.count} tx</span>
+                    </div>
+                    <Bar line={c} />
+                    <Amounts line={c} view={view} />
+                    <span className={'cchip' + chip.cls}>{chip.text}</span>
                   </div>
-                  <Bar line={c} />
-                  <Amounts line={c} view={view} />
-                  <span className={'cchip' + chip.cls}>{chip.text}</span>
-                </li>,
-                ...c.subcategories.map((sub, i) => <SubRow key={c.category + ':' + i} sub={sub} view={view} colour={colourOf(c.category)} />),
-              ];
+                  {c.subcategories.length > 0 ? (
+                    <ul>
+                      {c.subcategories.map((sub, i) => (
+                        <SubRow key={c.category + ':' + i} sub={sub} view={view} colour={colourOf(c.category)} />
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
             })}
       </ul>
       {more > 0 ? <p className="more">{more} more categories</p> : null}
@@ -293,8 +297,6 @@ export function ComingUpPanel({ data, view }: Props) {
 }
 
 export function ToReviewPanel({ data, view }: Props) {
-  const [theme] = useTheme();
-  const dark = theme === 'dark';
   return (
     <section className="panel p-butter">
       <PanelHead
@@ -309,13 +311,7 @@ export function ToReviewPanel({ data, view }: Props) {
             <span className="muted small">{dayMonth(t.date)}</span>
             <div className="tname">
               <span className="review-desc">{t.description}</span>
-              {dark ? (
-                <span className="mcc-chip">{t.mcc !== null ? 'MCC ' + t.mcc : 'MCC none'}</span>
-              ) : t.mcc !== null ? (
-                <div className="muted small">MCC {t.mcc}</div>
-              ) : (
-                <span className="muted small mcc-none">MCC none</span>
-              )}
+              <span className="mcc-chip">{t.mcc !== null ? 'MCC ' + t.mcc : 'MCC none'}</span>
             </div>
             <span className="num">{signed(view === 'ALL' && t.amount_uah != null ? t.amount_uah : t.amount, view)}</span>
           </li>

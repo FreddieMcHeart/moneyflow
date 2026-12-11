@@ -74,7 +74,7 @@ describe('This cycle matches the MF-7 design (desktop, mock data)', () => {
 
   it('puts the bar of every Plan vs actual row after the chip, so it can span the full row', () => {
     renderDesktop();
-    const rows = panel('Plan vs actual').querySelectorAll('li.cat');
+    const rows = panel('Plan vs actual').querySelectorAll('.row.cat');
     expect(rows.length).toBeGreaterThan(UAH.categories.length); // parents plus subcategory rows
     for (const li of Array.from(rows)) {
       const bar = li.querySelector(':scope > .bar');

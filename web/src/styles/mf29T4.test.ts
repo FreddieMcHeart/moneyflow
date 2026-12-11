@@ -83,8 +83,6 @@ const exact = (sel: string, media: 'none' | 'phone' = 'none'): Rule[] =>
 const themed = (re: RegExp): string[] => RULES.filter((r) => /data-theme=/.test(r.selector) && re.test(r.selector)).map((r) => r.selector);
 
 
-const lightOf = (n: string) => canon(lightTok.get(n));
-const darkOf = (n: string) => canon(darkTok.get(n));
 const lines = appCss.split('\n');
 
 // ---- contrast helpers (AA wins over the anchor: all 4 cards x 2 themes pass with the anchor values, computed 2026-12-11)
