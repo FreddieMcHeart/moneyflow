@@ -136,7 +136,7 @@ a { color: inherit; text-decoration: none; }
 .scard-lab { font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 500; opacity: 0.78; }
 /* deliberate gap from the design: the design's fixed 44px overflows four cards at 1320px */
 .scard-big { margin: 14px 0 0; font-size: min(25px, calc(100cqi / (var(--chars, 15) * 0.6))); font-weight: 500; letter-spacing: -0.03em; white-space: nowrap; }
-.scard-cap { margin: 8px 0 0; font-size: 11px; line-height: 1.35; opacity: 0.74; white-space: nowrap; }
+.scard-cap { margin: 8px 0 0; font-size: 11px; line-height: 1.35; opacity: 0.74; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .cycle-cols { display: grid; grid-template-columns: 1.55fr 1fr; gap: var(--s5); }
 .panel { background: var(--t-sky); border: 1px solid var(--t-sky-b); border-radius: var(--r-card); padding: var(--s5); container: panel / inline-size; }
@@ -521,8 +521,7 @@ a { color: inherit; text-decoration: none; }
   .topbar .theme-toggle { display: grid; }
 }
 
-/* MF-25/T3: dark layout, shell and This cycle (Juice dark page). Every selector is under [data-theme="dark"]. */
-/* status chips: filled, no outline */
+/* To review rows, both themes (MF-29/T4) */
 .review-row .tname { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .review-row { background: var(--inner-bg); }
 @media (max-width: 639px) {
@@ -540,7 +539,6 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* MF-25/T4: dark layout, Months, Transactions and Plan (Juice dark pages). Every selector is under [data-theme="dark"]. */
-/* Months: stat cards with a thin coloured top line */
 /* Months: cycle status, Open with a green dot, Closed dark grey */
 [data-theme="dark"] .months-chip { background: var(--chip-bg); border-color: transparent; color: var(--ink-3); }
 [data-theme="dark"] .months-chip.chip-ok { background: var(--ok-bg); color: var(--ok); }
