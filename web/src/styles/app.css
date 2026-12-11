@@ -115,9 +115,8 @@ a { color: inherit; text-decoration: none; }
 .muted { color: var(--ink-3); }
 .small { font-size: var(--fs-small); }
 
-/* Months still uses .stat-grid, .stat and .stat-value */
+/* Months: the Averages grid; its cards are the This cycle StatCard (MF-29/T5) */
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s4); }
-.stat { border: 1px solid var(--line); border-radius: var(--r-card); padding: var(--s5); }
 .stat-income { background: var(--card-income-bg); color: var(--card-income-ink); border-color: var(--card-income-bg); }
 .stat-plan { background: var(--card-plan-bg); color: var(--card-plan-ink); border-color: var(--card-plan-bg); }
 .stat-spent { background: var(--card-spent-bg); color: var(--card-spent-ink); border-color: var(--card-spent-bg); }
@@ -200,7 +199,6 @@ a { color: inherit; text-decoration: none; }
   .cycle-toolbar { justify-content: flex-start; }
   .cycle { gap: var(--s4); }
   .stat-grid { grid-template-columns: repeat(2, 1fr); gap: var(--s3); }
-  .stat { padding: var(--s4); }
   .cycle-cols { grid-template-columns: 1fr; }
   .panel { padding: var(--s4); }
   /* everything below is This cycle only: its root carries data-layout, Months' does not */

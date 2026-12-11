@@ -109,7 +109,6 @@
   --row-hover: transparent;
   /* MF-25/T3: inset card/pill background; inert in light */
   --inner-bg: #fafafa;
-  --chip-review-ink: currentColor;
   /* MF-27/T1: currency toggle track; dark keeps what it rendered (the page bg) */
   --toggle-track: #f0eef0;
   --accent: #c27937;
@@ -224,7 +223,6 @@
   --tabbar-bg: var(--bg-side);
   --row-hover: #1f1c1c;
   --inner-bg: #252329;
-  --chip-review-ink: #f3b584;
   --accent: #c27937;
   --accent-ink: #d98b4a;
   --nav-hover-bg: #222026;
