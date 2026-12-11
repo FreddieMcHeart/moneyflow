@@ -117,7 +117,6 @@ const LIGHT: [string, string][] = [
   ['--shadow-card-hover', 'rgba(0, 0, 0, 0.04)'],
   ['--shadow-color-dot-ring', 'rgba(0, 0, 0, 0.05)'],
   ['--shadow-popover', 'rgba(0, 0, 0, 0.12)'],
-  ['--stat-ink-soft', 'rgba(24, 24, 27, 0.72)'],
   ['--track-bg', '#e9e7ea'],
   ['--bg', '#ffffff'],
 ];

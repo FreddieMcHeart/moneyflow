@@ -74,7 +74,7 @@ describe('This cycle matches the MF-7 design (desktop, mock data)', () => {
 
   it('puts the bar of every Plan vs actual row after the chip, so it can span the full row', () => {
     renderDesktop();
-    const rows = panel('Plan vs actual').querySelectorAll('li.cat');
+    const rows = panel('Plan vs actual').querySelectorAll('.row.cat');
     expect(rows.length).toBeGreaterThan(UAH.categories.length); // parents plus subcategory rows
     for (const li of Array.from(rows)) {
       const bar = li.querySelector(':scope > .bar');
@@ -139,7 +139,7 @@ describe('This cycle edge cases', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'November cycle' })).toBeInTheDocument();
   });
 
-  it('handles an open-ended cycle with no day, and a review row with no MCC (light shows a grey "MCC none", MF-27/T1 row 13)', () => {
+  it('handles an open-ended cycle with no day, and a review row with no MCC (light shows the .mcc-chip "MCC none", MF-29/T4 V13)', () => {
     document.documentElement.dataset.theme = 'light';
     try {
     const row = { ...(UAH.to_review[0] as CycleScreen['to_review'][number]), mcc: null };
@@ -154,7 +154,7 @@ describe('This cycle edge cases', () => {
       </MemoryRouter></QueryClientProvider>,
     );
     expect(screen.getByText('from 10 Nov')).toBeInTheDocument();
-    expect(screen.getByText('MCC none')).toHaveClass('muted', 'small', 'mcc-none');
+    expect(screen.getByText('MCC none')).toHaveClass('mcc-chip');
     } finally {
       delete document.documentElement.dataset.theme;
     }

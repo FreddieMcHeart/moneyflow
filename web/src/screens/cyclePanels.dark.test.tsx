@@ -52,20 +52,18 @@ describe('To review panel MCC chip (MF-25/T3)', () => {
     expect(chip).toHaveTextContent('MCC none');
   });
 
-  it('light, mcc null: a grey <span class="muted small mcc-none">MCC none</span>, no .mcc-chip (MF-27/T1 row 13)', () => {
+  it('light, mcc null: the same .mcc-chip "MCC none" as dark, no .mcc-none (MF-29/T4 V13)', () => {
     setTheme('light');
     const { container } = renderPanel(null);
-    expect(container.querySelector('.mcc-chip')).toBeNull();
-    expect(container.querySelector('.review-row .mcc-none')?.outerHTML).toBe(
-      '<span class="muted small mcc-none">MCC none</span>',
-    );
+    expect(container.querySelector('.review-row .mcc-chip')).toHaveTextContent('MCC none');
+    expect(container.querySelector('.mcc-none')).toBeNull();
   });
 
-  it('light, mcc 5411: no .mcc-chip, the plain "MCC 5411" line stays', () => {
+  it('light, mcc 5411: an .mcc-chip "MCC 5411" as in dark, no plain muted line (MF-29/T4 V13)', () => {
     setTheme('light');
     const { container } = renderPanel('5411');
-    expect(container.querySelector('.mcc-chip')).toBeNull();
-    expect(screen.getByText('MCC 5411')).toBeInTheDocument();
+    expect(container.querySelector('.review-row .mcc-chip')).toHaveTextContent('MCC 5411');
+    expect(container.querySelector('.review-row .muted.small')?.textContent ?? '').not.toContain('MCC');
   });
 });
 
