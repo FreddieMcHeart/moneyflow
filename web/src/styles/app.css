@@ -305,6 +305,7 @@ a { color: inherit; text-decoration: none; }
   .tx-toolbar .field, .tx-toolbar form.field { flex: 1 1 100%; max-width: none; }
   .tx-toolbar select { flex: 1; }
   .card-rows .data-table td { padding: var(--s3); }
+  [aria-labelledby="months-overview"] .data-table, [aria-labelledby="months-history"] .data-table { table-layout: auto; min-width: 540px; }
 }
 
 .data-table-wrap { position: relative; overflow-x: auto; }
@@ -395,7 +396,7 @@ a { color: inherit; text-decoration: none; }
 .icon-btn svg { width: 13px; height: 13px; }
 
 .sub-list { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
-.sub-empty { font-size: 11.5px; color: var(--j-dim); padding: 3px 2px 6px; margin-bottom: 12px; }
+.sub-empty { font-size: 11.5px; color: var(--ink-3); padding: 3px 2px 6px; margin-bottom: 12px; }
 .sub-row { display: flex; flex-direction: column; gap: 4px; padding: 6.5px 8px 6.5px 10px; background: var(--j-inner); border: 1px solid var(--row-border); border-radius: var(--r-row); font-size: 11.5px; font-weight: 400; color: var(--j-soft); transition: border-color 150ms ease; min-height: 32px; }
 .sub-row:hover { border-color: var(--j-border-strong); }
 .sub-row .cat-dot { display: none; }
