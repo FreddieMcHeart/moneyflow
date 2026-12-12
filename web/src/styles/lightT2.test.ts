@@ -188,12 +188,12 @@ describe('MF-27/T2 review follow-ups (scope and order)', () => {
     }
   });
 
-  it('rows 27, 28: the date grey and chip rules apply in light only (th and MCC dropped in MF-29/T5)', () => {
-    const leaks = RULES.filter((r) => !r.selector.includes(LIGHT) && !r.selector.includes(DARK)).filter(
-      (r) =>
-        (/col-date$/.test(r.selector) && r.decls.get('color') === 'var(--ink-quiet)') ||
-        (/\.count-pill$/.test(r.selector) && r.decls.get('background') === 'var(--chip-bg)'),
-    );
-    expect(leaks.map((r) => r.selector)).toEqual([]);
+  it('rows 27, 28: the date grey and chip rules are one rule with no theme (MF-29/T6)', () => {
+    const shared = RULES.filter((r) => !r.selector.includes('data-theme='));
+    expect(shared.some((r) => /col-date$/.test(r.selector) && r.decls.get('color') === 'var(--ink-quiet)')).toBe(true);
+    expect(
+      shared.some((r) => /\.count-pill$/.test(r.selector) && r.decls.get('background') === 'var(--chip-bg)' && r.decls.get('border') === '0'),
+    ).toBe(true);
+    expect(RULES.filter((r) => r.selector.includes('data-theme=') && /(col-date|\.count-pill)$/.test(r.selector)).map((r) => r.selector)).toEqual([]);
   });
 });

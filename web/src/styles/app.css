@@ -176,7 +176,6 @@ a { color: inherit; text-decoration: none; }
 .donut { position: absolute; top: -6.6px; left: -6.6px; width: 203.2px; height: 203.2px; }
 .donut-track { stroke: var(--track-bg); stroke-width: 5.6; }
 .donut-slice { stroke-width: 5.6; }
-[data-theme="dark"] .donut-track, [data-theme="dark"] .donut-slice { stroke-width: 7.44; }
 .donut-hole { position: absolute; inset: 36px; border-radius: 50%; background: var(--t-salmon); display: grid; place-items: center; text-align: center; }
 .donut-hole b { font-weight: 500; font-size: 20px; display: block; }
 .legend { display: flex; flex-direction: column; gap: 8px; }
@@ -246,20 +245,20 @@ a { color: inherit; text-decoration: none; }
 
 .card-rows .data-table { border-collapse: separate; border-spacing: 0 var(--s2); }
 .card-rows .data-table th { font-size: 10.5px; font-weight: 500; color: var(--ink-3); text-transform: none; letter-spacing: 0.01em; padding: 0 var(--s4); }
-.card-rows .data-table td { background: var(--row); padding: var(--s3) var(--s4); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.card-rows .data-table td:first-child { border-left: 1px solid var(--line); border-radius: var(--r-row) 0 0 var(--r-row); }
-.card-rows .data-table td:last-child { border-right: 1px solid var(--line); border-radius: 0 var(--r-row) var(--r-row) 0; }
+.card-rows .data-table td { background: var(--row); padding: var(--s3) var(--s4); border-top: 1px solid var(--row-border); border-bottom: 1px solid var(--row-border); }
+.card-rows .data-table tr:has(.plan-editor) td { background: var(--row-editing); border-top-color: var(--row-editing-border); border-bottom-color: var(--row-editing-border); }
+.card-rows .data-table td:first-child { border-left: 1px solid var(--row-border); border-radius: var(--r-row) 0 0 var(--r-row); }
+.card-rows .data-table td:last-child { border-right: 1px solid var(--row-border); border-radius: 0 var(--r-row) var(--r-row) 0; }
 .card-rows .data-table td.num { font-size: 14px; }
 .card-rows .data-table td:first-child { font-weight: 500; }
-.card-rows .data-table td.cat-stripe { border-left: 4px solid var(--cat); }
-
+.card-rows .data-table td.cat-stripe { border-left: 4px solid var(--cat); border-left-color: var(--cat); }
 .tx-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s5); }
 .tx-toolbar .field { flex-direction: row; align-items: center; gap: var(--s3); border: 1px solid var(--line); border-radius: 12px; padding: 9px var(--s4); background: var(--bg); color: var(--ink-2); }
 .tx-toolbar .field:focus-within { border-color: var(--sky-b); }
 .tx-toolbar .field label { display: flex; align-items: center; gap: var(--s3); }
 .tx-toolbar select, .tx-toolbar input { border: 0; outline: 0; background: transparent; font: inherit; color: var(--ink); font-weight: 500; min-width: 0; }
 .tx-toolbar form.field { flex: 1; max-width: 340px; }
-.tx-toolbar form.field label { flex: 1; }
+.tx-toolbar form.field label { flex: 1; padding-left: 22px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Ccircle cx='6' cy='6' r='4.5' stroke='%23777777' stroke-width='1.5'/%3E%3Cpath d='M9.5 9.5L13 13' stroke='%23777777' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: left center; }
 .tx-toolbar form.field input { flex: 1; }
 
 @media (max-width: 639px) {
@@ -276,7 +275,7 @@ a { color: inherit; text-decoration: none; }
 .field { display: inline-flex; flex-direction: column; gap: 4px; }
 
 .plan-toggle { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
-.card-rows .data-table tr.plan-sub td:first-child { padding-left: var(--s6); font-weight: 400; color: var(--ink); }
+.card-rows .data-table tr.plan-sub td:first-child { padding-left: var(--s6); font-weight: 400; color: var(--ink); border-left: 4px solid var(--cat); }
 .card-rows .data-table tr.plan-total td { font-weight: 600; }
 
 /* medium widths: layout follows the content width (.main), so the 260px sidebar is already subtracted */
@@ -302,17 +301,6 @@ a { color: inherit; text-decoration: none; }
 }
 /* MF-18/T4: the Categories page, ported 1:1 from design/juice-categories-light.html. Deviations: D1 app font, D5 token bar untouched, D7 no swatches in the add form. */
 .cat-page {
-  --j-inner: #f6f6f3;
-  --j-elevated: #f1f0ec;
-  --j-border: #e6e6e1;
-  --j-border-strong: #d4d3cc;
-  --j-rule: #ecebe6;
-  --j-heading: #141413;
-  --j-soft: #2c2c2a;
-  --j-muted: #71716a;
-  --j-dim: #9a9a92;
-  --j-red: #d94336;
-  --j-accent-hover: #2e2e33;
   max-width: 1040px;
   margin: 0 auto;
   width: 100%;
@@ -486,19 +474,6 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* MF-25/T2: dark theme. Colours, the page glow and figures in sans only (layout is T3/T4). */
-[data-theme="dark"] .cat-page {
-  --j-inner: #151313;
-  --j-elevated: #302d2c;
-  --j-border: #ffffff12;
-  --j-border-strong: #5a5350;
-  --j-rule: #242120;
-  --j-heading: #f7f6f3;
-  --j-soft: #f1efec;
-  --j-muted: #999999;
-  --j-dim: #8f8a8a;
-  --j-red: #ff8b80;
-  --j-accent-hover: #c97736;
-}
 [data-theme="dark"] .al-select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23b5b0ac' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 
 /* MF-25/T2: theme switch, fixed top-right, on every screen */
@@ -532,26 +507,15 @@ a { color: inherit; text-decoration: none; }
   .cycle[data-layout] .row.cat-stripe:not(.cat) .bar { order: 4; flex: 1 0 100%; margin-top: 2px; }
 }
 
-/* MF-25/T4: dark layout, Months, Transactions and Plan (Juice dark pages). Every selector is under [data-theme="dark"]. */
 /* Months, Plan, Transactions tables: rows as dark bars */
-[data-theme="dark"] .card-rows .data-table td { background: var(--inner-bg); border-color: var(--row-border); }
-[data-theme="dark"] .card-rows .data-table td.cat-stripe { border-left-color: var(--cat); }
-[data-theme="dark"] .card-rows .data-table tr:has(.plan-editor) td { background: var(--row-editing); border-top-color: var(--row-editing-border); border-bottom-color: var(--row-editing-border); }
-[data-theme="dark"] .dash { color: var(--ink-3); }
+.dash { color: var(--ink-3); }
 /* Transactions: search magnifier */
-[data-theme="dark"] .tx-toolbar form.field label { padding-left: 22px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Ccircle cx='6' cy='6' r='4.5' stroke='%23999999' stroke-width='1.5'/%3E%3Cpath d='M9.5 9.5L13 13' stroke='%23999999' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: left center; }
+[data-theme="dark"] .tx-toolbar form.field label { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Ccircle cx='6' cy='6' r='4.5' stroke='%23999999' stroke-width='1.5'/%3E%3Cpath d='M9.5 9.5L13 13' stroke='%23999999' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); }
 /* Transactions: category groups as plain lines with hairlines */
 .panel-plain.card-rows .data-table { border-spacing: 0; }
 .panel-plain.card-rows .data-table td { background: transparent; border-top: 0; border-left: 0; border-right: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
 /* Plan: caps line above the title, current month, larger chevron, lighter total bar */
-[data-theme="dark"] .page-head .eyebrow { color: var(--accent-ink); font-weight: 600; letter-spacing: 0.14em; margin-bottom: var(--s1); }
-[data-theme="dark"] .data-table th[data-open-month] { color: var(--accent-ink); }
 .plan-toggle span[aria-hidden="true"] { font-size: 16px; line-height: 1; }
-[data-theme="dark"] .card-rows .data-table tr.plan-total td { background: var(--row-editing); }
-@media (max-width: 639px) {
-  /* Plan: the table shows two months */
-  [data-theme="dark"] [aria-labelledby="plan-ahead"] .data-table th:nth-child(n+4), [data-theme="dark"] [aria-labelledby="plan-ahead"] .data-table td:nth-child(n+4) { display: none; }
-}
 
 /* MF-28: Plan category column stays in view */
 [aria-labelledby="plan-ahead"] { --plan-under: var(--t-plan); }
@@ -559,9 +523,7 @@ a { color: inherit; text-decoration: none; }
 [aria-labelledby="plan-ahead"] .data-table th:first-child, [aria-labelledby="plan-ahead"] .data-table td:first-child { position: sticky; left: 0; z-index: 1; }
 [aria-labelledby="plan-ahead"] .data-table th:first-child { background: var(--plan-under); }
 [aria-labelledby="plan-ahead"] .data-table td:first-child { background: linear-gradient(var(--row), var(--row)), var(--plan-under); }
-[aria-labelledby="plan-ahead"] .data-table tr:has(.plan-editor) td:first-child { background: linear-gradient(var(--row), var(--row)), var(--row-editing); }
-[data-theme="dark"] [aria-labelledby="plan-ahead"] .data-table td:first-child { background: var(--inner-bg); }
-[data-theme="dark"] [aria-labelledby="plan-ahead"] .data-table tr:has(.plan-editor) td:first-child { background: var(--row-editing); }
+[aria-labelledby="plan-ahead"] .data-table tr:has(.plan-editor) td:first-child { background: linear-gradient(var(--row-editing), var(--row-editing)), var(--plan-under); }
 @media (max-width: 639px) {
   [aria-labelledby="plan-ahead"] .data-table th:first-child, [aria-labelledby="plan-ahead"] .data-table td:first-child { width: 164px; min-width: 164px; max-width: 164px; white-space: normal; overflow-wrap: anywhere; box-shadow: 6px 0 10px -6px var(--shadow-pin); }
 }
@@ -569,15 +531,15 @@ a { color: inherit; text-decoration: none; }
 
 /* MF-27/T2: light look of Months and Transactions. Rows 16-28; dark is unchanged. */
 /* MF-27/T3 row 31: Plan headers stay 500 in light; one class more than the shared rule below, so it wins in any order */
-[data-theme="light"] [aria-labelledby="plan-ahead"].card-rows .data-table th { font-weight: 500; }
-[data-theme="light"] .field-label { font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
-[data-theme="light"] .panel-plain.card-rows h2 { font-size: 15.5px; font-weight: 600; }
-[data-theme="light"] .data-table td.col-date { color: var(--ink-quiet); }
-[data-theme="light"] [aria-labelledby^="tx-group-"] .count-pill { background: var(--chip-bg); border: 0; }
+[aria-labelledby="plan-ahead"].card-rows .data-table th { font-weight: 500; }
+.field-label { font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.panel-plain.card-rows h2 { font-size: 15.5px; font-weight: 600; }
+.data-table td.col-date { color: var(--ink-quiet); }
+[aria-labelledby^="tx-group-"] .count-pill { background: var(--chip-bg); border: 0; }
 @media (max-width: 639px) {
-  [data-theme="light"] .tx-toolbar select, [data-theme="light"] .tx-toolbar input { text-align: right; }
+  .tx-toolbar select, .tx-toolbar input { text-align: right; }
 }
 /* MF-27/T3: light look of Plan. Rows 29-32; dark is unchanged; row 33 dropped as D8 (spec L8). */
-[data-theme="light"] [aria-labelledby="plan-ahead"] .data-table th[data-open-month] { color: var(--ink); font-weight: 600; }
-[data-theme="light"] [aria-labelledby="plan-ahead"] .data-table tr:not(:has(.plan-editor)) td { padding: 10px; }
-[data-theme="light"] [aria-labelledby="plan-ahead"] .data-table tr.plan-sub:not(:has(.plan-editor)) td:first-child { padding-left: var(--s6); }
+[aria-labelledby="plan-ahead"] .data-table th[data-open-month] { color: var(--ink); font-weight: 600; }
+[aria-labelledby="plan-ahead"] .data-table tr:not(:has(.plan-editor)) td { padding: 10px; }
+[aria-labelledby="plan-ahead"] .data-table tr.plan-sub:not(:has(.plan-editor)) td:first-child { padding-left: var(--s6); }
