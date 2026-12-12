@@ -63,12 +63,13 @@ const PHONE = /max-width:\s*(?:639(?:\.98)?|640)px/;
 const DARK = 'data-theme="dark"';
 const LIGHT = 'data-theme="light"';
 
-type Q = { end?: string; has?: RegExp; lightOnly?: boolean; phone?: boolean };
+type Q = { end?: string; has?: RegExp; lightOnly?: boolean; shared?: boolean; phone?: boolean };
 // Rules that apply in light: no dark prefix; lightOnly: the selector names [data-theme="light"].
 function pick(q: Q): Rule[] {
   return RULES.filter((r) => {
     if (r.selector.includes(DARK)) return false;
     if (q.lightOnly && !r.selector.includes(LIGHT)) return false;
+    if (q.shared && r.selector.includes('data-theme=')) return false; // MF-29/T6: the rule names no theme
     if (q.phone === true && !(r.media !== null && PHONE.test(r.media))) return false;
     if (q.phone === false && r.media !== null) return false;
     if (q.end !== undefined && !r.selector.endsWith(q.end)) return false;
@@ -121,16 +122,16 @@ describe('MF-27/T2 Months (rows 16, 17, 19)', () => {
 });
 
 describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
-  it('row 22: .field-label is 12.5px / 500 / var(--ink-2) in light, and has no dark rule', () => {
-    const r = pick({ lightOnly: true, has: /\.field-label$/, phone: false });
+  it('row 22: .field-label is 12.5px / 500 / var(--ink-2) from a rule that names no theme (MF-29/T6), and has no dark rule', () => {
+    const r = pick({ shared: true, has: /\.field-label$/, phone: false });
     expect(last(r, 'font-size')).toBe('12.5px');
     expect(last(r, 'font-weight')).toBe('500');
     expect(last(r, 'color')).toBe('var(--ink-2)');
     expect(RULES.some((x) => x.selector.includes(DARK) && x.selector.includes('.field-label'))).toBe(false);
   });
 
-  it('row 22: the field value (select or input) is right-aligned under 640px in light', () => {
-    expect(last(pick({ lightOnly: true, has: /(select|input)/, phone: true }), 'text-align')).toBe('right');
+  it('row 22: the field value (select or input) is right-aligned under 640px from a rule that names no theme (MF-29/T6)', () => {
+    expect(last(pick({ shared: true, has: /\.tx-toolbar (select|input)$/, phone: true }), 'text-align')).toBe('right');
   });
 
   it('row 23: --border-review is #f3e2bc in light (MF-29/T5 V8)', () => {
@@ -148,8 +149,8 @@ describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
 
   // row 24 (.col-mcc grey cell) deleted in MF-29/T5 V13: the cell holds a span.mcc-chip, which carries the colour (mf29T5.test.tsx)
 
-  it('row 25: the group card title is 15.5px / 600 in light', () => {
-    const r = pick({ lightOnly: true, has: /card-rows.*h2$/ });
+  it('row 25: the group card title is 15.5px / 600 from a rule that names no theme (MF-29/T6)', () => {
+    const r = pick({ shared: true, has: /^\.panel-plain\.card-rows h2$/ });
     expect(last(r, 'font-size')).toBe('15.5px');
     expect(last(r, 'font-weight')).toBe('600');
   });

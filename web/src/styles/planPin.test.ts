@@ -77,13 +77,12 @@ describe('MF-28 Plan pinned category column', () => {
     for (const sel of [TH, TD]) expectDecls(all, sel, [['position', 'sticky'], ['left', '0'], ['z-index', '1']]);
   });
 
-  it('2. backgrounds: header, body, light editing, dark body, dark editing', () => {
+  it('2. backgrounds: header, body, editing (one rule set for both themes, MF-29/T6 decision 2)', () => {
     const { all } = parts();
     expectDecls(all, TH, [['background', 'var(--plan-under)']]);
     expectDecls(all, TD, [['background', 'linear-gradient(var(--row), var(--row)), var(--plan-under)']]);
-    expectDecls(all, T + ' tr:has(.plan-editor) td:first-child', [['background', 'linear-gradient(var(--row), var(--row)), var(--row-editing)']]);
-    expectDecls(all, DARK + TD, [['background', 'var(--inner-bg)']]);
-    expectDecls(all, DARK + T + ' tr:has(.plan-editor) td:first-child', [['background', 'var(--row-editing)']]);
+    expectDecls(all, T + ' tr:has(.plan-editor) td:first-child', [['background', 'linear-gradient(var(--row-editing), var(--row-editing)), var(--plan-under)']]);
+    expect(all.flatMap((r) => r.selectors).filter((s) => norm(s).startsWith(norm(DARK)))).toEqual([]);
   });
 
   it('3. the section declares --plan-under: var(--t-plan) (MF-27/T3 row 29)', () => {

@@ -63,12 +63,13 @@ const PHONE = /max-width:\s*(?:639(?:\.98)?|640)px/;
 const DARK = 'data-theme="dark"';
 const LIGHT = 'data-theme="light"';
 
-type Q = { end?: string; has?: RegExp; lightOnly?: boolean; phone?: boolean };
+type Q = { end?: string; has?: RegExp; lightOnly?: boolean; shared?: boolean; phone?: boolean };
 // Rules that apply in light: no dark prefix; lightOnly: the selector names [data-theme="light"].
 function pick(q: Q): Rule[] {
   return RULES.filter((r) => {
     if (r.selector.includes(DARK)) return false;
     if (q.lightOnly && !r.selector.includes(LIGHT)) return false;
+    if (q.shared && r.selector.includes('data-theme=')) return false; // MF-29/T6: the rule names no theme
     if (q.phone === true && !(r.media !== null && PHONE.test(r.media))) return false;
     if (q.phone === false && r.media !== null) return false;
     if (q.end !== undefined && !r.selector.endsWith(q.end)) return false;
@@ -123,30 +124,26 @@ describe('MF-27/T3 Plan (rows 29-32)', () => {
     expect(RULES.some((x) => x.selector === '[data-theme="dark"] .plan-toggle span[aria-hidden="true"]')).toBe(false);
   });
 
-  it('row 31: light-only plan-ahead th[data-open-month] has color var(--ink) and weight 600', () => {
-    const r = pick({ lightOnly: true, has: PLAN, end: 'th[data-open-month]' });
+  it('row 31: plan-ahead th[data-open-month] has color var(--ink) and weight 600 from a rule that names no theme (MF-29/T6)', () => {
+    const r = pick({ shared: true, has: PLAN, end: 'th[data-open-month]' });
     expect(last(r, 'color')).toBe('var(--ink)');
     expect(last(r, 'font-weight')).toBe('600');
   });
 
-  it('row 31: light-only plan-ahead .data-table th has weight 500 and comes before the open-month rule', () => {
-    const plain = pick({ lightOnly: true, has: PLAN, end: '.data-table th' });
-    expect(last(plain, 'font-weight')).toBe('500');
-    const open = pick({ lightOnly: true, has: PLAN, end: 'th[data-open-month]' });
-    expect(open.length).toBeGreaterThan(0);
-    expect(plain.length).toBeGreaterThan(0);
-    expect(idx(plain[plain.length - 1])).toBeLessThan(idx(open[0]));
+  it('row 31: no theme-prefixed rule sets the plan-ahead .data-table th weight (MF-29/T6: the shared th rule gives 500)', () => {
+    const themed = RULES.filter((r) => r.selector.includes('data-theme=') && PLAN.test(r.selector) && r.selector.endsWith('.data-table th'));
+    expect(themed.map((r) => r.selector)).toEqual([]);
   });
 
-  it('row 32: light-only plan-ahead :not(:has(.plan-editor)) td has padding 10px', () => {
-    const r = pick({ lightOnly: true, has: /plan-ahead.*:not\(:has\(\.plan-editor\)\).* td$/, end: ' td' });
+  it('row 32: plan-ahead :not(:has(.plan-editor)) td has padding 10px from a rule that names no theme (MF-29/T6)', () => {
+    const r = pick({ shared: true, has: /plan-ahead.*:not\(:has\(\.plan-editor\)\).* td$/, end: ' td' });
     expect(last(r, 'padding')).toBe('10px');
   });
 });
 
 describe('MF-27/T3 review follow-up', () => {
-  it('row 32: a light Plan sub-row keeps its indent (padding-left var(--s6)) after the 10px cell rule', () => {
-    const idx = (re: RegExp) => RULES.findIndex((r) => r.selector.includes('[data-theme="light"]') && r.selector.includes('plan-ahead') && re.test(r.selector));
+  it('row 32: a Plan sub-row keeps its indent (padding-left var(--s6)) after the 10px cell rule, both from rules that name no theme (MF-29/T6)', () => {
+    const idx = (re: RegExp) => RULES.findIndex((r) => !r.selector.includes('data-theme=') && r.selector.includes('plan-ahead') && re.test(r.selector));
     const pad = idx(/:not\(:has\(\.plan-editor\)\) td$/);
     const sub = idx(/tr\.plan-sub[^ ]* td:first-child$/);
     expect(sub, 'light plan-sub first-cell rule').toBeGreaterThan(-1);
