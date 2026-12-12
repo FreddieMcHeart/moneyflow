@@ -85,3 +85,15 @@ describe('MF-29/T6 review: phone rules are not overridden by later equal-specifi
     expect(all.some((r) => r.sel === '.data-table-wrap' && declOf(r, 'overflow-x') === 'auto')).toBe(true);
   });
 });
+
+describe('MF-29/T6 review: Plan table scrolls on phones instead of collapsing its month columns', () => {
+  it('a phone rule after the base table-layout: fixed rule gives the Plan table table-layout auto and width auto or max-content', () => {
+    const PIN = '[aria-labelledby="plan-ahead"] .data-table';
+    const named = (r: R) => r.sel.split(',').map((s) => s.trim()).includes(PIN);
+    const base = all.filter((r) => !r.media && named(r) && declOf(r, 'table-layout') === 'fixed');
+    expect(base.length, 'base fixed Plan table rule not found').toBeGreaterThan(0);
+    const last = Math.max(...base.map((r) => r.i));
+    const fix = all.filter((r) => phone(r) && named(r) && r.i > last && declOf(r, 'table-layout') === 'auto' && ['auto', 'max-content'].includes(declOf(r, 'width') ?? ''));
+    expect(fix.length, 'no phone rule after the base rule sets table-layout auto + width auto/max-content on the Plan table').toBeGreaterThan(0);
+  });
+});
