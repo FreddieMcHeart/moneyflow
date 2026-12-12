@@ -150,9 +150,9 @@ describe('MF-29/T6 decision 1: Plan header, dash and pinned column', () => {
 });
 
 describe('MF-29/T6 decision 6: donut', () => {
-  it('every stroke-width on .donut-track and .donut-slice is 19.3 (no themed 7.44)', () => {
+  it('every stroke-width on .donut-track and .donut-slice is 28 (no themed 7.44; MF-29/T6 pass 3, was 19.3)', () => {
     const w = RULES.filter((r) => /\.donut-(track|slice)$/.test(r.selector) && r.decls.has('stroke-width')).map((r) => r.decls.get('stroke-width'));
-    expect([...new Set(w)]).toEqual(['19.3']);
+    expect([...new Set(w)]).toEqual(['28']);
   });
 });
 

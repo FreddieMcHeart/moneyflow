@@ -142,7 +142,7 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
   });
 
   it('row 8: the This cycle stat value is 500 weight, -0.03em, up to 25px in light (MF-29/T4 D1, V10)', () => {
-    const r = pick({ has: /\.scard-big$/, phone: false });
+    const r = RULES.filter((x) => x.selector === '.scard-big' && x.media === null); // exact: Months has its own .months-stats .scard-big (MF-29/T6 pass 3)
     expect(last(r, 'font-weight')).toBe('500');
     expect(last(r, 'letter-spacing')).toBe('-0.03em');
     expect(last(r, 'font-size') ?? '').toContain('25px');
@@ -153,7 +153,7 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
   });
 
   it('row 8: the stat card is min-height 126px with padding 15px 15px 16px in light (MF-29/T4 D1)', () => {
-    const r = pick({ has: /\.scard$/, phone: false });
+    const r = RULES.filter((x) => x.selector === '.scard' && x.media === null); // exact: Months has its own .months-stats .scard (MF-29/T6 pass 3)
     expect(last(r, 'min-height')).toBe('126px');
     expect(last(r, 'padding')).toBe('15px 15px 16px');
   });
@@ -177,9 +177,9 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(v ?? '').toBe('3px solid var(--cat)');
   });
 
-  it('row 12: the donut track and slice stroke-width is 19.3 in light', () => {
-    expect(last(pick({ end: '.donut-track' }), 'stroke-width')).toBe('19.3');
-    expect(last(pick({ end: '.donut-slice' }), 'stroke-width')).toBe('19.3');
+  it('row 12: the donut track and slice stroke-width is 28 in light (MF-29/T6 pass 3: viewBox 160, was 19.3 in a 42 viewBox)', () => {
+    expect(last(pick({ end: '.donut-track' }), 'stroke-width')).toBe('28');
+    expect(last(pick({ end: '.donut-slice' }), 'stroke-width')).toBe('28');
   });
 
   it('row 12: the legend swatch is a round dot (50%) in light', () => {

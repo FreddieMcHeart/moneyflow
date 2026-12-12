@@ -601,7 +601,7 @@ const GROUPS: Group[] = [
   "absent": []
  },
  {
-  "name": "table body cells: padding 9px 11px, 11.5px; numbers 11.5px / 500",
+  "name": "table body cells: padding 9px 11px, 11.5px; numbers 11.5px / 400 (pass 3: Months and Plan numbers are 400; Transactions amount 500 is pinned in pass 3)",
   "checks": [
    [
     ".card-rows .data-table td",
@@ -621,7 +621,7 @@ const GROUPS: Group[] = [
    [
     ".card-rows .data-table td.num",
     "font-weight",
-    "500"
+    "400"
    ]
   ],
   "absent": []
@@ -864,7 +864,7 @@ const GROUPS: Group[] = [
   "absent": []
  },
  {
-  "name": "donut: box 152px, ring and hole at the anchor 19.3 stroke (115.4px ring), total 14px/600",
+  "name": "donut: box 152px, ring fills the box (pass 3: 152px svg at 0,0, stroke 28), hole inset 32.3px, total 14px/600",
   "checks": [
    [
     ".donut-box",
@@ -879,22 +879,22 @@ const GROUPS: Group[] = [
    [
     ".donut",
     "width",
-    "115.4px"
+    "152px"
    ],
    [
     ".donut",
     "height",
-    "115.4px"
+    "152px"
    ],
    [
     ".donut",
     "top",
-    "18.3px"
+    "0"
    ],
    [
     ".donut",
     "left",
-    "18.3px"
+    "0"
    ],
    [
     ".donut-hole",
@@ -1259,7 +1259,7 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
   "absent": []
  },
  {
-  "name": "Transactions table: fixed layout, Date 88/92px, Account 30/32%, MCC 54px, Amount 86/88px (cell = column + 11px pad + 4px half gap)",
+  "name": "Transactions table: fixed layout, Date 88/92px, Account 30.6/32.4%, MCC 54px, Amount 86/88px (pass 3: td = text x minus 11px pad, so Date td 97/101px, Amount td 109/111px)",
   "checks": [
    [
     "[aria-labelledby=\"tx-review\"] .data-table",
@@ -1274,12 +1274,12 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    [
     "[aria-labelledby=\"tx-review\"] .data-table .col-date",
     "width",
-    "103px"
+    "97px"
    ],
    [
     "[aria-labelledby^=\"tx-group-\"] .data-table .col-date",
     "width",
-    "107px"
+    "101px"
    ],
    [
     "[aria-labelledby=\"tx-review\"] .data-table .col-mcc",
@@ -1289,22 +1289,22 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    [
     "[aria-labelledby=\"tx-review\"] .data-table th:nth-child(3)",
     "width",
-    "30%"
+    "30.6%"
    ],
    [
     "[aria-labelledby^=\"tx-group-\"] .data-table th:nth-child(3)",
     "width",
-    "32%"
+    "32.4%"
    ],
    [
     "[aria-labelledby=\"tx-review\"] .data-table th.num",
     "width",
-    "101px"
+    "109px"
    ],
    [
     "[aria-labelledby^=\"tx-group-\"] .data-table th.num",
     "width",
-    "103px"
+    "111px"
    ]
   ],
   "absent": []
@@ -1427,37 +1427,37 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
   "absent": []
  },
  {
-  "name": "This cycle donut: ring r60/28 of 160 in a 152px box (outer 70.3px, thickness 26.6px), no track, centre 14px/600, sub 11px",
+  "name": "This cycle donut: ring r60/28 of 160 in a 152px box (outer 70.3px, thickness 26.6px), svg 152px at 0,0, no track, centre 14px/600, sub 11px",
   "checks": [
    [
     ".donut",
     "width",
-    "115.4px"
+    "152px"
    ],
    [
     ".donut",
     "height",
-    "115.4px"
+    "152px"
    ],
    [
     ".donut",
     "top",
-    "18.3px"
+    "0"
    ],
    [
     ".donut",
     "left",
-    "18.3px"
+    "0"
    ],
    [
     ".donut-slice",
     "stroke-width",
-    "19.3"
+    "28"
    ],
    [
     ".donut-track",
     "stroke-width",
-    "19.3"
+    "28"
    ],
    [
     ".donut-track",
@@ -1647,4 +1647,637 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
       expect(misses(g)).toEqual([]);
     });
   }
+});
+
+// MF-29/T6 pass 3 (2026-12-12): geometry measured box by box against the anchors (top offset in the main column, height, width).
+// Targets and sources: ~/.claude/handoffs/operations/stories/waiting-MF-29-one-design-both-themes/t6-targets-final.md ("Pass 3") and t6-geometry-diff.md.
+describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, Transactions, Plan, Categories)', () => {
+  const GROUPS3: Group[] = [
+ {
+  "name": "This cycle: donut: full round ring in the 152px box (viewBox 160, r60, stroke 28), no clipping",
+  "checks": [
+   [
+    ".donut",
+    "width",
+    "152px"
+   ],
+   [
+    ".donut",
+    "height",
+    "152px"
+   ],
+   [
+    ".donut",
+    "top",
+    "0"
+   ],
+   [
+    ".donut",
+    "left",
+    "0"
+   ],
+   [
+    ".donut-slice",
+    "stroke-width",
+    "28"
+   ],
+   [
+    ".donut-track",
+    "stroke-width",
+    "28"
+   ],
+   [
+    ".donut-box",
+    "margin",
+    "6px auto 18px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "This cycle: summary cards: figure line-height 1.1, figure+caption block pinned to the card bottom",
+  "checks": [
+   [
+    ".scard-big",
+    "line-height",
+    "1.1"
+   ],
+   [
+    ".scard-big",
+    "margin",
+    "auto 0 0"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "This cycle: panel head margin 14px, list ends flush, left pill borderless, sub row without divider",
+  "checks": [
+   [
+    ".ph",
+    "margin-bottom",
+    "14px"
+   ],
+   [
+    ".panel-head",
+    "margin-bottom",
+    "14px"
+   ],
+   [
+    ".row:last-child",
+    "margin-bottom",
+    "0"
+   ],
+   [
+    ".cchip",
+    "border-width",
+    "0"
+   ],
+   [
+    ".cat-group > ul > .cat.sub",
+    "border-top",
+    "0"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "All: page header: sub-line margin 4px, header gap, toggle centred",
+  "checks": [
+   [
+    ".headline-sub",
+    "margin",
+    "4px 0 0"
+   ],
+   [
+    ".page-head .headline-sub",
+    "margin-top",
+    "4px"
+   ],
+   [
+    ".cycle .headline",
+    "margin-bottom",
+    "4px"
+   ],
+   [
+    ".page-head",
+    "margin-bottom",
+    "16px"
+   ],
+   [
+    ".page-head",
+    "align-items",
+    "center"
+   ],
+   [
+    ".page-head .toggle",
+    "margin-bottom",
+    "0"
+   ],
+   [
+    ".head",
+    "align-items",
+    "center"
+   ],
+   [
+    ".head .toggle",
+    "margin-bottom",
+    "0"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "All: sidebar: nav icon 15px, count badge 16px high, logo mark keeps 26px",
+  "checks": [
+   [
+    ".sidebar .nav-link svg",
+    "width",
+    "15px"
+   ],
+   [
+    ".sidebar .nav-link svg",
+    "height",
+    "15px"
+   ],
+   [
+    ".nav-link .cnt",
+    "height",
+    "16px"
+   ],
+   [
+    ".logo",
+    "flex",
+    "none"
+   ],
+   [
+    ".nav-link .cnt",
+    "display",
+    "inline-block"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Months: summary cards: padding 14px 14px 15px, min-height 114px, figure 23px, caption gap 6px, grid gap 10px",
+  "checks": [
+   [
+    ".months-stats",
+    "gap",
+    "10px"
+   ],
+   [
+    ".months-stats .scard",
+    "padding",
+    "14px 14px 15px"
+   ],
+   [
+    ".months-stats .scard",
+    "min-height",
+    "114px"
+   ],
+   [
+    ".months-stats .scard-big",
+    "font-size",
+    "min(23px, calc(100cqi / (var(--chars, 15) * 0.6)))"
+   ],
+   [
+    ".months-stats .scard-cap",
+    "margin-top",
+    "6px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Months: panels: padding 16px, head margin 12px, row pitch 6px, status chip 18.6px, columns aligned",
+  "checks": [
+   [
+    "[aria-labelledby^=\"months-\"]",
+    "padding",
+    "16px"
+   ],
+   [
+    "[aria-labelledby^=\"months-\"] .panel-head",
+    "margin-bottom",
+    "12px"
+   ],
+   [
+    "[aria-labelledby^=\"months-\"] .data-table",
+    "border-spacing",
+    "0 6px"
+   ],
+   [
+    ".months-chip",
+    "display",
+    "inline-block"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table th:nth-child(6)",
+    "text-align",
+    "center"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table td:nth-child(6)",
+    "text-align",
+    "center"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table th:nth-child(7)",
+    "text-align",
+    "left"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table td:nth-child(7)",
+    "text-align",
+    "left"
+   ],
+   [
+    "[aria-labelledby^=\"months-\"] .data-table-wrap",
+    "margin",
+    "-6px 0"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Months, Plan: table values 400, Balance 500 (Months), Transactions amount 500",
+  "checks": [
+   [
+    ".card-rows .data-table td.num",
+    "font-weight",
+    "400"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table td:nth-child(5)",
+    "font-weight",
+    "500"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table td.num",
+    "font-weight",
+    "500"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table td.num",
+    "font-weight",
+    "500"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Transactions: columns (th carries the width, text at the anchor x), row pitch 5px, head gap 10px, Date 400",
+  "checks": [
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table th:nth-child(1)",
+    "width",
+    "97px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table th:nth-child(1)",
+    "width",
+    "101px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table th:nth-child(4)",
+    "width",
+    "62px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table",
+    "border-spacing",
+    "0 5px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table",
+    "border-spacing",
+    "0 5px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .panel-head",
+    "margin-bottom",
+    "10px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .panel-head",
+    "margin-bottom",
+    "10px"
+   ],
+   [
+    ".card-rows .data-table td.col-date",
+    "font-weight",
+    "400"
+   ],
+   [
+    ".card-rows .data-table td.col-date",
+    "color",
+    "var(--ink-2)"
+   ],
+   [
+    ".tx-toolbar input",
+    "font-size",
+    "11.5px"
+   ],
+   [
+    ".tx-toolbar input",
+    "font-weight",
+    "400"
+   ],
+   [
+    ".cycle:has([aria-labelledby=\"tx-review\"])",
+    "gap",
+    "11px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table-wrap",
+    "margin",
+    "-5px 0"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table-wrap",
+    "margin",
+    "-5px 0"
+   ],
+   [
+    ".tx-toolbar",
+    "margin-bottom",
+    "14px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Plan: panel title 15px/600, note margin, header cells padding",
+  "checks": [
+   [
+    ".panel-plan .panel-head h2",
+    "font-size",
+    "15px"
+   ],
+   [
+    ".panel-plan .panel-head h2",
+    "font-weight",
+    "600"
+   ],
+   [
+    ".panel-plan .stat-note",
+    "margin-bottom",
+    "12px"
+   ],
+   [
+    ".panel-plan .stat-note",
+    "line-height",
+    "1.4"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table th",
+    "padding",
+    "4px 10px"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table th",
+    "font-size",
+    "11.5px"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table th:first-child",
+    "padding",
+    "4px 10px 4px 12px"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table th:first-child",
+    "font-size",
+    "12px"
+   ],
+   [
+    ".panel-plan .panel-head",
+    "margin-bottom",
+    "8px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Categories: header and token bar gaps 13px, token input 11.5px, default sub row 32px",
+  "checks": [
+   [
+    ".page-header",
+    "margin-bottom",
+    "13px"
+   ],
+   [
+    ".cat-token",
+    "margin-bottom",
+    "13px"
+   ],
+   [
+    ".cat-token input",
+    "font-size",
+    "11.5px"
+   ],
+   [
+    ".sub-row",
+    "min-height",
+    "32px"
+   ]
+  ],
+  "absent": []
+ }
+];
+  // Lead ruling 2026-12-12 ("Plan rows as in the anchor"): Plan rows, legend, Months column widths, Categories card heights
+  const GROUPS3B: Group[] = [
+ {
+  "name": "Plan: rows as in the anchor: fixed layout, category column 141px, six equal month columns, 37px row box",
+  "checks": [
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table",
+    "table-layout",
+    "fixed"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table th:first-child",
+    "width",
+    "141px"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table tr:not(:has(.plan-editor)) td:first-child",
+    "padding",
+    "10px 10px 10px 11px"
+   ],
+   [
+    ".card-rows .data-table td",
+    "border-top",
+    "1px solid var(--row-border)"
+   ],
+   [
+    ".card-rows .data-table td",
+    "border-bottom",
+    "1px solid var(--row-border)"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "This cycle: legend rows as in the anchor: dot 7px, gap 8px, amount and percent right, percent gap 10px",
+  "checks": [
+   [
+    ".leg",
+    "grid-template-columns",
+    "7px 1fr auto auto"
+   ],
+   [
+    ".leg",
+    "column-gap",
+    "8px"
+   ],
+   [
+    ".leg",
+    "font-weight",
+    "500"
+   ],
+   [
+    ".leg .pc",
+    "margin-left",
+    "2px"
+   ],
+   [
+    ".leg .pc",
+    "text-align",
+    "right"
+   ],
+   [
+    ".leg .pc",
+    "font-weight",
+    "400"
+   ],
+   [
+    ".leg .pc",
+    "min-width",
+    "28px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Months: column widths from the anchor grids: fixed layout, Overview 16.7/14.2/15.2/13.6/14.9/12.1/13.3%, History 19.5% + 6 x 13.4%",
+  "checks": [
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table",
+    "table-layout",
+    "fixed"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table th:nth-child(1)",
+    "width",
+    "16.7%"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table th:nth-child(2)",
+    "width",
+    "14.2%"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table th:nth-child(3)",
+    "width",
+    "15.2%"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table th:nth-child(4)",
+    "width",
+    "13.6%"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table th:nth-child(5)",
+    "width",
+    "14.9%"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table th:nth-child(6)",
+    "width",
+    "12.1%"
+   ],
+   [
+    "[aria-labelledby=\"months-overview\"] .data-table th:nth-child(7)",
+    "width",
+    "13.3%"
+   ],
+   [
+    "[aria-labelledby=\"months-history\"] .data-table",
+    "table-layout",
+    "fixed"
+   ],
+   [
+    "[aria-labelledby=\"months-history\"] .data-table th:nth-child(1)",
+    "width",
+    "19.5%"
+   ],
+   [
+    "[aria-labelledby=\"months-history\"] .data-table th:nth-child(n+2)",
+    "width",
+    "13.4%"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Categories: card heights from the anchor: empty-subcategory card keeps the 12px list margin (122px, app 110px)",
+  "checks": [
+   [
+    ".sub-empty",
+    "margin-bottom",
+    "12px"
+   ],
+   [
+    ".sub-list",
+    "margin-bottom",
+    "12px"
+   ],
+   [
+    ".cat-header",
+    "margin-bottom",
+    "11px"
+   ],
+   [
+    ".categories-grid",
+    "gap",
+    "11px"
+   ],
+   [
+    ".sub-row",
+    "min-height",
+    "32px"
+   ]
+  ],
+  "absent": []
+ }
+];
+  for (const g of [...GROUPS3, ...GROUPS3B]) {
+    it(g.name, () => {
+      expect(misses(g)).toEqual([]);
+    });
+  }
+
+  // The ring must fit its viewBox: pass 2 set stroke 19.3 on a 42-unit viewBox with r 15.915, so the outer edge (25.6) left the box and the ring was clipped square.
+  const tsx: string = readFileSync('src/screens/cyclePanels.tsx', 'utf8');
+  const num = (re: RegExp): number => Number(re.exec(tsx)?.[1] ?? NaN);
+  it('This cycle donut svg: viewBox 160 with centre 80 and ring radius 60 (anchor .donut-svg)', () => {
+    expect(/<svg className="donut" viewBox="([^"]+)"/.exec(tsx)?.[1]).toBe('0 0 160 160');
+    expect(num(/const R = ([\d.]+);/)).toBe(60);
+    expect(num(/const CX = ([\d.]+);/)).toBe(80);
+  });
+  it('This cycle donut ring fits its viewBox: outer edge R + stroke/2 <= half the viewBox (anchor 60 + 14 = 74 of 80)', () => {
+    const stroke = Number(lastDecl('.donut-slice', 'stroke-width'));
+    const view = Number(/<svg className="donut" viewBox="0 0 (\d+) /.exec(tsx)?.[1]);
+    const outer = num(/const R = ([\d.]+);/) + stroke / 2;
+    expect(outer).toBeLessThanOrEqual(view / 2);
+  });
+  it('This cycle donut ring is 26.6px thick and 70.3px outer radius on screen (anchor 28/160 and 74/160 of 152px)', () => {
+    const stroke = Number(lastDecl('.donut-slice', 'stroke-width'));
+    const box = parseFloat(lastDecl('.donut', 'width') ?? '0');
+    const view = Number(/<svg className="donut" viewBox="0 0 (\d+) /.exec(tsx)?.[1]);
+    const scale = box / view;
+    expect(Math.abs(stroke * scale - 26.6)).toBeLessThan(0.7);
+    expect(Math.abs((num(/const R = ([\d.]+);/) + stroke / 2) * scale - 70.3)).toBeLessThan(0.7);
+  });
 });

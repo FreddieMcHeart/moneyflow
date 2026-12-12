@@ -192,12 +192,12 @@ describe('MF-29/T4 D1: stat card CSS (decision 1)', () => {
     expect(canon(last(r, 'opacity'))).toBe(canon('0.78'));
   });
 
-  it('.scard-big: min(25px, the cqi formula), weight 500, -0.03em, margin-top 14px', () => {
+  it('.scard-big: min(25px, the cqi formula), weight 500, -0.03em, margin-top auto (MF-29/T6 pass 3: figure block pinned to the card bottom; was 14px)', () => {
     const r = exact('.scard-big');
     expect(canon(last(r, 'font-size'))).toBe(canon('min(25px, calc(100cqi / (var(--chars, 15) * 0.6)))'));
     expect(last(r, 'font-weight')).toBe('500');
     expect(canon(last(r, 'letter-spacing'))).toBe(canon('-0.03em'));
-    expect(last(r, 'margin-top') ?? last(r, 'margin')).toMatch(/^(14px|14px 0 0)$/);
+    expect(last(r, 'margin-top') ?? last(r, 'margin')).toMatch(/^(auto|auto 0 0)$/);
   });
 
   it('.scard-cap: 11px, line-height 1.35, opacity .74', () => {
@@ -269,7 +269,7 @@ describe('MF-29/T4 D6: donut legend (decision 4)', () => {
     expect(last(r, 'background')).toBe('var(--inner-bg)');
     expect(last(r, 'border')).toBe('1px solid var(--row-border)');
     expect(last(r, 'font-size')).toBe('12.5px');
-    expect(last(r, 'grid-template-columns')).toBe('14px 1fr auto 44px');
+    expect(last(r, 'grid-template-columns')).toBe('7px 1fr auto auto'); // MF-29/T6 pass 3 (anchor legend row); was 14px 1fr auto 44px
   });
 
   it('no .leg rule sets a border-bottom (the salmon divider and the :last-child reset are gone), and none names a theme', () => {
