@@ -37,7 +37,7 @@
   /* type */
   --f-ui: "Inter", -apple-system, system-ui, sans-serif;
   --f-num: var(--f-ui);
-  --fs-h2: 19px; --fs-body: 15px; --fs-small: 13px; --fs-eyebrow: 12px; --fs-stat: 44px;
+  --fs-h2: 14px; --fs-body: 12.5px; --fs-small: 11.5px; --fs-eyebrow: 10px; --fs-stat: 25px;
 
   /* shape and space (4px grid) */
   --r-card: 14px; --r-row: 9px; --r-pill: 999px; --r-bar: 2px;
@@ -51,13 +51,13 @@
   --btn-disabled-ink: #888888;
   --btn-ghost-bg: rgba(0, 0, 0, 0.04);
   --btn-ghost-hover-bg: rgba(0, 0, 0, 0.08);
-  --btn-hover: #7a7a70;
+  --btn-hover: #49474a;
   --btn-save-bg: #f4b79e;
   --btn-save-border: rgba(23, 23, 22, 0.12);
   --btn-save-disabled-bg: #ece8e0;
   --btn-save-hover-bg: #eeaa8d;
   --btn-subtle-hover-bg: #faf9f6;
-  --btn-token-bg: #8e8e83;
+  --btn-token-bg: #5d5b5e;
   --btn-token-hover-bg: #e6e5df;
   --btn-token-hover-border: #c2c0b8;
   --btn-token-ink: #ffffff;
@@ -71,7 +71,7 @@
   --field-border: #c8c1b4;
   --field-error-border: #c94a4d;
   --field-ink: #333333;
-  --note-ink: #888888;
+  --note-ink: #6a666e;
   --placeholder-ink: #888888;
   --placeholder-ink-amount: #aaaaaa;
   --scope-bg: #faf8f8;
@@ -100,11 +100,11 @@
   --fill-strong: #ad6228;
   --fill-strong-hover: #96541f;
   --nav-active-ink: var(--on-fill-strong);
-  --nav-count-active-bg: rgb(255 255 255 / .22);
+  --nav-count-active-bg: rgb(0 0 0 / .16);
   --page: #fafafa;
   --page-glow: none;
   --border-strong: #d4d3cc;
-  --nav-ink: var(--ink-2);
+  --nav-ink: var(--ink-3);
   --tabbar-bg: var(--bg-side);
   --row-hover: transparent;
   /* MF-25/T3: inset card/pill background; inert in light */
@@ -127,6 +127,17 @@
   --card-left-bg: #a4cdfb;
   --card-left-ink: #0f2238;
   --card-left-icon: #2d5c91;
+  --j-inner: #f6f6f3;
+  --j-elevated: #f1f0ec;
+  --j-border: #e6e6e1;
+  --j-border-strong: #d4d3cc;
+  --j-rule: #ecebe6;
+  --j-heading: #141413;
+  --j-soft: #2c2c2a;
+  --j-muted: #71716a;
+  --j-dim: #9a9a92;
+  --j-red: #d94336;
+  --j-accent-hover: #2e2e33;
 }
 
 /* MF-25/T2 dark set. Values: spec section 6, else the same element on its Juice dark page. */
@@ -215,11 +226,11 @@
   --fill-strong: #ad6228;
   --fill-strong-hover: #96541f;
   --nav-active-ink: var(--on-fill-strong);
-  --nav-count-active-bg: rgb(255 255 255 / .22);
+  --nav-count-active-bg: rgb(0 0 0 / .16);
   --page: #171519;
   --page-glow: radial-gradient(520px 360px at 94% 6%, rgba(56, 32, 14, 0.72), transparent 72%), radial-gradient(520px 360px at 14% 94%, rgba(22, 38, 54, 0.65), transparent 72%);
   --border-strong: #5a5350;
-  --nav-ink: var(--ink-2);
+  --nav-ink: var(--ink-3);
   --tabbar-bg: var(--bg-side);
   --row-hover: #1f1c1c;
   --inner-bg: #252329;
@@ -238,4 +249,15 @@
   --card-left-bg: #212c39;
   --card-left-ink: #f7f6f7;
   --card-left-icon: #80a9d6;
+  --j-inner: #151313;
+  --j-elevated: #302d2c;
+  --j-border: #ffffff12;
+  --j-border-strong: #5a5350;
+  --j-rule: #242120;
+  --j-heading: #f7f6f3;
+  --j-soft: #f1efec;
+  --j-muted: #999999;
+  --j-dim: #8f8a8a;
+  --j-red: #ff8b80;
+  --j-accent-hover: #c97736;
 }

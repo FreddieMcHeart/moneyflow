@@ -117,7 +117,7 @@ export function TransactionsScreen() {
                   <h2 id="tx-review">To review</h2>
                   <span className="count-pill">{d.to_review.length}</span>
                 </div>
-                <DataTable columns={REVIEW_COLUMNS} rows={toRows(d.to_review, view)} />
+                <DataTable columns={REVIEW_COLUMNS} rows={toRows(d.to_review, view)} label="To review table" />
               </section>
             ) : null}
             {d.groups.map((g, i) => (
@@ -130,7 +130,7 @@ export function TransactionsScreen() {
                   <span className="count-pill">{g.count}</span>
                   <span className="num panel-head-end">{money(g.total, view)}</span>
                 </div>
-                <DataTable columns={COLUMNS} rows={toRows(g.rows, view)} />
+                <DataTable columns={COLUMNS} rows={toRows(g.rows, view)} label={groupName(g) + ' table'} />
               </section>
             ))}
           </div>
