@@ -1,3 +1,25 @@
+## [0.3.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.2.1...v0.3.0) (2026-12-12)
+
+### Features
+
+* **MF-18/T3:** edit categories and subcategories on the Categories page ([#78](https://github.com/FreddieMcHeart/moneyflow/issues/78)) ([7852a9a](https://github.com/FreddieMcHeart/moneyflow/commit/7852a9a4ceeb444a62daa9874a6614903f52847e))
+* **MF-18/T4:** Categories page in the Juice light design ([#82](https://github.com/FreddieMcHeart/moneyflow/issues/82)) ([91c2121](https://github.com/FreddieMcHeart/moneyflow/commit/91c21213bb7fad94f3d249c499b25a713e6c24e4))
+* **MF-19/T3:** plan editor look from the design, token field in the editor ([#79](https://github.com/FreddieMcHeart/moneyflow/issues/79)) ([0eceb79](https://github.com/FreddieMcHeart/moneyflow/commit/0eceb794bab3ccb14078c6b4e284f724cce2f891))
+* **MF-19/T4:** Categories token bar follows the design ([#80](https://github.com/FreddieMcHeart/moneyflow/issues/80)) ([4862d16](https://github.com/FreddieMcHeart/moneyflow/commit/4862d165859f53fde9998f4741cf98cd0eecc303))
+* **MF-21/T2:** run on MongoDB only and delete the Postgres backend ([#77](https://github.com/FreddieMcHeart/moneyflow/issues/77)) ([06f0d9a](https://github.com/FreddieMcHeart/moneyflow/commit/06f0d9a73a546dc0329f011d51e84784e3a55cff))
+* **MF-22/T1:** refuse a plan line whose subcategory the category does not know ([#81](https://github.com/FreddieMcHeart/moneyflow/issues/81)) ([e4dd13c](https://github.com/FreddieMcHeart/moneyflow/commit/e4dd13cbe5df1f2ad57c7624f85b8326e338d3c5))
+* **MF-25/T1:** colour literals in app.css become tokens ([#86](https://github.com/FreddieMcHeart/moneyflow/issues/86)) ([41ce89e](https://github.com/FreddieMcHeart/moneyflow/commit/41ce89e5332bc010195852a793615e54649fadf8))
+* **MF-25/T2:** dark colour set and the theme switch ([#88](https://github.com/FreddieMcHeart/moneyflow/issues/88)) ([9be0bb4](https://github.com/FreddieMcHeart/moneyflow/commit/9be0bb44c1b031b0e1e448ccf73701f19e1f5cec))
+* **MF-25/T3:** dark shell and This cycle ([#89](https://github.com/FreddieMcHeart/moneyflow/issues/89)) ([b72c194](https://github.com/FreddieMcHeart/moneyflow/commit/b72c1947f5f4d82e1423664f0840bc40c3adfd59))
+* **MF-25/T4:** dark theme for Months, Transactions and Plan ([#90](https://github.com/FreddieMcHeart/moneyflow/issues/90)) ([bc78fae](https://github.com/FreddieMcHeart/moneyflow/commit/bc78faea008821124b206aa690399969d9e5a98a))
+* **MF-25/T5:** orange View all and a slash on phone plan rows in dark ([#91](https://github.com/FreddieMcHeart/moneyflow/issues/91)) ([ff59a39](https://github.com/FreddieMcHeart/moneyflow/commit/ff59a39647124ac90acdc5b8dca02f9e294d958d))
+* **MF-27/T1:** light shell and This cycle follow the Juice light design ([#93](https://github.com/FreddieMcHeart/moneyflow/issues/93)) ([3afa2b8](https://github.com/FreddieMcHeart/moneyflow/commit/3afa2b8c50d94ef2c06b89d2d34695ffbba2906a))
+* **MF-27/T2:** light Months and Transactions follow the Juice light design ([#94](https://github.com/FreddieMcHeart/moneyflow/issues/94)) ([10c73bc](https://github.com/FreddieMcHeart/moneyflow/commit/10c73bce39901815e038f557a4a748d29406bcd3))
+* **MF-27/T3:** light Plan follows the Juice light design ([#95](https://github.com/FreddieMcHeart/moneyflow/issues/95)) ([62322c8](https://github.com/FreddieMcHeart/moneyflow/commit/62322c81ccf05ebeb624632927105f83029a083d))
+* **MF-29/T3:** one token set and the shell for both themes ([#96](https://github.com/FreddieMcHeart/moneyflow/issues/96)) ([8d7a6f8](https://github.com/FreddieMcHeart/moneyflow/commit/8d7a6f88d4752d7f5a1f1eca465b17ab3cae1332))
+* **MF-29/T4:** This cycle follows its anchor, in both themes ([#97](https://github.com/FreddieMcHeart/moneyflow/issues/97)) ([6b80ae0](https://github.com/FreddieMcHeart/moneyflow/commit/6b80ae0fa3a9fda51e5480635b3c0f17cd032b20))
+* **MF-29/T5:** Months and Transactions follow their anchors in both themes ([#98](https://github.com/FreddieMcHeart/moneyflow/issues/98)) ([d2c16f5](https://github.com/FreddieMcHeart/moneyflow/commit/d2c16f542b9496fdfaf11a899047a1429e6551c3))
+
 ## [0.2.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.2.0...v0.2.1) (2026-12-07)
 
 

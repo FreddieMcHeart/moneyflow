@@ -1,6 +1,6 @@
 [project]
 name = "moneyflow"
-version = "0.2.1"
+version = "0.3.0"
 description = "Personal finance ledger: a pure core, MongoDB storage, MCP read tools"
 readme = "README.md"
 license = { text = "MIT" }
