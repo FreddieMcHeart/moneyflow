@@ -7,7 +7,8 @@ import { DataTable, type Column } from '../components/DataTable';
 import { money, type View } from '../format';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
-import { planText } from './cyclePanels';
+import { planText, StatCard } from './cyclePanels';
+import type { CardIconName } from '../shell/icons';
 
 type Mode = 'spent' | 'plan' | 'count';
 
@@ -23,21 +24,19 @@ function parseView(raw: string | null): View {
 
 function Averages({ data, view }: { data: MonthsData; view: View }) {
   const a = data.averages;
-  const cards: { cls: string; label: string; value: string }[] = [
-    { cls: 'stat-income', label: 'Income', value: money(a.income, view) },
-    { cls: 'stat-plan', label: 'Plan', value: planText(a.plan, view) },
-    { cls: 'stat-spent', label: 'Spent', value: money(a.spent, view) },
-    { cls: 'stat-left', label: 'Balance', value: money(a.balance, view) },
+  const cards: { cls: string; icon: CardIconName; label: string; value: string }[] = [
+    { cls: 'stat-income', icon: 'income', label: 'Income', value: money(a.income, view) },
+    { cls: 'stat-plan', icon: 'planned', label: 'Plan', value: planText(a.plan, view) },
+    { cls: 'stat-spent', icon: 'spent', label: 'Spent', value: money(a.spent, view) },
+    { cls: 'stat-left', icon: 'left', label: 'Balance', value: money(a.balance, view) },
   ];
   const chars = Math.max(...cards.map((c) => [...c.value].length));
   return (
     <section className="stat-grid months-stats" aria-label="Averages" style={{ '--chars': chars } as CSSProperties}>
       {cards.map((c) => (
-        <div key={c.label} className={'stat ' + c.cls}>
-          <p className="eyebrow">{c.label}</p>
-          <p className="stat-value num">{c.value}</p>
-          <p className="stat-note">{a.cycles_counted} cycles</p>
-        </div>
+        <StatCard key={c.label} cls={c.cls} icon={c.icon} label={c.label} value={c.value}>
+          {a.cycles_counted} cycles
+        </StatCard>
       ))}
     </section>
   );

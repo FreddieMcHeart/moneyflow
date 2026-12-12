@@ -35,7 +35,7 @@ function toRows(rows: TxRow[], view: View) {
     date: r.date,
     description: r.description,
     account: r.account,
-    mcc: r.mcc ?? '—',
+    mcc: r.mcc ? <span className="mcc-chip">{r.mcc}</span> : '—',
     amount: money(view === 'ALL' ? (r.amount_uah ?? r.amount) : r.amount, view),
   }));
 }

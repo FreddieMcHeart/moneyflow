@@ -115,9 +115,8 @@ a { color: inherit; text-decoration: none; }
 .muted { color: var(--ink-3); }
 .small { font-size: var(--fs-small); }
 
-/* Months still uses .stat-grid, .stat and .stat-value */
+/* Months: the Averages grid; its cards are the This cycle StatCard (MF-29/T5) */
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s4); }
-.stat { border: 1px solid var(--line); border-radius: var(--r-card); padding: var(--s5); }
 .stat-income { background: var(--card-income-bg); color: var(--card-income-ink); border-color: var(--card-income-bg); }
 .stat-plan { background: var(--card-plan-bg); color: var(--card-plan-ink); border-color: var(--card-plan-bg); }
 .stat-spent { background: var(--card-spent-bg); color: var(--card-spent-ink); border-color: var(--card-spent-bg); }
@@ -200,7 +199,6 @@ a { color: inherit; text-decoration: none; }
   .cycle-toolbar { justify-content: flex-start; }
   .cycle { gap: var(--s4); }
   .stat-grid { grid-template-columns: repeat(2, 1fr); gap: var(--s3); }
-  .stat { padding: var(--s4); }
   .cycle-cols { grid-template-columns: 1fr; }
   .panel { padding: var(--s4); }
   /* everything below is This cycle only: its root carries data-layout, Months' does not */
@@ -238,18 +236,16 @@ a { color: inherit; text-decoration: none; }
 .count-pill { border: 1px solid var(--line); background: var(--bg); border-radius: var(--r-pill); font-size: var(--fs-eyebrow); padding: 1px var(--s2); color: var(--ink-2); }
 .panel-cream { background: var(--t-butter); border-color: var(--t-butter-b); }
 .panel-plan { background: var(--t-plan); border-color: var(--cat-token-border); }
-.panel-review { background: var(--t-salmon); border-color: var(--review-border); }
+.panel-review { background: var(--bg-review); border-color: var(--border-review); }
 .panel-plain { background: var(--bg); border-color: var(--line); }
 
-.months-stats .stat { min-height: 160px; display: flex; flex-direction: column; border-width: 1.5px; container-type: inline-size; }
-.months-stats .stat-value { margin-top: auto; font-size: min(var(--fs-stat), calc(100cqi / (var(--chars, 15) * 0.6))); letter-spacing: -0.03em; white-space: nowrap; }
-.months-stats .eyebrow { font-weight: 600; letter-spacing: 0.14em; }
 .days-unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.months-chip { background: var(--chip-bg); border: 1px solid transparent; padding: 3px var(--s3); }
-.months-chip.chip-ok { background: var(--ok-bg); border-color: transparent; color: var(--ok); font-weight: 500; }
+.months-chip { background: var(--chip-bg); color: var(--ink-3); font-size: 10.5px; font-weight: 500; padding: 2.5px 9px; border-radius: var(--r-pill); }
+.months-chip.chip-ok { background: var(--ok-bg); color: var(--ok); }
+[aria-labelledby="months-overview"] .data-table td:nth-child(3) { color: var(--ink-3); }
 
 .card-rows .data-table { border-collapse: separate; border-spacing: 0 var(--s2); }
-.card-rows .data-table th { font-size: var(--fs-small); font-weight: 500; color: var(--ink-3); padding: 0 var(--s4); }
+.card-rows .data-table th { font-size: 10.5px; font-weight: 500; color: var(--ink-3); text-transform: none; letter-spacing: 0.01em; padding: 0 var(--s4); }
 .card-rows .data-table td { background: var(--row); padding: var(--s3) var(--s4); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .card-rows .data-table td:first-child { border-left: 1px solid var(--line); border-radius: var(--r-row) 0 0 var(--r-row); }
 .card-rows .data-table td:last-child { border-right: 1px solid var(--line); border-radius: 0 var(--r-row) var(--r-row) 0; }
@@ -268,8 +264,6 @@ a { color: inherit; text-decoration: none; }
 
 @media (max-width: 639px) {
   .page-head { align-items: flex-start; }
-  .months-stats .stat { min-height: 120px; }
-  .months-stats .stat-value { font-size: var(--fs-h2); white-space: normal; overflow-wrap: anywhere; }
   .tx-toolbar .field, .tx-toolbar form.field { flex: 1 1 100%; max-width: none; }
   .tx-toolbar select { flex: 1; }
   .card-rows .data-table td { padding: var(--s3); }
@@ -539,15 +533,8 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* MF-25/T4: dark layout, Months, Transactions and Plan (Juice dark pages). Every selector is under [data-theme="dark"]. */
-/* Months: cycle status, Open with a green dot, Closed dark grey */
-[data-theme="dark"] .months-chip { background: var(--chip-bg); border-color: transparent; color: var(--ink-3); }
-[data-theme="dark"] .months-chip.chip-ok { background: var(--ok-bg); color: var(--ok); }
-[data-theme="dark"] .months-chip::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--ink-3); vertical-align: middle; }
-[data-theme="dark"] .months-chip.chip-ok::before { background: var(--ok); }
-/* Months, Plan, Transactions tables: caps headers, rows as dark bars */
-[data-theme="dark"] .card-rows .data-table th { font-size: var(--fs-eyebrow); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+/* Months, Plan, Transactions tables: rows as dark bars */
 [data-theme="dark"] .card-rows .data-table td { background: var(--inner-bg); border-color: var(--row-border); }
-[data-theme="dark"] [aria-labelledby="months-overview"] .data-table td:nth-child(3) { color: var(--accent-ink); }
 [data-theme="dark"] .card-rows .data-table td.cat-stripe { border-left-color: var(--cat); }
 [data-theme="dark"] .card-rows .data-table tr:has(.plan-editor) td { background: var(--row-editing); border-top-color: var(--row-editing-border); border-bottom-color: var(--row-editing-border); }
 [data-theme="dark"] .dash { color: var(--ink-3); }
@@ -556,9 +543,6 @@ a { color: inherit; text-decoration: none; }
 /* Transactions: category groups as plain lines with hairlines */
 .panel-plain.card-rows .data-table { border-spacing: 0; }
 .panel-plain.card-rows .data-table td { background: transparent; border-top: 0; border-left: 0; border-right: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
-/* Transactions: To review panel, dark brown with an orange border and chip */
-[data-theme="dark"] .panel-review { background: color-mix(in srgb, var(--fill-strong) 10%, var(--inner-bg)); border-color: var(--row-editing-border); }
-[data-theme="dark"] .panel-review .count-pill { background: color-mix(in srgb, var(--fill-strong) 20%, transparent); color: var(--chip-review-ink); }
 /* Plan: caps line above the title, current month, larger chevron, lighter total bar */
 [data-theme="dark"] .page-head .eyebrow { color: var(--accent-ink); font-weight: 600; letter-spacing: 0.14em; margin-bottom: var(--s1); }
 [data-theme="dark"] .data-table th[data-open-month] { color: var(--accent-ink); }
@@ -584,18 +568,13 @@ a { color: inherit; text-decoration: none; }
 
 
 /* MF-27/T2: light look of Months and Transactions. Rows 16-28; dark is unchanged. */
-[data-theme="light"] .months-stats .stat { padding: 18px 20px; min-height: 0; }
-[data-theme="light"] .months-stats .stat-value { font-size: min(26px, calc(100cqi / (var(--chars, 15) * 0.6))); font-weight: 700; letter-spacing: -0.025em; }
 /* MF-27/T3 row 31: Plan headers stay 500 in light; one class more than the shared rule below, so it wins in any order */
 [data-theme="light"] [aria-labelledby="plan-ahead"].card-rows .data-table th { font-weight: 500; }
-[data-theme="light"] .card-rows .data-table th { font-size: 11.5px; font-weight: 600; }
-[data-theme="light"] [aria-labelledby^="months-"] .data-table th { color: var(--th-ink); }
 [data-theme="light"] .field-label { font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
 [data-theme="light"] .panel-plain.card-rows h2 { font-size: 15.5px; font-weight: 600; }
-[data-theme="light"] .data-table td.col-mcc, [data-theme="light"] .data-table td.col-date { color: var(--ink-quiet); }
+[data-theme="light"] .data-table td.col-date { color: var(--ink-quiet); }
 [data-theme="light"] [aria-labelledby^="tx-group-"] .count-pill { background: var(--chip-bg); border: 0; }
 @media (max-width: 639px) {
-  [data-theme="light"] .months-stats .stat-value { font-size: 21px; }
   [data-theme="light"] .tx-toolbar select, [data-theme="light"] .tx-toolbar input { text-align: right; }
 }
 /* MF-27/T3: light look of Plan. Rows 29-32; dark is unchanged; row 33 dropped as D8 (spec L8). */
