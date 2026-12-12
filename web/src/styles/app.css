@@ -512,9 +512,6 @@ a { color: inherit; text-decoration: none; }
 .dash { color: var(--ink-3); }
 /* Transactions: search magnifier */
 [data-theme="dark"] .tx-toolbar form.field label { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Ccircle cx='6' cy='6' r='4.5' stroke='%23999999' stroke-width='1.5'/%3E%3Cpath d='M9.5 9.5L13 13' stroke='%23999999' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); }
-/* Transactions: category groups as plain lines with hairlines */
-.panel-plain.card-rows .data-table { border-spacing: 0; }
-.panel-plain.card-rows .data-table td { background: transparent; border-top: 0; border-left: 0; border-right: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
 /* Plan: caps line above the title, current month, larger chevron, lighter total bar */
 .plan-toggle span[aria-hidden="true"] { font-size: 16px; line-height: 1; }
 
@@ -544,3 +541,80 @@ a { color: inherit; text-decoration: none; }
 [aria-labelledby="plan-ahead"] .data-table th[data-open-month] { color: var(--ink); font-weight: 600; }
 [aria-labelledby="plan-ahead"] .data-table tr:not(:has(.plan-editor)) td { padding: 10px; }
 [aria-labelledby="plan-ahead"] .data-table tr.plan-sub:not(:has(.plan-editor)) td:first-child { padding-left: var(--s6); }
+
+/* MF-29/T6 sizes: sizes, spacing and radii follow the Juice anchors on all 5 screens, both themes. Last in the file so it wins at equal specificity. */
+.sidebar { width: 168px; padding: 18px 12px; }
+.brand { padding: 0 4px; margin-bottom: 24px; letter-spacing: -0.13px; }
+.logo { letter-spacing: 0.2px; }
+.nav-list { gap: 3px; }
+.sidebar .nav-link { height: 38px; padding: 0 10px; gap: 9px; }
+.nav-link .cnt { background: var(--fill-strong); color: var(--on-fill-strong); padding: 3px 6.5px; font-size: 10px; font-weight: 600; line-height: 10px; }
+.main { padding: 20px 20px 30px; }
+.cycle { gap: 14px; }
+.cycle-cols { gap: 12px; }
+.headline h1 { font-size: 32px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.12; }
+.page-title { font-size: 32px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.12; }
+.head { gap: 12px; }
+.page-head { gap: 12px; }
+.page-header { gap: 12px; }
+.headline-sub { font-size: 12px; line-height: 1.4; color: var(--ink-3); }
+.eyebrow { font-weight: 600; letter-spacing: 0.08em; }
+.page-header .eyebrow { font-size: 10px; letter-spacing: 0.8px; }
+.toggle { padding: 3px; gap: 2px; border: 0; }
+.toggle button { font-size: 11px; font-weight: 500; padding: 5.5px 10px; }
+.panel { padding: 18px; }
+.ph { gap: 8px; }
+.panel-head { gap: 8px; }
+.panel h2 { font-size: 14px; font-weight: 500; letter-spacing: -0.01em; }
+.ph h2 { letter-spacing: -0.01em; }
+.panel-plain.card-rows h2 { font-size: 14px; font-weight: 500; }
+.cnt { background: var(--chip-bg); color: var(--ink-2); border: 0; padding: 2px 6.5px; font-size: 10px; font-weight: 500; line-height: 13px; }
+.count-pill { background: var(--chip-bg); color: var(--ink-2); border: 0; padding: 2px 6.5px; font-size: 10px; font-weight: 500; line-height: 13px; }
+.stats-grid { gap: 11px; }
+.stat-grid { gap: 11px; }
+.card-rows .data-table th { padding: 0 11px 4px; }
+.card-rows .data-table td { padding: 9px 11px; font-size: 11.5px; }
+.card-rows .data-table td.num { font-size: 11.5px; font-weight: 500; }
+[aria-labelledby="plan-ahead"] .data-table tr:not(:has(.plan-editor)) td:first-child { padding: 10px 10px 10px 11px; font-size: 12px; }
+[aria-labelledby="plan-ahead"] .data-table tr:not(:has(.plan-editor)) td.num { font-size: 11.5px; }
+[aria-labelledby="plan-ahead"] .data-table tr.plan-sub:not(:has(.plan-editor)) td:first-child { padding-left: 26px; font-size: 11px; }
+[aria-labelledby="plan-ahead"] .data-table tr.plan-total:not(:has(.plan-editor)) td:first-child { padding-left: 14px; }
+.card-rows .data-table td.cat-stripe { border-left: 3px solid var(--cat); }
+.card-rows .data-table tr.plan-sub td:first-child { border-left: 3px solid var(--cat); }
+.cat-dot { width: 7px; height: 7px; }
+.swatch { width: 7px; height: 7px; }
+.color-dot { width: 9px; height: 9px; }
+.mcc-chip { font-size: 10px; font-weight: 400; padding: 2px 6.5px; color: var(--ink-3); }
+.row { padding: 12px 13px; gap: 10px; }
+.cchip { font-size: 10.5px; font-weight: 500; padding: 2.5px 7px; }
+.cname { font-size: 13px; font-weight: 600; }
+.tname { font-size: 13px; }
+.coming-name { font-size: 13px; }
+.review-row .num { font-size: 13px; font-weight: 600; }
+.coming-row .num { font-size: 13px; font-weight: 500; }
+.leg .num { font-size: 12.5px; font-weight: 600; }
+.pc { font-size: 11.5px; }
+.ph .va { font-size: 11.5px; font-weight: 500; }
+.donut-box { width: 152px; height: 152px; }
+.donut { width: 162.6px; height: 162.6px; top: -5.3px; left: -5.3px; }
+.donut-hole { inset: 29px; }
+.donut-hole b { font-size: 14px; font-weight: 600; }
+.al-open { height: 32px; border-radius: 10px; font-size: 11.5px; padding: 0 12px; }
+.tx-toolbar { gap: 8px; }
+.tx-toolbar .field { height: 34px; padding: 0 10px; border-radius: 10px; gap: 6px; }
+.field-label { font-size: 11px; font-weight: 400; }
+.tx-toolbar select { font-size: 11.5px; }
+.cat-page .btn-primary { height: 34px; padding: 0 13px; font-size: 12px; font-weight: 500; gap: 6px; }
+.cat-token { border-radius: 14px; padding: 9px 11px; gap: 8px; }
+.cat-token input { height: 30px; border-radius: 8px; padding: 0 10px; }
+.cat-token button { height: 30px; border-radius: 8px; padding: 0 11px; }
+.category-card { border-radius: 14px; padding: 14px 14px 12px; border: 1px solid var(--line); }
+.categories-grid { gap: 11px; }
+.cat-header { gap: 8px; }
+.cat-entry-name { font-size: 13.5px; }
+.icon-btn { width: 24px; height: 24px; border-radius: 7px; }
+.sub-list { gap: 5px; }
+.sub-row { padding: 6.5px 8px 6.5px 10px; font-size: 11.5px; font-weight: 400; }
+.sub-empty { font-size: 11.5px; padding: 3px 2px 6px; }
+.add-sub-trigger { font-size: 11px; padding: 4px 6px 4px 2px; gap: 5px; border-radius: 7px; }
+.sub-actions .icon-btn { width: 22px; height: 22px; border-radius: 7px; }

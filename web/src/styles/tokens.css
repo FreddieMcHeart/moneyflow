@@ -37,7 +37,7 @@
   /* type */
   --f-ui: "Inter", -apple-system, system-ui, sans-serif;
   --f-num: var(--f-ui);
-  --fs-h2: 19px; --fs-body: 15px; --fs-small: 13px; --fs-eyebrow: 12px; --fs-stat: 44px;
+  --fs-h2: 14px; --fs-body: 12.5px; --fs-small: 11.5px; --fs-eyebrow: 10px; --fs-stat: 25px;
 
   /* shape and space (4px grid) */
   --r-card: 14px; --r-row: 9px; --r-pill: 999px; --r-bar: 2px;
@@ -100,11 +100,11 @@
   --fill-strong: #ad6228;
   --fill-strong-hover: #96541f;
   --nav-active-ink: var(--on-fill-strong);
-  --nav-count-active-bg: rgb(255 255 255 / .22);
+  --nav-count-active-bg: rgb(0 0 0 / .16);
   --page: #fafafa;
   --page-glow: none;
   --border-strong: #d4d3cc;
-  --nav-ink: var(--ink-2);
+  --nav-ink: var(--ink-3);
   --tabbar-bg: var(--bg-side);
   --row-hover: transparent;
   /* MF-25/T3: inset card/pill background; inert in light */
@@ -226,11 +226,11 @@
   --fill-strong: #ad6228;
   --fill-strong-hover: #96541f;
   --nav-active-ink: var(--on-fill-strong);
-  --nav-count-active-bg: rgb(255 255 255 / .22);
+  --nav-count-active-bg: rgb(0 0 0 / .16);
   --page: #171519;
   --page-glow: radial-gradient(520px 360px at 94% 6%, rgba(56, 32, 14, 0.72), transparent 72%), radial-gradient(520px 360px at 14% 94%, rgba(22, 38, 54, 0.65), transparent 72%);
   --border-strong: #5a5350;
-  --nav-ink: var(--ink-2);
+  --nav-ink: var(--ink-3);
   --tabbar-bg: var(--bg-side);
   --row-hover: #1f1c1c;
   --inner-bg: #252329;
