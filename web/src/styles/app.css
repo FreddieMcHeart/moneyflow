@@ -635,4 +635,5 @@ a { color: inherit; text-decoration: none; }
   [aria-labelledby="tx-review"] .data-table td, [aria-labelledby^="tx-group-"] .data-table td { padding: var(--s3); }
   [aria-labelledby="tx-review"] .data-table { table-layout: auto; min-width: 560px; }
   [aria-labelledby^="tx-group-"] .data-table { table-layout: auto; min-width: 490px; }
+  [aria-labelledby="plan-ahead"] .data-table { table-layout: auto; width: max-content; }
 }
