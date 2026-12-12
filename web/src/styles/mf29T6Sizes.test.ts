@@ -297,7 +297,7 @@ const GROUPS: Group[] = [
   "absent": []
  },
  {
-  "name": "page header: h1 32px/500, line-height 1.12, tracking -0.03em, header gap 12px",
+  "name": "page header: h1 32px/500, h1 line-height 1.12, .page-title line-height 1.1, tracking -0.03em, header gap 12px",
   "checks": [
    [
     ".headline h1",
@@ -337,7 +337,7 @@ const GROUPS: Group[] = [
    [
     ".page-title",
     "line-height",
-    "1.12"
+    "1.1"
    ],
    [
     ".head",
@@ -379,7 +379,7 @@ const GROUPS: Group[] = [
   "absent": []
  },
  {
-  "name": "eyebrow / kicker: 10px, 600, tracking 0.08em (0.8px), uppercase",
+  "name": "eyebrow / kicker: 10px, 600, tracking 0.08em, uppercase",
   "checks": [
    [
     ".eyebrow",
@@ -399,7 +399,7 @@ const GROUPS: Group[] = [
    [
     ".page-header .eyebrow",
     "letter-spacing",
-    "0.8px"
+    "0.08em"
    ]
   ],
   "absent": []
@@ -736,7 +736,7 @@ const GROUPS: Group[] = [
   "absent": []
  },
  {
-  "name": "MCC chip: 10px / 400, padding 2px 6.5px, muted ink",
+  "name": "MCC chip: 10px / 500, padding 2px 6px, var(--ink-2)",
   "checks": [
    [
     ".mcc-chip",
@@ -746,17 +746,17 @@ const GROUPS: Group[] = [
    [
     ".mcc-chip",
     "font-weight",
-    "400"
+    "500"
    ],
    [
     ".mcc-chip",
     "padding",
-    "2px 6.5px"
+    "2px 6px"
    ],
    [
     ".mcc-chip",
     "color",
-    "var(--ink-3)"
+    "var(--ink-2)"
    ]
   ],
   "absent": []
@@ -864,7 +864,7 @@ const GROUPS: Group[] = [
   "absent": []
  },
  {
-  "name": "donut: box 152px, ring and hole scaled by 0.8, total 14px/600",
+  "name": "donut: box 152px, ring and hole at the anchor 19.3 stroke (115.4px ring), total 14px/600",
   "checks": [
    [
     ".donut-box",
@@ -879,27 +879,27 @@ const GROUPS: Group[] = [
    [
     ".donut",
     "width",
-    "162.6px"
+    "115.4px"
    ],
    [
     ".donut",
     "height",
-    "162.6px"
+    "115.4px"
    ],
    [
     ".donut",
     "top",
-    "-5.3px"
+    "18.3px"
    ],
    [
     ".donut",
     "left",
-    "-5.3px"
+    "18.3px"
    ],
    [
     ".donut-hole",
     "inset",
-    "29px"
+    "32.3px"
    ],
    [
     ".donut-hole b",

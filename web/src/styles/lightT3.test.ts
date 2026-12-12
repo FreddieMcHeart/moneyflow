@@ -117,17 +117,17 @@ describe('MF-27/T3 Plan (rows 29-32)', () => {
     expect(idx(r[0])).toBeGreaterThan(idx(cream[cream.length - 1]));
   });
 
-  it('row 30: .plan-toggle span[aria-hidden="true"] is 16px / line-height 1 and no dark-prefixed copy remains', () => {
+  it('row 30: .plan-toggle span[aria-hidden="true"] is 11px / line-height 1 and no dark-prefixed copy remains', () => {
     const r = exact('.plan-toggle span[aria-hidden="true"]');
-    expect(last(r, 'font-size')).toBe('16px');
+    expect(last(r, 'font-size')).toBe('11px');
     expect(last(r, 'line-height')).toBe('1');
     expect(RULES.some((x) => x.selector === '[data-theme="dark"] .plan-toggle span[aria-hidden="true"]')).toBe(false);
   });
 
-  it('row 31: plan-ahead th[data-open-month] has color var(--ink) and weight 600 from a rule that names no theme (MF-29/T6)', () => {
+  it('row 31: plan-ahead th[data-open-month] has color var(--ink) and weight 500 from a rule that names no theme (MF-29/T6)', () => {
     const r = pick({ shared: true, has: PLAN, end: 'th[data-open-month]' });
     expect(last(r, 'color')).toBe('var(--ink)');
-    expect(last(r, 'font-weight')).toBe('600');
+    expect(last(r, 'font-weight')).toBe('500');
   });
 
   it('row 31: no theme-prefixed rule sets the plan-ahead .data-table th weight (MF-29/T6: the shared th rule gives 500)', () => {

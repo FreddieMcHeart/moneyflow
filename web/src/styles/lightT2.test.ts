@@ -101,10 +101,10 @@ describe('MF-27/T2 Months (rows 16, 17, 19)', () => {
   // row 16 (Months stat card light-only rules) deleted in MF-29/T5 D1: the cards are the This cycle StatCard, pinned in mf29T4/mf29T5
 
   // row 17 (--th-ink tokens, 11.5px/600 light header) replaced in MF-29/T5 V9: one header look in both themes
-  it('row 17: the table header is 10.5px / 500 / var(--ink-3) from a rule with no theme (MF-29/T5 V9)', () => {
+  it('row 17: the table header is 10px / 500 / var(--ink-3) from a rule with no theme (MF-29/T5 V9)', () => {
     const r = RULES.filter((x) => x.media === null && x.selector.endsWith('.data-table th') && !/data-theme=|plan-ahead/.test(x.selector));
     expect(last(r, 'color')).toBe('var(--ink-3)');
-    expect(last(r, 'font-size')).toBe('10.5px');
+    expect(last(r, 'font-size')).toBe('10px');
     expect(last(r, 'font-weight')).toBe('500');
   });
 
@@ -163,8 +163,8 @@ describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
     expect(last(cell, 'border-bottom')).toBeUndefined();
   });
 
-  it('row 27: the date cell (.col-date) is var(--ink-quiet) in light', () => {
-    expect(last(pick({ has: /\.col-date$/ }), 'color')).toBe('var(--ink-quiet)');
+  it('row 27: the date cell (.col-date) is var(--ink-2) in light', () => {
+    expect(last(pick({ has: /\.col-date$/ }), 'color')).toBe('var(--ink-2)');
   });
 
   it('row 28: the count chip (.count-pill) is var(--chip-bg) with no border in light', () => {

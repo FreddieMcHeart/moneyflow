@@ -113,9 +113,9 @@ describe('MF-29/T6 decision 3: category stripe', () => {
 });
 
 describe('MF-29/T6 decision 1: Plan header, dash and pinned column', () => {
-  it('th[data-open-month] is var(--ink) / 600 from a rule that names no theme', () => {
+  it('th[data-open-month] is var(--ink) / 500 from a rule that names no theme', () => {
     const open = RULES.filter((r) => r.selector.endsWith('th[data-open-month]') && noTheme(r));
-    expect({ color: last(open, 'color'), weight: last(open, 'font-weight') }).toEqual({ color: 'var(--ink)', weight: '600' });
+    expect({ color: last(open, 'color'), weight: last(open, 'font-weight') }).toEqual({ color: 'var(--ink)', weight: '500' });
   });
 
   it('no th[data-open-month] rule takes the accent colour', () => {
@@ -150,9 +150,9 @@ describe('MF-29/T6 decision 1: Plan header, dash and pinned column', () => {
 });
 
 describe('MF-29/T6 decision 6: donut', () => {
-  it('every stroke-width on .donut-track and .donut-slice is 5.6 (no themed 7.44)', () => {
+  it('every stroke-width on .donut-track and .donut-slice is 19.3 (no themed 7.44)', () => {
     const w = RULES.filter((r) => /\.donut-(track|slice)$/.test(r.selector) && r.decls.has('stroke-width')).map((r) => r.decls.get('stroke-width'));
-    expect([...new Set(w)]).toEqual(['5.6']);
+    expect([...new Set(w)]).toEqual(['19.3']);
   });
 });
 

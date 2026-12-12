@@ -177,9 +177,9 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(v ?? '').toBe('3px solid var(--cat)');
   });
 
-  it('row 12: the donut track and slice stroke-width is 5.6 in light', () => {
-    expect(last(pick({ end: '.donut-track' }), 'stroke-width')).toBe('5.6');
-    expect(last(pick({ end: '.donut-slice' }), 'stroke-width')).toBe('5.6');
+  it('row 12: the donut track and slice stroke-width is 19.3 in light', () => {
+    expect(last(pick({ end: '.donut-track' }), 'stroke-width')).toBe('19.3');
+    expect(last(pick({ end: '.donut-slice' }), 'stroke-width')).toBe('19.3');
   });
 
   it('row 12: the legend swatch is a round dot (50%) in light', () => {
@@ -188,9 +188,9 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
 
   // Superseded by the operator's axe ruling 2026-12-10 (B, through Juice gen_XFFbPMmG8oys2TBuccSBO8UE): was var(--ink-3)
   // MF-29/T3: --ink-3 itself is now the AA value and --ink-quiet is an alias of it in both blocks
-  it('row 13: the .mcc-chip text is var(--ink-3) (#6a666e light, #9c98a1 dark), --ink-quiet an alias (MF-29/T3, T4 D6)', () => {
+  it('row 13: the .mcc-chip text is var(--ink-2) (Transactions anchor), --ink-quiet stays an alias of --ink-3 (#6a666e light, #9c98a1 dark) (MF-29/T3, T4 D6, T6 pass 2)', () => {
     const r = pick({ has: /\.mcc-chip$/ });
-    expect(last(r, 'color')).toBe('var(--ink-3)');
+    expect(last(r, 'color')).toBe('var(--ink-2)');
     expect(lightTok.get('--ink-quiet')).toBe('var(--ink-3)');
     expect(darkTok.get('--ink-quiet')).toBe('var(--ink-3)');
     expect(lightTok.get('--ink-3')).toBe('#6a666e');
