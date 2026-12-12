@@ -130,14 +130,14 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(last(pick({ end: '.logo' }), 'font-size')).toBe('10px');
   });
 
-  it('row 7: the headline is clamp(24px, 2.15vw, 34px) / 500 / -0.03em from the base rule (MF-29/T3)', () => {
+  it('row 7: the headline is 32px / 500 / -0.03em from the base rule (MF-29/T3, sized by MF-29/T6 sizes)', () => {
     const r = pick({ end: '.headline h1', phone: false });
-    expect(last(r, 'font-size')).toBe('clamp(24px, 2.15vw, 34px)');
+    expect(last(r, 'font-size')).toBe('32px');
     expect(last(r, 'font-weight')).toBe('500');
     expect(last(r, 'letter-spacing')).toBe('-0.03em');
   });
 
-  it('row 7: the headline has no font-size override under 640px (the clamp covers it; MF-29/T3)', () => {
+  it('row 7: the headline has no font-size override under 640px (32px holds; MF-29/T3)', () => {
     expect(last(pick({ end: '.headline h1', phone: true }), 'font-size')).toBeUndefined();
   });
 
@@ -163,8 +163,8 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(last(pick({ has: /\.scard$/, phone: true }), 'border-radius')).toBe('var(--r-card)');
   });
 
-  it('row 5: the sidebar count badge .cnt has a transparent border from its base rule (MF-29/T3)', () => {
-    expect(last(RULES.filter((r) => r.selector === '.cnt' && r.media === null), 'border', 'border-color') ?? '').toMatch(/transparent/);
+  it('row 5: the count pill .cnt has no border from its base rule (MF-29/T6 sizes: was transparent)', () => {
+    expect(last(RULES.filter((r) => r.selector === '.cnt' && r.media === null), 'border', 'border-color') ?? '').toBe('0');
   });
 
   it('row 11: the status chip .cchip has a transparent border from its base rule, and .cchip-none keeps var(--line) there (MF-29/T3)', () => {

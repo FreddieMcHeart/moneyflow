@@ -1,0 +1,1201 @@
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error node typings are not installed in this project; vitest runs in node
+import { readFileSync } from 'node:fs';
+
+// MF-29/T6 sizes (red): every size, spacing, radius and font in app.css / tokens.css follows the Juice anchors on all 5 screens, both themes
+// (target list: ~/.claude/handoffs/operations/stories/waiting-MF-29-one-design-both-themes/t6-targets-final.md). jsdom does not apply stylesheets,
+// so the CSS text is read from disk. Tests run with cwd web/. One it() per target group; a group fails with the list of its misses.
+const appCss: string = readFileSync('src/styles/app.css', 'utf8');
+const tokensCss: string = readFileSync('src/styles/tokens.css', 'utf8');
+
+const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
+const stripComments = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, ' ');
+
+type Rule = { media: string | null; selector: string; decls: Map<string, string> };
+type Check = [selector: string, prop: string, value: string];
+type Group = { name: string; checks: Check[]; absent: Check[] };
+
+function parseDecls(body: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const d of body.split(';')) {
+    const i = d.indexOf(':');
+    if (i > 0) out.set(d.slice(0, i).trim(), norm(d.slice(i + 1)));
+  }
+  return out;
+}
+
+// Flat list of style rules in file order; a rule inside an @media block carries its condition text.
+function parseRules(css: string): Rule[] {
+  const src = stripComments(css);
+  const rules: Rule[] = [];
+  let media: string | null = null;
+  let buf = '';
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === '{') {
+      const head = norm(buf);
+      buf = '';
+      if (head.startsWith('@media')) {
+        media = head;
+        i++;
+        continue;
+      }
+      const end = src.indexOf('}', i);
+      const body = src.slice(i + 1, end);
+      if (!head.startsWith('@')) {
+        for (const sel of head.split(',')) rules.push({ media, selector: norm(sel), decls: parseDecls(body) });
+      }
+      i = end + 1;
+      continue;
+    }
+    if (ch === '}') {
+      media = null;
+      buf = '';
+      i++;
+      continue;
+    }
+    buf += ch;
+    i++;
+  }
+  return rules;
+}
+
+const RULES = parseRules(appCss);
+// base rules only: no media condition, no theme in the selector (the design is one set for both themes)
+const BASE = RULES.filter((r) => r.media === null && !/data-theme=/.test(r.selector));
+
+function rootDecls(sel: string): Map<string, string> {
+  const css = stripComments(tokensCss);
+  const start = css.indexOf(sel + ' {') >= 0 ? css.indexOf(sel + ' {') : css.indexOf(sel + '{');
+  const open = css.indexOf('{', start);
+  return parseDecls(css.slice(open + 1, css.indexOf('}', open)));
+}
+const lightTok = rootDecls(':root');
+const darkTok = rootDecls(':root[data-theme="dark"]');
+
+// Compare form: lower case, no spaces, 0px = 0, 0.5 = .5, rgba(r,g,b,a) = rgb(r g b / a).
+const canon = (s: string | undefined): string | undefined =>
+  s
+    ?.toLowerCase()
+    .replace(/rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)\s*[,/]\s*([\d.]+)\)/g, 'rgb($1 $2 $3 / $4)')
+    .replace(/(^|[^\d.])0px/g, '$10')
+    .replace(/(^|[^0-9])0\./g, '$1.')
+    .replace(/\s+/g, '');
+
+// var(--x) replaced by its light token value, up to 5 levels
+function resolve(v: string): string {
+  let out = v;
+  for (let n = 0; n < 5 && /var\(--[\w-]+\)/.test(out); n++) {
+    out = out.replace(/var\((--[\w-]+)\)/g, (m, name: string) => lightTok.get(name) ?? m);
+  }
+  return out;
+}
+
+// The last declaration of prop among the base rules whose selector is exactly sel (the cascade winner for equal specificity).
+function lastDecl(sel: string, prop: string): string | undefined {
+  let v: string | undefined;
+  for (const r of BASE) if (r.selector === sel && r.decls.has(prop)) v = r.decls.get(prop);
+  return v;
+}
+
+function misses(g: Group): string[] {
+  const out: string[] = [];
+  for (const [sel, prop, want] of g.checks) {
+    if (sel.startsWith(':root')) {
+      const got = (sel === ':root' ? lightTok : darkTok).get(prop);
+      if (canon(got) !== canon(want)) out.push(sel + ' ' + prop + ': want ' + want + ', got ' + (got ?? 'missing'));
+      continue;
+    }
+    const got = lastDecl(sel, prop);
+    const ok = got !== undefined && (canon(got) === canon(want) || canon(resolve(got)) === canon(resolve(want)));
+    if (!ok) out.push(sel + ' ' + prop + ': want ' + want + ', got ' + (got ?? 'missing'));
+  }
+  for (const [selRe, prop, bad] of g.absent) {
+    for (const r of BASE) {
+      if (new RegExp(selRe).test(r.selector) && canon(r.decls.get(prop)) === canon(bad)) out.push(r.selector + ' must not set ' + prop + ': ' + bad);
+    }
+  }
+  return out;
+}
+
+const GROUPS: Group[] = [
+ {
+  "name": "type scale tokens --fs-* (body, small, eyebrow, h2, stat)",
+  "checks": [
+   [
+    ":root",
+    "--fs-body",
+    "12.5px"
+   ],
+   [
+    ":root",
+    "--fs-small",
+    "11.5px"
+   ],
+   [
+    ":root",
+    "--fs-eyebrow",
+    "10px"
+   ],
+   [
+    ":root",
+    "--fs-h2",
+    "14px"
+   ],
+   [
+    ":root",
+    "--fs-stat",
+    "25px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "sidebar: width and padding",
+  "checks": [
+   [
+    ".sidebar",
+    "width",
+    "168px"
+   ],
+   [
+    ".sidebar",
+    "padding",
+    "18px 12px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "brand row and logo: padding and letter-spacing",
+  "checks": [
+   [
+    ".brand",
+    "padding",
+    "0 4px"
+   ],
+   [
+    ".brand",
+    "margin-bottom",
+    "24px"
+   ],
+   [
+    ".brand",
+    "letter-spacing",
+    "-0.13px"
+   ],
+   [
+    ".logo",
+    "letter-spacing",
+    "0.2px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "nav list and nav item: gap 3px, height 38px, padding 0 10px, gap 9px, muted ink",
+  "checks": [
+   [
+    ".nav-list",
+    "gap",
+    "3px"
+   ],
+   [
+    ".sidebar .nav-link",
+    "height",
+    "38px"
+   ],
+   [
+    ".sidebar .nav-link",
+    "padding",
+    "0 10px"
+   ],
+   [
+    ".sidebar .nav-link",
+    "gap",
+    "9px"
+   ],
+   [
+    ":root",
+    "--nav-ink",
+    "var(--ink-3)"
+   ],
+   [
+    ":root[data-theme=\"dark\"]",
+    "--nav-ink",
+    "var(--ink-3)"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "nav count badge: accent-filled, 10px/600, padding 3px 6.5px, active badge token",
+  "checks": [
+   [
+    ".nav-link .cnt",
+    "background",
+    "var(--fill-strong)"
+   ],
+   [
+    ".nav-link .cnt",
+    "color",
+    "var(--on-fill-strong)"
+   ],
+   [
+    ".nav-link .cnt",
+    "padding",
+    "3px 6.5px"
+   ],
+   [
+    ".nav-link .cnt",
+    "font-size",
+    "10px"
+   ],
+   [
+    ".nav-link .cnt",
+    "font-weight",
+    "600"
+   ],
+   [
+    ".nav-link .cnt",
+    "line-height",
+    "10px"
+   ],
+   [
+    ":root",
+    "--nav-count-active-bg",
+    "rgb(0 0 0 / .16)"
+   ],
+   [
+    ":root[data-theme=\"dark\"]",
+    "--nav-count-active-bg",
+    "rgb(0 0 0 / .16)"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "main area: padding 20px 20px 30px, This cycle block gap 14px, panels row gap 12px",
+  "checks": [
+   [
+    ".main",
+    "padding",
+    "20px 20px 30px"
+   ],
+   [
+    ".cycle",
+    "gap",
+    "14px"
+   ],
+   [
+    ".cycle-cols",
+    "gap",
+    "12px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "page header: h1 32px/500, line-height 1.12, tracking -0.03em, header gap 12px",
+  "checks": [
+   [
+    ".headline h1",
+    "font-size",
+    "32px"
+   ],
+   [
+    ".headline h1",
+    "font-weight",
+    "500"
+   ],
+   [
+    ".headline h1",
+    "letter-spacing",
+    "-0.03em"
+   ],
+   [
+    ".headline h1",
+    "line-height",
+    "1.12"
+   ],
+   [
+    ".page-title",
+    "font-size",
+    "32px"
+   ],
+   [
+    ".page-title",
+    "font-weight",
+    "500"
+   ],
+   [
+    ".page-title",
+    "letter-spacing",
+    "-0.03em"
+   ],
+   [
+    ".page-title",
+    "line-height",
+    "1.12"
+   ],
+   [
+    ".head",
+    "gap",
+    "12px"
+   ],
+   [
+    ".page-head",
+    "gap",
+    "12px"
+   ],
+   [
+    ".page-header",
+    "gap",
+    "12px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "page sub-line: 12px / 1.4, muted ink",
+  "checks": [
+   [
+    ".headline-sub",
+    "font-size",
+    "12px"
+   ],
+   [
+    ".headline-sub",
+    "line-height",
+    "1.4"
+   ],
+   [
+    ".headline-sub",
+    "color",
+    "var(--ink-3)"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "eyebrow / kicker: 10px, 600, tracking 0.08em (0.8px), uppercase",
+  "checks": [
+   [
+    ".eyebrow",
+    "font-weight",
+    "600"
+   ],
+   [
+    ".eyebrow",
+    "letter-spacing",
+    "0.08em"
+   ],
+   [
+    ".page-header .eyebrow",
+    "font-size",
+    "10px"
+   ],
+   [
+    ".page-header .eyebrow",
+    "letter-spacing",
+    "0.8px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "segment control: padding 3px, gap 2px, no border; pills 11px/500, padding 5.5px 10px",
+  "checks": [
+   [
+    ".toggle",
+    "padding",
+    "3px"
+   ],
+   [
+    ".toggle",
+    "gap",
+    "2px"
+   ],
+   [
+    ".toggle",
+    "border",
+    "0"
+   ],
+   [
+    ".toggle button",
+    "font-size",
+    "11px"
+   ],
+   [
+    ".toggle button",
+    "font-weight",
+    "500"
+   ],
+   [
+    ".toggle button",
+    "padding",
+    "5.5px 10px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "panel: padding 18px; header gap 8px",
+  "checks": [
+   [
+    ".panel",
+    "padding",
+    "18px"
+   ],
+   [
+    ".ph",
+    "gap",
+    "8px"
+   ],
+   [
+    ".panel-head",
+    "gap",
+    "8px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "panel title: 14px / 500 / tracking -0.01em on every screen",
+  "checks": [
+   [
+    ".panel h2",
+    "font-size",
+    "14px"
+   ],
+   [
+    ".panel h2",
+    "font-weight",
+    "500"
+   ],
+   [
+    ".panel h2",
+    "letter-spacing",
+    "-0.01em"
+   ],
+   [
+    ".ph h2",
+    "letter-spacing",
+    "-0.01em"
+   ],
+   [
+    ".panel-plain.card-rows h2",
+    "font-size",
+    "14px"
+   ],
+   [
+    ".panel-plain.card-rows h2",
+    "font-weight",
+    "500"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "count pill: 10px/500, line-height 13px, padding 2px 6.5px, chip fill, no border",
+  "checks": [
+   [
+    ".cnt",
+    "background",
+    "var(--chip-bg)"
+   ],
+   [
+    ".cnt",
+    "color",
+    "var(--ink-2)"
+   ],
+   [
+    ".cnt",
+    "border",
+    "0"
+   ],
+   [
+    ".cnt",
+    "padding",
+    "2px 6.5px"
+   ],
+   [
+    ".cnt",
+    "font-size",
+    "10px"
+   ],
+   [
+    ".cnt",
+    "font-weight",
+    "500"
+   ],
+   [
+    ".cnt",
+    "line-height",
+    "13px"
+   ],
+   [
+    ".count-pill",
+    "background",
+    "var(--chip-bg)"
+   ],
+   [
+    ".count-pill",
+    "color",
+    "var(--ink-2)"
+   ],
+   [
+    ".count-pill",
+    "border",
+    "0"
+   ],
+   [
+    ".count-pill",
+    "padding",
+    "2px 6.5px"
+   ],
+   [
+    ".count-pill",
+    "font-size",
+    "10px"
+   ],
+   [
+    ".count-pill",
+    "font-weight",
+    "500"
+   ],
+   [
+    ".count-pill",
+    "line-height",
+    "13px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "summary grids: gap 11px",
+  "checks": [
+   [
+    ".stats-grid",
+    "gap",
+    "11px"
+   ],
+   [
+    ".stat-grid",
+    "gap",
+    "11px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "table header cell: padding 0 11px 4px (10.5px / 500 / muted already match)",
+  "checks": [
+   [
+    ".card-rows .data-table th",
+    "padding",
+    "0 11px 4px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "table body cells: padding 9px 11px, 11.5px; numbers 11.5px / 500",
+  "checks": [
+   [
+    ".card-rows .data-table td",
+    "padding",
+    "9px 11px"
+   ],
+   [
+    ".card-rows .data-table td",
+    "font-size",
+    "11.5px"
+   ],
+   [
+    ".card-rows .data-table td.num",
+    "font-size",
+    "11.5px"
+   ],
+   [
+    ".card-rows .data-table td.num",
+    "font-weight",
+    "500"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Transactions group tables are bordered row cards, not hairline lines",
+  "checks": [],
+  "absent": [
+   [
+    "^\\.panel-plain\\.card-rows \\.data-table$",
+    "border-spacing",
+    "0"
+   ],
+   [
+    "^\\.panel-plain\\.card-rows \\.data-table td$",
+    "background",
+    "transparent"
+   ],
+   [
+    "^\\.panel-plain\\.card-rows \\.data-table td$",
+    "border-radius",
+    "0"
+   ]
+  ]
+ },
+ {
+  "name": "Plan rows: name cell 12px, padding 10px 10px 10px 11px; sub rows 11px, indent 26px; total row indent 14px; numbers 11.5px",
+  "checks": [
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table tr:not(:has(.plan-editor)) td:first-child",
+    "padding",
+    "10px 10px 10px 11px"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table tr:not(:has(.plan-editor)) td:first-child",
+    "font-size",
+    "12px"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table tr:not(:has(.plan-editor)) td.num",
+    "font-size",
+    "11.5px"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table tr.plan-sub:not(:has(.plan-editor)) td:first-child",
+    "padding-left",
+    "26px"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table tr.plan-sub:not(:has(.plan-editor)) td:first-child",
+    "font-size",
+    "11px"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table tr.plan-total:not(:has(.plan-editor)) td:first-child",
+    "padding-left",
+    "14px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "category left bar is 3px on table rows",
+  "checks": [
+   [
+    ".card-rows .data-table td.cat-stripe",
+    "border-left",
+    "3px solid var(--cat)"
+   ],
+   [
+    ".card-rows .data-table tr.plan-sub td:first-child",
+    "border-left",
+    "3px solid var(--cat)"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "category dots: 7px round (legend swatch 7px, Categories colour marker 9px)",
+  "checks": [
+   [
+    ".cat-dot",
+    "width",
+    "7px"
+   ],
+   [
+    ".cat-dot",
+    "height",
+    "7px"
+   ],
+   [
+    ".swatch",
+    "width",
+    "7px"
+   ],
+   [
+    ".swatch",
+    "height",
+    "7px"
+   ],
+   [
+    ".color-dot",
+    "width",
+    "9px"
+   ],
+   [
+    ".color-dot",
+    "height",
+    "9px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "MCC chip: 10px / 400, padding 2px 6.5px, muted ink",
+  "checks": [
+   [
+    ".mcc-chip",
+    "font-size",
+    "10px"
+   ],
+   [
+    ".mcc-chip",
+    "font-weight",
+    "400"
+   ],
+   [
+    ".mcc-chip",
+    "padding",
+    "2px 6.5px"
+   ],
+   [
+    ".mcc-chip",
+    "color",
+    "var(--ink-3)"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "This cycle rows: padding 12px 13px, gap 10px; left pill 10.5px/500, padding 2.5px 7px",
+  "checks": [
+   [
+    ".row",
+    "padding",
+    "12px 13px"
+   ],
+   [
+    ".row",
+    "gap",
+    "10px"
+   ],
+   [
+    ".cchip",
+    "font-size",
+    "10.5px"
+   ],
+   [
+    ".cchip",
+    "font-weight",
+    "500"
+   ],
+   [
+    ".cchip",
+    "padding",
+    "2.5px 7px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "This cycle text sizes: names 13px, amounts 13px/600-500, legend amount 12.5px/600, meta 11.5px",
+  "checks": [
+   [
+    ".cname",
+    "font-size",
+    "13px"
+   ],
+   [
+    ".cname",
+    "font-weight",
+    "600"
+   ],
+   [
+    ".tname",
+    "font-size",
+    "13px"
+   ],
+   [
+    ".coming-name",
+    "font-size",
+    "13px"
+   ],
+   [
+    ".review-row .num",
+    "font-size",
+    "13px"
+   ],
+   [
+    ".review-row .num",
+    "font-weight",
+    "600"
+   ],
+   [
+    ".coming-row .num",
+    "font-size",
+    "13px"
+   ],
+   [
+    ".coming-row .num",
+    "font-weight",
+    "500"
+   ],
+   [
+    ".leg .num",
+    "font-size",
+    "12.5px"
+   ],
+   [
+    ".leg .num",
+    "font-weight",
+    "600"
+   ],
+   [
+    ".pc",
+    "font-size",
+    "11.5px"
+   ],
+   [
+    ".ph .va",
+    "font-size",
+    "11.5px"
+   ],
+   [
+    ".ph .va",
+    "font-weight",
+    "500"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "donut: box 152px, ring and hole scaled by 0.8, total 14px/600",
+  "checks": [
+   [
+    ".donut-box",
+    "width",
+    "152px"
+   ],
+   [
+    ".donut-box",
+    "height",
+    "152px"
+   ],
+   [
+    ".donut",
+    "width",
+    "162.6px"
+   ],
+   [
+    ".donut",
+    "height",
+    "162.6px"
+   ],
+   [
+    ".donut",
+    "top",
+    "-5.3px"
+   ],
+   [
+    ".donut",
+    "left",
+    "-5.3px"
+   ],
+   [
+    ".donut-hole",
+    "inset",
+    "29px"
+   ],
+   [
+    ".donut-hole b",
+    "font-size",
+    "14px"
+   ],
+   [
+    ".donut-hole b",
+    "font-weight",
+    "600"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Plan add-line button: 32px high, radius 10px, 11.5px, padding 0 12px",
+  "checks": [
+   [
+    ".al-open",
+    "height",
+    "32px"
+   ],
+   [
+    ".al-open",
+    "border-radius",
+    "10px"
+   ],
+   [
+    ".al-open",
+    "font-size",
+    "11.5px"
+   ],
+   [
+    ".al-open",
+    "padding",
+    "0 12px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Transactions filter bar: gap 8px; field 34px, padding 0 10px, radius 10px, gap 6px; label 11px/400; select 11.5px",
+  "checks": [
+   [
+    ".tx-toolbar",
+    "gap",
+    "8px"
+   ],
+   [
+    ".tx-toolbar .field",
+    "height",
+    "34px"
+   ],
+   [
+    ".tx-toolbar .field",
+    "padding",
+    "0 10px"
+   ],
+   [
+    ".tx-toolbar .field",
+    "border-radius",
+    "10px"
+   ],
+   [
+    ".tx-toolbar .field",
+    "gap",
+    "6px"
+   ],
+   [
+    ".field-label",
+    "font-size",
+    "11px"
+   ],
+   [
+    ".field-label",
+    "font-weight",
+    "400"
+   ],
+   [
+    ".tx-toolbar select",
+    "font-size",
+    "11.5px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Categories Add category button: 34px, padding 0 13px, 12px/500, gap 6px",
+  "checks": [
+   [
+    ".cat-page .btn-primary",
+    "height",
+    "34px"
+   ],
+   [
+    ".cat-page .btn-primary",
+    "padding",
+    "0 13px"
+   ],
+   [
+    ".cat-page .btn-primary",
+    "font-size",
+    "12px"
+   ],
+   [
+    ".cat-page .btn-primary",
+    "font-weight",
+    "500"
+   ],
+   [
+    ".cat-page .btn-primary",
+    "gap",
+    "6px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Categories token bar: radius 14px, padding 9px 11px, gap 8px; input and button 30px high, radius 8px",
+  "checks": [
+   [
+    ".cat-token",
+    "border-radius",
+    "14px"
+   ],
+   [
+    ".cat-token",
+    "padding",
+    "9px 11px"
+   ],
+   [
+    ".cat-token",
+    "gap",
+    "8px"
+   ],
+   [
+    ".cat-token input",
+    "height",
+    "30px"
+   ],
+   [
+    ".cat-token input",
+    "border-radius",
+    "8px"
+   ],
+   [
+    ".cat-token input",
+    "padding",
+    "0 10px"
+   ],
+   [
+    ".cat-token button",
+    "height",
+    "30px"
+   ],
+   [
+    ".cat-token button",
+    "border-radius",
+    "8px"
+   ],
+   [
+    ".cat-token button",
+    "padding",
+    "0 11px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Category card: radius 14px, padding 14px 14px 12px, border var(--line); grid gap 11px; head gap 8px; icon buttons 24px / radius 7px",
+  "checks": [
+   [
+    ".category-card",
+    "border-radius",
+    "14px"
+   ],
+   [
+    ".category-card",
+    "padding",
+    "14px 14px 12px"
+   ],
+   [
+    ".category-card",
+    "border",
+    "1px solid var(--line)"
+   ],
+   [
+    ".categories-grid",
+    "gap",
+    "11px"
+   ],
+   [
+    ".cat-header",
+    "gap",
+    "8px"
+   ],
+   [
+    ".cat-entry-name",
+    "font-size",
+    "13.5px"
+   ],
+   [
+    ".icon-btn",
+    "width",
+    "24px"
+   ],
+   [
+    ".icon-btn",
+    "height",
+    "24px"
+   ],
+   [
+    ".icon-btn",
+    "border-radius",
+    "7px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Category sub rows: gap 5px, padding 6.5px 8px 6.5px 10px, 11.5px/400; empty text; add-sub; action buttons 22px",
+  "checks": [
+   [
+    ".sub-list",
+    "gap",
+    "5px"
+   ],
+   [
+    ".sub-row",
+    "padding",
+    "6.5px 8px 6.5px 10px"
+   ],
+   [
+    ".sub-row",
+    "font-size",
+    "11.5px"
+   ],
+   [
+    ".sub-row",
+    "font-weight",
+    "400"
+   ],
+   [
+    ".sub-empty",
+    "font-size",
+    "11.5px"
+   ],
+   [
+    ".sub-empty",
+    "padding",
+    "3px 2px 6px"
+   ],
+   [
+    ".add-sub-trigger",
+    "font-size",
+    "11px"
+   ],
+   [
+    ".add-sub-trigger",
+    "padding",
+    "4px 6px 4px 2px"
+   ],
+   [
+    ".add-sub-trigger",
+    "gap",
+    "5px"
+   ],
+   [
+    ".add-sub-trigger",
+    "border-radius",
+    "7px"
+   ],
+   [
+    ".sub-actions .icon-btn",
+    "width",
+    "22px"
+   ],
+   [
+    ".sub-actions .icon-btn",
+    "height",
+    "22px"
+   ],
+   [
+    ".sub-actions .icon-btn",
+    "border-radius",
+    "7px"
+   ]
+  ],
+  "absent": []
+ }
+];
+
+describe('MF-29/T6 sizes: app.css and tokens.css follow the anchors', () => {
+  for (const g of GROUPS) {
+    it(g.name, () => {
+      expect(misses(g)).toEqual([]);
+    });
+  }
+});
