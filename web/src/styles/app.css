@@ -562,6 +562,8 @@ a { color: inherit; text-decoration: none; }
 /* Plan: caps line above the title, current month, larger chevron, lighter total bar */
 .plan-toggle span[aria-hidden="true"] { font-size: 11px; line-height: 1; color: var(--ink-3); }
 
+/* MF-29/T6 review: desktop first-column width sits before the MF-28 phone rule so the phone 164px wins */
+[aria-labelledby="plan-ahead"] .data-table th:first-child { width: 141px; }
 /* MF-28: Plan category column stays in view */
 [aria-labelledby="plan-ahead"] { --plan-under: var(--t-plan); }
 [aria-labelledby="plan-ahead"] .data-table-wrap { isolation: isolate; }
@@ -587,7 +589,6 @@ a { color: inherit; text-decoration: none; }
 }
 /* MF-27/T3: light look of Plan. Rows 29-32; dark is unchanged; row 33 dropped as D8 (spec L8). */
 [aria-labelledby="plan-ahead"] .data-table th[data-open-month] { color: var(--ink); font-weight: 500; }
-[aria-labelledby="plan-ahead"] .data-table th:first-child { width: 141px; }
 [aria-labelledby="plan-ahead"] .data-table { table-layout: fixed; }
 [aria-labelledby="plan-ahead"] .data-table th:first-child { font-size: 12px; }
 [aria-labelledby="plan-ahead"] .data-table th:first-child { padding: 4px 10px 4px 12px; }
@@ -629,3 +630,9 @@ a { color: inherit; text-decoration: none; }
 [aria-labelledby^="tx-group-"] .data-table td.num { font-weight: 500; }
 [aria-labelledby="tx-review"] .data-table td:nth-child(3) { color: var(--ink-2); }
 [aria-labelledby^="tx-group-"] .data-table td:nth-child(3) { color: var(--ink-2); }
+/* MF-29/T6 review: phones scroll the Transactions tables in their wrap instead of squeezing columns */
+@media (max-width: 639px) {
+  [aria-labelledby="tx-review"] .data-table td, [aria-labelledby^="tx-group-"] .data-table td { padding: var(--s3); }
+  [aria-labelledby="tx-review"] .data-table { table-layout: auto; min-width: 560px; }
+  [aria-labelledby^="tx-group-"] .data-table { table-layout: auto; min-width: 490px; }
+}
