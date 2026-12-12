@@ -1199,3 +1199,452 @@ describe('MF-29/T6 sizes: app.css and tokens.css follow the anchors', () => {
     });
   }
 });
+
+describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs actual, Plan marker, Categories', () => {
+  const GROUPS2: Group[] = [
+ {
+  "name": "Transactions panels: padding 14px 15px 15px, head gap 10px, title 13px/600",
+  "checks": [
+   [
+    "[aria-labelledby=\"tx-review\"]",
+    "padding",
+    "14px 15px 15px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"]",
+    "padding",
+    "14px 15px 15px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .panel-head",
+    "gap",
+    "10px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .panel-head",
+    "gap",
+    "10px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] h2",
+    "font-size",
+    "13px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] h2",
+    "font-size",
+    "13px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] h2",
+    "font-weight",
+    "600"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] h2",
+    "font-weight",
+    "600"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] h2",
+    "letter-spacing",
+    "-0.01em"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] h2",
+    "letter-spacing",
+    "-0.01em"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Transactions table: fixed layout, Date 88/92px, Account 30/32%, MCC 54px, Amount 86/88px (cell = column + 11px pad + 4px half gap)",
+  "checks": [
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table",
+    "table-layout",
+    "fixed"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table",
+    "table-layout",
+    "fixed"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table .col-date",
+    "width",
+    "103px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table .col-date",
+    "width",
+    "107px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table .col-mcc",
+    "width",
+    "62px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table th:nth-child(3)",
+    "width",
+    "30%"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table th:nth-child(3)",
+    "width",
+    "32%"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table th.num",
+    "width",
+    "101px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table th.num",
+    "width",
+    "103px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Transactions rows: cell padding 8.5px 11px, tabular-nums, head 10px/500, padding 0 11px 3px",
+  "checks": [
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table td",
+    "padding",
+    "8.5px 11px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table td",
+    "padding",
+    "8.5px 11px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table",
+    "font-variant-numeric",
+    "tabular-nums"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table",
+    "font-variant-numeric",
+    "tabular-nums"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table th",
+    "font-size",
+    "10px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table th",
+    "font-size",
+    "10px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table th",
+    "font-weight",
+    "500"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table th",
+    "font-weight",
+    "500"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table th",
+    "letter-spacing",
+    "0.1px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table th",
+    "letter-spacing",
+    "0.1px"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table th",
+    "padding",
+    "0 11px 3px"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table th",
+    "padding",
+    "0 11px 3px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Transactions cells: date 400/--ink-2, description 500, account --ink-2, MCC chip --ink-2 500 padding 2px 6px",
+  "checks": [
+   [
+    ".data-table td.col-date",
+    "color",
+    "var(--ink-2)"
+   ],
+   [
+    ".data-table td.col-date",
+    "font-weight",
+    "400"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table td:nth-child(2)",
+    "font-weight",
+    "500"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table td:nth-child(2)",
+    "font-weight",
+    "500"
+   ],
+   [
+    "[aria-labelledby=\"tx-review\"] .data-table td:nth-child(3)",
+    "color",
+    "var(--ink-2)"
+   ],
+   [
+    "[aria-labelledby^=\"tx-group-\"] .data-table td:nth-child(3)",
+    "color",
+    "var(--ink-2)"
+   ],
+   [
+    ".mcc-chip",
+    "color",
+    "var(--ink-2)"
+   ],
+   [
+    ".mcc-chip",
+    "font-weight",
+    "500"
+   ],
+   [
+    ".mcc-chip",
+    "padding",
+    "2px 6px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "This cycle donut: ring r60/28 of 160 in a 152px box (outer 70.3px, thickness 26.6px), no track, centre 14px/600, sub 11px",
+  "checks": [
+   [
+    ".donut",
+    "width",
+    "115.4px"
+   ],
+   [
+    ".donut",
+    "height",
+    "115.4px"
+   ],
+   [
+    ".donut",
+    "top",
+    "18.3px"
+   ],
+   [
+    ".donut",
+    "left",
+    "18.3px"
+   ],
+   [
+    ".donut-slice",
+    "stroke-width",
+    "19.3"
+   ],
+   [
+    ".donut-track",
+    "stroke-width",
+    "19.3"
+   ],
+   [
+    ".donut-track",
+    "stroke",
+    "transparent"
+   ],
+   [
+    ".donut-hole",
+    "inset",
+    "32.3px"
+   ],
+   [
+    ".donut-hole b",
+    "letter-spacing",
+    "-0.02em"
+   ],
+   [
+    ".donut-hole .small",
+    "font-size",
+    "11px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "This cycle Plan vs actual rows: grid row gap 8px (anchor cat row 51px, sub row 48px)",
+  "checks": [
+   [
+    ".cat-group > .cat",
+    "row-gap",
+    "8px"
+   ],
+   [
+    ".cat-group > ul > .cat.sub",
+    "row-gap",
+    "8px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Panel head icon 15px, muted; Plan chevron 11px muted; current-month header not bold",
+  "checks": [
+   [
+    ".ph svg",
+    "width",
+    "15px"
+   ],
+   [
+    ".ph svg",
+    "height",
+    "15px"
+   ],
+   [
+    ".ph svg",
+    "color",
+    "var(--ink-3)"
+   ],
+   [
+    ".plan-toggle span[aria-hidden=\"true\"]",
+    "font-size",
+    "11px"
+   ],
+   [
+    ".plan-toggle span[aria-hidden=\"true\"]",
+    "color",
+    "var(--ink-3)"
+   ],
+   [
+    "[aria-labelledby=\"plan-ahead\"] .data-table th[data-open-month]",
+    "font-weight",
+    "500"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Categories page: full width, line-height normal, kicker 10px/600 3px, title 1.1 --ink, card no gap, head margin 11px, list margin 12px, footer pad 2px",
+  "checks": [
+   [
+    ".cat-page",
+    "max-width",
+    "none"
+   ],
+   [
+    ".cat-page",
+    "line-height",
+    "normal"
+   ],
+   [
+    ".page-header .eyebrow",
+    "margin",
+    "0 0 3px"
+   ],
+   [
+    ".page-header .eyebrow",
+    "letter-spacing",
+    "0.08em"
+   ],
+   [
+    ".page-title",
+    "line-height",
+    "1.1"
+   ],
+   [
+    ".page-title",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    ".category-card",
+    "gap",
+    "0"
+   ],
+   [
+    ".cat-header",
+    "margin-bottom",
+    "11px"
+   ],
+   [
+    ".sub-list",
+    "margin-bottom",
+    "12px"
+   ],
+   [
+    ".add-sub-wrap",
+    "padding-top",
+    "2px"
+   ]
+  ],
+  "absent": []
+ },
+ {
+  "name": "Categories colours and icons: card title/sub name --ink, sub row --row, token bar border --line, add button no shadow, icons 13/12px",
+  "checks": [
+   [
+    ".cat-entry-name",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    ".sub-name",
+    "color",
+    "var(--ink)"
+   ],
+   [
+    ".sub-row",
+    "border",
+    "1px solid var(--row-border)"
+   ],
+   [
+    ".cat-token",
+    "border",
+    "1px solid var(--line)"
+   ],
+   [
+    ".cat-page .btn-primary",
+    "box-shadow",
+    "none"
+   ],
+   [
+    ".icon-btn svg",
+    "width",
+    "13px"
+   ],
+   [
+    ".icon-btn svg",
+    "height",
+    "13px"
+   ],
+   [
+    ".sub-actions .icon-btn svg",
+    "width",
+    "12px"
+   ],
+   [
+    ".sub-actions .icon-btn svg",
+    "height",
+    "12px"
+   ]
+  ],
+  "absent": []
+ }
+];
+  for (const g of GROUPS2) {
+    it(g.name, () => {
+      expect(misses(g)).toEqual([]);
+    });
+  }
+});
