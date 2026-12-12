@@ -20,6 +20,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - `feat:` makes a minor release
 - `feat!:` or a `BREAKING CHANGE:` footer makes a major release
 - `docs:`, `chore:`, `test:`, `refactor:`, `ci:` make no release
+- an older title like `MF-29/T5: ...` or `MF-29: ...` still makes a minor release, but new titles use `feat(MF-n/Tn): ...` or `fix(MF-n/Tn): ...`
 
 semantic-release reads these on `main`. It bumps the version and writes `CHANGELOG.md`, so don't edit either by hand.
 
