@@ -393,6 +393,7 @@ a { color: inherit; text-decoration: none; }
 .data-table tbody tr:has(.plan-editor) { background: var(--row-editing); }
 .data-table tbody tr:has(.plan-editor) td { border-top-color: var(--row-editing-border); border-bottom-color: var(--row-editing-border); padding-top: 8px; padding-bottom: 8px; }
 .data-table tbody tr:has(.plan-editor) td:first-child { border-left-color: var(--row-editing-border); font-weight: 500; color: var(--ink); }
+.card-rows .data-table tbody tr:has(.plan-editor) td.cat-stripe { border-left-color: var(--cat); }
 .card-rows .data-table tr.plan-sub:has(.plan-editor) td:first-child {
   font-weight: 500;
 }
