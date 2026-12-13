@@ -73,14 +73,14 @@ describe('MF-29/T6 review: phone rules are not overridden by later equal-specifi
     }
   });
 
-  it('Nit 6: Transactions tables keep auto layout with a min-width on phones (natural width at 1440: review 556px, group 489px) and scroll in their wrap', () => {
-    const need: [string, number][] = [['[aria-labelledby="tx-review"] .data-table', 560], ['[aria-labelledby^="tx-group-"] .data-table', 490]];
-    for (const [sel, min] of need) {
+  it('Nit 6 (operator 2026-12-13): Transactions tables use auto layout on phones with no min-width, so Account stays on screen and text wraps', () => {
+    for (const sel of ['[aria-labelledby="tx-review"] .data-table', '[aria-labelledby^="tx-group-"] .data-table']) {
       const rs = all.filter((r) => phone(r) && r.sel.split(',').map((s) => s.trim()).includes(sel));
       expect(rs.length, sel + ' has no rule in @media (max-width: 639px)').toBeGreaterThan(0);
       expect(rs.some((r) => declOf(r, 'table-layout') === 'auto'), sel + ' table-layout auto on phones').toBe(true);
-      const mw = rs.map((r) => parseFloat(declOf(r, 'min-width') ?? '0'));
-      expect(Math.max(...mw), sel + ' min-width on phones').toBeGreaterThanOrEqual(min);
+      const onPhone = all.filter((r) => !desktopOnly(r) && r.sel.split(',').map((s) => s.trim()).includes(sel));
+      const mw = onPhone.map((r) => declOf(r, 'min-width')).filter((v) => v !== undefined && v !== null);
+      expect(mw, sel + ' sets a min-width that applies on phones').toEqual([]);
     }
     expect(all.some((r) => r.sel === '.data-table-wrap' && declOf(r, 'overflow-x') === 'auto')).toBe(true);
   });
