@@ -630,10 +630,9 @@ a { color: inherit; text-decoration: none; }
 [aria-labelledby^="tx-group-"] .data-table td.num { font-weight: 500; }
 [aria-labelledby="tx-review"] .data-table td:nth-child(3) { color: var(--ink-2); }
 [aria-labelledby^="tx-group-"] .data-table td:nth-child(3) { color: var(--ink-2); }
-/* MF-29/T6 review: phones scroll the Transactions tables in their wrap instead of squeezing columns */
+/* MF-29/T6: on phones the Transactions tables fit the screen; text wraps so Account stays in view (operator 2026-12-13) */
 @media (max-width: 639px) {
   [aria-labelledby="tx-review"] .data-table td, [aria-labelledby^="tx-group-"] .data-table td { padding: var(--s3); }
-  [aria-labelledby="tx-review"] .data-table { table-layout: auto; min-width: 560px; }
-  [aria-labelledby^="tx-group-"] .data-table { table-layout: auto; min-width: 490px; }
+  [aria-labelledby="tx-review"] .data-table, [aria-labelledby^="tx-group-"] .data-table { table-layout: auto; }
   [aria-labelledby="plan-ahead"] .data-table { table-layout: auto; width: max-content; }
 }
