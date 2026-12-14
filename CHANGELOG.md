@@ -1,3 +1,9 @@
+## [0.4.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.3.0...v0.4.0) (2026-12-14)
+
+### Features
+
+* **MF-29/T6:** every screen follows its anchor in both themes ([#100](https://github.com/FreddieMcHeart/moneyflow/issues/100)) ([cde63d8](https://github.com/FreddieMcHeart/moneyflow/commit/cde63d8d7bd1ecb49a6af4a8016a4d3b974072f0))
+
 ## [0.3.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.2.1...v0.3.0) (2026-12-12)
 
 ### Features
