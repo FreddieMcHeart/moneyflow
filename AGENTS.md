@@ -33,7 +33,7 @@ Tests never use `moneyflow_dev`. If the container exists but is stopped: `docker
 ## Layout
 
 - `src/moneyflow/`: the package (`core`, `storage`, `services`, `api`).
-- `tools/`: scripts that are not part of the package. `tools/local` runs the local environment (`./local.sh`) `tools/import_old` reads the old repo, `tools/parity` compares results.
+- `tools/`: scripts that are not part of the package. `tools/local` runs the local environment (`./local.sh`) `tools/import_old` reads the old repo, `tools/parity` compares results, `tools/penpot_tokens` writes Penpot's exported design tokens into `web/src/styles/tokens.css`.
 - `deploy/`: `compose.yml`, the local MongoDB service.
 
 ## Quality gates
