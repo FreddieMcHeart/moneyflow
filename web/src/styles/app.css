@@ -187,7 +187,7 @@ a { color: inherit; text-decoration: none; }
 .chip-over { background: var(--over-bg); color: var(--over); }
 .donut-box { position: relative; width: 152px; height: 152px; margin: 6px auto 18px; }
 .donut { position: absolute; top: 0; left: 0; width: 152px; height: 152px; }
-.donut-track { stroke: transparent; stroke-width: 28; }
+.donut-track { stroke: var(--track-bg); stroke-width: 28; }
 .donut-slice { stroke-width: 28; }
 .donut-hole { position: absolute; inset: 32.3px; border-radius: 50%; background: var(--t-salmon); display: grid; place-items: center; text-align: center; }
 .donut-hole b { font-weight: 600; font-size: 14px; display: block; letter-spacing: -0.02em; }

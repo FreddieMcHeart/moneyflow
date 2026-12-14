@@ -1427,7 +1427,7 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
   "absent": []
  },
  {
-  "name": "This cycle donut: ring r60/28 of 160 in a 152px box (outer 70.3px, thickness 26.6px), svg 152px at 0,0, no track, centre 14px/600, sub 11px",
+  "name": "This cycle donut: ring r60/28 of 160 in a 152px box (outer 70.3px, thickness 26.6px), svg 152px at 0,0, track var(--track-bg), centre 14px/600, sub 11px",
   "checks": [
    [
     ".donut",
@@ -1462,7 +1462,7 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    [
     ".donut-track",
     "stroke",
-    "transparent"
+    "var(--track-bg)"
    ],
    [
     ".donut-hole",
