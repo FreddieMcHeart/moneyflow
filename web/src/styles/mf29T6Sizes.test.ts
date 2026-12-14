@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 // MF-29/T6 sizes (red): every size, spacing, radius and font in app.css / tokens.css follows the Juice anchors on all 5 screens, both themes
-// (target list: ~/.claude/handoffs/operations/stories/waiting-MF-29-one-design-both-themes/t6-targets-final.md). jsdom does not apply stylesheets,
+// (target list: the story's t6-targets-final.md). jsdom does not apply stylesheets,
 // so the CSS text is read from disk. Tests run with cwd web/. One it() per target group; a group fails with the list of its misses.
 const appCss: string = readFileSync('src/styles/app.css', 'utf8');
 const tokensCss: string = readFileSync('src/styles/tokens.css', 'utf8');
@@ -1650,7 +1650,7 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
 });
 
 // MF-29/T6 pass 3 (2026-12-12): geometry measured box by box against the anchors (top offset in the main column, height, width).
-// Targets and sources: ~/.claude/handoffs/operations/stories/waiting-MF-29-one-design-both-themes/t6-targets-final.md ("Pass 3") and t6-geometry-diff.md.
+// Targets and sources: the story's t6-targets-final.md ("Pass 3") and t6-geometry-diff.md.
 describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, Transactions, Plan, Categories)', () => {
   const GROUPS3: Group[] = [
  {

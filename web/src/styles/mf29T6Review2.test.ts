@@ -1,4 +1,4 @@
-// @ts-ignore node typings are not installed in this project; vitest runs in node
+// @ts-expect-error node typings are not installed in this project; vitest runs in node
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 

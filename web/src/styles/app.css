@@ -636,3 +636,9 @@ a { color: inherit; text-decoration: none; }
   [aria-labelledby="tx-review"] .data-table, [aria-labelledby^="tx-group-"] .data-table { table-layout: auto; }
   [aria-labelledby="plan-ahead"] .data-table { table-layout: auto; width: max-content; }
 }
+
+/* MF-29/T6 review 2: from 640px the sidebar stays, so below about 1100px the fixed Months and Plan tables squeeze; they take the phone layout and scroll */
+@media (min-width: 640px) and (max-width: 1099px) {
+  [aria-labelledby="months-overview"] .data-table, [aria-labelledby="months-history"] .data-table { table-layout: auto; min-width: 540px; }
+  [aria-labelledby="plan-ahead"] .data-table { table-layout: auto; width: max-content; min-width: 100%; }
+}
