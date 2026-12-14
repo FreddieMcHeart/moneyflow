@@ -9,7 +9,7 @@ dependencies = [
     "fastapi>=0.165.0",
     "mcp>=1.30,<2",
     "pymongo>=4.7,<5",
-    "uvicorn>=0.30",
+    "uvicorn>=0.56.0",
 ]
 
 [dependency-groups]
