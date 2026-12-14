@@ -76,7 +76,7 @@ function Overview({ data, view }: { data: MonthsData; view: View }) {
         <h2 id="months-overview">Overview</h2>
         <span className="count-pill">{data.overview.length}</span>
       </div>
-      <DataTable columns={OVERVIEW_COLUMNS} rows={rows} />
+      <DataTable columns={OVERVIEW_COLUMNS} rows={rows} label="Overview table" />
     </section>
   );
 }
@@ -123,7 +123,7 @@ function History({ data, view }: { data: MonthsData; view: View }) {
           ))}
         </div>
       </div>
-      <DataTable columns={columns} rows={tableRows} />
+      <DataTable columns={columns} rows={tableRows} label="History table" />
     </section>
   );
 }

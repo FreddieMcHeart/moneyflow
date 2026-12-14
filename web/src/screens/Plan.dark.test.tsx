@@ -66,16 +66,12 @@ afterEach(() => {
 });
 
 describe('Plan page dark extras (MF-25/T4)', () => {
-  it('dark: a "Spending forecast" line inside the page header, before the h1', async () => {
+  it('dark: no "Spending forecast" line (MF-29/T6 decision 4)', async () => {
     setTheme('dark');
     stubFetch(DATA);
     renderScreen();
-    const h1 = await screen.findByRole('heading', { level: 1, name: 'Plan' });
-    const line = screen.queryByText('Spending forecast');
-    expect(line).not.toBeNull();
-    const header = h1.parentElement as HTMLElement;
-    expect(header).toContainElement(line as HTMLElement);
-    expect((line as HTMLElement).compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await screen.findByRole('heading', { level: 1, name: 'Plan' });
+    expect(screen.queryByText('Spending forecast')).toBeNull();
   });
 
   it('light: no "Spending forecast" text anywhere (guard)', async () => {

@@ -227,8 +227,8 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
   );
 }
 
-const R = 15.915;
-const CX = 21;
+const R = 60;
+const CX = 80;
 
 function arcPoint(turns: number): string {
   const a = turns * 2 * Math.PI;
@@ -252,8 +252,8 @@ export function DonutPanel({ data, view }: Props) {
     <section className="panel p-salmon">
       <PanelHead icon="pie" title="Where the money went" />
       <div className="donut-box">
-        <svg className="donut" viewBox="0 0 42 42" role="img" aria-label="Spending share donut chart">
-          <circle className="donut-track" cx="21" cy="21" r={R} fill="none" />
+        <svg className="donut" viewBox="0 0 160 160" role="img" aria-label="Spending share donut chart">
+          <circle className="donut-track" cx={CX} cy={CX} r={R} fill="none" />
           {data.pie.map((slice, i) =>
             slice.share_pct > 0 ? (
               <path

@@ -80,13 +80,13 @@ const LIGHT: [string, string][] = [
   ['--btn-disabled-ink', '#888888'],
   ['--btn-ghost-bg', 'rgba(0, 0, 0, 0.04)'],
   ['--btn-ghost-hover-bg', 'rgba(0, 0, 0, 0.08)'],
-  ['--btn-hover', '#7a7a70'],
+  ['--btn-hover', '#49474a'],
   ['--btn-save-bg', '#f4b79e'],
   ['--btn-save-border', 'rgba(23, 23, 22, 0.12)'],
   ['--btn-save-disabled-bg', '#ece8e0'],
   ['--btn-save-hover-bg', '#eeaa8d'],
   ['--btn-subtle-hover-bg', '#faf9f6'],
-  ['--btn-token-bg', '#8e8e83'],
+  ['--btn-token-bg', '#5d5b5e'],
   ['--btn-token-hover-bg', '#e6e5df'],
   ['--btn-token-hover-border', '#c2c0b8'],
   ['--btn-token-ink', '#ffffff'],
@@ -103,7 +103,7 @@ const LIGHT: [string, string][] = [
   ['--icon-btn-hover-bg', 'rgba(0, 0, 0, 0.05)'],
   ['--kept-dot', '#67c48a'],
   ['--nav-active-bg', 'var(--fill-strong)'],
-  ['--note-ink', '#888888'],
+  ['--note-ink', '#6a666e'],
   ['--on-fill-strong', '#ffffff'],
   ['--placeholder-ink', '#888888'],
   ['--placeholder-ink-amount', '#aaaaaa'],
@@ -166,13 +166,11 @@ describe('MF-25/T2 dark token parity', () => {
     expect(missing, `${missing.length} missing in dark, first 20: ${missing.slice(0, 20).join(', ')}`).toEqual([]);
   });
 
-  it('every --j-* in app.css .cat-page has a declaration under [data-theme="dark"] .cat-page', () => {
-    const cat = declarations(ruleBody(appCss, '.cat-page'));
-    const catDark = declarations(ruleBody(appCss, '[data-theme="dark"] .cat-page'));
-    const js = [...cat.keys()].filter((k) => k.startsWith('--j-'));
-    expect(js.length).toBeGreaterThan(0);
-    const missing = js.filter((k) => !catDark.has(k));
-    expect(missing, `missing in dark .cat-page: ${missing.join(', ')}`).toEqual([]);
+  it('every --j-* in tokens.css :root has a declaration under :root[data-theme="dark"] (MF-29/T6 decision 8)', () => {
+    const js = [...light.keys()].filter((k) => k.startsWith('--j-'));
+    expect(js.length).toBe(11);
+    const missing = js.filter((k) => !dark.has(k));
+    expect(missing, `missing in dark: ${missing.join(', ')}`).toEqual([]);
   });
 
   it(':root[data-theme="dark"] sets color-scheme: dark', () => {

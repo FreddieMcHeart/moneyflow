@@ -5,9 +5,9 @@ import type { CycleScreen, PieSlice } from '../api'
 import cycleUah from '../mocks/cycle.json'
 import { DonutPanel } from './cyclePanels'
 
-// R is not exported from cyclePanels.tsx; this is the value it uses (const R = 15.915)
-const R = 15.915
-const C = 21
+// R is not exported from cyclePanels.tsx; this is the value it uses (const R = 60 in a 160 viewBox, MF-29/T6 pass 3; was 15.915 in 42)
+const R = 60
+const C = 80
 const TOL = 0.01
 
 function renderPie(pie: PieSlice[]) {

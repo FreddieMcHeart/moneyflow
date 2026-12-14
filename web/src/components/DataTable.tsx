@@ -7,12 +7,12 @@ export interface Column {
   className?: string;
 }
 
-export function DataTable(props: { columns: Column[]; rows: Record<string, ReactNode>[] }) {
-  const { columns, rows } = props;
+export function DataTable(props: { columns: Column[]; rows: Record<string, ReactNode>[]; label?: string }) {
+  const { columns, rows, label = 'Data table' } = props;
   const cls = (c: Column) => (c.align === 'right' ? 'num' : undefined);
   const tdCls = (c: Column) => [cls(c), c.className].filter(Boolean).join(' ') || undefined;
   return (
-    <div className="data-table-wrap">
+    <div className="data-table-wrap" tabIndex={0} role="region" aria-label={label}>
       <table className="data-table">
         <thead>
           <tr>

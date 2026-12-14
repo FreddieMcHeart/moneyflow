@@ -92,7 +92,7 @@ const TOKENS: [string, string, string][] = [
   ['--nav-active-bg', 'var(--fill-strong)', 'var(--fill-strong)'],
   ['--nav-active-ink', 'var(--on-fill-strong)', 'var(--on-fill-strong)'],
   ['--nav-hover-bg', '#f0eef0', '#222026'],
-  ['--nav-ink', 'var(--ink-2)', 'var(--ink-2)'],
+  ['--nav-ink', 'var(--ink-3)', 'var(--ink-3)'],
   ['--logo-mark', 'var(--fill-strong)', 'var(--fill-strong)'],
   ['--page', '#fafafa', '#171519'],
   ['--page-glow', 'none', 'radial-gradient(520px 360px at 94% 6%, rgba(56, 32, 14, 0.72), transparent 72%), radial-gradient(520px 360px at 14% 94%, rgba(22, 38, 54, 0.65), transparent 72%)'],
@@ -269,15 +269,15 @@ describe('MF-29/T3 shell CSS from the base rules', () => {
     expect(last(r, 'font-size')).toBe('13px');
     expect(last(r, 'font-weight')).toBe('600');
   });
-  it('.headline h1 is clamp(24px, 2.15vw, 34px) / 500 / -0.03em, with no 640px override', () => {
+  it('.headline h1 is 32px / 500 / -0.03em, with no 640px override', () => {
     const r = exact('.headline h1');
-    expect(last(r, 'font-size')).toBe('clamp(24px, 2.15vw, 34px)');
+    expect(last(r, 'font-size')).toBe('32px');
     expect(last(r, 'font-weight')).toBe('500');
     expect(last(r, 'letter-spacing')).toBe('-0.03em');
     expect(last(exact('.headline h1', 'phone'), 'font-size')).toBeUndefined();
   });
-  it('.cnt and .cchip have a transparent border, .cchip-none a var(--line) one', () => {
-    expect(last(exact('.cnt'), 'border', 'border-color') ?? '').toMatch(/transparent/);
+  it('.cnt has no border, .cchip has a transparent one, .cchip-none a var(--line) one', () => {
+    expect(last(exact('.cnt'), 'border', 'border-color') ?? '').toBe('0');
     expect(last(exact('.cchip'), 'border', 'border-color') ?? '').toMatch(/transparent/);
     expect(last(exact('.cchip-none'), 'border', 'border-color') ?? '').toContain('var(--line)');
   });

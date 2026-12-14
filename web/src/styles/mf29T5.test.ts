@@ -90,8 +90,8 @@ describe('MF-29/T5 V9: table headers (decision 2)', () => {
   const thRules = RULES.filter((r) => r.media === null && /(^|\s)th$/.test(r.selector) && /data-table/.test(r.selector) && !PLAN_OR_EDGE.test(r.selector));
   const base = thRules.filter(noTheme);
 
-  it('th is 10.5px from rules that name no theme', () => {
-    expect(last(base, 'font-size')).toBe('10.5px');
+  it('th is 10px from rules that name no theme', () => {
+    expect(last(base, 'font-size')).toBe('10px');
   });
   it('th is weight 500', () => {
     expect(last(base, 'font-weight')).toBe('500');
@@ -99,9 +99,9 @@ describe('MF-29/T5 V9: table headers (decision 2)', () => {
   it('th colour is var(--ink-3)', () => {
     expect(last(base, 'color')).toBe('var(--ink-3)');
   });
-  it('th is text-transform none with letter-spacing 0.01em', () => {
+  it('th is text-transform none with letter-spacing .1px', () => {
     expect(last(base, 'text-transform')).toBe('none');
-    expect(canon(last(base, 'letter-spacing'))).toBe(canon('0.01em'));
+    expect(canon(last(base, 'letter-spacing'))).toBe(canon('.1px'));
   });
   it('no [data-theme] rule restyles a table header outside Plan (the dark uppercase override and the light 11.5px/--th-ink rules are gone)', () => {
     expect(thRules.filter((r) => !noTheme(r)).map((r) => r.selector)).toEqual([]);

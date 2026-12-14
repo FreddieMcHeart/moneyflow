@@ -63,12 +63,13 @@ const PHONE = /max-width:\s*(?:639(?:\.98)?|640)px/;
 const DARK = 'data-theme="dark"';
 const LIGHT = 'data-theme="light"';
 
-type Q = { end?: string; has?: RegExp; lightOnly?: boolean; phone?: boolean };
+type Q = { end?: string; has?: RegExp; lightOnly?: boolean; shared?: boolean; phone?: boolean };
 // Rules that apply in light: no dark prefix; lightOnly: the selector names [data-theme="light"].
 function pick(q: Q): Rule[] {
   return RULES.filter((r) => {
     if (r.selector.includes(DARK)) return false;
     if (q.lightOnly && !r.selector.includes(LIGHT)) return false;
+    if (q.shared && r.selector.includes('data-theme=')) return false; // MF-29/T6: the rule names no theme
     if (q.phone === true && !(r.media !== null && PHONE.test(r.media))) return false;
     if (q.phone === false && r.media !== null) return false;
     if (q.end !== undefined && !r.selector.endsWith(q.end)) return false;
@@ -100,10 +101,10 @@ describe('MF-27/T2 Months (rows 16, 17, 19)', () => {
   // row 16 (Months stat card light-only rules) deleted in MF-29/T5 D1: the cards are the This cycle StatCard, pinned in mf29T4/mf29T5
 
   // row 17 (--th-ink tokens, 11.5px/600 light header) replaced in MF-29/T5 V9: one header look in both themes
-  it('row 17: the table header is 10.5px / 500 / var(--ink-3) from a rule with no theme (MF-29/T5 V9)', () => {
+  it('row 17: the table header is 10px / 500 / var(--ink-3) from a rule with no theme (MF-29/T5 V9)', () => {
     const r = RULES.filter((x) => x.media === null && x.selector.endsWith('.data-table th') && !/data-theme=|plan-ahead/.test(x.selector));
     expect(last(r, 'color')).toBe('var(--ink-3)');
-    expect(last(r, 'font-size')).toBe('10.5px');
+    expect(last(r, 'font-size')).toBe('10px');
     expect(last(r, 'font-weight')).toBe('500');
   });
 
@@ -121,16 +122,16 @@ describe('MF-27/T2 Months (rows 16, 17, 19)', () => {
 });
 
 describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
-  it('row 22: .field-label is 12.5px / 500 / var(--ink-2) in light, and has no dark rule', () => {
-    const r = pick({ lightOnly: true, has: /\.field-label$/, phone: false });
-    expect(last(r, 'font-size')).toBe('12.5px');
-    expect(last(r, 'font-weight')).toBe('500');
+  it('row 22: .field-label is 11px / 400 / var(--ink-2) from a rule that names no theme (MF-29/T6), and has no dark rule', () => {
+    const r = pick({ shared: true, has: /\.field-label$/, phone: false });
+    expect(last(r, 'font-size')).toBe('11px');
+    expect(last(r, 'font-weight')).toBe('400');
     expect(last(r, 'color')).toBe('var(--ink-2)');
     expect(RULES.some((x) => x.selector.includes(DARK) && x.selector.includes('.field-label'))).toBe(false);
   });
 
-  it('row 22: the field value (select or input) is right-aligned under 640px in light', () => {
-    expect(last(pick({ lightOnly: true, has: /(select|input)/, phone: true }), 'text-align')).toBe('right');
+  it('row 22: the field value (select or input) is right-aligned under 640px from a rule that names no theme (MF-29/T6)', () => {
+    expect(last(pick({ shared: true, has: /\.tx-toolbar (select|input)$/, phone: true }), 'text-align')).toBe('right');
   });
 
   it('row 23: --border-review is #f3e2bc in light (MF-29/T5 V8)', () => {
@@ -148,26 +149,22 @@ describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
 
   // row 24 (.col-mcc grey cell) deleted in MF-29/T5 V13: the cell holds a span.mcc-chip, which carries the colour (mf29T5.test.tsx)
 
-  it('row 25: the group card title is 15.5px / 600 in light', () => {
-    const r = pick({ lightOnly: true, has: /card-rows.*h2$/ });
-    expect(last(r, 'font-size')).toBe('15.5px');
-    expect(last(r, 'font-weight')).toBe('600');
+  it('row 25: the group card title is 14px / 500 from a rule that names no theme (MF-29/T6)', () => {
+    const r = pick({ shared: true, has: /^\.panel-plain\.card-rows h2$/ });
+    expect(last(r, 'font-size')).toBe('14px');
+    expect(last(r, 'font-weight')).toBe('500');
   });
 
-  it('row 26: the plain-lines table rules are shared, not dark-only (app.css 585-586)', () => {
-    const table = exact('.panel-plain.card-rows .data-table');
+  it('row 26: the plain-lines table rules are gone, group tables are bordered row cards (MF-29/T6 sizes: anchor rows)', () => {
+    expect(last(exact('.panel-plain.card-rows .data-table'), 'border-spacing')).toBeUndefined();
     const cell = exact('.panel-plain.card-rows .data-table td');
-    expect(last(table, 'border-spacing')).toBe('0');
-    expect(last(cell, 'background')).toBe('transparent');
-    expect(last(cell, 'border-top')).toBe('0');
-    expect(last(cell, 'border-left')).toBe('0');
-    expect(last(cell, 'border-right')).toBe('0');
-    expect(last(cell, 'border-radius')).toBe('0');
-    expect(last(cell, 'border-bottom')).toBe('1px solid var(--line)');
+    expect(last(cell, 'background')).toBeUndefined();
+    expect(last(cell, 'border-radius')).toBeUndefined();
+    expect(last(cell, 'border-bottom')).toBeUndefined();
   });
 
-  it('row 27: the date cell (.col-date) is var(--ink-quiet) in light', () => {
-    expect(last(pick({ has: /\.col-date$/ }), 'color')).toBe('var(--ink-quiet)');
+  it('row 27: the date cell (.col-date) is var(--ink-2) in light', () => {
+    expect(last(pick({ has: /\.col-date$/ }), 'color')).toBe('var(--ink-2)');
   });
 
   it('row 28: the count chip (.count-pill) is var(--chip-bg) with no border in light', () => {
@@ -178,21 +175,16 @@ describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
 });
 
 describe('MF-27/T2 review follow-ups (scope and order)', () => {
-  it('row 26: the shared plain-lines td rule comes after the .card-rows td rules it must override (order decides a specificity tie)', () => {
-    const idx = (sel: string) => RULES.findIndex((r) => r.selector === sel);
-    const plain = idx('.panel-plain.card-rows .data-table td');
-    expect(plain).toBeGreaterThan(-1);
-    for (const sel of ['.card-rows .data-table td', '.card-rows .data-table td:first-child', '.card-rows .data-table td:last-child']) {
-      expect(plain, sel).toBeGreaterThan(idx(sel));
-    }
+  it('row 26: no plain-lines td rule is left to override the .card-rows td rules (MF-29/T6 sizes)', () => {
+    expect(RULES.findIndex((r) => r.selector === '.panel-plain.card-rows .data-table td')).toBe(-1);
   });
 
-  it('rows 27, 28: the date grey and chip rules apply in light only (th and MCC dropped in MF-29/T5)', () => {
-    const leaks = RULES.filter((r) => !r.selector.includes(LIGHT) && !r.selector.includes(DARK)).filter(
-      (r) =>
-        (/col-date$/.test(r.selector) && r.decls.get('color') === 'var(--ink-quiet)') ||
-        (/\.count-pill$/.test(r.selector) && r.decls.get('background') === 'var(--chip-bg)'),
-    );
-    expect(leaks.map((r) => r.selector)).toEqual([]);
+  it('rows 27, 28: the date grey and chip rules are one rule with no theme (MF-29/T6)', () => {
+    const shared = RULES.filter((r) => !r.selector.includes('data-theme='));
+    expect(shared.some((r) => /col-date$/.test(r.selector) && r.decls.get('color') === 'var(--ink-quiet)')).toBe(true);
+    expect(
+      shared.some((r) => /\.count-pill$/.test(r.selector) && r.decls.get('background') === 'var(--chip-bg)' && r.decls.get('border') === '0'),
+    ).toBe(true);
+    expect(RULES.filter((r) => r.selector.includes('data-theme=') && /(col-date|\.count-pill)$/.test(r.selector)).map((r) => r.selector)).toEqual([]);
   });
 });
