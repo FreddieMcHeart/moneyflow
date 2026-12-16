@@ -67,8 +67,8 @@ function decl(sel: string, prop: string, media: string | null = null): string | 
 }
 
 describe('MF-30/T4 sidebar smooth-motion CSS pins', () => {
-  it('.sidebar: transition width 160ms ease-out', () => {
-    expect(decl('.sidebar', 'transition'), '.sidebar transition').toBe('width 160ms ease-out');
+  it('.sidebar: transition width 120ms ease-out', () => {
+    expect(decl('.sidebar', 'transition'), '.sidebar transition').toBe('width 120ms ease-out');
   });
 
   it('.sidebar[data-resizing="true"]: transition none', () => {
