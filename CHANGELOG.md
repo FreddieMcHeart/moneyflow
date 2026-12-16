@@ -1,3 +1,9 @@
+## [0.9.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.8.0...v0.9.0) (2026-12-16)
+
+### Features
+
+* **web:** drag the sidebar edge to collapse or expand it (MF-30/T3) ([#112](https://github.com/FreddieMcHeart/moneyflow/issues/112)) ([21b43de](https://github.com/FreddieMcHeart/moneyflow/commit/21b43decaadd9c677b36c4c260ca6c4df6d630f4))
+
 ## [0.8.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.7.0...v0.8.0) (2026-12-16)
 
 ### Features
