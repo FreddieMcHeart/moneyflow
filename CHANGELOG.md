@@ -1,3 +1,10 @@
+## [0.5.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.4.0...v0.5.0) (2026-12-16)
+
+### Features
+
+* **MF-30/T1:** the sidebar collapses to an icon strip and remembers it ([#106](https://github.com/FreddieMcHeart/moneyflow/issues/106)) ([2fdd880](https://github.com/FreddieMcHeart/moneyflow/commit/2fdd8804b6f31d874447a58863b8016663a26bcd))
+* **MF-30/T2:** drag the sidebar edge to change its width ([#107](https://github.com/FreddieMcHeart/moneyflow/issues/107)) ([70a0bd2](https://github.com/FreddieMcHeart/moneyflow/commit/70a0bd20aa783097535db805ad9835d8999802ab))
+
 ## [0.4.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.3.0...v0.4.0) (2026-12-14)
 
 ### Features
