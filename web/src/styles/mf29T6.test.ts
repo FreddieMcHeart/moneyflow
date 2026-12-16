@@ -88,14 +88,18 @@ describe('MF-29/T6 decision 1 and rule 8: app.css keeps two theme lines, both im
     expect(lines.filter((l) => l.includes('data-theme="light"')).map((l) => l.slice(0, 70))).toEqual([]);
   });
 
-  it('exactly two [data-theme="dark"] lines remain (the comment line included)', () => {
-    expect(lines.filter((l) => l.includes('data-theme="dark"')).map((l) => l.slice(0, 70))).toHaveLength(2);
+  // MF-32 spec section 6 rule 2 adds one dark rule that only switches the --cat* custom properties.
+  it('exactly three [data-theme="dark"] lines remain (the comment line and the MF-32 category shade rule included)', () => {
+    expect(lines.filter((l) => l.includes('data-theme="dark"')).map((l) => l.slice(0, 70))).toHaveLength(3);
   });
 
-  it('the two dark rules are the .al-select chevron and the .tx-toolbar label icon, background-image only', () => {
+  it('the dark rules are the .al-select chevron and the .tx-toolbar label icon (background-image only), plus the MF-32 rule that sets only --cat* properties', () => {
     const dark = RULES.filter((r) => /data-theme="dark"/.test(r.selector));
-    expect(dark.map((r) => r.selector).sort()).toEqual(['[data-theme="dark"] .al-select', '[data-theme="dark"] .tx-toolbar form.field label']);
-    for (const r of dark) expect([...r.decls.keys()], r.selector).toEqual(['background-image']);
+    expect(dark.map((r) => r.selector).sort()).toEqual([':root[data-theme="dark"] *', '[data-theme="dark"] .al-select', '[data-theme="dark"] .tx-toolbar form.field label']);
+    for (const r of dark) {
+      if (r.selector === ':root[data-theme="dark"] *') expect([...r.decls.keys()].sort()).toEqual(['--cat', '--cat-ink', '--cat-over', '--cat-tint']);
+      else expect([...r.decls.keys()], r.selector).toEqual(['background-image']);
+    }
   });
 });
 

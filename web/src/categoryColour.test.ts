@@ -3,7 +3,9 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Meta } from './api';
+import * as colourModule from './categoryColour';
 import { useCategoryColour } from './categoryColour';
+import { catVars } from './palette';
 
 const META: Meta = {
   months: ['2099-01'],
@@ -28,21 +30,25 @@ function setup(seed: boolean) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('useCategoryColour', () => {
-  it('returns the meta colour for a category that has one (hit)', async () => {
+  it('returns catVars of the stored hex for a category that has one (hit)', async () => {
     vi.stubGlobal('fetch', okFetch);
     const { result } = setup(true);
-    await waitFor(() => expect(result.current('Food')).toBe('#e8a87c'));
+    await waitFor(() => expect(result.current('Food')).toEqual(catVars('#e8a87c')));
   });
 
-  it('returns var(--cat-none) for a category without a colour (miss)', async () => {
+  it('returns catVars(undefined) for a category without a colour (miss)', async () => {
     vi.stubGlobal('fetch', okFetch);
     const { result } = setup(true);
-    await waitFor(() => expect(result.current('Kids')).toBe('var(--cat-none)'));
+    await waitFor(() => expect(result.current('Kids')).toEqual(catVars(undefined)));
   });
 
-  it('returns var(--cat-none) while the meta is not loaded', () => {
+  it('returns catVars(undefined) while the meta is not loaded', () => {
     vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
     const { result } = setup(false);
-    expect(result.current('Food')).toBe('var(--cat-none)');
+    expect(result.current('Food')).toEqual(catVars(undefined));
+  });
+
+  it('no longer exports CAT_NONE', () => {
+    expect('CAT_NONE' in colourModule).toBe(false);
   });
 });
