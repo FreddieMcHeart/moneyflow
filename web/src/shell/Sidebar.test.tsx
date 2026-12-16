@@ -664,3 +664,67 @@ describe('MF-30/T3 review follow-ups', () => {
     expect(stored()).toBe('{"collapsed":true,"width":224}');
   });
 });
+
+// MF-30/T4 (red): data-resizing is "true" only while the edge follows the pointer of a drag that started open (spec §11 rule 2).
+describe('MF-30/T4 data-resizing', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  function renderIt() {
+    return render(
+      <MemoryRouter>
+        <Sidebar />
+      </MemoryRouter>,
+    );
+  }
+  const aside = (c: HTMLElement) => c.querySelector('aside.sidebar') as HTMLElement;
+  function handle(): HTMLElement {
+    const h = document.querySelector('.sidebar-resize');
+    expect(h, 'handle present').not.toBeNull();
+    return h as HTMLElement;
+  }
+  const down = (h: HTMLElement, x: number) => fireEvent.pointerDown(h, { clientX: x, pointerId: 1, button: 0 });
+  const move = (h: HTMLElement, x: number) => fireEvent.pointerMove(h, { clientX: x, pointerId: 1 });
+  const up = (h: HTMLElement, x: number) => fireEvent.pointerUp(h, { clientX: x, pointerId: 1 });
+
+  it('at rest "false"; "true" during an open drag above the threshold; "false" after pointerup', () => {
+    const { container } = renderIt();
+    expect(aside(container)).toHaveAttribute('data-resizing', 'false');
+    const h = handle();
+    down(h, 224);
+    move(h, 200);
+    expect(aside(container)).toHaveAttribute('data-resizing', 'true');
+    up(h, 200);
+    expect(aside(container)).toHaveAttribute('data-resizing', 'false');
+  });
+
+  it('open drag: "true" above the threshold, "false" once the edge goes below it (mid-drag)', () => {
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 224);
+    move(h, 150);
+    expect(aside(container)).toHaveAttribute('data-resizing', 'true');
+    move(h, 100);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+    expect(aside(container)).toHaveAttribute('data-resizing', 'false');
+  });
+
+  // passes at red (the attribute is never "true" today); to be proven by mutation
+  it('a drag that starts collapsed and crosses the expand threshold stays "false" throughout', () => {
+    localStorage.setItem(SIDEBAR_KEY, JSON.stringify({ collapsed: true, width: 224 }));
+    const { container } = renderIt();
+    const h = handle();
+    expect(aside(container)).toHaveAttribute('data-resizing', 'false');
+    down(h, 64);
+    expect(aside(container)).toHaveAttribute('data-resizing', 'false');
+    move(h, 200);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
+    expect(aside(container)).toHaveAttribute('data-resizing', 'false');
+    up(h, 200);
+    expect(aside(container)).toHaveAttribute('data-resizing', 'false');
+  });
+});
