@@ -17,13 +17,12 @@ import type { CatEntry } from '../api';
 import { clearWriteToken, getWriteToken, setWriteToken } from '../writeToken';
 import { useCategoryColour } from '../categoryColour';
 import { QueryState } from '../QueryState';
+import { PRESETS } from '../palette';
 
 const NO_COLOUR = '#000000';
 const PROTECTED = ['Debts', 'Credit', 'Investments'];
 // Subcategories under Debts are people: the server refuses add, rename and remove there.
 const PEOPLE = 'Debts';
-// The Juice swatches, in the Juice order (design/juice-categories-light.html).
-const SWATCHES = ['#c97b43', '#306f4e', '#d94336', '#b98d55', '#5b7cfa', '#9b6dd7', '#3b9a9c', '#8c8580'];
 
 const errorText = (e: unknown): string => (e instanceof ApiError ? e.detail : e instanceof Error ? e.message : String(e));
 
@@ -302,7 +301,7 @@ function ColourPopover({ category, stored, token, colour, onPick }: { category: 
   const nameId = 'cat-name-' + encodeURIComponent(category);
   return (
     <div className="color-popover" role="group" aria-label={'Colours for ' + category}>
-      {SWATCHES.map((hex) => (
+      {PRESETS.map((hex) => (
         <button
           key={hex}
           type="button"
