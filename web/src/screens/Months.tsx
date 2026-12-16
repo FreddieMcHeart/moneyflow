@@ -99,7 +99,7 @@ function History({ data, view }: { data: MonthsData; view: View }) {
     const row: Record<string, ReactNode> = {
       category: (
         <>
-          <span className="cat-dot" aria-hidden="true" style={{ '--cat': colourOf(r.category) } as CSSProperties} />
+          <span className="cat-dot" aria-hidden="true" style={colourOf(r.category)} />
           {r.category}
         </>
       ),

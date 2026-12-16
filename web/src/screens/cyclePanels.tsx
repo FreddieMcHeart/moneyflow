@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
 import { approx, money, signed, type View } from '../format';
 import { CardIcon, type CardIconName } from '../shell/icons';
-import { CAT_NONE, useCategoryColour } from '../categoryColour';
+import { useCategoryColour, useCategoryHex } from '../categoryColour';
 import { ComingUp } from './ComingUp';
 
 type Props = { data: CycleScreen; view: View };
@@ -127,7 +127,11 @@ export function chipOf(l: Line, view: View): { text: string; cls: string } {
 function Bar({ line }: { line: Line }) {
   return (
     <div className="bar" aria-hidden="true">
-      <i className={line.state === 'over' ? 'o' : ''} style={{ width: barPct(line.spent, line.plan) + '%' }} />
+      {line.state === 'over' ? (
+        <i className="o" style={{ width: '100%', '--keep': (Number(line.spent) > 0 ? (Number(line.plan) / Number(line.spent)) * 100 : 0) + '%' } as CSSProperties} />
+      ) : (
+        <i style={{ width: barPct(line.spent, line.plan) + '%' }} />
+      )}
     </div>
   );
 }
@@ -141,12 +145,12 @@ function Amounts({ line, view }: { line: Line; view: View }) {
   );
 }
 
-function SubRow({ sub, view, colour }: { sub: SubLine; view: View; colour: string }) {
+function SubRow({ sub, view, colour }: { sub: SubLine; view: View; colour: CSSProperties }) {
   const chip = chipOf(sub, view);
   return (
-    <li className="row cat sub" style={{ '--cat': colour } as CSSProperties}>
+    <li className="row cat sub" style={colour}>
       <div className="cname">
-        <span className="cat-dot" aria-hidden="true" style={{ '--cat': colour } as CSSProperties} />
+        <span className="cat-dot" aria-hidden="true" style={colour} />
         <span>{sub.subcategory ?? 'Other'}</span> <span className="muted small">{sub.count} tx</span>
       </div>
       <Bar line={sub} />
@@ -169,10 +173,10 @@ function PanelHead(props: { icon: CardIconName; title: string; count?: number; r
 
 const MOBILE_CATEGORY_LIMIT = 6;
 
-function MobileCategoryRow({ c, view, colour }: { c: CategoryLine; view: View; colour: string }) {
+function MobileCategoryRow({ c, view, colour }: { c: CategoryLine; view: View; colour: CSSProperties }) {
   const chip = chipOf(c, view);
   return (
-    <li className="row cat-stripe" style={{ '--cat': colour } as CSSProperties}>
+    <li className="row cat-stripe" style={colour}>
       <div className="l1">
         <span className="cname">{c.category}</span>
         <span className={'cchip' + chip.cls}>{chip.text}</span>
@@ -202,7 +206,7 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
           : shown.map((c) => {
               const chip = chipOf(c, view);
               return (
-                <li key={c.category} className="cat-group" style={{ '--cat': colourOf(c.category) } as CSSProperties}>
+                <li key={c.category} className="cat-group" style={colourOf(c.category)}>
                   <div className="row cat">
                     <div className="cname">
                       <span>{c.category}</span> <span className="muted small">{c.count} tx</span>
@@ -245,8 +249,8 @@ function slicePath(startPct: number, sharePct: number): string {
 }
 
 export function DonutPanel({ data, view }: Props) {
-  const colourOf = useCategoryColour();
-  const sliceColour = (label: string) => (label === 'Other' ? CAT_NONE : colourOf(label));
+  const hexOf = useCategoryHex();
+  const sliceColour = (label: string) => (label === 'Other' ? undefined : hexOf(label)) ?? 'var(--cat-none)';
   const starts = data.pie.map((_, i) => data.pie.slice(0, i).reduce((sum, s) => sum + s.share_pct, 0));
   return (
     <section className="panel p-salmon">

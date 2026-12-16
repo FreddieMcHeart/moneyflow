@@ -251,11 +251,11 @@ function EditableName(props: NameProps) {
   );
 }
 
-function SubRow({ category, sub, colour, edit }: { category: string; sub: string | null; colour: string; edit: Edit | null }) {
+function SubRow({ category, sub, colour, edit }: { category: string; sub: string | null; colour: CSSProperties; edit: Edit | null }) {
   const canChange = category !== PEOPLE;
   return (
     <li className="cat-entry-sub sub-row">
-      <span className="cat-dot" aria-hidden="true" style={{ '--cat': colour } as CSSProperties} />
+      <span className="cat-dot" aria-hidden="true" style={colour} />
       {sub === null || edit === null ? (
         (sub ?? 'No subcategory')
       ) : (
@@ -369,7 +369,7 @@ function ColourDot({ category, stored, token, colour }: { category: string; stor
 
 interface RowProps {
   entry: CatEntry;
-  colourOf: (category: string) => string;
+  colourOf: (category: string) => CSSProperties;
   stored: string;
   token: string | null;
   editable: boolean;
@@ -383,7 +383,7 @@ function CategoryRow({ entry, colourOf, stored, token, editable, onUnauthorized 
   const colour = useColour(c.category, token, onUnauthorized);
   const nameId = 'cat-name-' + encodeURIComponent(c.category);
   return (
-    <li className="cat-entry cat-stripe category-card" style={{ '--cat': colourOf(c.category) } as CSSProperties}>
+    <li className="cat-entry cat-stripe category-card" style={colourOf(c.category)}>
       <EditableName
         variant="category"
         name={c.category}

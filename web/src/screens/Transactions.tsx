@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import type { CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CAT_NONE, useCategoryColour } from '../categoryColour';
+import { useCategoryColour } from '../categoryColour';
+import { catVars } from '../palette';
 import { getMeta, getTransactions, type Meta, type TxGroup, type TxRow } from '../api';
 import { CategorySelect } from '../components/CategorySelect';
 import { DataTable, type Column } from '../components/DataTable';
@@ -124,7 +124,7 @@ export function TransactionsScreen() {
               <section key={i} className="panel panel-plain card-rows" aria-labelledby={'tx-group-' + i}>
                 <div className="panel-head">
                   <h2 id={'tx-group-' + i}>
-                    <span className="cat-dot" aria-hidden="true" style={{ '--cat': g.category === null ? CAT_NONE : colourOf(g.category) } as CSSProperties} />
+                    <span className="cat-dot" aria-hidden="true" style={g.category === null ? catVars(undefined) : colourOf(g.category)} />
                     {groupName(g)}
                   </h2>
                   <span className="count-pill">{g.count}</span>

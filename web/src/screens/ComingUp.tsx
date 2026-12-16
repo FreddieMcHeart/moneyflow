@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import type { ComingUp as ComingUpItem } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { approx, money, type View } from '../format';
@@ -17,7 +16,7 @@ export function ComingUp({ items, view }: ComingUpProps) {
         return (
           <li key={i} className="row coming-row">
             <span className="coming-name">
-              <span className="cat-dot" aria-hidden="true" style={{ '--cat': colourOf(item.category) } as CSSProperties} />
+              <span className="cat-dot" aria-hidden="true" style={colourOf(item.category)} />
               {item.subcategory ?? item.category}
             </span>
             <span className="num">{view === 'ALL' ? approx(plan) : plan}</span>
