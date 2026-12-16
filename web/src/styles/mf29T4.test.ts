@@ -248,8 +248,9 @@ describe('MF-29/T4 D2: bars (decision 3)', () => {
     expect(heights.filter((h) => h !== '4px')).toEqual([]);
   });
 
-  it('.bar i.o keeps var(--over) and no [data-theme] rule styles .bar (guard: the dark rules 501/532/533 move into the base rules)', () => {
-    expect(last(exact('.bar i.o'), 'background')).toBe('var(--over)');
+  // MF-32 spec section 6 rule 4 (Fork 1, operator 2026-12-16): the over-plan bar is base then over shade, with today's tokens as fallbacks.
+  it('.bar i.o is the MF-32 base-then-over gradient and no [data-theme] rule styles .bar (guard: the dark rules 501/532/533 move into the base rules)', () => {
+    expect(last(exact('.bar i.o'), 'background')).toBe('linear-gradient(to right, var(--cat, var(--fill-strong)) var(--keep), var(--cat-over, var(--over)) var(--keep))');
     expect(themed(/\.bar\b/)).toEqual([]);
   });
 });
