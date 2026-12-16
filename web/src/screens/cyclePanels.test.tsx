@@ -183,17 +183,18 @@ describe('Variant B colours on This cycle (MF-15/T3)', () => {
     expect(allVars(kids)).toEqual(EXPECT_NONE);
   });
 
-  it('donut slices take their stroke from the category colour, Other the fallback', () => {
+  it('donut slices carry the catVars properties, Other and an uncoloured name the fallback, and no inline stroke', () => {
     const { container } = renderWithMeta(<DonutPanel data={COLOUR_DATA} view="UAH" />);
-    const strokes = Array.from(container.querySelectorAll('.donut-slice')).map((p) => (p as SVGElement).style.stroke);
-    // jsdom normalises a hex colour in stroke/background to rgb(); var() is kept verbatim
-    expect(strokes).toEqual(['rgb(247, 224, 130)', NONE, NONE]);
+    const els = Array.from(container.querySelectorAll('.donut-slice'));
+    expect(els.map((p) => allVars(p))).toEqual([EXPECT_FOOD, EXPECT_NONE, EXPECT_NONE]);
+    expect(els.map((p) => (p as SVGElement).style.stroke)).toEqual(['', '', '']);
   });
 
-  it('legend swatches take their background from the category colour, Other the fallback', () => {
+  it('legend swatches carry the catVars properties, Other and an uncoloured name the fallback, and no inline background', () => {
     const { container } = renderWithMeta(<DonutPanel data={COLOUR_DATA} view="UAH" />);
-    const bgs = Array.from(container.querySelectorAll('.swatch')).map((p) => (p as HTMLElement).style.background);
-    expect(bgs).toEqual(['rgb(247, 224, 130)', NONE, NONE]);
+    const els = Array.from(container.querySelectorAll('.swatch'));
+    expect(els.map((p) => allVars(p))).toEqual([EXPECT_FOOD, EXPECT_NONE, EXPECT_NONE]);
+    expect(els.map((p) => (p as HTMLElement).style.background)).toEqual(['', '', '']);
   });
 
   it('the Other slice stays the fallback even when the meta has a colour named Other', () => {
@@ -206,10 +207,10 @@ describe('Variant B colours on This cycle (MF-15/T3)', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    const strokes = Array.from(container.querySelectorAll('.donut-slice')).map((p) => (p as SVGElement).style.stroke);
-    const bgs = Array.from(container.querySelectorAll('.swatch')).map((p) => (p as HTMLElement).style.background);
-    expect(strokes[2]).toBe(NONE);
-    expect(bgs[2]).toBe(NONE);
+    const slices = Array.from(container.querySelectorAll('.donut-slice'));
+    const swatches = Array.from(container.querySelectorAll('.swatch'));
+    expect(allVars(slices[2])).toEqual(EXPECT_NONE);
+    expect(allVars(swatches[2])).toEqual(EXPECT_NONE);
   });
 
   it('Coming up panel dots follow the category colour', () => {

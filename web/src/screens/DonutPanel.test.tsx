@@ -54,14 +54,14 @@ describe('DonutPanel geometry', () => {
     expect(c.querySelectorAll('[stroke-dasharray]')).toHaveLength(0)
 
     const a = parseArc(els[0]!.getAttribute('d') ?? '')
-    close(a.start, [C, C - R])
-    close(a.end, point(0.67))
+    close(a.start, point(0.6 / 360))
+    close(a.end, point(240.6 / 360))
     expect(a.large).toBe(1)
     expect(a.sweep).toBe(1)
 
     const b = parseArc(els[1]!.getAttribute('d') ?? '')
-    close(b.start, point(0.67))
-    close(b.end, [C, C - R])
+    close(b.start, point(241.8 / 360))
+    close(b.end, point(359.4 / 360))
     expect(b.large).toBe(0)
     expect(b.sweep).toBe(1)
   })
@@ -85,5 +85,70 @@ describe('DonutPanel geometry', () => {
       { label: 'Rent', spent: '0.00', share_pct: 0 },
     ])
     expect(slices(c)).toHaveLength(1)
+  })
+
+  // MF-32/T3 (red): spec section 6 rule 6. Angles in degrees from the top, clockwise. t = min(0.6, span / 4).
+  function angleOf(p: [number, number]): number {
+    const deg = (Math.atan2(p[0] - C, C - p[1]) * 180) / Math.PI
+    return (deg + 360) % 360
+  }
+  function span(el: Element) {
+    const a = parseArc(el.getAttribute('d') ?? '')
+    return { s: angleOf(a.start), e: angleOf(a.end), large: a.large, sweep: a.sweep }
+  }
+  const ANG = 0.02
+
+  it('trims two 67/33 slices so neighbours are 1.2 deg apart', () => {
+    const els = slices(renderPie([
+      { label: 'Food', spent: '200.00', share_pct: 67 },
+      { label: 'Rent', spent: '100.00', share_pct: 33 },
+    ]))
+    const a = span(els[0]!)
+    const b = span(els[1]!)
+    expect(Math.abs(a.s - 0.6)).toBeLessThan(ANG)
+    expect(Math.abs(a.e - 240.6)).toBeLessThan(ANG)
+    expect(Math.abs(b.s - 241.8)).toBeLessThan(ANG)
+    expect(Math.abs(b.e - 359.4)).toBeLessThan(ANG)
+  })
+
+  it('50.2/49.8: arc 1 spans 179.52 deg, large-arc flag 0', () => {
+    const els = slices(renderPie([
+      { label: 'Food', spent: '201.00', share_pct: 50.2 },
+      { label: 'Rent', spent: '199.00', share_pct: 49.8 },
+    ]))
+    const a = span(els[0]!)
+    expect(Math.abs(a.e - a.s - 179.52)).toBeLessThan(ANG)
+    expect(a.large).toBe(0)
+  })
+
+  it('99.5/0.5: the 1.8 deg slice is trimmed by 0.45 deg at each end to 0.9 deg, forward, never inside out', () => {
+    const els = slices(renderPie([
+      { label: 'Food', spent: '995.00', share_pct: 99.5 },
+      { label: 'Rent', spent: '5.00', share_pct: 0.5 },
+    ]))
+    expect(els).toHaveLength(2)
+    const b = span(els[1]!)
+    expect(Math.abs(b.e - b.s - 0.9)).toBeLessThan(ANG)
+    expect(b.sweep).toBe(1)
+    expect(b.large).toBe(0)
+  })
+
+  it('100 + a 0% slice: one full ring, no trim', () => {
+    const els = slices(renderPie([
+      { label: 'Food', spent: '300.00', share_pct: 100 },
+      { label: 'Rent', spent: '0.00', share_pct: 0 },
+    ]))
+    expect(els).toHaveLength(1)
+    const d = els[0]!.getAttribute('d') ?? ''
+    expect(parseArc(d).arcCount).toBe(2)
+    const nums = (d.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number)
+    close([nums[0]!, nums[1]!], [C, C - R])
+  })
+
+  it('one 100% slice keeps the untrimmed full ring starting at the top', () => {
+    const els = slices(renderPie([{ label: 'Food', spent: '300.00', share_pct: 100 }]))
+    const d = els[0]!.getAttribute('d') ?? ''
+    expect(parseArc(d).arcCount).toBe(2)
+    close(parseArc(d).start, [C, C - R])
   })
 })
