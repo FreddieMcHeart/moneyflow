@@ -54,14 +54,14 @@ describe('DonutPanel geometry', () => {
     expect(c.querySelectorAll('[stroke-dasharray]')).toHaveLength(0)
 
     const a = parseArc(els[0]!.getAttribute('d') ?? '')
-    close(a.start, [C, C - R])
-    close(a.end, point(0.67))
+    close(a.start, point(0.6 / 360))
+    close(a.end, point(240.6 / 360))
     expect(a.large).toBe(1)
     expect(a.sweep).toBe(1)
 
     const b = parseArc(els[1]!.getAttribute('d') ?? '')
-    close(b.start, point(0.67))
-    close(b.end, [C, C - R])
+    close(b.start, point(241.8 / 360))
+    close(b.end, point(359.4 / 360))
     expect(b.large).toBe(0)
     expect(b.sweep).toBe(1)
   })

@@ -1427,7 +1427,7 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
   "absent": []
  },
  {
-  "name": "This cycle donut: ring r60/28 of 160 in a 152px box (outer 70.3px, thickness 26.6px), svg 152px at 0,0, track var(--track-bg), centre 14px/600, sub 11px",
+  "name": "This cycle donut: ring r60/26 of 160 in a 152px box (outer 69.35px, thickness 24.7px), svg 152px at 0,0, track var(--track-bg), centre 14px/600, sub 11px",
   "checks": [
    [
     ".donut",
@@ -1452,12 +1452,12 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    [
     ".donut-slice",
     "stroke-width",
-    "28"
+    "26"
    ],
    [
     ".donut-track",
     "stroke-width",
-    "28"
+    "26"
    ],
    [
     ".donut-track",
@@ -1654,7 +1654,7 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
 describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, Transactions, Plan, Categories)', () => {
   const GROUPS3: Group[] = [
  {
-  "name": "This cycle: donut: full round ring in the 152px box (viewBox 160, r60, stroke 28), no clipping",
+  "name": "This cycle: donut: full round ring in the 152px box (viewBox 160, r60, stroke 26), no clipping",
   "checks": [
    [
     ".donut",
@@ -1679,12 +1679,12 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
    [
     ".donut-slice",
     "stroke-width",
-    "28"
+    "26"
    ],
    [
     ".donut-track",
     "stroke-width",
-    "28"
+    "26"
    ],
    [
     ".donut-box",
@@ -2272,12 +2272,12 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
     const outer = num(/const R = ([\d.]+);/) + stroke / 2;
     expect(outer).toBeLessThanOrEqual(view / 2);
   });
-  it('This cycle donut ring is 26.6px thick and 70.3px outer radius on screen (anchor 28/160 and 74/160 of 152px)', () => {
+  it('This cycle donut ring is 24.7px thick and 69.35px outer radius on screen (26/160 and 73/160 of 152px)', () => {
     const stroke = Number(lastDecl('.donut-slice', 'stroke-width'));
     const box = parseFloat(lastDecl('.donut', 'width') ?? '0');
     const view = Number(/<svg className="donut" viewBox="0 0 (\d+) /.exec(tsx)?.[1]);
     const scale = box / view;
-    expect(Math.abs(stroke * scale - 26.6)).toBeLessThan(0.7);
-    expect(Math.abs((num(/const R = ([\d.]+);/) + stroke / 2) * scale - 70.3)).toBeLessThan(0.7);
+    expect(Math.abs(stroke * scale - 24.7)).toBeLessThan(0.7);
+    expect(Math.abs((num(/const R = ([\d.]+);/) + stroke / 2) * scale - 69.35)).toBeLessThan(0.7);
   });
 });
