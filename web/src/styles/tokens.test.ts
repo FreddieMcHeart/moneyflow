@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import paletteFixture from '../palette.fixture.json';
 // @ts-expect-error node typings are not installed in this project; vitest runs in node
 import { readFileSync } from 'node:fs';
 
@@ -216,5 +217,27 @@ describe('MF-25/T5 panel link (MF-29/T3: base rule, accent-ink as text)', () => 
     expect(body, 'no base .panel-link rule').toBeDefined();
     expect(body).toMatch(/color:\s*var\(--accent-ink\)/);
     expect(ruleBody(stripComments(appCss), '[data-theme="dark"] .panel-link')).toBeUndefined();
+  });
+});
+
+describe('MF-32 stat cards and accent follow the Penpot file', () => {
+  const block = (open: string): Record<string, string> => {
+    const start = tokensCss.indexOf(open);
+    expect(start, 'block not found: ' + open).toBeGreaterThanOrEqual(0);
+    const body = tokensCss.slice(start + open.length, tokensCss.indexOf('}', start));
+    const out: Record<string, string> = {};
+    for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim().toLowerCase();
+    return out;
+  };
+  const want = paletteFixture.statCardsAndAccent as { light: Record<string, string>; dark: Record<string, string> };
+  const cases: [string, string, Record<string, string>][] = [
+    ['light', ':root {', want.light],
+    ['dark', ':root[data-theme="dark"] {', want.dark],
+  ];
+  it.each(cases)('%s block holds every fixture value', (_theme, open, expected) => {
+    const got = block(open);
+    const diff: string[] = [];
+    for (const [k, v] of Object.entries(expected)) if (got['--' + k] !== v.toLowerCase()) diff.push('--' + k + ': tokens.css ' + got['--' + k] + ', fixture ' + v.toLowerCase());
+    expect(diff, diff.join('\n')).toEqual([]);
   });
 });
