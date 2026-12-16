@@ -54,4 +54,16 @@ describe('Sidebar dark markup (MF-25/T3)', () => {
     expect(iconOf('Plan')).toBe('window');
     expect(iconOf('Categories')).toBe('tag');
   });
+
+  it('dark: the collapse button exists and is named (MF-30/T1)', () => {
+    setTheme('dark');
+    renderIt();
+    expect(screen.queryAllByRole('button', { name: 'Collapse sidebar' })).toHaveLength(1);
+  });
+
+  it('light: the collapse button exists and is named (MF-30/T1)', () => {
+    setTheme('light');
+    renderIt();
+    expect(screen.queryAllByRole('button', { name: 'Collapse sidebar' })).toHaveLength(1);
+  });
 });

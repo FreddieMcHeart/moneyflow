@@ -21,6 +21,23 @@ function Icon({ size, sw, children, dataIcon }: IconProps) {
   );
 }
 
+export function PanelIcon() {
+  return (
+    <Icon size={16} sw={1.8}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </Icon>
+  );
+}
+
+export function ChevronLeftIcon() {
+  return (
+    <Icon size={16} sw={1.8}>
+      <path d="m14 7-5 5 5 5" />
+    </Icon>
+  );
+}
+
 export type NavIconName = 'cycle' | 'months' | 'transactions' | 'plan' | 'categories';
 
 // Paths copied from this-cycle.html (sidebar) and mobile-this-cycle.html (tab bar).
