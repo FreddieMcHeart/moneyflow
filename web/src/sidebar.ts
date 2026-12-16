@@ -12,13 +12,15 @@ export type SidebarState = { collapsed: boolean; width: number };
 export type DragStart = 'open' | 'collapsed';
 export type DragTarget = { collapsed: true } | { collapsed: false; width: number };
 
-// MF-30/T3 STUB (red): the real code comes in the green step.
-export function collapseThreshold(_start: DragStart, _openWidth: number): number {
-  return 0;
+// Spec §10 rule 1: the threshold is fixed by where the drag started.
+export function collapseThreshold(start: DragStart, openWidth: number): number {
+  return start === 'open' ? openWidth / 2 : (openWidth + SIDEBAR_COLLAPSED) / 2;
 }
 
-export function dragTarget(_start: DragStart, _edge: number, _openWidth: number): DragTarget {
-  return { collapsed: false, width: 0 };
+export function dragTarget(start: DragStart, edge: number, openWidth: number): DragTarget {
+  if (!Number.isFinite(edge)) return start === 'collapsed' ? { collapsed: true } : { collapsed: false, width: openWidth };
+  if (edge < collapseThreshold(start, openWidth)) return { collapsed: true };
+  return { collapsed: false, width: start === 'open' ? clampWidth(edge) : openWidth };
 }
 
 export function clampWidth(n: number): number {

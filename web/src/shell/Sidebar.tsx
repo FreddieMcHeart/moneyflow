@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { ChevronLeftIcon, NavIcon, PanelIcon, type NavIconName } from './icons';
 import { ThemeToggle } from './ThemeToggle';
 import { navClass, useCurrencyQuery } from './nav';
-import { clampWidth, SIDEBAR_MAX, SIDEBAR_MIN, useSidebar } from '../sidebar';
+import { dragTarget, SIDEBAR_COLLAPSED, SIDEBAR_MAX, SIDEBAR_MIN, useSidebar, type DragStart, type DragTarget } from '../sidebar';
 
 const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
   { name: 'This cycle', to: '/', icon: 'cycle' },
@@ -17,30 +17,38 @@ export type SidebarProps = { toReviewCount?: number };
 
 export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
   const query = useCurrencyQuery();
-  const [{ collapsed, width: storedWidth }, { setCollapsed, setWidth }] = useSidebar();
-  const [dragWidth, setDragWidth] = useState<number | null>(null);
-  const drag = useRef<{ x: number; w: number; now: number | null } | null>(null);
-  const width = dragWidth ?? storedWidth;
+  const [{ collapsed: storedCollapsed, width: storedWidth }, { setCollapsed, setWidth }] = useSidebar();
+  const [preview, setPreview] = useState<DragTarget | null>(null);
+  const drag = useRef<{ start: DragStart; x: number; openWidth: number; target: DragTarget | null } | null>(null);
+  const collapsed = preview ? preview.collapsed : storedCollapsed;
+  const width = preview && !preview.collapsed ? preview.width : storedWidth;
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = { x: e.clientX, w: storedWidth, now: null };
+    drag.current = { start: storedCollapsed ? 'collapsed' : 'open', x: e.clientX, openWidth: storedWidth, target: null };
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return;
-    // the ref, not dragWidth: pointerup can arrive before this move re-renders
-    drag.current.now = clampWidth(drag.current.w + e.clientX - drag.current.x);
-    setDragWidth(drag.current.now);
+    const d = drag.current;
+    // the ref, not preview state: pointerup can arrive before this move re-renders
+    d.target = dragTarget(d.start, (d.start === 'open' ? d.openWidth : SIDEBAR_COLLAPSED) + e.clientX - d.x, d.openWidth);
+    setPreview(d.target);
   };
   const onPointerUp = () => {
-    if (drag.current && drag.current.now !== null) setWidth(drag.current.now);
+    const d = drag.current;
+    if (d && d.target) {
+      if (d.target.collapsed) {
+        if (d.start === 'open') setCollapsed(true);
+      } else if (d.start === 'open') setWidth(d.target.width);
+      else setCollapsed(false);
+    }
     drag.current = null;
-    setDragWidth(null);
+    setPreview(null);
   };
   const onPointerCancel = () => {
     drag.current = null;
-    setDragWidth(null);
+    setPreview(null);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const next =
@@ -102,23 +110,25 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
           )}
         </button>
       </div>
-      {collapsed ? null : (
-        <div
-          className="sidebar-resize"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize sidebar"
-          aria-valuemin={SIDEBAR_MIN}
-          aria-valuemax={SIDEBAR_MAX}
-          aria-valuenow={width}
-          tabIndex={0}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
-          onKeyDown={onKeyDown}
-        />
-      )}
+      <div
+        className="sidebar-resize"
+        {...(collapsed
+          ? { 'aria-hidden': true as const }
+          : {
+              role: 'separator',
+              'aria-orientation': 'vertical' as const,
+              'aria-label': 'Resize sidebar',
+              'aria-valuemin': SIDEBAR_MIN,
+              'aria-valuemax': SIDEBAR_MAX,
+              'aria-valuenow': width,
+              tabIndex: 0,
+              onKeyDown,
+            })}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+      />
     </aside>
   );
 }
