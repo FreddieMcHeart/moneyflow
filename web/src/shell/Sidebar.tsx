@@ -34,6 +34,7 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
   const width = preview && !preview.collapsed ? preview.width : storedWidth;
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || drag.current) return;
+    pendingFocus.current = null;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     drag.current = { start: storedCollapsed ? 'collapsed' : 'open', x: e.clientX, openWidth: storedWidth, target: null, pointerId: e.pointerId, hadFocus: document.activeElement === e.currentTarget };
@@ -60,6 +61,7 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
   };
   const onPointerCancel = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current && drag.current.pointerId !== e.pointerId) return;
+    if (drag.current?.hadFocus && drag.current.target) pendingFocus.current = 'handle';
     drag.current = null;
     setPreview(null);
   };
