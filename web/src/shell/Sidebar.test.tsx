@@ -547,3 +547,71 @@ describe('Sidebar drag collapse and expand (MF-30/T3)', () => {
     expect(stored()).toBe('{"collapsed":false,"width":224}');
   });
 });
+
+describe('MF-30/T3 review follow-ups', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  function renderIt() {
+    return render(
+      <MemoryRouter>
+        <Sidebar />
+      </MemoryRouter>,
+    );
+  }
+  const aside = (c: HTMLElement) => c.querySelector('aside.sidebar') as HTMLElement;
+  const stored = () => localStorage.getItem(SIDEBAR_KEY);
+  const handle = () => document.querySelector('.sidebar-resize') as HTMLElement;
+  const down = (h: HTMLElement, x: number, pointerId = 1) => fireEvent.pointerDown(h, { clientX: x, pointerId, button: 0 });
+  const move = (h: HTMLElement, x: number, pointerId = 1) => fireEvent.pointerMove(h, { clientX: x, pointerId });
+  const up = (h: HTMLElement, x: number, pointerId = 1) => fireEvent.pointerUp(h, { clientX: x, pointerId });
+
+  it('a focused handle dragged into collapse leaves focus on the toggle button', () => {
+    renderIt();
+    const h = handle();
+    h.focus();
+    expect(document.activeElement).toBe(h);
+    down(h, 224);
+    move(h, 100);
+    up(h, 100);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Expand sidebar' }));
+  });
+
+  it('a second pointer pressed during a drag does not replace the first drag', () => {
+    renderIt();
+    const h = handle();
+    down(h, 224, 1);
+    down(h, 300, 2);
+    up(h, 300, 2);
+    expect(stored()).toBeNull();
+    move(h, 400, 1);
+    up(h, 400, 1);
+    expect(stored()).toBe('{"collapsed":false,"width":288}');
+  });
+
+  it('a pointerup from another pointerId is ignored: nothing stored, preview stays', () => {
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 224, 1);
+    move(h, 100, 1);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+    up(h, 100, 2);
+    expect(stored()).toBeNull();
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+  });
+
+  it('lostpointercapture during a drag drops the preview and stores nothing', () => {
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 224, 1);
+    move(h, 100, 1);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+    fireEvent.lostPointerCapture(h, { pointerId: 1 });
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
+    expect(stored()).toBeNull();
+  });
+});
