@@ -83,4 +83,9 @@ describe('MF-30/T4 sidebar smooth-motion CSS pins', () => {
     expect(decl('.sidebar', 'overflow'), '.sidebar overflow').toBe('clip');
     expect(decl('.sidebar', 'overflow-clip-margin'), '.sidebar overflow-clip-margin').toBe('3px');
   });
+
+  it('.sidebar .nav-link and .sidebar-toggle: white-space nowrap (labels must not wrap while width animates)', () => {
+    expect(decl('.sidebar .nav-link', 'white-space'), '.sidebar .nav-link white-space').toBe('nowrap');
+    expect(decl('.sidebar-toggle', 'white-space'), '.sidebar-toggle white-space').toBe('nowrap');
+  });
 });
