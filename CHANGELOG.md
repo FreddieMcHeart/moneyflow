@@ -1,3 +1,9 @@
+## [0.6.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.5.0...v0.6.0) (2026-12-16)
+
+### Features
+
+* **MF-32/T1:** palette module, 20 presets in the picker, dark card tokens from Penpot ([#109](https://github.com/FreddieMcHeart/moneyflow/issues/109)) ([722b541](https://github.com/FreddieMcHeart/moneyflow/commit/722b5417a4247239fedc90f2cd2952b1ff156696))
+
 ## [0.5.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.4.0...v0.5.0) (2026-12-16)
 
 ### Features
