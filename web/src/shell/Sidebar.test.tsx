@@ -625,6 +625,34 @@ describe('MF-30/T3 review follow-ups', () => {
     expect(stored()).toBeNull();
   });
 
+  it('a focused handle whose drag is cancelled gets focus back', () => {
+    const { container } = renderIt();
+    const h = handle();
+    h.focus();
+    down(h, 224, 1);
+    move(h, 100, 1);
+    // a browser blurs the handle when the collapsed preview takes its tabIndex away; jsdom does not
+    h.tabIndex = -1; // jsdom will not blur an element with no tabindex
+    h.blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.pointerCancel(h, { pointerId: 1 });
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
+    expect(document.activeElement).toBe(h);
+  });
+
+  it('a focused handle whose capture is lost gets focus back', () => {
+    renderIt();
+    const h = handle();
+    h.focus();
+    down(h, 224, 1);
+    move(h, 100, 1);
+    h.tabIndex = -1; // jsdom will not blur an element with no tabindex
+    h.blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.lostPointerCapture(h, { pointerId: 1 });
+    expect(document.activeElement).toBe(h);
+  });
+
   it('a pointercancel from another pointerId does not end the drag', () => {
     const { container } = renderIt();
     const h = handle();
