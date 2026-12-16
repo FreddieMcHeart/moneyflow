@@ -152,17 +152,17 @@ const GROUPS: Group[] = [
   "absent": []
  },
  {
-  "name": "sidebar: width and padding",
+  "name": "sidebar: width and padding (MF-30: var(--sidebar-w, 224px), 16px 12px)",
   "checks": [
    [
     ".sidebar",
     "width",
-    "168px"
+    "var(--sidebar-w, 224px)"
    ],
    [
     ".sidebar",
     "padding",
-    "18px 12px"
+    "16px 12px"
    ]
   ],
   "absent": []
@@ -194,7 +194,7 @@ const GROUPS: Group[] = [
   "absent": []
  },
  {
-  "name": "nav list and nav item: gap 3px, height 38px, padding 0 10px, gap 9px, muted ink",
+  "name": "nav list and nav item: gap 3px, height 34px, padding 0 12px, gap 5px, muted ink",
   "checks": [
    [
     ".nav-list",
@@ -204,17 +204,17 @@ const GROUPS: Group[] = [
    [
     ".sidebar .nav-link",
     "height",
-    "38px"
+    "34px"
    ],
    [
     ".sidebar .nav-link",
     "padding",
-    "0 10px"
+    "0 12px"
    ],
    [
     ".sidebar .nav-link",
     "gap",
-    "9px"
+    "5px"
    ],
    [
     ":root",
@@ -1788,17 +1788,17 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
   "absent": []
  },
  {
-  "name": "All: sidebar: nav icon 15px, count badge 16px high, logo mark keeps 26px",
+  "name": "All: sidebar: nav icon 16px, count badge 16px high, logo mark keeps 26px",
   "checks": [
    [
     ".sidebar .nav-link svg",
     "width",
-    "15px"
+    "16px"
    ],
    [
     ".sidebar .nav-link svg",
     "height",
-    "15px"
+    "16px"
    ],
    [
     ".nav-link .cnt",
