@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fixture from '../palette.fixture.json';
 import type { CycleScreen } from '../api';
 import cycleMock from '../mocks/cycle.json';
 import { money } from '../format';
@@ -76,10 +77,27 @@ describe('chipOf paid within two hryvnias (MF-14)', () => {
 });
 
 // --- MF-15/T3: Variant B colours ---
-const CAT_COLOURS = { Food: '#e8a87c' };
+const CAT_COLOURS = { Food: fixture.presets[2] as string };
 const NONE = 'var(--cat-none)';
-const catOf = (el: Element | null | undefined): string =>
-  el ? ((el as HTMLElement).style.getPropertyValue('--cat') || '(unset)') : '(missing element)';
+const FOOD = fixture.presets[2] as string;
+const FD = (fixture.derived as Record<string, Record<string, string>>)[FOOD] as Record<string, string>;
+const prop = (el: Element | null | undefined, p: string): string =>
+  el ? (el as HTMLElement).style.getPropertyValue(p) || '(unset)' : '(missing element)';
+const pairOf = (el: Element | null | undefined): string[] => [prop(el, '--cat-l'), prop(el, '--cat-d')];
+const VARS = ['--cat-l', '--cat-d', '--cat-over-l', '--cat-over-d', '--cat-tint-l', '--cat-tint-d', '--cat-ink-l', '--cat-ink-d'];
+const allVars = (el: Element | null | undefined): Record<string, string> =>
+  Object.fromEntries(VARS.map((p) => [p, el ? (el as HTMLElement).style.getPropertyValue(p) : '(missing element)']));
+const EXPECT_FOOD: Record<string, string> = {
+  '--cat-l': FOOD,
+  '--cat-d': FD.dBase as string,
+  '--cat-over-l': FD.lOver as string,
+  '--cat-over-d': FD.dStrong as string,
+  '--cat-tint-l': FD.lTint as string,
+  '--cat-tint-d': FD.dTint as string,
+  '--cat-ink-l': FD.lStrong as string,
+  '--cat-ink-d': FD.dStrong as string,
+};
+const EXPECT_NONE: Record<string, string> = Object.fromEntries(VARS.map((p) => [p, p === '--cat-l' || p === '--cat-d' ? NONE : '']));
 const META_C = {
   months: ['2099-01'],
   open_month: '2099-01',
@@ -138,9 +156,11 @@ describe('Variant B colours on This cycle (MF-15/T3)', () => {
     const food = screen.getByText('Food').closest('.cat-group');
     const kids = screen.getByText('Kids').closest('.cat-group');
     expect(food?.tagName).toBe('LI');
-    expect(catOf(food)).toBe('#e8a87c');
+    expect(pairOf(food)).toEqual([FOOD, FD.dBase]);
+    expect(allVars(food)).toEqual(EXPECT_FOOD);
     expect(kids?.tagName).toBe('LI');
-    expect(catOf(kids)).toBe(NONE);
+    expect(pairOf(kids)).toEqual([NONE, NONE]);
+    expect(allVars(kids)).toEqual(EXPECT_NONE);
   });
 
   it('subcategory row has an aria-hidden cat-dot inside .cname in the parent colour', () => {
@@ -148,7 +168,8 @@ describe('Variant B colours on This cycle (MF-15/T3)', () => {
     const sub = screen.getByText('Groceries').closest('li');
     const dot = sub?.querySelector('.cname .cat-dot');
     expect(dot?.getAttribute('aria-hidden')).toBe('true');
-    expect(catOf(dot)).toBe('#e8a87c');
+    expect(pairOf(dot)).toEqual([FOOD, FD.dBase]);
+    expect(allVars(dot)).toEqual(EXPECT_FOOD);
   });
 
   it('mobile plain row carries cat-stripe with the category colour, Kids the fallback', () => {
@@ -156,21 +177,23 @@ describe('Variant B colours on This cycle (MF-15/T3)', () => {
     const food = screen.getByText('Food').closest('li');
     const kids = screen.getByText('Kids').closest('li');
     expect(food?.classList.contains('cat-stripe')).toBe(true);
-    expect(catOf(food)).toBe('#e8a87c');
-    expect(catOf(kids)).toBe(NONE);
+    expect(pairOf(food)).toEqual([FOOD, FD.dBase]);
+    expect(allVars(food)).toEqual(EXPECT_FOOD);
+    expect(pairOf(kids)).toEqual([NONE, NONE]);
+    expect(allVars(kids)).toEqual(EXPECT_NONE);
   });
 
   it('donut slices take their stroke from the category colour, Other the fallback', () => {
     const { container } = renderWithMeta(<DonutPanel data={COLOUR_DATA} view="UAH" />);
     const strokes = Array.from(container.querySelectorAll('.donut-slice')).map((p) => (p as SVGElement).style.stroke);
     // jsdom normalises a hex colour in stroke/background to rgb(); var() is kept verbatim
-    expect(strokes).toEqual(['rgb(232, 168, 124)', NONE, NONE]);
+    expect(strokes).toEqual(['rgb(247, 224, 130)', NONE, NONE]);
   });
 
   it('legend swatches take their background from the category colour, Other the fallback', () => {
     const { container } = renderWithMeta(<DonutPanel data={COLOUR_DATA} view="UAH" />);
     const bgs = Array.from(container.querySelectorAll('.swatch')).map((p) => (p as HTMLElement).style.background);
-    expect(bgs).toEqual(['rgb(232, 168, 124)', NONE, NONE]);
+    expect(bgs).toEqual(['rgb(247, 224, 130)', NONE, NONE]);
   });
 
   it('the Other slice stays the fallback even when the meta has a colour named Other', () => {
@@ -192,7 +215,93 @@ describe('Variant B colours on This cycle (MF-15/T3)', () => {
   it('Coming up panel dots follow the category colour', () => {
     renderWithMeta(<ComingUpPanel data={COLOUR_DATA} view="UAH" />);
     const rows = screen.getAllByRole('listitem');
-    expect(catOf(rows[0]?.querySelector('.coming-name .cat-dot'))).toBe('#e8a87c');
-    expect(catOf(rows[1]?.querySelector('.coming-name .cat-dot'))).toBe(NONE);
+    expect(pairOf(rows[0]?.querySelector('.coming-name .cat-dot'))).toEqual([FOOD, FD.dBase]);
+    expect(allVars(rows[0]?.querySelector('.coming-name .cat-dot'))).toEqual(EXPECT_FOOD);
+    expect(pairOf(rows[1]?.querySelector('.coming-name .cat-dot'))).toEqual([NONE, NONE]);
+    expect(allVars(rows[1]?.querySelector('.coming-name .cat-dot'))).toEqual(EXPECT_NONE);
+  });
+});
+
+// --- MF-32/T2 (red): shades on bars, chips, dots and stripes. Mock data only. ---
+// The element that sets --cat-l: the node itself or its nearest ancestor (the shades are inherited by bar and chip).
+const scopeOf = (el: Element | null | undefined): Element | null => {
+  let n: Element | null | undefined = el;
+  while (n && !(n as HTMLElement).style.getPropertyValue('--cat-l')) n = n.parentElement;
+  return n ?? null;
+};
+const overData = (plan: string, spent: string, left: string): CycleScreen => ({
+  ...BASE,
+  categories: [{ ...lineOf('Food', []), state: 'over', plan, spent, left } as CycleScreen['categories'][number]],
+});
+
+describe('MF-32/T2 This cycle shades', () => {
+  it('desktop group carries all eight shades for Food, and only the two none vars for Kids', () => {
+    renderWithMeta(<CategoriesPanel data={COLOUR_DATA} view="UAH" />);
+    expect(allVars(screen.getByText('Food').closest('.cat-group'))).toEqual(EXPECT_FOOD);
+    expect(allVars(screen.getByText('Kids').closest('.cat-group'))).toEqual(EXPECT_NONE);
+  });
+
+  it('the group bar and chip sit under an element that carries the Food shades', () => {
+    const { container } = renderWithMeta(<CategoriesPanel data={COLOUR_DATA} view="UAH" />);
+    const group = screen.getByText('Food').closest('.cat-group') as HTMLElement;
+    expect(allVars(scopeOf(group.querySelector('.row.cat .bar i')))).toEqual(EXPECT_FOOD);
+    expect(allVars(scopeOf(group.querySelector('.row.cat .cchip')))).toEqual(EXPECT_FOOD);
+    expect(container.querySelector('.cat-group')).not.toBeNull();
+  });
+
+  it('a sub row carries the shades on its row, its dot, its bar and its chip', () => {
+    renderWithMeta(<CategoriesPanel data={COLOUR_DATA} view="UAH" />);
+    const sub = screen.getByText('Groceries').closest('li') as HTMLElement;
+    expect(allVars(sub)).toEqual(EXPECT_FOOD);
+    expect(allVars(sub.querySelector('.cat-dot'))).toEqual(EXPECT_FOOD);
+    expect(allVars(scopeOf(sub.querySelector('.bar i')))).toEqual(EXPECT_FOOD);
+    expect(allVars(scopeOf(sub.querySelector('.cchip')))).toEqual(EXPECT_FOOD);
+  });
+
+  it('a mobile row carries the shades; its bar and chip inherit them; Kids has none', () => {
+    renderWithMeta(<CategoriesPanel data={COLOUR_DATA} view="UAH" mobile />);
+    const food = screen.getByText('Food').closest('li') as HTMLElement;
+    const kids = screen.getByText('Kids').closest('li') as HTMLElement;
+    expect(allVars(food)).toEqual(EXPECT_FOOD);
+    expect(allVars(scopeOf(food.querySelector('.bar i')))).toEqual(EXPECT_FOOD);
+    expect(allVars(scopeOf(food.querySelector('.cchip')))).toEqual(EXPECT_FOOD);
+    expect(allVars(kids)).toEqual(EXPECT_NONE);
+  });
+
+  it('an over line: i.o is full width with --keep = plan / spent x 100', () => {
+    const { container } = renderWithMeta(<CategoriesPanel data={overData('100.00', '140.00', '-40.00')} view="UAH" />);
+    const o = container.querySelector('.bar i.o') as HTMLElement;
+    expect(o).not.toBeNull();
+    expect(o.style.width).toBe('100%');
+    const keep = o.style.getPropertyValue('--keep');
+    expect(keep).toMatch(/%$/);
+    expect(parseFloat(keep)).toBeCloseTo(71.43, 1);
+  });
+
+  it('an over line with plan 0 gives --keep 0%', () => {
+    const { container } = renderWithMeta(<CategoriesPanel data={overData('0.00', '30.00', '-30.00')} view="UAH" />);
+    const o = container.querySelector('.bar i.o') as HTMLElement;
+    expect(o.style.getPropertyValue('--keep')).toBe('0%');
+    expect(o.style.width).toBe('100%');
+  });
+
+  it('an over line chip is a cchip-over that sits under the Food shades', () => {
+    const { container } = renderWithMeta(<CategoriesPanel data={overData('100.00', '140.00', '-40.00')} view="UAH" />);
+    expect(allVars(scopeOf(container.querySelector('.cchip-over')))).toEqual(EXPECT_FOOD);
+  });
+
+  it('under plan the bar has no --keep and keeps its percentage width', () => {
+    const data = { ...BASE, categories: [{ ...lineOf('Food', []), state: 'ok', plan: '100.00', spent: '40.00', left: '60.00' } as CycleScreen['categories'][number]] };
+    const { container } = renderWithMeta(<CategoriesPanel data={data} view="UAH" />);
+    const i = container.querySelector('.bar i') as HTMLElement;
+    expect(i.classList.contains('o')).toBe(false);
+    expect(i.style.getPropertyValue('--keep')).toBe('');
+    expect(i.style.width).toBe('40%');
+  });
+
+  it('Coming up panel dots carry the full shade set', () => {
+    renderWithMeta(<ComingUpPanel data={COLOUR_DATA} view="UAH" />);
+    const rows = screen.getAllByRole('listitem');
+    expect(allVars(rows[0]?.querySelector('.coming-name .cat-dot'))).toEqual(EXPECT_FOOD);
   });
 });

@@ -5,6 +5,7 @@ import type { ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fixture from '../palette.fixture.json';
 import type { PlanScreen as PlanData } from '../api';
 import { approx, money } from '../format';
 import { PlanScreen } from './Plan';
@@ -281,10 +282,27 @@ describe('PlanScreen default currency', () => {
 });
 
 // --- MF-15/T3: Variant B colours ---
-const CAT_COLOURS = { Food: '#e8a87c' };
+const CAT_COLOURS = { Food: fixture.presets[2] as string };
 const NONE = 'var(--cat-none)';
-const catOf = (el: Element | null | undefined): string =>
-  el ? ((el as HTMLElement).style.getPropertyValue('--cat') || '(unset)') : '(missing element)';
+const FOOD = fixture.presets[2] as string;
+const FD = (fixture.derived as Record<string, Record<string, string>>)[FOOD] as Record<string, string>;
+const prop = (el: Element | null | undefined, p: string): string =>
+  el ? (el as HTMLElement).style.getPropertyValue(p) || '(unset)' : '(missing element)';
+const pairOf = (el: Element | null | undefined): string[] => [prop(el, '--cat-l'), prop(el, '--cat-d')];
+const VARS = ['--cat-l', '--cat-d', '--cat-over-l', '--cat-over-d', '--cat-tint-l', '--cat-tint-d', '--cat-ink-l', '--cat-ink-d'];
+const allVars = (el: Element | null | undefined): Record<string, string> =>
+  Object.fromEntries(VARS.map((p) => [p, el ? (el as HTMLElement).style.getPropertyValue(p) : '(missing element)']));
+const EXPECT_FOOD: Record<string, string> = {
+  '--cat-l': FOOD,
+  '--cat-d': FD.dBase as string,
+  '--cat-over-l': FD.lOver as string,
+  '--cat-over-d': FD.dStrong as string,
+  '--cat-tint-l': FD.lTint as string,
+  '--cat-tint-d': FD.dTint as string,
+  '--cat-ink-l': FD.lStrong as string,
+  '--cat-ink-d': FD.dStrong as string,
+};
+const EXPECT_NONE: Record<string, string> = Object.fromEntries(VARS.map((p) => [p, p === '--cat-l' || p === '--cat-d' ? NONE : '']));
 const META_C = {
   months: ['2099-01'],
   open_month: '2099-01',
@@ -327,9 +345,11 @@ describe('PlanScreen category colours (MF-15/T3)', () => {
     renderColoured(<PlanScreen />, '/plan');
     const g = await grid();
     const first = (name: string) => rowWith(g, name)?.querySelector('td');
-    await waitFor(() => expect(catOf(first('Food'))).toBe('#e8a87c'));
+    await waitFor(() => expect(pairOf(first('Food'))).toEqual([FOOD, FD.dBase]));
+    expect(allVars(first('Food'))).toEqual(EXPECT_FOOD);
     expect(first('Food')?.classList.contains('cat-stripe')).toBe(true);
-    expect(catOf(first('Kids'))).toBe(NONE);
+    expect(pairOf(first('Kids'))).toEqual([NONE, NONE]);
+    expect(allVars(first('Kids'))).toEqual(EXPECT_NONE);
     expect(first('Kids')?.classList.contains('cat-stripe')).toBe(true);
   });
 
@@ -339,7 +359,8 @@ describe('PlanScreen category colours (MF-15/T3)', () => {
     const g = await grid();
     await userEvent.click(within(rowWith(g, 'Food')).getByRole('button'));
     const sub = rowWith(g, 'Groceries');
-    await waitFor(() => expect(catOf(sub?.querySelector('td .cat-dot'))).toBe('#e8a87c'));
+    await waitFor(() => expect(pairOf(sub?.querySelector('td .cat-dot'))).toEqual([FOOD, FD.dBase]));
+    expect(allVars(sub?.querySelector('td .cat-dot'))).toEqual(EXPECT_FOOD);
   });
 });
 

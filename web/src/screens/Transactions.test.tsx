@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fixture from '../palette.fixture.json';
 import type { Meta, TransactionsScreen as TxData, TxRow } from '../api';
 import { money } from '../format';
 import metaMock from '../mocks/meta.json';
@@ -354,11 +355,28 @@ describe('TransactionsScreen default currency', () => {
 });
 
 const NONE = 'var(--cat-none)';
-const catOf = (el: Element | null | undefined): string =>
-  el ? ((el as HTMLElement).style.getPropertyValue('--cat') || '(unset)') : '(missing element)';
+const FOOD = fixture.presets[2] as string;
+const FD = (fixture.derived as Record<string, Record<string, string>>)[FOOD] as Record<string, string>;
+const prop = (el: Element | null | undefined, p: string): string =>
+  el ? (el as HTMLElement).style.getPropertyValue(p) || '(unset)' : '(missing element)';
+const pairOf = (el: Element | null | undefined): string[] => [prop(el, '--cat-l'), prop(el, '--cat-d')];
+const VARS = ['--cat-l', '--cat-d', '--cat-over-l', '--cat-over-d', '--cat-tint-l', '--cat-tint-d', '--cat-ink-l', '--cat-ink-d'];
+const allVars = (el: Element | null | undefined): Record<string, string> =>
+  Object.fromEntries(VARS.map((p) => [p, el ? (el as HTMLElement).style.getPropertyValue(p) : '(missing element)']));
+const EXPECT_FOOD: Record<string, string> = {
+  '--cat-l': FOOD,
+  '--cat-d': FD.dBase as string,
+  '--cat-over-l': FD.lOver as string,
+  '--cat-over-d': FD.dStrong as string,
+  '--cat-tint-l': FD.lTint as string,
+  '--cat-tint-d': FD.dTint as string,
+  '--cat-ink-l': FD.lStrong as string,
+  '--cat-ink-d': FD.dStrong as string,
+};
+const EXPECT_NONE: Record<string, string> = Object.fromEntries(VARS.map((p) => [p, p === '--cat-l' || p === '--cat-d' ? NONE : '']));
 
 describe('TransactionsScreen group colours (MF-15/T3)', () => {
-  const colours = { ...META, category_colours: { Food: '#e8a87c' } } as Meta;
+  const colours = { ...META, category_colours: { Food: fixture.presets[2] as string } } as Meta;
   const grp = UAH.groups[0] as TxData['groups'][number];
   const DATA_C = {
     ...UAH,
@@ -375,12 +393,14 @@ describe('TransactionsScreen group colours (MF-15/T3)', () => {
   it('puts a cat-dot before the group label: Food in its colour', async () => {
     stubFetch({ meta: () => json(colours), tx: () => json(DATA_C) });
     renderScreen();
-    await waitFor(async () => expect(catOf(await dotOf('Food ' + String.fromCharCode(0x203a) + ' Groceries'))).toBe('#e8a87c'));
+    await waitFor(async () => expect(pairOf(await dotOf('Food ' + String.fromCharCode(0x203a) + ' Groceries'))).toEqual([FOOD, FD.dBase]));
+    expect(allVars(await dotOf('Food ' + String.fromCharCode(0x203a) + ' Groceries'))).toEqual(EXPECT_FOOD);
   });
 
   it('uses the fallback for a category without a colour', async () => {
     stubFetch({ meta: () => json(colours), tx: () => json(DATA_C) });
     renderScreen();
-    await waitFor(async () => expect(catOf(await dotOf('Kids'))).toBe(NONE));
+    await waitFor(async () => expect(pairOf(await dotOf('Kids'))).toEqual([NONE, NONE]));
+    expect(allVars(await dotOf('Kids'))).toEqual(EXPECT_NONE);
   });
 });

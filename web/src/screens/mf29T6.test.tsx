@@ -4,12 +4,14 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fixture from '../palette.fixture.json';
 import type { PlanScreen as PlanData } from '../api';
 import { PlanScreen } from './Plan';
 
 // MF-29/T6 (red): DOM side of t6-design.md decisions 3 and 4. Mock data only.
 const cell = (month: string, amount: string) => ({ month, amount });
-const FOOD = '#e8a87c';
+const FOOD = fixture.presets[2] as string;
+const FD = (fixture.derived as Record<string, Record<string, string>>)[FOOD] as Record<string, string>;
 
 const DATA: PlanData = {
   months: ['2099-01', '2099-02'],
@@ -72,11 +74,13 @@ describe('MF-29/T6 decision 3: the stripe runs over an expanded group', () => {
     renderScreen();
     const region = await screen.findByRole('region', { name: 'Plan ahead' });
     const food = within(region).getByRole('button', { name: /Food/ });
-    await waitFor(() => expect(food.closest('td')?.style.getPropertyValue('--cat')).toBe(FOOD));
+    await waitFor(() => expect(food.closest('td')?.style.getPropertyValue('--cat-l')).toBe(FOOD));
+    expect(food.closest('td')?.style.getPropertyValue('--cat-d')).toBe(FD.dBase);
     await userEvent.click(food);
     const subs = Array.from(region.querySelectorAll('tr.plan-sub'));
     expect(subs).toHaveLength(2);
-    const colours = subs.map((tr) => (tr as HTMLElement).style.getPropertyValue('--cat') || (tr.querySelector('td') as HTMLElement).style.getPropertyValue('--cat') || '(unset)');
-    expect(colours).toEqual([FOOD, FOOD]);
+    const pair = (tr: Element, p: string) => (tr as HTMLElement).style.getPropertyValue(p) || ((tr.querySelector('td') as HTMLElement).style.getPropertyValue(p) || '(unset)');
+    expect(subs.map((tr) => pair(tr, '--cat-l'))).toEqual([FOOD, FOOD]);
+    expect(subs.map((tr) => pair(tr, '--cat-d'))).toEqual([FD.dBase, FD.dBase]);
   });
 });
