@@ -1,9 +1,9 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { NavLink } from 'react-router-dom';
 import { ChevronLeftIcon, NavIcon, PanelIcon, type NavIconName } from './icons';
 import { ThemeToggle } from './ThemeToggle';
 import { navClass, useCurrencyQuery } from './nav';
-import { clampWidth, SIDEBAR_MAX, SIDEBAR_MIN, useSidebar } from '../sidebar';
+import { dragTarget, SIDEBAR_COLLAPSED, SIDEBAR_MAX, SIDEBAR_MIN, useSidebar, type DragStart, type DragTarget } from '../sidebar';
 
 const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
   { name: 'This cycle', to: '/', icon: 'cycle' },
@@ -17,30 +17,56 @@ export type SidebarProps = { toReviewCount?: number };
 
 export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
   const query = useCurrencyQuery();
-  const [{ collapsed, width: storedWidth }, { setCollapsed, setWidth }] = useSidebar();
-  const [dragWidth, setDragWidth] = useState<number | null>(null);
-  const drag = useRef<{ x: number; w: number; now: number | null } | null>(null);
-  const width = dragWidth ?? storedWidth;
+  const [{ collapsed: storedCollapsed, width: storedWidth }, { setCollapsed, setWidth }] = useSidebar();
+  const [preview, setPreview] = useState<DragTarget | null>(null);
+  const drag = useRef<{ start: DragStart; x: number; openWidth: number; target: DragTarget | null; pointerId: number; hadFocus: boolean } | null>(null);
+  const handleRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef<'toggle' | 'handle' | null>(null);
+  // focus moves after the post-release render: the handle has no tabIndex while the preview is collapsed
+  useLayoutEffect(() => {
+    const p = pendingFocus.current;
+    if (!p) return;
+    pendingFocus.current = null;
+    (p === 'toggle' ? toggleRef.current : handleRef.current)?.focus();
+  });
+  const collapsed = preview ? preview.collapsed : storedCollapsed;
+  const width = preview && !preview.collapsed ? preview.width : storedWidth;
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || drag.current) return;
+    pendingFocus.current = null;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = { x: e.clientX, w: storedWidth, now: null };
+    drag.current = { start: storedCollapsed ? 'collapsed' : 'open', x: e.clientX, openWidth: storedWidth, target: null, pointerId: e.pointerId, hadFocus: document.activeElement === e.currentTarget };
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
-    // the ref, not dragWidth: pointerup can arrive before this move re-renders
-    drag.current.now = clampWidth(drag.current.w + e.clientX - drag.current.x);
-    setDragWidth(drag.current.now);
+    const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    // the ref, not preview state: pointerup can arrive before this move re-renders
+    d.target = dragTarget(d.start, (d.start === 'open' ? d.openWidth : SIDEBAR_COLLAPSED) + e.clientX - d.x, d.openWidth);
+    setPreview(d.target);
   };
-  const onPointerUp = () => {
-    if (drag.current && drag.current.now !== null) setWidth(drag.current.now);
+  const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    if (d.target) {
+      if (d.hadFocus) pendingFocus.current = d.target.collapsed ? 'toggle' : 'handle';
+      if (d.target.collapsed) {
+        if (d.start === 'open') setCollapsed(true);
+      } else if (d.start === 'open') setWidth(d.target.width);
+      else setCollapsed(false);
+    }
     drag.current = null;
-    setDragWidth(null);
+    setPreview(null);
   };
-  const onPointerCancel = () => {
+  const onPointerCancel = (e: PointerEvent<HTMLDivElement>) => {
+    if (drag.current && drag.current.pointerId !== e.pointerId) return;
+    if (drag.current?.hadFocus && drag.current.target) pendingFocus.current = 'handle';
     drag.current = null;
-    setDragWidth(null);
+    setPreview(null);
+  };
+  const onLostPointerCapture = (e: PointerEvent<HTMLDivElement>) => {
+    if (drag.current?.pointerId === e.pointerId) onPointerCancel(e);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const next =
@@ -85,6 +111,7 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
         <div className="sidebar-divider" />
         <button
           type="button"
+          ref={toggleRef}
           className="sidebar-toggle"
           aria-expanded={!collapsed}
           aria-controls="sidebar-nav"
@@ -102,23 +129,27 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
           )}
         </button>
       </div>
-      {collapsed ? null : (
-        <div
-          className="sidebar-resize"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize sidebar"
-          aria-valuemin={SIDEBAR_MIN}
-          aria-valuemax={SIDEBAR_MAX}
-          aria-valuenow={width}
-          tabIndex={0}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
-          onKeyDown={onKeyDown}
-        />
-      )}
+      <div
+        ref={handleRef}
+        className="sidebar-resize"
+        {...(collapsed
+          ? { 'aria-hidden': true as const }
+          : {
+              role: 'separator',
+              'aria-orientation': 'vertical' as const,
+              'aria-label': 'Resize sidebar',
+              'aria-valuemin': SIDEBAR_MIN,
+              'aria-valuemax': SIDEBAR_MAX,
+              'aria-valuenow': width,
+              tabIndex: 0,
+              onKeyDown,
+            })}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        onLostPointerCapture={onLostPointerCapture}
+      />
     </aside>
   );
 }

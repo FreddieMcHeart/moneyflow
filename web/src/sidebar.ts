@@ -9,6 +9,20 @@ export const SIDEBAR_COLLAPSED = 64;
 
 export type SidebarState = { collapsed: boolean; width: number };
 
+export type DragStart = 'open' | 'collapsed';
+export type DragTarget = { collapsed: true } | { collapsed: false; width: number };
+
+// Spec §10 rule 1: the threshold is fixed by where the drag started.
+export function collapseThreshold(start: DragStart, openWidth: number): number {
+  return start === 'open' ? openWidth / 2 : (openWidth + SIDEBAR_COLLAPSED) / 2;
+}
+
+export function dragTarget(start: DragStart, edge: number, openWidth: number): DragTarget {
+  if (!Number.isFinite(edge)) return start === 'collapsed' ? { collapsed: true } : { collapsed: false, width: openWidth };
+  if (edge < collapseThreshold(start, openWidth)) return { collapsed: true };
+  return { collapsed: false, width: start === 'open' ? clampWidth(edge) : openWidth };
+}
+
 export function clampWidth(n: number): number {
   if (!Number.isFinite(n)) return SIDEBAR_DEFAULT;
   return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(n)));

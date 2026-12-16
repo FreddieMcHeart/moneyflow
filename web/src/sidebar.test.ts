@@ -1,6 +1,16 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_KEY, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, parseSidebar } from './sidebar';
+import {
+  SIDEBAR_COLLAPSED,
+  SIDEBAR_DEFAULT,
+  SIDEBAR_KEY,
+  SIDEBAR_MAX,
+  SIDEBAR_MIN,
+  clampWidth,
+  collapseThreshold,
+  dragTarget,
+  parseSidebar,
+} from './sidebar';
 
 // MF-30/T1 (red): the store of spec rule 2. One it() per boundary.
 // The hook tests load a fresh copy of the module each time (vi.resetModules), so module state cannot leak between tests.
@@ -105,4 +115,44 @@ describe('useSidebar', () => {
     expect(result.current[0]).toBe(second);
     expect(second).not.toBe(first);
   });
+});
+
+// MF-30/T3 (red): spec §10 rule 1 (Fork 10.1). One it() per boundary.
+describe('collapseThreshold (§10 rule 1)', () => {
+  it('open, stored 224 -> 112 (half the open width)', () => expect(collapseThreshold('open', 224)).toBe(112));
+  it('open, stored 200 -> 100', () => expect(collapseThreshold('open', 200)).toBe(100));
+  it('collapsed, stored 224 -> 144 ((224 + 64) / 2)', () => expect(collapseThreshold('collapsed', 224)).toBe(144));
+  it('collapsed, stored 288 -> 176', () => expect(collapseThreshold('collapsed', 288)).toBe(176));
+});
+
+describe('dragTarget from open (§10 rule 1)', () => {
+  it('stored 200: edge 99 -> collapsed', () => expect(dragTarget('open', 99, 200)).toEqual({ collapsed: true }));
+  it('stored 200: edge 100 (exactly the threshold) stays open at 200', () =>
+    expect(dragTarget('open', 100, 200)).toEqual({ collapsed: false, width: 200 }));
+  it('stored 224: edge 111 -> collapsed', () => expect(dragTarget('open', 111, 224)).toEqual({ collapsed: true }));
+  it('stored 224: edge 112 (exactly the threshold) -> open 200', () =>
+    expect(dragTarget('open', 112, 224)).toEqual({ collapsed: false, width: 200 }));
+  it('stored 224: edge 150 -> open 200 (clamped up)', () =>
+    expect(dragTarget('open', 150, 224)).toEqual({ collapsed: false, width: 200 }));
+  it('stored 224: edge 250 -> open 250', () => expect(dragTarget('open', 250, 224)).toEqual({ collapsed: false, width: 250 }));
+  it('stored 224: edge 400 -> open 288 (clamped down)', () =>
+    expect(dragTarget('open', 400, 224)).toEqual({ collapsed: false, width: 288 }));
+  it('stored 288: edge 143 -> collapsed', () => expect(dragTarget('open', 143, 288)).toEqual({ collapsed: true }));
+  it('stored 288: edge 144 -> open 200', () => expect(dragTarget('open', 144, 288)).toEqual({ collapsed: false, width: 200 }));
+  it('a non-finite edge (NaN) returns the start state: open at the stored width', () =>
+    expect(dragTarget('open', NaN, 250)).toEqual({ collapsed: false, width: 250 }));
+});
+
+describe('dragTarget from collapsed (§10 rule 1)', () => {
+  it('stored 224: edge 143 -> collapsed', () => expect(dragTarget('collapsed', 143, 224)).toEqual({ collapsed: true }));
+  it('stored 224: edge 144 (exactly the threshold) -> open at the stored 224', () =>
+    expect(dragTarget('collapsed', 144, 224)).toEqual({ collapsed: false, width: 224 }));
+  it('stored 224: edge 300 -> open at the stored 224 (not 288)', () =>
+    expect(dragTarget('collapsed', 300, 224)).toEqual({ collapsed: false, width: 224 }));
+  it('stored 200: edge 131 -> collapsed', () => expect(dragTarget('collapsed', 131, 200)).toEqual({ collapsed: true }));
+  it('stored 200: edge 132 -> open 200', () => expect(dragTarget('collapsed', 132, 200)).toEqual({ collapsed: false, width: 200 }));
+  it('stored 288: edge 175 -> collapsed', () => expect(dragTarget('collapsed', 175, 288)).toEqual({ collapsed: true }));
+  it('stored 288: edge 176 -> open 288', () => expect(dragTarget('collapsed', 176, 288)).toEqual({ collapsed: false, width: 288 }));
+  it('a non-finite edge (Infinity) returns the start state: collapsed', () =>
+    expect(dragTarget('collapsed', Infinity, 224)).toEqual({ collapsed: true }));
 });
