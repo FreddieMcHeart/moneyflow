@@ -1,3 +1,9 @@
+## [0.10.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.9.0...v0.10.0) (2026-12-16)
+
+### Features
+
+* **sidebar:** animate collapse and expand (MF-30/T4) ([#113](https://github.com/FreddieMcHeart/moneyflow/issues/113)) ([f1ce3ba](https://github.com/FreddieMcHeart/moneyflow/commit/f1ce3ba59a414196ba938f44aed3c0798354b878))
+
 ## [0.9.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.8.0...v0.9.0) (2026-12-16)
 
 ### Features
