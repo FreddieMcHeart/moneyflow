@@ -229,10 +229,11 @@ describe('Sidebar resize handle (MF-30/T2)', () => {
     expect(s).toHaveAttribute('tabindex', '0');
   });
 
-  it('collapsed: no separator', () => {
+  it('collapsed: the handle is pointer-only', () => {
     localStorage.setItem(SIDEBAR_KEY, JSON.stringify({ collapsed: true, width: 224 }));
     renderIt();
     expect(screen.queryByRole('separator')).toBeNull();
+    expect(document.querySelectorAll('.sidebar-resize')).toHaveLength(1);
     expect(screen.queryAllByRole('button', { name: 'Expand sidebar' })).toHaveLength(1);
   });
 
@@ -292,11 +293,20 @@ describe('Sidebar resize handle (MF-30/T2)', () => {
     expect(now()).toBe('288');
   });
 
-  it('pointermove to clientX 10 clamps to 200', () => {
-    renderIt();
+  it('pointermove to clientX 10 collapses the preview (§10 rule 6), stores nothing', () => {
+    const { container } = renderIt();
     const s = sep();
     fireEvent.pointerDown(s, { clientX: 224, pointerId: 1, button: 0 });
     fireEvent.pointerMove(s, { clientX: 10, pointerId: 1 });
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+    expect(stored()).toBeNull();
+  });
+
+  it('pointermove from open 224 to clientX 150 clamps to 200 (§10 rule 6)', () => {
+    renderIt();
+    const s = sep();
+    fireEvent.pointerDown(s, { clientX: 224, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(s, { clientX: 150, pointerId: 1 });
     expect(now()).toBe('200');
   });
 
@@ -342,5 +352,198 @@ describe('Sidebar resize handle (MF-30/T2)', () => {
     const { container } = renderIt();
     expect(now()).toBe('260');
     expect(aside(container).style.getPropertyValue('--sidebar-w')).toBe('260px');
+  });
+});
+
+// MF-30/T3 (red): drag past the threshold to collapse or expand (spec §10 rules 2, 3, 4).
+describe('Sidebar drag collapse and expand (MF-30/T3)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  function renderIt() {
+    return render(
+      <MemoryRouter>
+        <Sidebar />
+      </MemoryRouter>,
+    );
+  }
+  const aside = (c: HTMLElement) => c.querySelector('aside.sidebar') as HTMLElement;
+  const stored = () => localStorage.getItem(SIDEBAR_KEY);
+  const store = (collapsed: boolean, width: number) => localStorage.setItem(SIDEBAR_KEY, JSON.stringify({ collapsed, width }));
+  function handle(): HTMLElement {
+    const h = document.querySelector('.sidebar-resize');
+    expect(h, 'handle present').not.toBeNull();
+    return h as HTMLElement;
+  }
+  const down = (h: HTMLElement, x: number) => fireEvent.pointerDown(h, { clientX: x, pointerId: 1, button: 0 });
+  const move = (h: HTMLElement, x: number) => fireEvent.pointerMove(h, { clientX: x, pointerId: 1 });
+  const up = (h: HTMLElement, x: number) => fireEvent.pointerUp(h, { clientX: x, pointerId: 1 });
+
+  it('open 224 -> edge 100 (below 112) -> release: collapsed stored, width unchanged', () => {
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 224);
+    move(h, 100);
+    up(h, 100);
+    expect(stored()).toBe('{"collapsed":true,"width":224}');
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+  });
+
+  it('open 224 -> edge 150 (above 112) -> release: clamped width 200 stored, still open', () => {
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 224);
+    move(h, 150);
+    up(h, 150);
+    expect(stored()).toBe('{"collapsed":false,"width":200}');
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
+  });
+
+  it('collapsed (stored 224) -> edge 144 (the threshold) -> release: open stored, width unchanged', () => {
+    store(true, 224);
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 64);
+    move(h, 144);
+    up(h, 144);
+    expect(stored()).toBe('{"collapsed":false,"width":224}');
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
+  });
+
+  it('collapsed (stored 224) -> edge 143 (below 144) -> release: nothing stored', () => {
+    store(true, 224);
+    const raw = stored();
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 64);
+    move(h, 143);
+    up(h, 143);
+    expect(stored()).toBe(raw);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+  });
+
+  it('open -> below -> back above -> release: the open width is stored (crossing back follows the pointer)', () => {
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 224);
+    move(h, 100);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+    move(h, 150);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
+    up(h, 150);
+    expect(stored()).toBe('{"collapsed":false,"width":200}');
+  });
+
+  it('collapsed -> above -> back below -> release: nothing stored', () => {
+    store(true, 224);
+    const raw = stored();
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 64);
+    move(h, 200);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
+    move(h, 100);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+    up(h, 100);
+    expect(stored()).toBe(raw);
+  });
+
+  it('cancel after a collapse preview: the preview reverts and nothing is stored', () => {
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 224);
+    move(h, 100);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+    fireEvent.pointerCancel(h, { pointerId: 1 });
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
+    expect(stored()).toBeNull();
+  });
+
+  it('cancel after an expand preview from collapsed: the preview reverts and nothing is stored', () => {
+    store(true, 224);
+    const raw = stored();
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 64);
+    move(h, 200);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
+    fireEvent.pointerCancel(h, { pointerId: 1 });
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+    expect(stored()).toBe(raw);
+  });
+
+  it('a press with no move, from collapsed: nothing stored, still collapsed', () => {
+    store(true, 224);
+    const raw = stored();
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 64);
+    up(h, 64);
+    expect(stored()).toBe(raw);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+  });
+
+  it('data-collapsed flips mid-drag while storage is unchanged', () => {
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 224);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
+    move(h, 100);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+    expect(stored()).toBeNull();
+  });
+
+  it('the handle is the same element mid-drag, and its attributes follow the previewed state (§10 rule 4)', () => {
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 224);
+    move(h, 100);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+    expect(handle()).toBe(h);
+    expect(h).toHaveAttribute('aria-hidden', 'true');
+    expect(h).not.toHaveAttribute('role');
+    expect(h).not.toHaveAttribute('tabindex');
+    move(h, 150);
+    expect(handle()).toBe(h);
+    expect(h).toHaveAttribute('role', 'separator');
+    expect(h).not.toHaveAttribute('aria-hidden');
+  });
+
+  it('the collapsed handle has no role, no tab stop, no aria-value*, no label, and aria-hidden="true"', () => {
+    store(true, 224);
+    renderIt();
+    const h = handle();
+    expect(h).toHaveAttribute('aria-hidden', 'true');
+    for (const a of ['role', 'tabindex', 'aria-label', 'aria-orientation', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow']) {
+      expect(h, a).not.toHaveAttribute(a);
+    }
+    expect(h).toHaveClass('sidebar-resize');
+  });
+
+  it('a move and release in one batch still store the collapse target', () => {
+    renderIt();
+    const h = handle();
+    down(h, 224);
+    act(() => {
+      h.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 100, pointerId: 1 }));
+      h.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 100, pointerId: 1 }));
+    });
+    expect(stored()).toBe('{"collapsed":true,"width":224}');
+  });
+
+  it('a move and release in one batch from collapsed still store the open target', () => {
+    store(true, 224);
+    renderIt();
+    const h = handle();
+    down(h, 64);
+    act(() => {
+      h.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 200, pointerId: 1 }));
+      h.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 200, pointerId: 1 }));
+    });
+    expect(stored()).toBe('{"collapsed":false,"width":224}');
   });
 });

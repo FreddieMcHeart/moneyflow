@@ -9,6 +9,18 @@ export const SIDEBAR_COLLAPSED = 64;
 
 export type SidebarState = { collapsed: boolean; width: number };
 
+export type DragStart = 'open' | 'collapsed';
+export type DragTarget = { collapsed: true } | { collapsed: false; width: number };
+
+// MF-30/T3 STUB (red): the real code comes in the green step.
+export function collapseThreshold(_start: DragStart, _openWidth: number): number {
+  return 0;
+}
+
+export function dragTarget(_start: DragStart, _edge: number, _openWidth: number): DragTarget {
+  return { collapsed: false, width: 0 };
+}
+
 export function clampWidth(n: number): number {
   if (!Number.isFinite(n)) return SIDEBAR_DEFAULT;
   return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(n)));
