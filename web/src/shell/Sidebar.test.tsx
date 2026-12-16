@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -176,5 +176,159 @@ describe('Sidebar collapse (MF-30/T1)', () => {
     );
     expect(closed.container.querySelector('aside.sidebar')).toHaveAttribute('data-collapsed', 'true');
     expect(screen.getAllByTestId('theme-toggle')).toHaveLength(2);
+  });
+});
+
+// MF-30/T2 (red): drag the sidebar edge to change its width (spec resize-handle rules).
+if (typeof (globalThis as { PointerEvent?: unknown }).PointerEvent === 'undefined') {
+  class PolyPointerEvent extends MouseEvent {
+    pointerId: number;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+    }
+  }
+  (globalThis as { PointerEvent?: unknown }).PointerEvent = PolyPointerEvent;
+}
+HTMLElement.prototype.setPointerCapture = () => {};
+HTMLElement.prototype.releasePointerCapture = () => {};
+
+describe('Sidebar resize handle (MF-30/T2)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  function renderIt() {
+    return render(
+      <MemoryRouter>
+        <Sidebar />
+      </MemoryRouter>,
+    );
+  }
+  const aside = (c: HTMLElement) => c.querySelector('aside.sidebar') as HTMLElement;
+  const sepOrNull = () => screen.queryByRole('separator');
+  function sep(): HTMLElement {
+    const s = sepOrNull();
+    expect(s, 'separator present').toBeInTheDocument();
+    return s as HTMLElement;
+  }
+  const stored = () => localStorage.getItem(SIDEBAR_KEY);
+  const now = () => sep().getAttribute('aria-valuenow');
+
+  it('open: a vertical separator named "Resize sidebar" with min 200, max 288, now 224', () => {
+    renderIt();
+    const s = sep();
+    expect(s).toHaveAttribute('aria-orientation', 'vertical');
+    expect(s).toHaveAccessibleName('Resize sidebar');
+    expect(s).toHaveAttribute('aria-valuemin', '200');
+    expect(s).toHaveAttribute('aria-valuemax', '288');
+    expect(s).toHaveAttribute('aria-valuenow', '224');
+    expect(s).toHaveAttribute('tabindex', '0');
+  });
+
+  it('collapsed: no separator', () => {
+    localStorage.setItem(SIDEBAR_KEY, JSON.stringify({ collapsed: true, width: 224 }));
+    renderIt();
+    expect(screen.queryByRole('separator')).toBeNull();
+    expect(screen.queryAllByRole('button', { name: 'Expand sidebar' })).toHaveLength(1);
+  });
+
+  it('ArrowRight widens by 8 (232) and stores it', () => {
+    renderIt();
+    fireEvent.keyDown(sep(), { key: 'ArrowRight' });
+    expect(now()).toBe('232');
+    expect(stored()).toBe('{"collapsed":false,"width":232}');
+  });
+
+  it('ArrowLeft narrows by 8 (216) and stores it', () => {
+    renderIt();
+    fireEvent.keyDown(sep(), { key: 'ArrowLeft' });
+    expect(now()).toBe('216');
+    expect(stored()).toBe('{"collapsed":false,"width":216}');
+  });
+
+  it('Home goes to 200 and stores it', () => {
+    renderIt();
+    fireEvent.keyDown(sep(), { key: 'Home' });
+    expect(now()).toBe('200');
+    expect(stored()).toBe('{"collapsed":false,"width":200}');
+  });
+
+  it('End goes to 288 and stores it', () => {
+    renderIt();
+    fireEvent.keyDown(sep(), { key: 'End' });
+    expect(now()).toBe('288');
+    expect(stored()).toBe('{"collapsed":false,"width":288}');
+  });
+
+  it('ArrowRight at 288 stays 288', () => {
+    localStorage.setItem(SIDEBAR_KEY, JSON.stringify({ collapsed: false, width: 288 }));
+    renderIt();
+    expect(now()).toBe('288');
+    fireEvent.keyDown(sep(), { key: 'ArrowRight' });
+    expect(now()).toBe('288');
+  });
+
+  it('pointer drag: pointermove to 400 clamps to 288 on the aside, nothing stored until pointerup', () => {
+    const { container } = renderIt();
+    const s = sep();
+    fireEvent.pointerDown(s, { clientX: 224, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(s, { clientX: 400, pointerId: 1 });
+    expect(now()).toBe('288');
+    expect(aside(container).style.getPropertyValue('--sidebar-w')).toBe('288px');
+    expect(stored()).toBeNull();
+  });
+
+  it('pointerup stores {"collapsed":false,"width":288}', () => {
+    renderIt();
+    const s = sep();
+    fireEvent.pointerDown(s, { clientX: 224, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(s, { clientX: 400, pointerId: 1 });
+    fireEvent.pointerUp(s, { clientX: 400, pointerId: 1 });
+    expect(stored()).toBe('{"collapsed":false,"width":288}');
+    expect(now()).toBe('288');
+  });
+
+  it('pointermove to clientX 10 clamps to 200', () => {
+    renderIt();
+    const s = sep();
+    fireEvent.pointerDown(s, { clientX: 224, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(s, { clientX: 10, pointerId: 1 });
+    expect(now()).toBe('200');
+  });
+
+  it('pointercancel restores the stored width (224) and stores nothing', () => {
+    const { container } = renderIt();
+    const s = sep();
+    fireEvent.pointerDown(s, { clientX: 224, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(s, { clientX: 400, pointerId: 1 });
+    expect(now()).toBe('288');
+    fireEvent.pointerCancel(s, { pointerId: 1 });
+    expect(now()).toBe('224');
+    expect(aside(container).style.getPropertyValue('--sidebar-w')).toBe('224px');
+    expect(stored()).toBeNull();
+  });
+
+  it('a right-button pointerdown does not start a drag', () => {
+    renderIt();
+    const s = sep();
+    fireEvent.pointerDown(s, { clientX: 224, pointerId: 1, button: 2 });
+    fireEvent.pointerMove(s, { clientX: 400, pointerId: 1 });
+    expect(now()).toBe('224');
+  });
+
+  it('a primary pointerdown prevents the default, so the drag selects no text', () => {
+    renderIt();
+    expect(fireEvent.pointerDown(sep(), { clientX: 224, pointerId: 1, button: 0 })).toBe(false);
+  });
+
+  it('a remount reads the stored width', () => {
+    localStorage.setItem(SIDEBAR_KEY, JSON.stringify({ collapsed: false, width: 260 }));
+    const { container } = renderIt();
+    expect(now()).toBe('260');
+    expect(aside(container).style.getPropertyValue('--sidebar-w')).toBe('260px');
   });
 });

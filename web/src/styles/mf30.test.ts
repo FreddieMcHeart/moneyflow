@@ -144,3 +144,24 @@ describe('MF-30/T1 sidebar CSS pins', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+// MF-30/T2 (red): the resize handle CSS (spec resize-handle rules).
+describe('MF-30/T2 sidebar resize handle CSS', () => {
+  it('.sidebar-resize: cursor col-resize, width 6px', () => {
+    pin('.sidebar-resize', 'cursor', 'col-resize');
+    pin('.sidebar-resize', 'width', '6px');
+  });
+
+  it('.sidebar-resize straddles the right edge: right -3px', () => {
+    pin('.sidebar-resize', 'right', '-3px');
+  });
+
+  it('.sidebar-resize:focus-visible uses var(--accent)', () => {
+    const vals = RULES.filter((r) => r.selector === '.sidebar-resize:focus-visible').flatMap((r) => [...r.decls.values()]);
+    expect(vals.some((v) => v.includes('var(--accent)')), '.sidebar-resize:focus-visible rule with var(--accent)').toBe(true);
+  });
+
+  it('640-1099px: .sidebar-resize is display none', () => {
+    pin('.sidebar-resize', 'display', 'none', TABLET);
+  });
+});
