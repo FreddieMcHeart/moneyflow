@@ -1,3 +1,9 @@
+## [0.7.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.6.0...v0.7.0) (2026-12-16)
+
+### Features
+
+* **MF-32/T2:** category shades on bars, chips, dots and stripes ([#110](https://github.com/FreddieMcHeart/moneyflow/issues/110)) ([dc57254](https://github.com/FreddieMcHeart/moneyflow/commit/dc572549dfdef29305df109986bb4bbb613dd809))
+
 ## [0.6.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.5.0...v0.6.0) (2026-12-16)
 
 ### Features
