@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
 import { approx, money, signed, type View } from '../format';
 import { CardIcon, type CardIconName } from '../shell/icons';
-import { useCategoryColour, useCategoryHex } from '../categoryColour';
+import { useCategoryColour } from '../categoryColour';
+import { catVars } from '../palette';
 import { ComingUp } from './ComingUp';
 
 type Props = { data: CycleScreen; view: View };
@@ -239,18 +240,26 @@ function arcPoint(turns: number): string {
   return (CX + R * Math.sin(a)) + ' ' + (CX - R * Math.cos(a));
 }
 
-function slicePath(startPct: number, sharePct: number): string {
-  const start = arcPoint(startPct / 100);
+function slicePath(startPct: number, sharePct: number, trim: boolean): string {
   if (sharePct >= 100) {
-    return 'M ' + start + ' A ' + R + ' ' + R + ' 0 1 1 ' + arcPoint(0.5) + ' A ' + R + ' ' + R + ' 0 1 1 ' + start;
+    const s = arcPoint(startPct / 100);
+    return 'M ' + s + ' A ' + R + ' ' + R + ' 0 1 1 ' + arcPoint(0.5) + ' A ' + R + ' ' + R + ' 0 1 1 ' + s;
   }
-  const large = sharePct > 50 ? 1 : 0;
-  return 'M ' + start + ' A ' + R + ' ' + R + ' 0 ' + large + ' 1 ' + arcPoint((startPct + sharePct) / 100);
+  let a0 = (startPct / 100) * 360;
+  let a1 = ((startPct + sharePct) / 100) * 360;
+  if (trim) {
+    const t = Math.min(0.6, (a1 - a0) / 4);
+    a0 += t;
+    a1 -= t;
+  }
+  const large = a1 - a0 > 180 ? 1 : 0;
+  return 'M ' + arcPoint(a0 / 360) + ' A ' + R + ' ' + R + ' 0 ' + large + ' 1 ' + arcPoint(a1 / 360);
 }
 
 export function DonutPanel({ data, view }: Props) {
-  const hexOf = useCategoryHex();
-  const sliceColour = (label: string) => (label === 'Other' ? undefined : hexOf(label)) ?? 'var(--cat-none)';
+  const colourOf = useCategoryColour();
+  const sliceVars = (label: string): CSSProperties => (label === 'Other' ? catVars(undefined) : colourOf(label));
+  const trim = data.pie.filter((s) => s.share_pct > 0).length >= 2;
   const starts = data.pie.map((_, i) => data.pie.slice(0, i).reduce((sum, s) => sum + s.share_pct, 0));
   return (
     <section className="panel p-salmon">
@@ -263,8 +272,8 @@ export function DonutPanel({ data, view }: Props) {
               <path
                 key={slice.label}
                 className="donut-slice"
-                style={{ stroke: sliceColour(slice.label) }}
-                d={slicePath(starts[i] ?? 0, slice.share_pct)}
+                style={sliceVars(slice.label)}
+                d={slicePath(starts[i] ?? 0, slice.share_pct, trim)}
                 fill="none"
               />
             ) : null,
@@ -280,7 +289,7 @@ export function DonutPanel({ data, view }: Props) {
       <ul className="legend">
         {data.pie.map((slice) => (
           <li key={slice.label} className="leg">
-            <span className="swatch" aria-hidden="true" style={{ background: sliceColour(slice.label) }} />
+            <span className="swatch" aria-hidden="true" style={sliceVars(slice.label)} />
             <span>{slice.label}</span>
             <span className="num">{money(slice.spent, view)}</span>
             <span className="muted pc">{slice.share_pct}%</span>
