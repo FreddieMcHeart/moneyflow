@@ -121,14 +121,14 @@ describe('DonutPanel geometry', () => {
     expect(a.large).toBe(0)
   })
 
-  it('99.5/0.5: the small arc spans 1.8 deg, forward, never inside out', () => {
+  it('99.5/0.5: the 1.8 deg slice is trimmed by 0.45 deg at each end to 0.9 deg, forward, never inside out', () => {
     const els = slices(renderPie([
       { label: 'Food', spent: '995.00', share_pct: 99.5 },
       { label: 'Rent', spent: '5.00', share_pct: 0.5 },
     ]))
     expect(els).toHaveLength(2)
     const b = span(els[1]!)
-    expect(Math.abs(b.e - b.s - 1.8)).toBeLessThan(ANG)
+    expect(Math.abs(b.e - b.s - 0.9)).toBeLessThan(ANG)
     expect(b.sweep).toBe(1)
     expect(b.large).toBe(0)
   })
