@@ -614,4 +614,25 @@ describe('MF-30/T3 review follow-ups', () => {
     expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
     expect(stored()).toBeNull();
   });
+
+  it('a pointermove from another pointerId does not move the preview', () => {
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 224, 1);
+    move(h, 100, 2);
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'false');
+    up(h, 224, 1);
+    expect(stored()).toBeNull();
+  });
+
+  it('a pointercancel from another pointerId does not end the drag', () => {
+    const { container } = renderIt();
+    const h = handle();
+    down(h, 224, 1);
+    move(h, 100, 1);
+    fireEvent.pointerCancel(h, { pointerId: 2 });
+    expect(aside(container)).toHaveAttribute('data-collapsed', 'true');
+    up(h, 100, 1);
+    expect(stored()).toBe('{"collapsed":true,"width":224}');
+  });
 });
