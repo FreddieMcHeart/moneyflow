@@ -1,0 +1,243 @@
+{
+  "source": "palette-derive.js (MF-32), matches board Category palette (20) on 114 of 114 values; dark stat cards from the main Penpot file, 2026-12-16",
+  "presets": [
+    "#febec1",
+    "#f7c3aa",
+    "#f7e082",
+    "#c4db9e",
+    "#a4e2b9",
+    "#8be3df",
+    "#90def9",
+    "#a4cdfb",
+    "#d4c8fe",
+    "#f7bce4",
+    "#e5848c",
+    "#e28c61",
+    "#bba442",
+    "#8ca0bb",
+    "#60bb83",
+    "#1abcb8",
+    "#33b5da",
+    "#6aa9ed",
+    "#aa95e8",
+    "#d686bd"
+  ],
+  "derived": {
+    "#febec1": {
+      "lStrong": "#8b454b",
+      "lOver": "#dc8086",
+      "lTint": "#fdebeb",
+      "dBase": "#eaabae",
+      "dStrong": "#ffdfe0",
+      "dTint": "#382425"
+    },
+    "#f7c3aa": {
+      "lStrong": "#864d2f",
+      "lOver": "#d58861",
+      "lTint": "#fcece5",
+      "dBase": "#e3b097",
+      "dStrong": "#fde1d4",
+      "dTint": "#37261d"
+    },
+    "#f7e082": {
+      "lStrong": "#6e5d05",
+      "lOver": "#c9ab09",
+      "lTint": "#f5f0de",
+      "dBase": "#e3cc6f",
+      "dStrong": "#f1e8c3",
+      "dTint": "#2e2a19"
+    },
+    "#c4db9e": {
+      "lStrong": "#50671b",
+      "lOver": "#8cab4f",
+      "lTint": "#ecf3e1",
+      "dBase": "#b1c78b",
+      "dStrong": "#e0eeca",
+      "dTint": "#272d1c"
+    },
+    "#a4e2b9": {
+      "lStrong": "#1d6e42",
+      "lOver": "#55b57c",
+      "lTint": "#e4f5e9",
+      "dBase": "#91cea6",
+      "dStrong": "#cff2da",
+      "dTint": "#1e2f24"
+    },
+    "#8be3df": {
+      "lStrong": "#0a6c69",
+      "lOver": "#00b5b1",
+      "lTint": "#def6f4",
+      "dBase": "#78cfcb",
+      "dStrong": "#c2f3f0",
+      "dTint": "#172f2e"
+    },
+    "#90def9": {
+      "lStrong": "#0d6880",
+      "lOver": "#19afd5",
+      "lTint": "#dff4fc",
+      "dBase": "#7dcae5",
+      "dStrong": "#c8effe",
+      "dTint": "#192e35"
+    },
+    "#a4cdfb": {
+      "lStrong": "#306093",
+      "lOver": "#5e9add",
+      "lTint": "#e7f1fe",
+      "dBase": "#92bae7",
+      "dStrong": "#daeafc",
+      "dTint": "#1f2b39"
+    },
+    "#d4c8fe": {
+      "lStrong": "#62528d",
+      "lOver": "#a48fde",
+      "lTint": "#f1eefd",
+      "dBase": "#c1b5ea",
+      "dStrong": "#e9e4fe",
+      "dTint": "#2b2738"
+    },
+    "#f7bce4": {
+      "lStrong": "#834471",
+      "lOver": "#d17eb8",
+      "lTint": "#fceaf6",
+      "dBase": "#e3a9d0",
+      "dStrong": "#fdddf2",
+      "dTint": "#34242f"
+    },
+    "#e5848c": {
+      "lStrong": "#9c3344",
+      "lOver": "#bf4356",
+      "lTint": "#fdebec",
+      "dBase": "#d0727b",
+      "dStrong": "#ffdfe0",
+      "dTint": "#382425"
+    },
+    "#e28c61": {
+      "lStrong": "#964105",
+      "lOver": "#ba5000",
+      "lTint": "#fcece5",
+      "dBase": "#ce7a4f",
+      "dStrong": "#fde1d4",
+      "dTint": "#37261d"
+    },
+    "#bba442": {
+      "lStrong": "#6f5d00",
+      "lOver": "#897301",
+      "lTint": "#f5f0de",
+      "dBase": "#a8912c",
+      "dStrong": "#f1e8c3",
+      "dTint": "#2e2a19"
+    },
+    "#8ca0bb": {
+      "lStrong": "#455f83",
+      "lOver": "#4c70a0",
+      "lTint": "#e8f1fe",
+      "dBase": "#7a8ea8",
+      "dStrong": "#dbe9fd",
+      "dTint": "#202b39"
+    },
+    "#60bb83": {
+      "lStrong": "#0b703f",
+      "lOver": "#0e8b50",
+      "lTint": "#e4f5e9",
+      "dBase": "#4ca871",
+      "dStrong": "#cff2da",
+      "dTint": "#1e2f24"
+    },
+    "#1abcb8": {
+      "lStrong": "#0a6c69",
+      "lOver": "#068683",
+      "lTint": "#def6f4",
+      "dBase": "#16a7a3",
+      "dStrong": "#c2f3f0",
+      "dTint": "#172f2e"
+    },
+    "#33b5da": {
+      "lStrong": "#0d6880",
+      "lOver": "#10819e",
+      "lTint": "#dff4fc",
+      "dBase": "#0da2c6",
+      "dStrong": "#c8effe",
+      "dTint": "#192e35"
+    },
+    "#6aa9ed": {
+      "lStrong": "#015fa8",
+      "lOver": "#0b76cd",
+      "lTint": "#e7f1fe",
+      "dBase": "#5796d8",
+      "dStrong": "#daeafc",
+      "dTint": "#1f2b39"
+    },
+    "#aa95e8": {
+      "lStrong": "#6549a3",
+      "lOver": "#7d5cc7",
+      "lTint": "#f1eefd",
+      "dBase": "#9882d4",
+      "dStrong": "#e9e4fe",
+      "dTint": "#2b2738"
+    },
+    "#d686bd": {
+      "lStrong": "#8e3777",
+      "lOver": "#ae4893",
+      "lTint": "#fceaf6",
+      "dBase": "#c274aa",
+      "dStrong": "#fdddf2",
+      "dTint": "#34242f"
+    },
+    "#c9c6cc": {
+      "lStrong": "#5f5c62",
+      "lOver": "#97949a",
+      "lTint": "#f2eff5",
+      "dBase": "#b6b3b9",
+      "dStrong": "#e9e6ed",
+      "dTint": "#2b292e"
+    },
+    "#5b7cfa": {
+      "lStrong": "#3e56ac",
+      "lOver": "#374fb2",
+      "lTint": "#eaf0fe",
+      "dBase": "#4a69e5",
+      "dStrong": "#dfe8fd",
+      "dTint": "#242a39"
+    }
+  },
+  "statCardsAndAccent": {
+    "light": {
+      "card-income-bg": "#f7c3aa",
+      "card-income-ink": "#2b1a12",
+      "card-income-icon": "#8d4b2d",
+      "card-plan-bg": "#f7e082",
+      "card-plan-ink": "#2b230a",
+      "card-plan-icon": "#856717",
+      "card-spent-bg": "#f7bce4",
+      "card-spent-ink": "#2b1323",
+      "card-spent-icon": "#873b6e",
+      "card-left-bg": "#a4cdfb",
+      "card-left-ink": "#0f2238",
+      "card-left-icon": "#2d5c91",
+      "accent": "#c27937",
+      "accent-ink": "#96541f",
+      "fill-strong": "#ad6228",
+      "fill-strong-hover": "#96541f",
+      "on-fill-strong": "#ffffff"
+    },
+    "dark": {
+      "card-income-bg": "#e3b097",
+      "card-income-ink": "#2f2019",
+      "card-income-icon": "#864d2f",
+      "card-plan-bg": "#e3cc6f",
+      "card-plan-ink": "#2e2a19",
+      "card-plan-icon": "#6e5d05",
+      "card-spent-bg": "#e3a9d0",
+      "card-spent-ink": "#2c1e27",
+      "card-spent-icon": "#834471",
+      "card-left-bg": "#92bae7",
+      "card-left-ink": "#18212c",
+      "card-left-icon": "#306093",
+      "accent": "#c27937",
+      "accent-ink": "#d98b4a",
+      "fill-strong": "#ad6228",
+      "fill-strong-hover": "#96541f",
+      "on-fill-strong": "#ffffff"
+    }
+  }
+}

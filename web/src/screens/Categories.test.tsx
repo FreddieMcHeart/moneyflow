@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CategoriesScreen as CategoriesData, Meta } from '../api';
+import fixture from '../palette.fixture.json';
 import { getMeta } from '../api';
 import { useQuery } from '@tanstack/react-query';
 import { CategoriesScreen } from './Categories';
@@ -862,7 +863,7 @@ describe('CategoriesScreen Debts people and stale alerts (MF-18 review)', () => 
 });
 
 // --- MF-18/T4: the Juice light design (RED) ---
-const SWATCHES = ['#c97b43', '#306f4e', '#d94336', '#b98d55', '#5b7cfa', '#9b6dd7', '#3b9a9c', '#8c8580'];
+const SWATCHES: string[] = fixture.presets;
 const openDot = async (cat: string) => {
   await userEvent.click(within(await rowOf(cat)).getByRole('button', { name: `Change colour for ${cat}` }));
 };
@@ -1012,7 +1013,7 @@ describe('CategoriesScreen Juice light (MF-18/T4)', () => {
     await region();
     await openDot('Food');
     const swatches = screen.getAllByRole('button', { name: /^Set colour / });
-    expect(swatches).toHaveLength(8);
+    expect(swatches).toHaveLength(20);
     for (const b of swatches) expect(b).toBeDisabled();
     for (const b of swatches) await userEvent.click(b);
     expect(putCalls(fetchFn as unknown as ReturnType<typeof stubFetch>)).toHaveLength(0);
@@ -1035,7 +1036,7 @@ describe('CategoriesScreen Juice light (MF-18/T4)', () => {
     expect(screen.queryAllByRole('button', { name: /^(Rename|Remove|Add subcategory to|Change colour for) / })).toHaveLength(0);
   });
 
-  it('B6: the dot opens a popover with 8 swatches Set colour <hex>, in the Juice order', async () => {
+  it('B6: the dot opens a popover with 20 swatches Set colour <hex>, in the fixture preset order', async () => {
     editFetch(() => json({}));
     renderEdit();
     await region();
@@ -1045,28 +1046,28 @@ describe('CategoriesScreen Juice light (MF-18/T4)', () => {
     expect(names).toEqual(SWATCHES.map((h) => `Set colour ${h}`));
   });
 
-  it('B6: clicking Set colour #3b9a9c sends PUT colour #3b9a9c and closes the popover', async () => {
-    const fetchFn = editFetch(() => json({ category: 'Food', colour: '#3b9a9c' }));
+  it('B6: clicking Set colour #1abcb8 sends PUT colour #1abcb8 and closes the popover', async () => {
+    const fetchFn = editFetch(() => json({ category: 'Food', colour: '#1abcb8' }));
     renderEdit();
     await region();
     await openDot('Food');
-    await userEvent.click(screen.getByRole('button', { name: 'Set colour #3b9a9c' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Set colour #1abcb8' }));
     await waitFor(() => expect(writes(fetchFn)).toHaveLength(1));
     const [url, init] = writes(fetchFn)[0];
     expect(url).toBe('/api/categories/Food/colour');
     expect(init?.method).toBe('PUT');
     expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
-    expect(JSON.parse(String(init?.body))).toEqual({ colour: '#3b9a9c' });
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Set colour #3b9a9c' })).toBeNull());
+    expect(JSON.parse(String(init?.body))).toEqual({ colour: '#1abcb8' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Set colour #1abcb8' })).toBeNull());
   });
 
   it('B6: the stored colour swatch has aria-pressed true, the others false', async () => {
     editFetch(() => json({}));
-    renderEdit({ meta: { ...META, category_colours: { ...META.category_colours, Food: '#5b7cfa' } } });
+    renderEdit({ meta: { ...META, category_colours: { ...META.category_colours, Food: '#a4cdfb' } } });
     await region();
     await openDot('Food');
     for (const h of SWATCHES) {
-      expect(screen.getByRole('button', { name: `Set colour ${h}` })).toHaveAttribute('aria-pressed', h === '#5b7cfa' ? 'true' : 'false');
+      expect(screen.getByRole('button', { name: `Set colour ${h}` })).toHaveAttribute('aria-pressed', h === '#a4cdfb' ? 'true' : 'false');
     }
   });
 
@@ -1075,7 +1076,7 @@ describe('CategoriesScreen Juice light (MF-18/T4)', () => {
     renderEdit();
     await region();
     await openDot('Food');
-    expect(screen.getAllByRole('button', { name: /^Set colour / })).toHaveLength(8);
+    expect(screen.getAllByRole('button', { name: /^Set colour / })).toHaveLength(20);
     await userEvent.keyboard('{Escape}');
     expect(screen.queryAllByRole('button', { name: /^Set colour / })).toHaveLength(0);
     expect(within(await rowOf('Food')).getByRole('button', { name: 'Change colour for Food' })).toHaveFocus();
@@ -1113,7 +1114,7 @@ describe('CategoriesScreen colour popover outside click (MF-18/T4)', () => {
     renderEdit();
     await region();
     await openDot('Food');
-    expect(screen.getAllByRole('button', { name: /^Set colour / })).toHaveLength(8);
+    expect(screen.getAllByRole('button', { name: /^Set colour / })).toHaveLength(20);
     await userEvent.click(document.body);
     expect(screen.queryAllByRole('button', { name: /^Set colour / })).toHaveLength(0);
   });

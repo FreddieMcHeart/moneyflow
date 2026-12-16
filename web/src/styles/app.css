@@ -411,12 +411,13 @@ a { color: inherit; text-decoration: none; }
 .color-dot-wrap { position: relative; flex-shrink: 0; }
 .color-dot { width: 9px; height: 9px; border-radius: 50%; display: block; background: var(--cat); box-shadow: 0 0 0 3px var(--shadow-color-dot-ring); transition: transform 150ms ease; }
 .color-dot:hover { transform: scale(1.18); }
-.color-popover { position: absolute; top: 24px; left: 0; z-index: 20; background: var(--popover-bg); border: 1px solid var(--j-border); border-radius: 12px; padding: 10px; display: flex; flex-wrap: wrap; gap: 8px; width: max-content; max-width: min(264px, 80vw); box-shadow: 0 10px 28px var(--shadow-popover); }
+.color-popover { position: absolute; top: 24px; left: 0; z-index: 20; background: var(--popover-bg); border: 1px solid var(--j-border); border-radius: 12px; padding: 10px; display: grid; grid-template-columns: repeat(10, 22px); gap: 8px; width: max-content; max-width: 80vw; box-shadow: 0 10px 28px var(--shadow-popover); }
 .swatch-btn { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; transition: transform 120ms ease, border-color 120ms ease; }
 .swatch-btn:hover:not(:disabled) { transform: scale(1.12); }
 .swatch-btn.selected { border-color: var(--ink); transform: scale(1.12); }
-.color-popover .cat-edit { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; padding-top: 8px; border-top: 1px solid var(--j-rule); }
+.color-popover .cat-edit { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; padding-top: 8px; border-top: 1px solid var(--j-rule); }
 .cat-edit input[type="color"] { width: 36px; height: 28px; padding: 0; border: 1px solid var(--j-border); background: none; }
+@media (max-width: 420px) { .color-popover { grid-template-columns: repeat(5, 22px); } }
 .cat-entry-name { font-size: 13.5px; font-weight: 600; letter-spacing: -0.015em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cat-rename-input { height: 30px; padding: 0 10px; background: var(--j-inner); border: 1px solid var(--ink); border-radius: 8px; font-size: 15px; font-weight: 600; color: var(--ink); outline: none; width: 100%; max-width: 180px; min-width: 0; }
 .cat-meta { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }

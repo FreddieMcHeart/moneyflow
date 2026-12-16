@@ -101,10 +101,10 @@ const ratio = (a: string | undefined, b: string | undefined): number => {
 
 const CARDS = ['income', 'plan', 'spent', 'left'] as const;
 const CARD_TOKENS: Record<(typeof CARDS)[number], { light: [string, string, string]; dark: [string, string, string] }> = {
-  income: { light: ['#f7c3aa', '#2b1a12', '#8d4b2d'], dark: ['#33241e', '#f7f6f7', '#e5925d'] },
-  plan: { light: ['#f7e082', '#2b230a', '#856717'], dark: ['#332c18', '#f7f6f7', '#c8a24a'] },
-  spent: { light: ['#f7bce4', '#2b1323', '#873b6e'], dark: ['#302530', '#f7f6f7', '#d48ab8'] },
-  left: { light: ['#a4cdfb', '#0f2238', '#2d5c91'], dark: ['#212c39', '#f7f6f7', '#80a9d6'] },
+  income: { light: ['#f7c3aa', '#2b1a12', '#8d4b2d'], dark: ['#e3b097', '#2f2019', '#864d2f'] },
+  plan: { light: ['#f7e082', '#2b230a', '#856717'], dark: ['#e3cc6f', '#2e2a19', '#6e5d05'] },
+  spent: { light: ['#f7bce4', '#2b1323', '#873b6e'], dark: ['#e3a9d0', '#2c1e27', '#834471'] },
+  left: { light: ['#a4cdfb', '#0f2238', '#2d5c91'], dark: ['#92bae7', '#18212c', '#306093'] },
 };
 
 describe('MF-29/T4 D1: stat card tokens (decision 1)', () => {
