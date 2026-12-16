@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -323,6 +323,18 @@ describe('Sidebar resize handle (MF-30/T2)', () => {
   it('a primary pointerdown prevents the default, so the drag selects no text', () => {
     renderIt();
     expect(fireEvent.pointerDown(sep(), { clientX: 224, pointerId: 1, button: 0 })).toBe(false);
+  });
+
+  it('a move and its release in one batch still store the moved width', () => {
+    renderIt();
+    const s = sep();
+    fireEvent.pointerDown(s, { clientX: 224, pointerId: 1, button: 0 });
+    act(() => {
+      s.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 400, pointerId: 1 }));
+      s.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 400, pointerId: 1 }));
+    });
+    expect(stored()).toBe('{"collapsed":false,"width":288}');
+    expect(now()).toBe('288');
   });
 
   it('a remount reads the stored width', () => {

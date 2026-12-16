@@ -19,19 +19,22 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
   const query = useCurrencyQuery();
   const [{ collapsed, width: storedWidth }, { setCollapsed, setWidth }] = useSidebar();
   const [dragWidth, setDragWidth] = useState<number | null>(null);
-  const drag = useRef<{ x: number; w: number } | null>(null);
+  const drag = useRef<{ x: number; w: number; now: number | null } | null>(null);
   const width = dragWidth ?? storedWidth;
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = { x: e.clientX, w: storedWidth };
+    drag.current = { x: e.clientX, w: storedWidth, now: null };
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current) setDragWidth(clampWidth(drag.current.w + e.clientX - drag.current.x));
+    if (!drag.current) return;
+    // the ref, not dragWidth: pointerup can arrive before this move re-renders
+    drag.current.now = clampWidth(drag.current.w + e.clientX - drag.current.x);
+    setDragWidth(drag.current.now);
   };
   const onPointerUp = () => {
-    if (drag.current && dragWidth !== null) setWidth(dragWidth);
+    if (drag.current && drag.current.now !== null) setWidth(drag.current.now);
     drag.current = null;
     setDragWidth(null);
   };
