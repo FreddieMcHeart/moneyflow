@@ -1,3 +1,9 @@
+## [0.8.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.7.0...v0.8.0) (2026-12-16)
+
+### Features
+
+* **MF-32/T3:** donut in category shades with gaps ([#111](https://github.com/FreddieMcHeart/moneyflow/issues/111)) ([fdfd54e](https://github.com/FreddieMcHeart/moneyflow/commit/fdfd54e01509a0ade4e3eeec3112c37e6cd7a215))
+
 ## [0.7.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.6.0...v0.7.0) (2026-12-16)
 
 ### Features
