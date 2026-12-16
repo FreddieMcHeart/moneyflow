@@ -32,6 +32,7 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
   });
   const collapsed = preview ? preview.collapsed : storedCollapsed;
   const width = preview && !preview.collapsed ? preview.width : storedWidth;
+  const resizing = preview !== null && !preview.collapsed && !storedCollapsed;
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || drag.current) return;
     pendingFocus.current = null;
@@ -76,7 +77,7 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
     setWidth(next);
   };
   return (
-    <aside className="sidebar" data-collapsed={collapsed} style={{ '--sidebar-w': width + 'px' } as CSSProperties}>
+    <aside className="sidebar" data-collapsed={collapsed} data-resizing={resizing} style={{ '--sidebar-w': width + 'px' } as CSSProperties}>
       <div className="brand">
         <span className="logo" aria-hidden="true">
           MF

@@ -30,6 +30,19 @@ a { color: inherit; text-decoration: none; }
   background: var(--bg-side);
   border-right: 1px solid var(--line);
   padding: 16px 12px;
+  transition: width 120ms ease-out;
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}
+
+.sidebar[data-resizing="true"] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
 }
 .sidebar[data-collapsed="true"] { width: 64px; }
 .sidebar-resize { position: absolute; top: 0; right: -3px; height: 100%; width: 6px; cursor: col-resize; background: transparent; touch-action: none; }
@@ -39,7 +52,7 @@ a { color: inherit; text-decoration: none; }
 .sidebar .logo { width: 24px; height: 24px; }
 .sidebar .theme-toggle { width: 24px; height: 24px; }
 .sidebar .theme-toggle svg { width: 16px; height: 16px; }
-.sidebar .nav-link { position: relative; height: 34px; padding: 0 12px; gap: 5px; }
+.sidebar .nav-link { position: relative; height: 34px; padding: 0 12px; gap: 5px; white-space: nowrap; }
 .sidebar .nav-link svg { width: 16px; height: 16px; flex: none; }
 .sidebar[data-collapsed="true"] .nav-list { gap: 4px; }
 .sidebar[data-collapsed="true"] .nav-link { width: 40px; height: 40px; padding: 0; gap: 0; justify-content: center; border-radius: var(--r-row); }
@@ -52,7 +65,7 @@ a { color: inherit; text-decoration: none; }
 .sidebar-divider { height: 1px; background: var(--line); margin-bottom: 9px; }
 .sidebar[data-collapsed="true"] .sidebar-divider { width: 40px; align-self: center; }
 .sidebar[data-collapsed="true"] .sidebar-bottom .theme-toggle { margin: 0 auto 7px; }
-.sidebar-toggle { display: flex; align-items: center; gap: 5px; width: 100%; height: 34px; padding: 0 12px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--nav-ink); font: inherit; font-size: var(--fs-body); cursor: pointer; text-align: left; }
+.sidebar-toggle { display: flex; align-items: center; gap: 5px; width: 100%; height: 34px; padding: 0 12px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--nav-ink); font: inherit; font-size: var(--fs-body); cursor: pointer; text-align: left; white-space: nowrap; }
 .sidebar-toggle:hover { background: var(--nav-hover-bg); }
 .sidebar-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sidebar-toggle svg { flex: none; }
