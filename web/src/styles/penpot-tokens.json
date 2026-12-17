@@ -1,0 +1,1280 @@
+{
+  "sets": {
+    "light": {
+      "color.accent": {
+        "$value": "#c27937",
+        "$type": "color"
+      },
+      "color.accent-ink": {
+        "$value": "#96541f",
+        "$type": "color"
+      },
+      "color.bg": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.bg-review": {
+        "$value": "#fff5df",
+        "$type": "color"
+      },
+      "color.bg-side": {
+        "$value": "#fdfcfd",
+        "$type": "color"
+      },
+      "color.border-card-soft": {
+        "$value": "#dddddd",
+        "$type": "color"
+      },
+      "color.border-control": {
+        "$value": "#e5e2e7",
+        "$type": "color"
+      },
+      "color.border-control-hover": {
+        "$value": "#c8c1b4",
+        "$type": "color"
+      },
+      "color.border-review": {
+        "$value": "#f3e2bc",
+        "$type": "color"
+      },
+      "color.border-strong": {
+        "$value": "#d4d3cc",
+        "$type": "color"
+      },
+      "color.btn-bg": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.btn-disabled-ink": {
+        "$value": "#888888",
+        "$type": "color"
+      },
+      "color.btn-ghost-bg": {
+        "$value": "rgba(0, 0, 0, 0.04)",
+        "$type": "color"
+      },
+      "color.btn-ghost-hover-bg": {
+        "$value": "rgba(0, 0, 0, 0.08)",
+        "$type": "color"
+      },
+      "color.btn-hover": {
+        "$value": "#49474a",
+        "$type": "color"
+      },
+      "color.btn-save-bg": {
+        "$value": "#f4b79e",
+        "$type": "color"
+      },
+      "color.btn-save-border": {
+        "$value": "rgba(23, 23, 22, 0.12)",
+        "$type": "color"
+      },
+      "color.btn-save-disabled-bg": {
+        "$value": "#ece8e0",
+        "$type": "color"
+      },
+      "color.btn-save-hover-bg": {
+        "$value": "#eeaa8d",
+        "$type": "color"
+      },
+      "color.btn-subtle-hover-bg": {
+        "$value": "#faf9f6",
+        "$type": "color"
+      },
+      "color.btn-token-bg": {
+        "$value": "#5d5b5e",
+        "$type": "color"
+      },
+      "color.btn-token-hover-bg": {
+        "$value": "#e6e5df",
+        "$type": "color"
+      },
+      "color.btn-token-hover-border": {
+        "$value": "#c2c0b8",
+        "$type": "color"
+      },
+      "color.btn-token-ink": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.butter": {
+        "$value": "#f7e082",
+        "$type": "color"
+      },
+      "color.butter-b": {
+        "$value": "#f7e082",
+        "$type": "color"
+      },
+      "color.card-income-bg": {
+        "$value": "#f7c3aa",
+        "$type": "color"
+      },
+      "color.card-income-icon": {
+        "$value": "#8d4b2d",
+        "$type": "color"
+      },
+      "color.card-income-ink": {
+        "$value": "#2b1a12",
+        "$type": "color"
+      },
+      "color.card-left-bg": {
+        "$value": "#a4cdfb",
+        "$type": "color"
+      },
+      "color.card-left-icon": {
+        "$value": "#2d5c91",
+        "$type": "color"
+      },
+      "color.card-left-ink": {
+        "$value": "#0f2238",
+        "$type": "color"
+      },
+      "color.card-plan-bg": {
+        "$value": "#f7e082",
+        "$type": "color"
+      },
+      "color.card-plan-icon": {
+        "$value": "#856717",
+        "$type": "color"
+      },
+      "color.card-plan-ink": {
+        "$value": "#2b230a",
+        "$type": "color"
+      },
+      "color.card-spent-bg": {
+        "$value": "#f7bce4",
+        "$type": "color"
+      },
+      "color.card-spent-icon": {
+        "$value": "#873b6e",
+        "$type": "color"
+      },
+      "color.card-spent-ink": {
+        "$value": "#2b1323",
+        "$type": "color"
+      },
+      "color.cat-eating-out": {
+        "$value": "#e28c61",
+        "$type": "color"
+      },
+      "color.cat-eating-out-over": {
+        "$value": "#ba5000",
+        "$type": "color"
+      },
+      "color.cat-eating-out-strong": {
+        "$value": "#964105",
+        "$type": "color"
+      },
+      "color.cat-eating-out-tint": {
+        "$value": "#fcece5",
+        "$type": "color"
+      },
+      "color.cat-food": {
+        "$value": "#f7e082",
+        "$type": "color"
+      },
+      "color.cat-food-over": {
+        "$value": "#c9ab09",
+        "$type": "color"
+      },
+      "color.cat-food-strong": {
+        "$value": "#6e5d05",
+        "$type": "color"
+      },
+      "color.cat-food-tint": {
+        "$value": "#f5f0de",
+        "$type": "color"
+      },
+      "color.cat-fun": {
+        "$value": "#d4c8fe",
+        "$type": "color"
+      },
+      "color.cat-fun-over": {
+        "$value": "#a48fde",
+        "$type": "color"
+      },
+      "color.cat-fun-strong": {
+        "$value": "#62528d",
+        "$type": "color"
+      },
+      "color.cat-fun-tint": {
+        "$value": "#f1eefd",
+        "$type": "color"
+      },
+      "color.cat-health": {
+        "$value": "#e5848c",
+        "$type": "color"
+      },
+      "color.cat-health-over": {
+        "$value": "#bf4356",
+        "$type": "color"
+      },
+      "color.cat-health-strong": {
+        "$value": "#9c3344",
+        "$type": "color"
+      },
+      "color.cat-health-tint": {
+        "$value": "#fdebec",
+        "$type": "color"
+      },
+      "color.cat-home-utilities": {
+        "$value": "#a4cdfb",
+        "$type": "color"
+      },
+      "color.cat-home-utilities-over": {
+        "$value": "#5e9add",
+        "$type": "color"
+      },
+      "color.cat-home-utilities-strong": {
+        "$value": "#306093",
+        "$type": "color"
+      },
+      "color.cat-home-utilities-tint": {
+        "$value": "#e7f1fe",
+        "$type": "color"
+      },
+      "color.cat-input-bg": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.cat-none": {
+        "$value": "#bdbdbd",
+        "$type": "color"
+      },
+      "color.cat-rent": {
+        "$value": "#6aa9ed",
+        "$type": "color"
+      },
+      "color.cat-rent-over": {
+        "$value": "#0b76cd",
+        "$type": "color"
+      },
+      "color.cat-rent-strong": {
+        "$value": "#015fa8",
+        "$type": "color"
+      },
+      "color.cat-rent-tint": {
+        "$value": "#e7f1fe",
+        "$type": "color"
+      },
+      "color.cat-savings": {
+        "$value": "#60bb83",
+        "$type": "color"
+      },
+      "color.cat-savings-over": {
+        "$value": "#0e8b50",
+        "$type": "color"
+      },
+      "color.cat-savings-strong": {
+        "$value": "#0b703f",
+        "$type": "color"
+      },
+      "color.cat-savings-tint": {
+        "$value": "#e4f5e9",
+        "$type": "color"
+      },
+      "color.cat-subscriptions": {
+        "$value": "#aa95e8",
+        "$type": "color"
+      },
+      "color.cat-subscriptions-over": {
+        "$value": "#7d5cc7",
+        "$type": "color"
+      },
+      "color.cat-subscriptions-strong": {
+        "$value": "#6549a3",
+        "$type": "color"
+      },
+      "color.cat-subscriptions-tint": {
+        "$value": "#f1eefd",
+        "$type": "color"
+      },
+      "color.cat-token-border": {
+        "$value": "#e5e0d4",
+        "$type": "color"
+      },
+      "color.cat-transport": {
+        "$value": "#1abcb8",
+        "$type": "color"
+      },
+      "color.cat-transport-over": {
+        "$value": "#068683",
+        "$type": "color"
+      },
+      "color.cat-transport-strong": {
+        "$value": "#0a6c69",
+        "$type": "color"
+      },
+      "color.cat-transport-tint": {
+        "$value": "#def6f4",
+        "$type": "color"
+      },
+      "color.chip-bg": {
+        "$value": "#f0eef0",
+        "$type": "color"
+      },
+      "color.ctl-ink-muted": {
+        "$value": "#777777",
+        "$type": "color"
+      },
+      "color.error-ink": {
+        "$value": "#c94a4d",
+        "$type": "color"
+      },
+      "color.field-bg": {
+        "$value": "#fffdfa",
+        "$type": "color"
+      },
+      "color.field-border": {
+        "$value": "#c8c1b4",
+        "$type": "color"
+      },
+      "color.field-error-border": {
+        "$value": "#c94a4d",
+        "$type": "color"
+      },
+      "color.field-ink": {
+        "$value": "#333333",
+        "$type": "color"
+      },
+      "color.fill-strong": {
+        "$value": "#ad6228",
+        "$type": "color"
+      },
+      "color.fill-strong-hover": {
+        "$value": "#96541f",
+        "$type": "color"
+      },
+      "color.icon-btn-danger-hover-bg": {
+        "$value": "rgba(217, 67, 54, 0.1)",
+        "$type": "color"
+      },
+      "color.icon-btn-hover-bg": {
+        "$value": "rgba(0, 0, 0, 0.05)",
+        "$type": "color"
+      },
+      "color.ink": {
+        "$value": "#171519",
+        "$type": "color"
+      },
+      "color.ink-2": {
+        "$value": "#5d5b5e",
+        "$type": "color"
+      },
+      "color.ink-3": {
+        "$value": "#6a666e",
+        "$type": "color"
+      },
+      "color.ink-quiet": {
+        "$value": "#6a666e",
+        "$type": "color"
+      },
+      "color.inner-bg": {
+        "$value": "#fafafa",
+        "$type": "color"
+      },
+      "color.j-accent-hover": {
+        "$value": "#2e2e33",
+        "$type": "color"
+      },
+      "color.j-border": {
+        "$value": "#e6e6e1",
+        "$type": "color"
+      },
+      "color.j-border-strong": {
+        "$value": "#d4d3cc",
+        "$type": "color"
+      },
+      "color.j-dim": {
+        "$value": "#9a9a92",
+        "$type": "color"
+      },
+      "color.j-elevated": {
+        "$value": "#f1f0ec",
+        "$type": "color"
+      },
+      "color.j-heading": {
+        "$value": "#141413",
+        "$type": "color"
+      },
+      "color.j-inner": {
+        "$value": "#f6f6f3",
+        "$type": "color"
+      },
+      "color.j-muted": {
+        "$value": "#71716a",
+        "$type": "color"
+      },
+      "color.j-red": {
+        "$value": "#d94336",
+        "$type": "color"
+      },
+      "color.j-rule": {
+        "$value": "#ecebe6",
+        "$type": "color"
+      },
+      "color.j-soft": {
+        "$value": "#2c2c2a",
+        "$type": "color"
+      },
+      "color.kept-dot": {
+        "$value": "#67c48a",
+        "$type": "color"
+      },
+      "color.line": {
+        "$value": "#eceaed",
+        "$type": "color"
+      },
+      "color.logo-mark": {
+        "$value": "#ad6228",
+        "$type": "color"
+      },
+      "color.nav-active-bg": {
+        "$value": "#ad6228",
+        "$type": "color"
+      },
+      "color.nav-active-ink": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.nav-count-active-bg": {
+        "$value": "rgb(0 0 0 / .16)",
+        "$type": "color"
+      },
+      "color.nav-hover-bg": {
+        "$value": "#f0eef0",
+        "$type": "color"
+      },
+      "color.nav-ink": {
+        "$value": "#6a666e",
+        "$type": "color"
+      },
+      "color.note-ink": {
+        "$value": "#6a666e",
+        "$type": "color"
+      },
+      "color.ok": {
+        "$value": "#1f6b36",
+        "$type": "color"
+      },
+      "color.ok-bg": {
+        "$value": "#e3f4e6",
+        "$type": "color"
+      },
+      "color.on-fill-strong": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.over": {
+        "$value": "#b4441f",
+        "$type": "color"
+      },
+      "color.over-bg": {
+        "$value": "#fde6dd",
+        "$type": "color"
+      },
+      "color.page": {
+        "$value": "#fafafa",
+        "$type": "color"
+      },
+      "color.placeholder-ink": {
+        "$value": "#888888",
+        "$type": "color"
+      },
+      "color.placeholder-ink-amount": {
+        "$value": "#aaaaaa",
+        "$type": "color"
+      },
+      "color.popover-bg": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.review-border": {
+        "$value": "#f3e2bc",
+        "$type": "color"
+      },
+      "color.rose": {
+        "$value": "#f7bce4",
+        "$type": "color"
+      },
+      "color.rose-b": {
+        "$value": "#f7bce4",
+        "$type": "color"
+      },
+      "color.row": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.row-border": {
+        "$value": "#eceaed",
+        "$type": "color"
+      },
+      "color.row-editing": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.row-editing-border": {
+        "$value": "#dddddd",
+        "$type": "color"
+      },
+      "color.salmon": {
+        "$value": "#f7c3aa",
+        "$type": "color"
+      },
+      "color.salmon-b": {
+        "$value": "#f7c3aa",
+        "$type": "color"
+      },
+      "color.scope-bg": {
+        "$value": "#faf8f8",
+        "$type": "color"
+      },
+      "color.scope-border": {
+        "$value": "#eeeeee",
+        "$type": "color"
+      },
+      "color.shadow-btn-primary": {
+        "$value": "rgba(24, 24, 27, 0.12)",
+        "$type": "color"
+      },
+      "color.shadow-card-hover": {
+        "$value": "rgba(0, 0, 0, 0.04)",
+        "$type": "color"
+      },
+      "color.shadow-color-dot-ring": {
+        "$value": "rgba(0, 0, 0, 0.05)",
+        "$type": "color"
+      },
+      "color.shadow-pin": {
+        "$value": "rgba(24, 24, 27, 0.12)",
+        "$type": "color"
+      },
+      "color.shadow-popover": {
+        "$value": "rgba(0, 0, 0, 0.12)",
+        "$type": "color"
+      },
+      "color.sky": {
+        "$value": "#a4cdfb",
+        "$type": "color"
+      },
+      "color.sky-b": {
+        "$value": "#a4cdfb",
+        "$type": "color"
+      },
+      "color.t-butter": {
+        "$value": "#fff5df",
+        "$type": "color"
+      },
+      "color.t-butter-b": {
+        "$value": "#f3e2bc",
+        "$type": "color"
+      },
+      "color.t-plan": {
+        "$value": "#fbf8f1",
+        "$type": "color"
+      },
+      "color.t-salmon": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.t-salmon-b": {
+        "$value": "#eceaed",
+        "$type": "color"
+      },
+      "color.t-sky": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.t-sky-b": {
+        "$value": "#eceaed",
+        "$type": "color"
+      },
+      "color.tabbar-bg": {
+        "$value": "#fdfcfd",
+        "$type": "color"
+      },
+      "color.toggle-track": {
+        "$value": "#f0eef0",
+        "$type": "color"
+      },
+      "color.track-bg": {
+        "$value": "#e9e7ea",
+        "$type": "color"
+      },
+      "font-size.body": {
+        "$value": "12.5",
+        "$type": "fontSizes"
+      },
+      "font-size.eyebrow": {
+        "$value": "10",
+        "$type": "fontSizes"
+      },
+      "font-size.h2": {
+        "$value": "14",
+        "$type": "fontSizes"
+      },
+      "font-size.small": {
+        "$value": "11.5",
+        "$type": "fontSizes"
+      },
+      "font-size.stat": {
+        "$value": "25",
+        "$type": "fontSizes"
+      },
+      "radius.r-bar": {
+        "$value": "2",
+        "$type": "borderRadius"
+      },
+      "radius.r-card": {
+        "$value": "14",
+        "$type": "borderRadius"
+      },
+      "radius.r-pill": {
+        "$value": "999",
+        "$type": "borderRadius"
+      },
+      "radius.r-row": {
+        "$value": "9",
+        "$type": "borderRadius"
+      }
+    },
+    "dark": {
+      "color.accent": {
+        "$value": "#c27937",
+        "$type": "color"
+      },
+      "color.accent-ink": {
+        "$value": "#d98b4a",
+        "$type": "color"
+      },
+      "color.bg": {
+        "$value": "#1e1c21",
+        "$type": "color"
+      },
+      "color.bg-review": {
+        "$value": "#241f1c",
+        "$type": "color"
+      },
+      "color.bg-side": {
+        "$value": "#141316",
+        "$type": "color"
+      },
+      "color.border-card-soft": {
+        "$value": "#ffffff12",
+        "$type": "color"
+      },
+      "color.border-control": {
+        "$value": "#35323b",
+        "$type": "color"
+      },
+      "color.border-control-hover": {
+        "$value": "#ffffff3d",
+        "$type": "color"
+      },
+      "color.border-review": {
+        "$value": "#3a3027",
+        "$type": "color"
+      },
+      "color.border-strong": {
+        "$value": "#5a5350",
+        "$type": "color"
+      },
+      "color.btn-bg": {
+        "$value": "#252329",
+        "$type": "color"
+      },
+      "color.btn-disabled-ink": {
+        "$value": "#8f8a8a",
+        "$type": "color"
+      },
+      "color.btn-ghost-bg": {
+        "$value": "#ffffff0d",
+        "$type": "color"
+      },
+      "color.btn-ghost-hover-bg": {
+        "$value": "#ffffff1a",
+        "$type": "color"
+      },
+      "color.btn-hover": {
+        "$value": "#3d3938",
+        "$type": "color"
+      },
+      "color.btn-save-bg": {
+        "$value": "#c97b43",
+        "$type": "color"
+      },
+      "color.btn-save-border": {
+        "$value": "#00000000",
+        "$type": "color"
+      },
+      "color.btn-save-disabled-bg": {
+        "$value": "#302d2c",
+        "$type": "color"
+      },
+      "color.btn-save-hover-bg": {
+        "$value": "#c97736",
+        "$type": "color"
+      },
+      "color.btn-subtle-hover-bg": {
+        "$value": "#ffffff1f",
+        "$type": "color"
+      },
+      "color.btn-token-bg": {
+        "$value": "#302d2c",
+        "$type": "color"
+      },
+      "color.btn-token-hover-bg": {
+        "$value": "#3b3736",
+        "$type": "color"
+      },
+      "color.btn-token-hover-border": {
+        "$value": "#ffffff3d",
+        "$type": "color"
+      },
+      "color.btn-token-ink": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.butter": {
+        "$value": "#332c18",
+        "$type": "color"
+      },
+      "color.butter-b": {
+        "$value": "#332c18",
+        "$type": "color"
+      },
+      "color.card-income-bg": {
+        "$value": "#e3b097",
+        "$type": "color"
+      },
+      "color.card-income-icon": {
+        "$value": "#864d2f",
+        "$type": "color"
+      },
+      "color.card-income-ink": {
+        "$value": "#2f2019",
+        "$type": "color"
+      },
+      "color.card-left-bg": {
+        "$value": "#92bae7",
+        "$type": "color"
+      },
+      "color.card-left-icon": {
+        "$value": "#306093",
+        "$type": "color"
+      },
+      "color.card-left-ink": {
+        "$value": "#18212c",
+        "$type": "color"
+      },
+      "color.card-plan-bg": {
+        "$value": "#e3cc6f",
+        "$type": "color"
+      },
+      "color.card-plan-icon": {
+        "$value": "#6e5d05",
+        "$type": "color"
+      },
+      "color.card-plan-ink": {
+        "$value": "#2e2a19",
+        "$type": "color"
+      },
+      "color.card-spent-bg": {
+        "$value": "#e3a9d0",
+        "$type": "color"
+      },
+      "color.card-spent-icon": {
+        "$value": "#834471",
+        "$type": "color"
+      },
+      "color.card-spent-ink": {
+        "$value": "#2c1e27",
+        "$type": "color"
+      },
+      "color.cat-eating-out": {
+        "$value": "#ce7a4f",
+        "$type": "color"
+      },
+      "color.cat-eating-out-over": {
+        "$value": "#fde1d4",
+        "$type": "color"
+      },
+      "color.cat-eating-out-strong": {
+        "$value": "#fde1d4",
+        "$type": "color"
+      },
+      "color.cat-eating-out-tint": {
+        "$value": "#37261d",
+        "$type": "color"
+      },
+      "color.cat-food": {
+        "$value": "#e3cc6f",
+        "$type": "color"
+      },
+      "color.cat-food-over": {
+        "$value": "#f1e8c3",
+        "$type": "color"
+      },
+      "color.cat-food-strong": {
+        "$value": "#f1e8c3",
+        "$type": "color"
+      },
+      "color.cat-food-tint": {
+        "$value": "#2e2a19",
+        "$type": "color"
+      },
+      "color.cat-fun": {
+        "$value": "#c1b5ea",
+        "$type": "color"
+      },
+      "color.cat-fun-over": {
+        "$value": "#e9e4fe",
+        "$type": "color"
+      },
+      "color.cat-fun-strong": {
+        "$value": "#e9e4fe",
+        "$type": "color"
+      },
+      "color.cat-fun-tint": {
+        "$value": "#2b2738",
+        "$type": "color"
+      },
+      "color.cat-health": {
+        "$value": "#d0727b",
+        "$type": "color"
+      },
+      "color.cat-health-over": {
+        "$value": "#ffdfe0",
+        "$type": "color"
+      },
+      "color.cat-health-strong": {
+        "$value": "#ffdfe0",
+        "$type": "color"
+      },
+      "color.cat-health-tint": {
+        "$value": "#382425",
+        "$type": "color"
+      },
+      "color.cat-home-utilities": {
+        "$value": "#92bae7",
+        "$type": "color"
+      },
+      "color.cat-home-utilities-over": {
+        "$value": "#daeafc",
+        "$type": "color"
+      },
+      "color.cat-home-utilities-strong": {
+        "$value": "#daeafc",
+        "$type": "color"
+      },
+      "color.cat-home-utilities-tint": {
+        "$value": "#1f2b39",
+        "$type": "color"
+      },
+      "color.cat-input-bg": {
+        "$value": "#151313",
+        "$type": "color"
+      },
+      "color.cat-none": {
+        "$value": "#8c8580",
+        "$type": "color"
+      },
+      "color.cat-rent": {
+        "$value": "#5796d8",
+        "$type": "color"
+      },
+      "color.cat-rent-over": {
+        "$value": "#daeafc",
+        "$type": "color"
+      },
+      "color.cat-rent-strong": {
+        "$value": "#daeafc",
+        "$type": "color"
+      },
+      "color.cat-rent-tint": {
+        "$value": "#1f2b39",
+        "$type": "color"
+      },
+      "color.cat-savings": {
+        "$value": "#4ca871",
+        "$type": "color"
+      },
+      "color.cat-savings-over": {
+        "$value": "#cff2da",
+        "$type": "color"
+      },
+      "color.cat-savings-strong": {
+        "$value": "#cff2da",
+        "$type": "color"
+      },
+      "color.cat-savings-tint": {
+        "$value": "#1e2f24",
+        "$type": "color"
+      },
+      "color.cat-subscriptions": {
+        "$value": "#9882d4",
+        "$type": "color"
+      },
+      "color.cat-subscriptions-over": {
+        "$value": "#e9e4fe",
+        "$type": "color"
+      },
+      "color.cat-subscriptions-strong": {
+        "$value": "#e9e4fe",
+        "$type": "color"
+      },
+      "color.cat-subscriptions-tint": {
+        "$value": "#2b2738",
+        "$type": "color"
+      },
+      "color.cat-token-border": {
+        "$value": "#ffffff12",
+        "$type": "color"
+      },
+      "color.cat-transport": {
+        "$value": "#16a7a3",
+        "$type": "color"
+      },
+      "color.cat-transport-over": {
+        "$value": "#c2f3f0",
+        "$type": "color"
+      },
+      "color.cat-transport-strong": {
+        "$value": "#c2f3f0",
+        "$type": "color"
+      },
+      "color.cat-transport-tint": {
+        "$value": "#172f2e",
+        "$type": "color"
+      },
+      "color.chip-bg": {
+        "$value": "#2c2931",
+        "$type": "color"
+      },
+      "color.ctl-ink-muted": {
+        "$value": "#999999",
+        "$type": "color"
+      },
+      "color.error-ink": {
+        "$value": "#ff7b70",
+        "$type": "color"
+      },
+      "color.field-bg": {
+        "$value": "#100e0e",
+        "$type": "color"
+      },
+      "color.field-border": {
+        "$value": "#5a5350",
+        "$type": "color"
+      },
+      "color.field-error-border": {
+        "$value": "#d94336",
+        "$type": "color"
+      },
+      "color.field-ink": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.fill-strong": {
+        "$value": "#ad6228",
+        "$type": "color"
+      },
+      "color.fill-strong-hover": {
+        "$value": "#96541f",
+        "$type": "color"
+      },
+      "color.icon-btn-danger-hover-bg": {
+        "$value": "#d9433629",
+        "$type": "color"
+      },
+      "color.icon-btn-hover-bg": {
+        "$value": "#ffffff14",
+        "$type": "color"
+      },
+      "color.ink": {
+        "$value": "#f7f6f7",
+        "$type": "color"
+      },
+      "color.ink-2": {
+        "$value": "#b4b0b8",
+        "$type": "color"
+      },
+      "color.ink-3": {
+        "$value": "#9c98a1",
+        "$type": "color"
+      },
+      "color.ink-quiet": {
+        "$value": "#9c98a1",
+        "$type": "color"
+      },
+      "color.inner-bg": {
+        "$value": "#252329",
+        "$type": "color"
+      },
+      "color.j-accent-hover": {
+        "$value": "#c97736",
+        "$type": "color"
+      },
+      "color.j-border": {
+        "$value": "#ffffff12",
+        "$type": "color"
+      },
+      "color.j-border-strong": {
+        "$value": "#5a5350",
+        "$type": "color"
+      },
+      "color.j-dim": {
+        "$value": "#8f8a8a",
+        "$type": "color"
+      },
+      "color.j-elevated": {
+        "$value": "#302d2c",
+        "$type": "color"
+      },
+      "color.j-heading": {
+        "$value": "#f7f6f3",
+        "$type": "color"
+      },
+      "color.j-inner": {
+        "$value": "#151313",
+        "$type": "color"
+      },
+      "color.j-muted": {
+        "$value": "#999999",
+        "$type": "color"
+      },
+      "color.j-red": {
+        "$value": "#ff8b80",
+        "$type": "color"
+      },
+      "color.j-rule": {
+        "$value": "#242120",
+        "$type": "color"
+      },
+      "color.j-soft": {
+        "$value": "#f1efec",
+        "$type": "color"
+      },
+      "color.kept-dot": {
+        "$value": "#6cc293",
+        "$type": "color"
+      },
+      "color.line": {
+        "$value": "#2b2830",
+        "$type": "color"
+      },
+      "color.logo-mark": {
+        "$value": "#ad6228",
+        "$type": "color"
+      },
+      "color.nav-active-bg": {
+        "$value": "#ad6228",
+        "$type": "color"
+      },
+      "color.nav-active-ink": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.nav-count-active-bg": {
+        "$value": "rgb(0 0 0 / .16)",
+        "$type": "color"
+      },
+      "color.nav-hover-bg": {
+        "$value": "#222026",
+        "$type": "color"
+      },
+      "color.nav-ink": {
+        "$value": "#9c98a1",
+        "$type": "color"
+      },
+      "color.note-ink": {
+        "$value": "#b98d55",
+        "$type": "color"
+      },
+      "color.ok": {
+        "$value": "#72d490",
+        "$type": "color"
+      },
+      "color.ok-bg": {
+        "$value": "rgba(74,181,108,.16)",
+        "$type": "color"
+      },
+      "color.on-fill-strong": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "color.over": {
+        "$value": "#ff8b80",
+        "$type": "color"
+      },
+      "color.over-bg": {
+        "$value": "#d9433624",
+        "$type": "color"
+      },
+      "color.page": {
+        "$value": "#171519",
+        "$type": "color"
+      },
+      "color.placeholder-ink": {
+        "$value": "#8f8a8a",
+        "$type": "color"
+      },
+      "color.placeholder-ink-amount": {
+        "$value": "#8f8a8a",
+        "$type": "color"
+      },
+      "color.popover-bg": {
+        "$value": "#302d2c",
+        "$type": "color"
+      },
+      "color.review-border": {
+        "$value": "#3a3027",
+        "$type": "color"
+      },
+      "color.rose": {
+        "$value": "#302530",
+        "$type": "color"
+      },
+      "color.rose-b": {
+        "$value": "#302530",
+        "$type": "color"
+      },
+      "color.row": {
+        "$value": "#252329",
+        "$type": "color"
+      },
+      "color.row-border": {
+        "$value": "#35323b",
+        "$type": "color"
+      },
+      "color.row-editing": {
+        "$value": "#211e1d",
+        "$type": "color"
+      },
+      "color.row-editing-border": {
+        "$value": "#c97b4359",
+        "$type": "color"
+      },
+      "color.salmon": {
+        "$value": "#33241e",
+        "$type": "color"
+      },
+      "color.salmon-b": {
+        "$value": "#33241e",
+        "$type": "color"
+      },
+      "color.scope-bg": {
+        "$value": "#151313",
+        "$type": "color"
+      },
+      "color.scope-border": {
+        "$value": "#ffffff12",
+        "$type": "color"
+      },
+      "color.shadow-btn-primary": {
+        "$value": "#100e0e24",
+        "$type": "color"
+      },
+      "color.shadow-card-hover": {
+        "$value": "#0000004d",
+        "$type": "color"
+      },
+      "color.shadow-color-dot-ring": {
+        "$value": "#ffffff0f",
+        "$type": "color"
+      },
+      "color.shadow-pin": {
+        "$value": "#0000008c",
+        "$type": "color"
+      },
+      "color.shadow-popover": {
+        "$value": "#00000073",
+        "$type": "color"
+      },
+      "color.sky": {
+        "$value": "#212c39",
+        "$type": "color"
+      },
+      "color.sky-b": {
+        "$value": "#212c39",
+        "$type": "color"
+      },
+      "color.t-butter": {
+        "$value": "#241f1c",
+        "$type": "color"
+      },
+      "color.t-butter-b": {
+        "$value": "#3a3027",
+        "$type": "color"
+      },
+      "color.t-plan": {
+        "$value": "#1e1c21",
+        "$type": "color"
+      },
+      "color.t-salmon": {
+        "$value": "#1e1c21",
+        "$type": "color"
+      },
+      "color.t-salmon-b": {
+        "$value": "#2b2830",
+        "$type": "color"
+      },
+      "color.t-sky": {
+        "$value": "#1e1c21",
+        "$type": "color"
+      },
+      "color.t-sky-b": {
+        "$value": "#2b2830",
+        "$type": "color"
+      },
+      "color.tabbar-bg": {
+        "$value": "#141316",
+        "$type": "color"
+      },
+      "color.toggle-track": {
+        "$value": "#252329",
+        "$type": "color"
+      },
+      "color.track-bg": {
+        "$value": "#35323b",
+        "$type": "color"
+      },
+      "font-size.body": {
+        "$value": "12.5",
+        "$type": "fontSizes"
+      },
+      "font-size.eyebrow": {
+        "$value": "10",
+        "$type": "fontSizes"
+      },
+      "font-size.h2": {
+        "$value": "14",
+        "$type": "fontSizes"
+      },
+      "font-size.small": {
+        "$value": "11.5",
+        "$type": "fontSizes"
+      },
+      "font-size.stat": {
+        "$value": "25",
+        "$type": "fontSizes"
+      },
+      "radius.r-bar": {
+        "$value": "2",
+        "$type": "borderRadius"
+      },
+      "radius.r-card": {
+        "$value": "14",
+        "$type": "borderRadius"
+      },
+      "radius.r-pill": {
+        "$value": "999",
+        "$type": "borderRadius"
+      },
+      "radius.r-row": {
+        "$value": "9",
+        "$type": "borderRadius"
+      }
+    }
+  }
+}
