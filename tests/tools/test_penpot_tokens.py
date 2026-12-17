@@ -207,14 +207,15 @@ def test_dark_token_without_dark_var_passes_when_equal_to_light(tmp_path, capsys
     assert _report(capsys.readouterr().out, "dark", 0, 0)
 
 
-def test_dark_token_equal_to_light_var_resolved_passes(tmp_path, capsys, hand):
-    css, exp = _files(tmp_path, css_text=CSS2, s=sets2(dark={"color.soft": "#171519"}))
+def test_dark_token_equal_to_light_var_resolved_in_dark_scope_passes(tmp_path, capsys, hand):
+    # --soft: var(--ink) lives only in :root; the browser resolves --ink in dark scope (#f7f6f7)
+    css, exp = _files(tmp_path, css_text=CSS2, s=sets2(dark={"color.soft": "#f7f6f7"}))
     assert _run([str(exp), "--css", str(css), "--check"]) == 0
     assert _report(capsys.readouterr().out, "dark", 0, 0)
 
 
-def test_dark_token_differing_from_light_var_resolved_is_error(tmp_path, capsys, hand):
-    s = sets2(dark={"color.soft": "#f7f6f7"})
+def test_dark_token_differing_from_light_var_resolved_in_dark_scope_is_error(tmp_path, capsys, hand):
+    s = sets2(dark={"color.soft": "#171519"})
     errs = mod.coverage_errors(CSS2, s, {"light": {"font"}, "dark": set()})
     assert len(errs) == 1 and "color.soft" in errs[0]
     css, exp = _files(tmp_path, css_text=CSS2, s=s)

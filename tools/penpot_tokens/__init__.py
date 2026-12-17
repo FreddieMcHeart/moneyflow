@@ -16,7 +16,7 @@ the CSS text (`#0000000a` vs `rgba(0, 0, 0, 0.04)`, `14` vs `14px`) leaves the t
 
 Nothing is skipped silently. `coverage_errors` reports: a token with no var; a var with no
 token that is not listed in HAND_VARS; a dark token with no dark var whose value differs from
-the light value. Tokens starting with a BOARD_ONLY prefix (`color.cat-`) are the category
+the light var's text resolved in dark scope (what the browser shows in dark). Tokens starting with a BOARD_ONLY prefix (`color.cat-`) are the category
 colours of the Penpot boards; in the app a category's colour comes from category data, so
 they are not compared, but only when tokens.css has no var for them in that block (a
 `color.cat-none` with a `--cat-none` var is a normal token).
@@ -185,11 +185,12 @@ def coverage_errors(css, sets, hand_vars):
             if var in blocks[s]:
                 continue
             if s == "dark" and var in blocks["light"]:
-                light = _resolve(out_blocks["light"][var], out_blocks, "light")
-                want = _resolve(_css_value(value), out_blocks, "light")
+                # the dark block inherits the :root text, but the browser resolves its var() in dark scope
+                light = _resolve(out_blocks["light"][var], out_blocks, "dark")
+                want = _resolve(_css_value(value), out_blocks, "dark")
                 if _same(light, want):
                     continue
-                errors.append(f"{s}: token {name} = {value} has no dark var and differs from light --{var} = {light}")
+                errors.append(f"{s}: token {name} = {value} has no dark var and differs from --{var} as dark resolves it = {light}")
                 continue
             errors.append(f"{s}: token {name} has no var --{var}")
         for var in blocks[s]:
