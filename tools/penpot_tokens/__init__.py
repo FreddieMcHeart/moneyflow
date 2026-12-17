@@ -20,6 +20,9 @@ import sys
 from pathlib import Path
 
 CSS = Path(__file__).resolve().parents[2] / "web/src/styles/tokens.css"
+DEFAULT_EXPORT = Path(__file__).resolve().parents[2] / "web/src/styles/penpot-tokens.json"
+BOARD_ONLY = ()
+HAND_VARS = {"light": set(), "dark": set()}
 BLOCKS = {"light": ":root {", "dark": ':root[data-theme="dark"] {'}
 DECL = re.compile(r"(--([\w-]+):\s*)([^;]+?)(\s*;)")
 VAR = re.compile(r"var\(--([\w-]+)\)")
@@ -129,6 +132,10 @@ def apply(css, sets):
         pos = b
     out.append(css[pos:])
     return "".join(out)
+
+
+def coverage_errors(css, sets, hand_vars):
+    return []
 
 
 def main(argv=None):
