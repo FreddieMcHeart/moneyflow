@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -20,7 +21,6 @@ from tools.import_old.read import (
     read_fx_floor_steps,
     read_fx_rates,
     read_manual_transactions,
-    read_overrides,
     read_owners,
     read_people,
     read_raw,
@@ -47,6 +47,10 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
     A10's old regex read the description only; the new `description_contains` rule reads description and
     comment. 0 live rows differ and no new match key was added (see `read_exclude_rules`).
     """
+    pending = store.imported_override_count(conn)
+    if pending:
+        print(f"imported overrides still in the store: run tools.adopt_overrides first ({pending})", file=sys.stderr)
+        raise SystemExit(2)
     data = Path(old_repo) / "data"
     source = Path(old_repo) / "scripts" / "python" / "finance"
     cash_account, cash_from, cash_opening = read_cash(source / "cash.py")
@@ -62,9 +66,7 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
     manual_transactions, manual_rulings = read_manual_transactions(manual, accounts)
     transactions = read_raw(data / "monobank_import", accounts) + manual_transactions
     known = {t.id for t in transactions}
-    overrides = read_overrides(manual)
     groups = (
-        ("overrides", overrides),
         ("exclude rulings", read_exclude_rulings(manual, source / "exclusions.py")),
         ("white_card rulings", read_white_card_rulings(manual)),
         ("split rulings", read_split_rulings(manual)),

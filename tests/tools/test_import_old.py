@@ -13,12 +13,13 @@ import yaml
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import mongo, store
 from tests.core._builders import TODAY
-from tests.store_rows import insert_row
+from tests.store_rows import insert_row, read_rows
+from tools.adopt_overrides.__main__ import run as adopt
+from tools.import_old import __main__ as import_main
 from tools.import_old.__main__ import main, run
 from tools.import_old.read import (
     read_accounts,
     read_categories,
-    read_overrides,
     read_owners,
     read_raw,
     read_rules,
@@ -235,49 +236,19 @@ def test_categories_and_accounts_read(tmp_path):
     assert [(a.id, a.currency, a.include) for a in accounts] == [("a", "UAH", True), ("b", "USD", False)]
 
 
-def test_override_without_subcategory_imports_none(tmp_path):
-    path = tmp_path / "manual.yaml"
-    path.write_text(
-        yaml.safe_dump(
-            {"overrides": {"t1": {"category": "food", "note": "n1"}, "t2": {"category": "misc", "subcategory": "s", "note": "n2"}}}
-        )
-    )
-    a, b = read_overrides(path)
-    assert (a.id, a.transaction_id, a.kind, a.created_by) == ("override:t1", "t1", "category", "import")
-    assert a.payload == {"category": "food", "subcategory": None, "note": "n1"}
-    assert b.payload == {"category": "misc", "subcategory": "s", "note": "n2"}
+_DB_SPLIT = {"t1": {"note": "n", "parts": [
+    {"amount": "2.00", "category": "food"},
+    {"amount": "3.00", "category": "misc", "subcategory": "s"},
+]}}
 
 
-def _db_repo(tmp_path, n_absent: int = 1):
-    overrides = {"t1": {"category": "food", "note": "n"}, "t2": {"category": "misc", "subcategory": "s", "note": "n"}}
-    for i in range(n_absent):
-        overrides[f"manual-{i}"] = {"category": "food", "note": "n"}
+def _db_repo(tmp_path):
     return _old_repo(
         tmp_path,
+        manual={"splits": _DB_SPLIT},
         rules=[{"name": "r1", "priority": 1, "match": {"description_contains": "shop"}, "category": "food"}],
-        overrides=overrides,
         files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"), _row("t2", "3.00", "income"))},
     )
-
-
-def test_override_for_absent_transaction_is_reported_not_imported(store_conn, tmp_path, capsys):
-    repo = _db_repo(tmp_path)
-    counts = run(repo, store_conn)
-    out = capsys.readouterr().out
-    assert "not imported: 1 overrides for transactions outside phase 0 input" in out
-    assert "manual-0" in out
-    assert counts["rulings"].inserted == 2
-    assert [r.transaction_id for r in store.load_inputs(store_conn, today=TODAY).rulings] == ["t1", "t2"]
-
-
-def test_imported_ruling_count_matches_overrides(store_conn, tmp_path, capsys):
-    repo = _db_repo(tmp_path, n_absent=3)
-    counts = run(repo, store_conn)
-    out = capsys.readouterr().out
-    overrides = read_overrides(repo / "data" / "manual.yaml")
-    assert len(overrides) == 5
-    assert "not imported: 3 overrides" in out
-    assert counts["rulings"].inserted == len(overrides) - 3
 
 
 def test_reimport_is_idempotent_and_keeps_non_import_rows(store_conn, tmp_path):
@@ -291,7 +262,7 @@ def test_reimport_is_idempotent_and_keeps_non_import_rows(store_conn, tmp_path):
         "owners": 1, "accounts": 2, "transactions": 2, "rules": 13, "rulings": 2, "categories": 2, "people": 0,
         "fx_rates": 0}
     assert second == {t: (0, 0, 0, c.inserted) for t, c in first.items()}  # the operator ruling is not counted
-    assert {r.id for r in store.load_inputs(store_conn, today=TODAY).rulings} == {"override:t1", "override:t2", "op1"}
+    assert {r.id for r in store.load_inputs(store_conn, today=TODAY).rulings} == {"op1", "split:t1:1", "split:t1:2"}
 
 
 def test_stored_transaction_gone_from_source_is_reported_not_deleted(store_conn, tmp_path, capsys):
@@ -307,11 +278,14 @@ def test_stored_transaction_gone_from_source_is_reported_not_deleted(store_conn,
 
 
 def test_stale_transaction_ruling_survives_import_cli(store_conn, tmp_path):
-    repo = _db_repo(tmp_path)
+    repo = _old_repo(
+        tmp_path, manual={"white_card_spending": {"t1": "wc"}},
+        files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"), _row("t2", "3.00", "income"))},
+    )
     run(repo, store_conn)
     (repo / "data" / "monobank_import" / "acc1_2026-01-01_2026-01-31.csv").write_text(_csv(_row("t2", "3.00", "income")))
     run(repo, store_conn)
-    assert {r.id for r in store.load_inputs(store_conn, today=TODAY).rulings} == {"override:t1", "override:t2"}
+    assert {r.id for r in store.load_inputs(store_conn, today=TODAY).rulings} == {"white_card:t1"}
 
 
 def _times(tmp_path, time: str):
@@ -374,7 +348,6 @@ def _manual_repo(tmp_path, *, overrides=None, manual=None, rows=("t1", "t2", "t3
 def test_imports_unpaired_and_white_card_rulings(store_conn, tmp_path):
     repo = _manual_repo(
         tmp_path,
-        overrides={"t3": {"category": "food", "note": "n"}},
         manual={"unpaired_transfers": {"t1": "note a"}, "unpaired_internal": {"t2": "note b"}, "white_card_spending": {"t3": "wc"}},
     )
     run(repo, store_conn)
@@ -384,13 +357,11 @@ def test_imports_unpaired_and_white_card_rulings(store_conn, tmp_path):
     assert (rulings["white_card:t3"].kind, dict(rulings["white_card:t3"].payload)) == ("white_card", {})
 
 
-def test_white_card_with_override_gets_both_rulings_with_distinct_ids(store_conn, tmp_path):
-    repo = _manual_repo(
-        tmp_path, overrides={"t1": {"category": "food", "note": "n"}}, manual={"white_card_spending": {"t1": "wc"}}
-    )
+def test_white_card_alone_gets_one_white_card_ruling(store_conn, tmp_path):
+    repo = _manual_repo(tmp_path, manual={"white_card_spending": {"t1": "wc"}})
     run(repo, store_conn)
     stored = [(g.id, g.kind) for g in store.load_inputs(store_conn, today=TODAY).rulings if g.transaction_id == "t1"]
-    assert sorted(stored) == [("override:t1", "category"), ("white_card:t1", "white_card")]
+    assert stored == [("white_card:t1", "white_card")]
 
 
 _SPLIT = {"t1": {"note": "n", "parts": [{"amount": "2.00", "category": "food", "subcategory": "sub"}]}}
@@ -760,7 +731,7 @@ def _stored_names(conn) -> dict[str, set]:
     return {
         "categories": set(inputs.categories),
         "rules": {r.result["category"] for r in inputs.rules if r.kind == "categorize"},
-        "rulings": {g.payload["category"] for g in inputs.rulings if g.kind == "category"},
+        "rulings": {g.payload["category"] for g in inputs.rulings if g.kind == "split"},
         "plan_lines": {p.category for p in store.load_plan_lines(conn)},
     }
 
@@ -778,9 +749,9 @@ def test_an_import_from_an_old_name_ends_with_no_rows_on_it(names_conn, tmp_path
 def test_an_import_translates_a_subcategory(names_conn, tmp_path):
     _plant_change(names_conn, 1, "misc", "s", "misc", "t")
     run(_db_repo(tmp_path), names_conn)
-    rulings = {g.transaction_id: dict(g.payload) for g in store.load_inputs(names_conn, today=TODAY).rulings}
-    assert rulings["t2"]["subcategory"] == "t"
-    assert rulings["t1"]["subcategory"] is None
+    rulings = {g.id: dict(g.payload) for g in store.load_inputs(names_conn, today=TODAY).rulings}
+    assert rulings["split:t1:2"]["subcategory"] == "t"
+    assert rulings["split:t1:1"]["subcategory"] is None
 
 
 def test_a_second_import_after_a_rename_changes_nothing(names_conn, tmp_path):
@@ -861,3 +832,47 @@ def test_a_rebuild_after_a_rename_leaves_the_ledger_counts_per_name_unchanged(na
     expected = Counter({("Groceries" if name == "food" else name): n for name, n in before.items()})
     assert Counter(e.category for e in store.load_ledger(names_conn)) == expected
     assert Counter(e.category for e in rebuild(names_conn, today=TODAY)) == expected
+
+
+def _seed_import_override(store_conn) -> None:
+    insert_row(store_conn, "rulings", {
+        "id": "override:t1", "transaction_id": "t1", "kind": "category",
+        "payload": {"category": "food", "subcategory": None, "note": "n"}, "created_by": "import",
+        "created_at": datetime(2026, 1, 1)})
+
+
+def test_import_refuses_while_overrides_not_adopted(store_conn, tmp_path, capsys, monkeypatch):
+    _seed_import_override(store_conn)
+    before = read_rows(store_conn, "rulings")
+    repo = _db_repo(tmp_path)
+
+    def boom(*args, **kwargs):
+        raise AssertionError("read before the refusal")
+
+    for name in [n for n in dir(import_main) if n.startswith("read_")]:
+        monkeypatch.setattr(import_main, name, boom)
+    with pytest.raises(SystemExit) as exc:
+        run(repo, store_conn)
+    assert exc.value.code == 2
+    assert "(1)" in capsys.readouterr().err
+    assert read_rows(store_conn, "rulings") == before
+
+
+def test_import_does_not_read_overrides(store_conn, tmp_path):
+    repo = _old_repo(
+        tmp_path, overrides={"t1": {"category": "food", "note": "n"}},
+        files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))},
+    )
+    run(repo, store_conn)
+    assert [g for g in store.load_inputs(store_conn, today=TODAY).rulings if g.transaction_id == "t1"] == []
+
+
+def test_import_after_adoption_keeps_adopted_rulings(store_conn, tmp_path):
+    _seed_import_override(store_conn)
+    before = {r["id"]: r for r in read_rows(store_conn, "rulings")}
+    adopt(store_conn)
+    repo = _old_repo(tmp_path, files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))})
+    counts = run(repo, store_conn)
+    after = {r["id"]: r for r in read_rows(store_conn, "rulings")}
+    assert after == {"override:t1": before["override:t1"] | {"created_by": "operator"}}
+    assert counts["rulings"].deleted == 0
