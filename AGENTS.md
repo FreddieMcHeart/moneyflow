@@ -66,6 +66,15 @@ Notes from the probe:
 2. `moneyflow.services` must not import `moneyflow.api` or `moneyflow.agent`.
 3. Nothing under `src/` imports `tools`.
 
+## Design tokens
+
+- `web/src/styles/penpot-tokens.json` is the last export of the Penpot token sets `light` and `dark` (main file `MoneyFlow screens`). It is committed next to `tokens.css`.
+- To refresh it: a session runs `tools/penpot_tokens/read_penpot.js` through the Penpot MCP `execute_code` tool on its own tab, writes the returned text to `web/src/styles/penpot-tokens.json`, runs `uv run python -m tools.penpot_tokens`, then `uv run python -m tools.penpot_tokens --check` (must exit 0). A token change and its `tokens.css` change go in the same PR.
+- Exit 2 means a coverage error or bad input and nothing was written: a token with no CSS var, a var with no token that is not in `HAND_VARS`, a dark token that differs from light where dark has no var, a missing set, or unreadable JSON. Fix the cause; do not skip the token.
+- `BOARD_ONLY` (`color.cat-`): category colours of the Penpot boards. They are not compared, because the app takes category colours from category data.
+- `HAND_VARS`: the vars that have no token on purpose (fonts, spacing, glow, row hover). A new var without a token must be added there, or get a token.
+- CI runs `tests/tools/test_tokens_match_penpot.py`: it fails when `tokens.css` and the committed export disagree.
+
 ## Commits and releases
 
 Commits on `main` must be conventional (`feat:`, `fix:`, `chore:` ...). semantic-release reads them on every push to `main`: `fix:` cuts a patch, `feat:` a minor, and it updates `CHANGELOG.md` and the version in `pyproject.toml`.
