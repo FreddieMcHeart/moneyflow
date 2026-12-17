@@ -281,3 +281,39 @@ def test_no_argument_run_reads_default_export(tmp_path, monkeypatch, hand):
     assert _run(["--css", str(css)]) == 0
     assert "--ink: #000000;" in css.read_text()
 
+
+
+# ---- MF-33 T1 fix: a BOARD_ONLY prefix is board-only only when tokens.css has no var for it ----
+
+CSS3 = CSS2.replace("  --font:", "  --cat-none: #cccccc;\n  --font:").replace(
+    "  --pair: #33241e;\n", "  --pair: #33241e;\n  --cat-none: #444444;\n"
+)
+NONE = {"color.cat-none": "#cccccc"}
+NONE_D = {"color.cat-none": "#444444"}
+
+
+def test_cat_token_with_a_var_is_covered():
+    errs = mod.coverage_errors(CSS3, sets2(light=NONE, dark=NONE_D), {"light": {"font"}, "dark": set()})
+    assert errs == []
+
+
+def test_cat_token_with_a_var_has_its_value_written():
+    out = apply(CSS3, sets2(light={"color.cat-none": "#111111"}, dark={"color.cat-none": "#222222"}))
+    assert "--cat-none: #111111;" in out and "--cat-none: #222222;" in out
+
+
+def test_cat_token_with_a_var_and_new_value_makes_check_exit_1(tmp_path, hand):
+    css, exp = _files(tmp_path, css_text=CSS3, s=sets2(light={"color.cat-none": "#111111"}, dark=NONE_D))
+    assert main([str(exp), "--css", str(css), "--check"]) == 1
+    assert css.read_text() == CSS3
+
+
+def test_report_counts_only_cat_tokens_without_a_var(tmp_path, capsys, hand):
+    css, exp = _files(tmp_path, css_text=CSS3, s=sets2(light=NONE, dark=NONE_D))
+    assert _run([str(exp), "--css", str(css), "--check"]) == 0
+    out = capsys.readouterr().out
+    assert _report(out, "light", 0, 0) and _report(out, "dark", 0, 0)
+    css, exp = _files(tmp_path, css_text=CSS3, s=sets2(light={**NONE, "color.cat-food": "#abcdef"}, dark=NONE_D))
+    assert _run([str(exp), "--css", str(css), "--check"]) == 0
+    out = capsys.readouterr().out
+    assert _report(out, "light", 1, 0) and _report(out, "dark", 0, 0)

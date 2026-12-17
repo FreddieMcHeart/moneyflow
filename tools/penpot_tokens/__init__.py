@@ -18,7 +18,8 @@ Nothing is skipped silently. `coverage_errors` reports: a token with no var; a v
 token that is not listed in HAND_VARS; a dark token with no dark var whose value differs from
 the light value. Tokens starting with a BOARD_ONLY prefix (`color.cat-`) are the category
 colours of the Penpot boards; in the app a category's colour comes from category data, so
-they are not compared.
+they are not compared, but only when tokens.css has no var for them in that block (a
+`color.cat-none` with a `--cat-none` var is a normal token).
 
 Exit codes: 0 done (or --check and nothing would change); 1 --check and the file would
 change; 2 a coverage error (nothing written) or bad input (missing set, unreadable JSON).
@@ -161,8 +162,9 @@ def _blocks(css):
     return {s: {m.group(2): m.group(3) for m in DECL.finditer(css, a, b)} for s, a, b in _spans(css)}
 
 
-def _is_board_only(name):
-    return name.startswith(tuple(BOARD_ONLY))
+def _is_board_only(name, block):
+    """A BOARD_ONLY-prefixed token with no var in this CSS block."""
+    return name.startswith(tuple(BOARD_ONLY)) and _var(name) not in block
 
 
 def coverage_errors(css, sets, hand_vars):
@@ -173,7 +175,7 @@ def coverage_errors(css, sets, hand_vars):
     for s in BLOCKS:
         seen = set()
         for name, value in sets[s].items():
-            if _is_board_only(name):
+            if _is_board_only(name, blocks[s]):
                 continue
             var = _var(name)
             seen.add(var)
@@ -207,8 +209,9 @@ def main(argv=None):
         return 2
     css = args.css.read_text()
     errors = coverage_errors(css, sets, HAND_VARS)
+    css_blocks = _blocks(css)
     for s in BLOCKS:
-        board = sum(_is_board_only(n) for n in sets[s])
+        board = sum(_is_board_only(n, css_blocks[s]) for n in sets[s])
         n_err = sum(e.startswith(f"{s}: ") for e in errors)
         print(f"{s}: {len(sets[s])} tokens, {board} board-only, {n_err} errors")
     if errors:
