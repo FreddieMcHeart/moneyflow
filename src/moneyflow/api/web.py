@@ -1,4 +1,4 @@
-"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, and `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`); the numbers come from `services.screens`."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, and `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`); the numbers come from `services.screens`."""
 
 import hmac
 import os
@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from moneyflow.api import web_models as m
 from moneyflow.core import names
 from moneyflow.core.model import BuildRefused
-from moneyflow.services import screens
+from moneyflow.services import category_edit, screens
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import CATEGORY_COLOUR_PATTERN
 
@@ -130,6 +130,25 @@ async def _set_plan_amount(url: str, write_token: str, request: Request, today: 
         "month": line.budget_month, "category": line.category, "subcategory": line.subcategory,
         "currency": line.currency, "amount": line.amount,
     }
+
+
+def _category_body_ok(body: object) -> bool:
+    return (
+        isinstance(body, dict) and isinstance(body.get("category"), str) and "subcategory" in body
+        and (body["subcategory"] is None or isinstance(body["subcategory"], str))
+    )
+
+
+def _category_edit(run: Callable[[], object]):
+    """Run a transaction category edit; its refusals become 404, 409 or 400 (BuildRefused and PyMongoError have handlers)."""
+    try:
+        return run()
+    except (store.NoSuchTransaction, store.NoRuling) as exc:
+        return _refusal("no such transaction" if isinstance(exc, store.NoSuchTransaction) else "no app ruling", 404)
+    except store.NotCategorizable:
+        return _refusal("not categorizable", 409)
+    except names.NoSuchName as exc:
+        return _refusal(f"no such {exc.kind}")
 
 
 _NAME_REFUSALS: dict[type[Exception], int] = {
@@ -293,6 +312,35 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
     @app.delete("/api/categories/{name}/subcategories/{sub}")
     async def remove_subcategory(name: str, sub: str, request: Request):
         return await _edit(url, write_token, request, _remove_subcategory(name, sub), named=False)
+
+    @app.put("/api/transactions/{transaction_id}/category", response_model=m.RulingChangeOut)
+    async def set_transaction_category(transaction_id: str, request: Request):
+        if (refused := _check_write(request, write_token)) is not None:
+            return refused
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        if not _category_body_ok(body):
+            return _refusal("body must have category as a string and subcategory as a string or null")
+        # ponytail: synchronous store calls inside an async route, as in _set_colour.
+        with store.connect(url) as conn:
+            return _category_edit(lambda: category_edit.set_category(
+                conn, transaction_id, body["category"], body["subcategory"], today=today()))
+
+    @app.delete("/api/transactions/{transaction_id}/category", response_model=m.RulingChangeOut)
+    async def clear_transaction_category(transaction_id: str, request: Request):
+        if (refused := _check_write(request, write_token)) is not None:
+            return refused
+        with store.connect(url) as conn:
+            return _category_edit(lambda: category_edit.clear_category(conn, transaction_id, today=today()))
+
+    @app.get("/api/transactions/{transaction_id}/history", response_model=list[m.RulingChangeOut])
+    def transaction_history(transaction_id: str):
+        with store.connect(url) as conn:
+            if not store.transaction_exists(conn, transaction_id):
+                return _refusal("no such transaction", 404)
+            return store.load_ruling_changes(conn, transaction_id)
 
     _mount_ui(app)
     return app

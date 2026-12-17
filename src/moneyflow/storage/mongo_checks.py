@@ -233,6 +233,19 @@ def check_ledger(
     _refuse_repeated("month_summaries", ((s["budget_month"], s["currency"]) for s in summaries))
 
 
+RULING_CHANGES_REQUIRED = ("seq", "transaction_id", "new", "source", "created_at")  # `new` may be None: a clear
+RULING_CHANGES_SOURCE_CHECK = frozenset({"app"})
+
+
+def check_ruling_change(doc: _Document) -> None:
+    """Raise StoreRefused for a `ruling_changes` document missing a required key or with a source other than app."""
+    for field in RULING_CHANGES_REQUIRED:
+        if field not in doc or (field != "new" and doc[field] is None):
+            raise StoreRefused(f"ruling_changes_{field}_not_null")
+    if doc["source"] not in RULING_CHANGES_SOURCE_CHECK:
+        raise StoreRefused("ruling_changes_source_check")
+
+
 def check_inputs(docs: Mapping[str, list[_Document]]) -> None:
     """Raise StoreRefused at the first refusal over the final state of the nine input collections.
 

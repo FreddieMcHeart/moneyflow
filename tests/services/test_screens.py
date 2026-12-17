@@ -235,9 +235,10 @@ def test_cycle_coming_up_is_plan_left_largest_first(store_conn):
 def test_cycle_to_review_lists_unresolved_rows_of_every_currency_newest_first(store_conn):
     seed(store_conn)
     assert _cycle(store_conn).to_review == (
-        core.TxRow("f7", 0, date(2026, 2, 8), "Mystery USD", "Card USD", None, None, D("-3.00"), "USD", None, None),
+        core.TxRow("f7", 0, date(2026, 2, 8), "Mystery USD", "Card USD", None, None, D("-3.00"), "USD", None, None,
+                   True, False),
         core.TxRow("f4", 0, date(2026, 2, 5), "Mystery Feb", "Card Main", None, None, D("-75.00"), "UAH", D("-75.00"),
-                   None))
+                   None, True, False))
     assert _ids(_cycle(store_conn, "2026-01").to_review) == ["g1"]
 
 
@@ -342,7 +343,7 @@ def test_transactions_row_carries_account_name_and_mcc(store_conn):
     groups = _txs(store_conn).groups
     assert len(groups) == 4 and len(groups[0].rows) == 1
     assert groups[0].rows[0] == core.TxRow("f2", 0, date(2026, 2, 4), "Latte Shop", "Card Main", "Food", "Cafe", D("-50.25"), "UAH",
-                             D("-50.25"), "5812")
+                             D("-50.25"), "5812", True, False)
 
 
 def test_transactions_all_view_adds_the_dollar_rows_newest_first(store_conn):

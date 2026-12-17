@@ -1,6 +1,6 @@
 """Response models of the web API: the shapes of `core.screens`, with money sent as a string rounded to 0.01."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
@@ -29,6 +29,8 @@ class TxRow(BaseModel):
     currency: str
     amount_uah: Money | None
     mcc: str | None
+    editable: bool
+    ruled: bool
 
 
 class PlanCell(BaseModel):
@@ -204,6 +206,15 @@ class PlanLineOut(BaseModel):
     subcategory: str
     currency: str
     amount: Money
+
+
+class RulingChangeOut(BaseModel):
+    seq: int
+    transaction_id: str
+    old: dict | None
+    new: dict | None
+    source: str
+    created_at: datetime
 
 
 class ColourOut(BaseModel):

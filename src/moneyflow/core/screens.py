@@ -3,6 +3,7 @@
 Pure: stdlib and moneyflow.core only. Money leaves this module unrounded.
 """
 
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
@@ -34,6 +35,7 @@ class Data:
     categories: tuple[str, ...]
     category_colours: Mapping[str, str]
     subcategories: tuple[tuple[str, str, date], ...]
+    category_ruling_owner: Mapping[str, str]  # transaction id to created_by of its category ruling
     today: date
 
 @dataclass(frozen=True)
@@ -49,6 +51,8 @@ class TxRow:
     currency: str
     amount_uah: Decimal | None
     mcc: str | None
+    editable: bool
+    ruled: bool
 
 @dataclass(frozen=True)
 class Headline:
@@ -377,13 +381,34 @@ def _income(data: Data, month: str, view: View) -> tuple[Decimal, int]:
 # ---------------------------------------------------------------- rows
 
 
-def _tx_row(data: Data, e: LedgerEntry) -> TxRow:
+def category_flags(whole_row: bool, status: str, decided_by: str | None, owner: str | None) -> tuple[bool, bool]:
+    """(editable, ruled) of one ledger entry; `owner` is the created_by of its transaction's category ruling, if any.
+
+    Editable: the entry is the whole row, not excluded, no import ruling owns the category, and it is unresolved,
+    decided by a rule, or decided by an operator ruling. Ruled: decided by an operator ruling (the page can offer undo).
+    An excluded entry is neither, even when an operator category ruling is stored for it: the build ignores that ruling.
+    """
+    if status == "excluded":
+        return False, False
+    decided = decided_by or ""
+    ruled = decided.startswith("ruling:") and owner == "operator"
+    editable = whole_row and owner != "import" and (ruled or decided.startswith("rule:") or (status == "unresolved" and not decided))
+    return editable, ruled
+
+
+def _part_counts(data: Data) -> Counter[str]:
+    return Counter(e.transaction_id for e in data.ledger)
+
+
+def _tx_row(data: Data, e: LedgerEntry, parts: Counter[str]) -> TxRow:
     t = data.transactions[e.transaction_id]
+    editable, ruled = category_flags(
+        parts[e.transaction_id] == 1 and e.part == 0, e.status, e.decided_by, data.category_ruling_owner.get(e.transaction_id))
     return TxRow(
         transaction_id=e.transaction_id, part=e.part, date=e.date, description=t.description,
         account=data.account_names[e.account_id], category=e.category, subcategory=e.subcategory,
         amount=e.amount, currency=e.currency, amount_uah=e.amount_uah,
-        mcc=None if t.mcc is None else str(t.mcc),
+        mcc=None if t.mcc is None else str(t.mcc), editable=editable, ruled=ruled,
     )
 
 
@@ -393,7 +418,8 @@ def _row_order(e: LedgerEntry) -> tuple[int, str, int]:
 
 def _to_review(data: Data, month: str) -> tuple[TxRow, ...]:
     rows = [e for e in data.ledger if e.budget_month == month and e.status == "unresolved"]
-    return tuple(_tx_row(data, e) for e in sorted(rows, key=_row_order))
+    parts = _part_counts(data)
+    return tuple(_tx_row(data, e, parts) for e in sorted(rows, key=_row_order))
 
 
 def meta(data: Data) -> Meta:
@@ -517,10 +543,12 @@ def _wanted(data: Data, e: LedgerEntry, category: str | None, text: str | None) 
     return text.lower() in f"{t.description} {t.comment}".lower()
 
 
-def _group(data: Data, key: Key | tuple[None, str | None], rows: list[tuple[LedgerEntry, Decimal]]) -> TxGroup:
+def _group(
+    data: Data, key: Key | tuple[None, str | None], rows: list[tuple[LedgerEntry, Decimal]], parts: Counter[str]
+) -> TxGroup:
     ordered = sorted(rows, key=lambda r: _row_order(r[0]))
     return TxGroup(category=key[0], subcategory=key[1], count=len(rows), total=-sum((v for e, v in rows if _counts_as_spent(e)), ZERO),
-                   rows=tuple(_tx_row(data, e) for e, _ in ordered))
+                   rows=tuple(_tx_row(data, e, parts) for e, _ in ordered))
 
 
 def transactions_screen(
@@ -532,8 +560,9 @@ def transactions_screen(
     for e, v in _priced(kept, view):
         grouped.setdefault((e.category, e.subcategory), []).append((e, v))
     keys = sorted(grouped, key=lambda k: (_name_key(k[0]), _name_key(k[1])))
+    parts = _part_counts(data)
     return TransactionsScreen(month=month, to_review=_to_review(data, month),
-                              groups=tuple(_group(data, k, grouped[k]) for k in keys))
+                              groups=tuple(_group(data, k, grouped[k], parts) for k in keys))
 
 
 # ---------------------------------------------------------------- Plan ahead

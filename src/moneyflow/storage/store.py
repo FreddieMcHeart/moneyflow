@@ -4,13 +4,17 @@ from collections.abc import Iterable
 from datetime import date, datetime
 from decimal import Decimal
 
-from moneyflow.core.model import Inputs, Ledger, PlanLine
+from moneyflow.core.model import Inputs, Ledger, PlanLine, RulingChange
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import mongo
-from moneyflow.storage.mongo import Counts, ImportCollision
+from moneyflow.storage.mongo import (
+    Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
+)
 
-__all__ = ["Connection", "Counts", "ImportCollision"]
+__all__ = [
+    "Connection", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
+]
 
 Connection = mongo.MongoStore
 
@@ -124,6 +128,35 @@ def adopt_imported_overrides(conn) -> int:
 def month_summary_docs(conn) -> list[dict]:
     """Every month_summaries document without _id, money values as str(Decimal)."""
     return mongo.month_summary_docs(conn)
+
+
+def set_category_ruling(conn, transaction_id: str, category: str, subcategory: str | None) -> RulingChange:
+    return mongo.set_category_ruling(conn, transaction_id, category, subcategory)
+
+
+def clear_category_ruling(conn, transaction_id: str) -> RulingChange:
+    return mongo.clear_category_ruling(conn, transaction_id)
+
+
+def load_ruling_changes(conn, transaction_id: str) -> tuple[RulingChange, ...]:
+    return mongo.load_ruling_changes(conn, transaction_id)
+
+
+def load_category_ruling_owner(conn) -> dict[str, str]:
+    """Transaction id to the created_by of its category ruling."""
+    return mongo.load_category_ruling_owner(conn)
+
+
+def refuse_category_edit(conn, transaction_id: str) -> None:
+    mongo.refuse_category_edit(conn, transaction_id)
+
+
+def refuse_unknown_names(conn, category: str, subcategory: str | None) -> None:
+    mongo.refuse_unknown_names(conn, category, subcategory)
+
+
+def transaction_exists(conn, transaction_id: str) -> bool:
+    return mongo.transaction_exists(conn, transaction_id)
 
 
 def load_name_changes(conn) -> tuple[NameChange, ...]:

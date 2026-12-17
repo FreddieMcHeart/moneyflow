@@ -92,7 +92,7 @@ def make_data(ledger=(), plan=(), fx=(), summaries=(), categories=(), transactio
     txs.update(transactions or {})
     return Data(ledger=tuple(ledger), plan_lines=tuple(plan), fx_rates=tuple(fx), transactions=txs,
                 account_names={"acc1": "Main card", "acc2": "Savings"}, summaries=tuple(summaries),
-                categories=tuple(categories), category_colours={}, subcategories=tuple(subcategories), today=today)
+                categories=tuple(categories), category_colours={}, subcategories=tuple(subcategories), category_ruling_owner={}, today=today)
 
 
 def ids(pairs) -> list[str]:
@@ -707,7 +707,7 @@ def test_cycle_to_review_lists_unresolved_rows_of_every_currency_newest_first():
     assert [r.transaction_id for r in rows] == ["u2", "u1", "i2"]
     assert rows[0] == TxRow(
         transaction_id="u2", part=0, date=date(2026, 1, 11), description="desc u2", account="Main card",
-        category=None, subcategory=None, amount=D("-5.00"), currency="USD", amount_uah=D("-205.00"), mcc=None)
+        category=None, subcategory=None, amount=D("-5.00"), currency="USD", amount_uah=D("-205.00"), mcc=None, editable=True, ruled=False)
 
 
 # ---------------------------------------------------------------- plan rate = the cycle start of that month's summary
@@ -901,7 +901,7 @@ def test_transactions_row_carries_the_transaction_text_and_the_account_name():
     group = found[("Food", "Groceries")]
     assert group.rows[:1] == (TxRow(
         transaction_id="c3", part=0, date=date(2026, 1, 9), description="Coffee", account="Savings", category="Food",
-        subcategory="Groceries", amount=D("-40.00"), currency="UAH", amount_uah=D("-40.00"), mcc="5411"),)
+        subcategory="Groceries", amount=D("-40.00"), currency="UAH", amount_uah=D("-40.00"), mcc="5411", editable=False, ruled=False),)
 
 
 def test_transactions_usd_view_and_all_view():
