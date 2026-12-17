@@ -115,7 +115,10 @@ def _spans(css):
     """(set, start, end) of each block body."""
     out = []
     for name, head in BLOCKS.items():
-        start = css.index(head) + len(head)
+        at = css.find(head)
+        if at < 0:
+            raise ValueError(f"no {head!r} block for set {name!r}")
+        start = at + len(head)
         out.append((name, start, css.index("}", start)))
     return out
 
@@ -207,9 +210,13 @@ def main(argv=None):
     except (OSError, ValueError, AttributeError) as e:  # JSONDecodeError is a ValueError
         print(f"{export}: {e}", file=sys.stderr)
         return 2
-    css = args.css.read_text()
+    try:
+        css = args.css.read_text()
+        css_blocks = _blocks(css)
+    except (OSError, ValueError) as e:
+        print(f"{args.css}: {e}", file=sys.stderr)
+        return 2
     errors = coverage_errors(css, sets, HAND_VARS)
-    css_blocks = _blocks(css)
     for s in BLOCKS:
         board = sum(_is_board_only(n, css_blocks[s]) for n in sets[s])
         n_err = sum(e.startswith(f"{s}: ") for e in errors)

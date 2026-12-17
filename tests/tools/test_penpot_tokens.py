@@ -317,3 +317,16 @@ def test_report_counts_only_cat_tokens_without_a_var(tmp_path, capsys, hand):
     assert _run([str(exp), "--css", str(css), "--check"]) == 0
     out = capsys.readouterr().out
     assert _report(out, "light", 1, 0) and _report(out, "dark", 0, 0)
+
+
+def test_missing_css_file_exits_2_naming_the_path(tmp_path, capsys):
+    _, exp = _files(tmp_path)
+    gone = tmp_path / "nope.css"
+    assert _run([str(exp), "--css", str(gone)]) == 2
+    assert str(gone) in capsys.readouterr().err
+
+
+def test_css_without_root_block_exits_2_naming_the_block(tmp_path, capsys):
+    css, exp = _files(tmp_path, css_text="body { color: red; }")
+    assert _run([str(exp), "--css", str(css)]) == 2
+    assert ":root {" in capsys.readouterr().err
