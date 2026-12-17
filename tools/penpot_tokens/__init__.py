@@ -1,6 +1,6 @@
 """Penpot design tokens -> web/src/styles/tokens.css.
 
-The token sets of the main Penpot file are read by `read_penpot.js` (a Claude session
+The token sets of the main Penpot file are read by `read_penpot.js` (a session
 runs it through the Penpot MCP `execute_code` tool) and saved as
 `web/src/styles/penpot-tokens.json`, which is committed. From the repo root:
 

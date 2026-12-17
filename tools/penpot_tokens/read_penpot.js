@@ -1,4 +1,4 @@
-// Run by a Claude session with mcp__penpot__execute_code, on its own tab with the file open.
+// Run by a session with mcp__penpot__execute_code, on its own tab with the file open.
 // Reads the token sets "light" and "dark" (Token.value as typed, never resolvedValue); writes nothing.
 // The session saves the returned string as web/src/styles/penpot-tokens.json.
 const sets = penpot.library.local.tokens.sets;
