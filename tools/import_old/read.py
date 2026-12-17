@@ -75,17 +75,6 @@ def read_rules(path: Path) -> tuple[Rule, ...]:
     )
 
 
-def read_overrides(path: Path) -> tuple[Ruling, ...]:
-    return tuple(
-        Ruling(
-            id=f"override:{tx_id}", transaction_id=str(tx_id), kind="category",
-            payload={"category": o["category"], "subcategory": o.get("subcategory"), "note": o.get("note")},
-            created_by="import",
-        )
-        for tx_id, o in _load(path)["overrides"].items()
-    )
-
-
 def _utc(value: str) -> datetime:
     parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:

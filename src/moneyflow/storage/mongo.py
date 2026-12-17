@@ -829,6 +829,27 @@ def load_subcategories(store: MongoStore) -> tuple[tuple[str, str, datetime], ..
     return tuple(sorted(((d["category"], d["name"], d["created_at"]) for d in docs), key=lambda t: t[:2]))
 
 
+_IMPORTED_OVERRIDES = {"created_by": "import", "_id": {"$regex": "^override:"}}
+
+
+def imported_override_count(store: MongoStore) -> int:
+    return store.db.rulings.count_documents(_IMPORTED_OVERRIDES)
+
+
+def adopt_imported_overrides(store: MongoStore) -> int:
+    with store.client.start_session() as session, session.start_transaction():
+        result = store.db.rulings.update_many(_IMPORTED_OVERRIDES, {"$set": {"created_by": "operator"}}, session=session)
+        return result.modified_count
+
+
+def month_summary_docs(store: MongoStore) -> list[dict]:
+    docs = []
+    for d in store.db.month_summaries.find({}):
+        d.pop("_id", None)
+        docs.append({k: (str(v.to_decimal()) if isinstance(v, Decimal128) else v) for k, v in d.items()})
+    return docs
+
+
 def load_name_changes(store: MongoStore) -> tuple[NameChange, ...]:
     return tuple(
         NameChange(d["_id"], d["category"], d["subcategory"], d["new_category"], d["new_subcategory"])

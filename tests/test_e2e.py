@@ -26,7 +26,6 @@ def _repo(tmp_path):
              "category": "food", "subcategory": "Coffee"},
             {"name": "shop", "priority": 20, "match": {"description_contains": "shop"}, "category": "food"},
         ],
-        overrides={"u3": {"category": "misc", "note": "gift"}},
         files={
             "uah_2026-01-01_2026-01-31.csv": _csv(
                 _row("u1", "120.50", "UAH", "expense", "cafe one", 3),
@@ -47,7 +46,7 @@ def _repo(tmp_path):
 def test_import_rebuild_query_mcp(store_conn, store_url, tmp_path):
     counts = run(_repo(tmp_path), store_conn)
     assert {t: c.inserted for t, c in counts.items()} == {
-        "owners": 1, "accounts": 3, "transactions": 5, "rules": 14, "rulings": 1, "categories": 2, "people": 0,
+        "owners": 1, "accounts": 3, "transactions": 5, "rules": 14, "rulings": 0, "categories": 2, "people": 0,
         "fx_rates": 1}
 
     ledger = rebuild(store_conn, today=TODAY)
@@ -55,17 +54,16 @@ def test_import_rebuild_query_mcp(store_conn, store_url, tmp_path):
         ("d1", "kept", "food", "Coffee", Decimal("-3.25"), "USD"),
         ("u1", "kept", "food", "Coffee", Decimal("-120.50"), "UAH"),
         ("u2", "kept", "food", None, Decimal("-40.00"), "UAH"),
-        ("u3", "kept", "misc", None, Decimal("-75.00"), "UAH"),
+        ("u3", "kept", "food", None, Decimal("-75.00"), "UAH"),
         ("u4", "unresolved", None, None, Decimal("1000.00"), "UAH"),
     ]
 
-    assert queries.spending(store_conn, "food", D1, D2) == {"UAH": Decimal("-160.50"), "USD": Decimal("-3.25")}
+    assert queries.spending(store_conn, "food", D1, D2) == {"UAH": Decimal("-235.50"), "USD": Decimal("-3.25")}
     assert queries.category_totals(store_conn, D1, D2) == [
-        ("food", None, "UAH", Decimal("-40.00")),
+        ("food", None, "UAH", Decimal("-115.00")),
         ("food", "Coffee", "UAH", Decimal("-120.50")),
         ("food", "Coffee", "USD", Decimal("-3.25")),
-        ("misc", None, "UAH", Decimal("-75.00")),
     ]
 
     out = _payload(_call(store_url, "spending", {"category": "food", "date_from": "2026-01-01", "date_to": "2026-01-31"}))
-    assert out == {"UAH": "-160.50", "USD": "-3.25"}
+    assert out == {"UAH": "-235.50", "USD": "-3.25"}

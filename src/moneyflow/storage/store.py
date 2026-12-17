@@ -111,5 +111,20 @@ def load_subcategories(conn) -> tuple[tuple[str, str, datetime], ...]:
     return mongo.load_subcategories(conn)
 
 
+def imported_override_count(conn) -> int:
+    """Rulings with created_by "import" whose id starts "override:"."""
+    return mongo.imported_override_count(conn)
+
+
+def adopt_imported_overrides(conn) -> int:
+    """Flip exactly those rulings to created_by "operator" in one transaction; the modified count."""
+    return mongo.adopt_imported_overrides(conn)
+
+
+def month_summary_docs(conn) -> list[dict]:
+    """Every month_summaries document without _id, money values as str(Decimal)."""
+    return mongo.month_summary_docs(conn)
+
+
 def load_name_changes(conn) -> tuple[NameChange, ...]:
     return mongo.load_name_changes(conn)
