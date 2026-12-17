@@ -1,16 +1,28 @@
 """Penpot design tokens -> web/src/styles/tokens.css.
 
-Run from the repo root with the JSON from Penpot's Tokens panel (Export, one file):
+The token sets of the main Penpot file are read by `read_penpot.js` (a session
+runs it through the Penpot MCP `execute_code` tool) and saved as
+`web/src/styles/penpot-tokens.json`, which is committed. From the repo root:
 
-    uv run python -m tools.penpot_tokens <export.json>          # write tokens.css
-    uv run python -m tools.penpot_tokens <export.json> --check  # exit 1 if it would change
+    uv run python -m tools.penpot_tokens             # read the default export, write tokens.css
+    uv run python -m tools.penpot_tokens <export.json> [--css PATH]
+    uv run python -m tools.penpot_tokens --check     # change nothing; exit 1 if it would change
 
 Set "light" fills `:root`, set "dark" fills `:root[data-theme="dark"]`. A token
-`<group>.<name>` sets `--<name>` only where that var already exists in that block:
-nothing is added or removed, so a token with no var is skipped. A var holding
-`var(--x)` keeps it while `--x` still resolves to the token's value. A value that
-means the same as the CSS text (`#0000000a` vs `rgba(0, 0, 0, 0.04)`, `14` vs
-`14px`) leaves the text as it is.
+`<group>.<name>` sets `--<name>` (group `font-size` sets `--fs-<name>`) only where that
+var already exists in that block; nothing is added or removed. A var holding `var(--x)`
+keeps it while `--x` still resolves to the token's value. A value that means the same as
+the CSS text (`#0000000a` vs `rgba(0, 0, 0, 0.04)`, `14` vs `14px`) leaves the text as it is.
+
+Nothing is skipped silently. `coverage_errors` reports: a token with no var; a var with no
+token that is not listed in HAND_VARS; a dark token with no dark var whose value differs from
+the light var's text resolved in dark scope (what the browser shows in dark). Tokens starting with a BOARD_ONLY prefix (`color.cat-`) are the category
+colours of the Penpot boards; in the app a category's colour comes from category data, so
+they are not compared, but only when tokens.css has no var for them in that block (a
+`color.cat-none` with a `--cat-none` var is a normal token).
+
+Exit codes: 0 done (or --check and nothing would change); 1 --check and the file would
+change; 2 a coverage error (nothing written) or bad input (missing set, unreadable JSON).
 """
 
 import argparse
@@ -20,6 +32,14 @@ import sys
 from pathlib import Path
 
 CSS = Path(__file__).resolve().parents[2] / "web/src/styles/tokens.css"
+DEFAULT_EXPORT = Path(__file__).resolve().parents[2] / "web/src/styles/penpot-tokens.json"
+BOARD_ONLY = ("color.cat-",)
+# Vars with no token on purpose; any other var without a token is an error.
+HAND_VARS = {
+    "light": {"f-ui", "f-num", "s1", "s2", "s3", "s4", "s5", "s6", "s8", "page-glow", "row-hover"},
+    "dark": {"f-num", "page-glow", "row-hover"},
+}
+PREFIX = {"font-size": "fs-"}
 BLOCKS = {"light": ":root {", "dark": ':root[data-theme="dark"] {'}
 DECL = re.compile(r"(--([\w-]+):\s*)([^;]+?)(\s*;)")
 VAR = re.compile(r"var\(--([\w-]+)\)")
@@ -44,7 +64,8 @@ def load_sets(data):
     sets = data.get("sets", data)
     missing = [s for s in BLOCKS if s not in sets]
     if missing:
-        sys.exit(f"export has no token set {missing}; found {sorted(k for k in sets if not k.startswith('$'))}")
+        found = sorted(k for k in sets if not k.startswith("$"))
+        raise ValueError(f"export has no token set {missing}; found {found}")
     return {s: _flatten(sets[s]) for s in BLOCKS}
 
 
@@ -77,6 +98,12 @@ def _same(a, b):
     return bool(NUM.fullmatch(na) and NUM.fullmatch(nb)) and float(na) == float(nb)
 
 
+def _var(name):
+    """CSS var name for token "<group>.<name>"."""
+    group = name.split(".", 1)[0] if "." in name else ""
+    return PREFIX.get(group, "") + name.split(".", 1)[-1]
+
+
 def _css_value(token):
     ref = REF.fullmatch(token.strip())
     if ref:
@@ -88,7 +115,10 @@ def _spans(css):
     """(set, start, end) of each block body."""
     out = []
     for name, head in BLOCKS.items():
-        start = css.index(head) + len(head)
+        at = css.find(head)
+        if at < 0:
+            raise ValueError(f"no {head!r} block for set {name!r}")
+        start = at + len(head)
         out.append((name, start, css.index("}", start)))
     return out
 
@@ -105,7 +135,7 @@ def _resolve(text, blocks, name, seen=()):
 
 def apply(css, sets):
     """tokens.css text with the token values written in."""
-    tokens = {s: {k.split(".", 1)[-1]: v for k, v in sets[s].items()} for s in BLOCKS}
+    tokens = {s: {_var(k): v for k, v in sets[s].items()} for s in BLOCKS}
     spans = _spans(css)
     blocks = {s: {m.group(2): m.group(3) for m in DECL.finditer(css, a, b)} for s, a, b in spans}
     pending = []
@@ -131,23 +161,75 @@ def apply(css, sets):
     return "".join(out)
 
 
+def _blocks(css):
+    return {s: {m.group(2): m.group(3) for m in DECL.finditer(css, a, b)} for s, a, b in _spans(css)}
+
+
+def _is_board_only(name, block):
+    """A BOARD_ONLY-prefixed token with no var in this CSS block."""
+    return name.startswith(tuple(BOARD_ONLY)) and _var(name) not in block
+
+
+def coverage_errors(css, sets, hand_vars):
+    """Sorted error lines, each starting with its set name; [] when every token and var is accounted for."""
+    blocks = _blocks(css)
+    out_blocks = _blocks(apply(css, sets))
+    errors = []
+    for s in BLOCKS:
+        seen = set()
+        for name, value in sets[s].items():
+            if _is_board_only(name, blocks[s]):
+                continue
+            var = _var(name)
+            seen.add(var)
+            if var in blocks[s]:
+                continue
+            if s == "dark" and var in blocks["light"]:
+                # the dark block inherits the :root text, but the browser resolves its var() in dark scope
+                light = _resolve(out_blocks["light"][var], out_blocks, "dark")
+                want = _resolve(_css_value(value), out_blocks, "dark")
+                if _same(light, want):
+                    continue
+                errors.append(f"{s}: token {name} = {value} has no dark var and differs from --{var} as dark resolves it = {light}")
+                continue
+            errors.append(f"{s}: token {name} has no var --{var}")
+        for var in blocks[s]:
+            if var not in seen and var not in hand_vars.get(s, ()):
+                errors.append(f"{s}: var --{var} has no token and is not in HAND_VARS")
+    return sorted(errors)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m tools.penpot_tokens", description="Penpot design tokens -> tokens.css")
-    p.add_argument("export", type=Path, help="JSON exported from Penpot's Tokens panel")
+    p.add_argument("export", type=Path, nargs="?", help=f"token export JSON (default {DEFAULT_EXPORT})")
     p.add_argument("--css", type=Path, default=CSS, help="tokens.css to update")
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 if the file would change")
     args = p.parse_args(argv)
-    sets = load_sets(json.loads(args.export.read_text()))
-    css = args.css.read_text()
-    new = apply(css, sets)
-    old_lines, new_lines = css.splitlines(), new.splitlines()
-    changed = [f"  {o.strip()}  ->  {n.strip()}" for o, n in zip(old_lines, new_lines) if o != n]
-    blocks = {s: {m.group(2) for m in DECL.finditer(css, a, b)} for s, a, b in _spans(css)}
+    export = args.export or DEFAULT_EXPORT
+    try:
+        sets = load_sets(json.loads(export.read_text()))
+    except (OSError, ValueError, AttributeError) as e:  # JSONDecodeError is a ValueError
+        print(f"{export}: {e}", file=sys.stderr)
+        return 2
+    try:
+        css = args.css.read_text()
+        css_blocks = _blocks(css)
+    except (OSError, ValueError) as e:
+        print(f"{args.css}: {e}", file=sys.stderr)
+        return 2
+    errors = coverage_errors(css, sets, HAND_VARS)
     for s in BLOCKS:
-        skipped = sorted(k for k in sets[s] if k.split(".", 1)[-1] not in blocks[s])
-        print(f"{s}: {len(sets[s])} tokens, {len(skipped)} with no var here (skipped): {', '.join(skipped) or '-'}")
+        board = sum(_is_board_only(n, css_blocks[s]) for n in sets[s])
+        n_err = sum(e.startswith(f"{s}: ") for e in errors)
+        print(f"{s}: {len(sets[s])} tokens, {board} board-only, {n_err} errors")
+    if errors:
+        print("\n".join(errors))
+        return 2
+    new = apply(css, sets)
+    changed = [f"  {o.strip()}  ->  {n.strip()}" for o, n in zip(css.splitlines(), new.splitlines()) if o != n]
     print(f"{len(changed)} line(s) {'would change' if args.check else 'changed'}")
-    print("\n".join(changed)) if changed else None
+    if changed:
+        print("\n".join(changed))
     if args.check:
         return 1 if changed else 0
     if changed:
