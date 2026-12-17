@@ -1,3 +1,9 @@
+## [0.11.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.10.0...v0.11.0) (2026-12-17)
+
+### Features
+
+* **MF-33/T1:** Read Penpot tokens and check tokens.css against them ([#114](https://github.com/FreddieMcHeart/moneyflow/issues/114)) ([e00f001](https://github.com/FreddieMcHeart/moneyflow/commit/e00f001a64a05decf4940bb5a59f936644d31c6f))
+
 ## [0.10.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.9.0...v0.10.0) (2026-12-16)
 
 ### Features
