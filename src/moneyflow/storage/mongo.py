@@ -14,16 +14,20 @@ from pymongo.database import Database
 from pymongo.uri_parser import parse_uri
 
 from moneyflow.core.model import (
-    Account, FxRate, Inputs, Ledger, LedgerEntry, Owner, Person, PlanLine, Rule, Ruling, Transaction,
+    Account, FxRate, Inputs, Ledger, LedgerEntry, Owner, Person, PlanLine, Rule, Ruling, RulingChange,
+    Transaction,
 )
 from moneyflow.core.kinds import debt
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.reports import MonthSummary
-from moneyflow.storage.mongo_checks import INPUT_COLLECTIONS, StoreRefused, check_inputs, check_ledger
+from moneyflow.core.screens import category_flags
+from moneyflow.storage.mongo_checks import (
+    INPUT_COLLECTIONS, StoreRefused, check_inputs, check_ledger, check_ruling_change,
+)
 
 COLLECTIONS = (
     "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories", "people",
-    "transactions", "accounts", "owners", "subcategories", "name_changes",
+    "transactions", "accounts", "owners", "subcategories", "name_changes", "ruling_changes",
 )
 _INDEXES = (
     ("plan_lines", ("budget_month", "category", "subcategory", "currency"), "plan_lines_key", True),
@@ -68,6 +72,7 @@ def migrate(url: str) -> None:
             store.db[collection].create_index([(f, ASCENDING) for f in fields], name=name, unique=unique)
         # Sparse: a mark written without `seq` does not count; `_id` is the seq the loaders read.
         store.db.name_changes.create_index([("seq", ASCENDING)], name="name_changes_seq", unique=True, sparse=True)
+        store.db.ruling_changes.create_index([("seq", ASCENDING)], name="ruling_changes_seq", unique=True, sparse=True)
         # The backstop beside the app check `owners_one_budget`: at most one owner with budget true.
         store.db.owners.create_index(
             [("budget", ASCENDING)], name="owners_one_budget", unique=True, partialFilterExpression={"budget": True}
@@ -90,6 +95,22 @@ class ImportCollision(Exception):
     def __init__(self, ruling_id: str) -> None:
         super().__init__(f"import ruling {ruling_id!r} collides with an operator ruling of the same id")
         self.ruling_id = ruling_id
+
+
+class NoSuchTransaction(Exception):
+    pass
+
+
+class NotCategorizable(Exception):
+    pass
+
+
+class ImportedRuling(NotCategorizable):
+    pass
+
+
+class NoRuling(Exception):
+    pass
 
 
 _TABLE_ORDER = ("owners", "accounts", "transactions", "rules", "rulings", "categories", "people", "fx_rates", "plan_lines")
@@ -848,6 +869,126 @@ def month_summary_docs(store: MongoStore) -> list[dict]:
         d.pop("_id", None)
         docs.append({k: (str(v.to_decimal()) if isinstance(v, Decimal128) else v) for k, v in d.items()})
     return docs
+
+
+def _refuse_unknown_transaction(db: Database, session: ClientSession, transaction_id: str) -> None:
+    if not _count(db, session, "transactions", {"_id": transaction_id}):
+        raise NoSuchTransaction(transaction_id)
+
+
+def _category_rulings(db: Database, session: ClientSession, transaction_id: str) -> list[dict]:
+    return list(db.rulings.find({"transaction_id": transaction_id, "kind": "category"}, session=session))
+
+
+def _refuse_uncategorizable(db: Database, session: ClientSession, transaction_id: str) -> None:
+    """ImportedRuling when an import ruling owns the category; NotCategorizable when the row cannot take one."""
+    owners = {r["created_by"] for r in _category_rulings(db, session, transaction_id)}
+    if "import" in owners:
+        raise ImportedRuling(transaction_id)
+    entries = list(db.ledger_entries.find({"transaction_id": transaction_id}, session=session))
+    whole_row = len(entries) == 1 and entries[0]["part"] == 0
+    status, decided_by = (entries[0]["status"], entries[0]["decided_by"]) if entries else ("", None)
+    owner = "operator" if owners else None
+    if not category_flags(whole_row, status, decided_by, owner)[0]:
+        raise NotCategorizable(transaction_id)
+
+
+def _refuse_unknown_names(db: Database, session: ClientSession, category: str, subcategory: str | None) -> None:
+    if not _count(db, session, "categories", {"_id": category}):
+        raise NoSuchName("category")
+    if subcategory is None:
+        return
+    if not _pair_exists(db, session, category, subcategory):
+        raise NoSuchName("subcategory")
+
+
+def refuse_category_edit(store: MongoStore, transaction_id: str) -> None:
+    """NoSuchTransaction, ImportedRuling or NotCategorizable when the transaction cannot take a category edit."""
+    with store.client.start_session() as session, session.start_transaction():
+        _refuse_unknown_transaction(store.db, session, transaction_id)
+        _refuse_uncategorizable(store.db, session, transaction_id)
+
+
+def refuse_unknown_names(store: MongoStore, category: str, subcategory: str | None) -> None:
+    with store.client.start_session() as session, session.start_transaction():
+        _refuse_unknown_names(store.db, session, category, subcategory)
+
+
+def _ledger_values(db: Database, session: ClientSession, transaction_id: str) -> dict:
+    entry = db.ledger_entries.find_one({"transaction_id": transaction_id}, sort=[("part", ASCENDING)], session=session)
+    if entry is None:
+        return {"category": None, "subcategory": None, "decided_by": None}
+    return {"category": entry["category"], "subcategory": entry["subcategory"] or None, "decided_by": entry["decided_by"]}
+
+
+def _append_ruling_change(
+    db: Database, session: ClientSession, transaction_id: str, old: dict, new: dict | None
+) -> RulingChange:
+    # ponytail: one writer assumed, as in _append_change; a concurrent edit that picks the same seq fails on the index.
+    top = db.ruling_changes.find_one({}, sort=[("_id", -1)], session=session)
+    seq = (top["_id"] if top else 0) + 1
+    now = _now()
+    created_at = now.replace(microsecond=now.microsecond // 1000 * 1000)  # Mongo keeps milliseconds
+    doc = {
+        "_id": seq, "seq": seq, "transaction_id": transaction_id, "old": old, "new": new, "source": "app",
+        "created_at": created_at,
+    }
+    check_ruling_change(doc)
+    db.ruling_changes.insert_one(doc, session=session)
+    return RulingChange(seq, transaction_id, old, new, "app", created_at)
+
+
+def set_category_ruling(store: MongoStore, transaction_id: str, category: str, subcategory: str | None) -> RulingChange:
+    """Replace the transaction's category rulings with an operator one and log the change, in one transaction."""
+    db = store.db
+    with store.client.start_session() as session, session.start_transaction():
+        _refuse_unknown_transaction(db, session, transaction_id)
+        _refuse_uncategorizable(db, session, transaction_id)
+        _refuse_unknown_names(db, session, category, subcategory)
+        old = _ledger_values(db, session, transaction_id)
+        db.rulings.delete_many({"transaction_id": transaction_id, "kind": "category"}, session=session)
+        db.rulings.insert_one(
+            _to_document("rulings", {
+                "id": f"category:{transaction_id}", "transaction_id": transaction_id, "kind": "category",
+                "payload": {"category": category, "subcategory": subcategory, "note": None},
+                "created_by": "operator", "created_at": _now(),
+            }),
+            session=session,
+        )
+        return _append_ruling_change(db, session, transaction_id, old, {"category": category, "subcategory": subcategory})
+
+
+def clear_category_ruling(store: MongoStore, transaction_id: str) -> RulingChange:
+    """Delete the transaction's operator category ruling and log it with new null; NoRuling when there is none."""
+    db = store.db
+    with store.client.start_session() as session, session.start_transaction():
+        _refuse_unknown_transaction(db, session, transaction_id)
+        _refuse_uncategorizable(db, session, transaction_id)
+        if not _category_rulings(db, session, transaction_id):
+            raise NoRuling(transaction_id)
+        old = _ledger_values(db, session, transaction_id)
+        db.rulings.delete_many({"transaction_id": transaction_id, "kind": "category"}, session=session)
+        return _append_ruling_change(db, session, transaction_id, old, None)
+
+
+def transaction_exists(store: MongoStore, transaction_id: str) -> bool:
+    return bool(store.db.transactions.count_documents({"_id": transaction_id}, limit=1))
+
+
+def load_ruling_changes(store: MongoStore, transaction_id: str) -> tuple[RulingChange, ...]:
+    return tuple(
+        RulingChange(d["_id"], d["transaction_id"], d["old"], d["new"], d["source"], d["created_at"])
+        for d in store.db.ruling_changes.find({"transaction_id": transaction_id}).sort("_id", ASCENDING)
+    )
+
+
+def load_category_ruling_owner(store: MongoStore) -> dict[str, str]:
+    """Transaction id to the created_by of its category ruling; "import" wins when a transaction has both."""
+    owners: dict[str, str] = {}
+    for d in store.db.rulings.find({"kind": "category"}, {"transaction_id": 1, "created_by": 1}):
+        if owners.get(d["transaction_id"]) != "import":
+            owners[d["transaction_id"]] = d["created_by"]
+    return owners
 
 
 def load_name_changes(store: MongoStore) -> tuple[NameChange, ...]:

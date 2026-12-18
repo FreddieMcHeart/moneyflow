@@ -23,6 +23,7 @@ def load(conn: store.Connection, *, today: date) -> screens.Data:
         categories=tuple(sorted(inputs.categories)),
         category_colours=store.load_category_colours(conn),
         subcategories=tuple((c, s, created.replace(tzinfo=UTC).astimezone().date()) for c, s, created in store.load_subcategories(conn)),
+        category_ruling_owner=store.load_category_ruling_owner(conn),
         today=today,
     )
 

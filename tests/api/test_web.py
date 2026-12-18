@@ -13,9 +13,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from moneyflow.api.web import create_app
+from moneyflow.core.model import BuildRefused
 from moneyflow.services import screens
 from moneyflow.storage import store
+from tests.core._builders import TODAY as BUILD_TODAY
 from tests.core._builders import fx_rate
+from tests.storage.test_category_rulings import seed_rebuildable
 from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _rates, seed
 
 MONTH_ROUTES = ("/api/cycle", "/api/transactions")
@@ -47,7 +50,7 @@ def _get(client, path, **params):
 def _row(tid, date, description, account, category, subcategory, amount, currency, uah, mcc=None):
     return {"transaction_id": tid, "part": 0, "date": date, "description": description, "account": account,
             "category": category, "subcategory": subcategory, "amount": amount, "currency": currency,
-            "amount_uah": uah, "mcc": mcc}
+            "amount_uah": uah, "mcc": mcc, "editable": True, "ruled": False}
 
 
 F7 = _row("f7", "2026-02-08", "Mystery USD", "Card USD", None, None, "-3.00", "USD", None)
@@ -335,7 +338,7 @@ def test_the_write_routes_are_the_category_edits(client):
     app = client.app
     api = [r for r in app.routes if getattr(r, "path", "").startswith("/api")]
     gets = [r for r in api if set(r.methods) & {"GET", "HEAD"}]
-    assert sorted(r.path for r in gets) == sorted(ALL_ROUTES)
+    assert sorted(r.path for r in gets) == sorted((*ALL_ROUTES, "/api/transactions/{transaction_id}/history"))
     assert all(set(r.methods) <= {"GET", "HEAD"} for r in gets)
     others = [r for r in api if r not in gets]
     assert sorted((r.path, sorted(r.methods)) for r in others) == sorted([
@@ -344,7 +347,9 @@ def test_the_write_routes_are_the_category_edits(client):
         ("/api/categories/{name}", ["PATCH"]), ("/api/categories/{name}", ["DELETE"]),
         ("/api/categories/{name}/subcategories", ["POST"]),
         ("/api/categories/{name}/subcategories/{sub}", ["PATCH"]),
-        ("/api/categories/{name}/subcategories/{sub}", ["DELETE"])])
+        ("/api/categories/{name}/subcategories/{sub}", ["DELETE"]),
+        ("/api/transactions/{transaction_id}/category", ["PUT"]),
+        ("/api/transactions/{transaction_id}/category", ["DELETE"])])
 
 
 @pytest.mark.parametrize("path", [r for r in ALL_ROUTES if r != "/api/categories"])
@@ -1004,3 +1009,134 @@ def test_a_category_write_is_401_without_the_right_bearer_token(editor, verb, pa
     assert _state(editor) == before
 
 
+
+
+# ---------------------------------------------------------------- transaction category edits (MF-31/T1)
+
+PUT_T2 = "/api/transactions/t2/category"
+HISTORY_T2 = "/api/transactions/t2/history"
+CHANGE_KEYS = {"seq", "transaction_id", "old", "new", "source", "created_at"}
+
+
+@pytest.fixture
+def tx_editor(mongo_db_url, mongo_conn, monkeypatch):
+    seed_rebuildable(mongo_conn)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    return TestClient(create_app(mongo_db_url, today=lambda: BUILD_TODAY))
+
+
+def _tx_state(conn):
+    return (store.load_ledger(conn), sorted((r["id"], r["created_by"], str(r["payload"])) for r in conn.db.rulings.find()),
+            list(conn.db.ruling_changes.find()))
+
+
+def test_put_category_200_returns_the_change(tx_editor, mongo_conn):
+    response = tx_editor.put(PUT_T2, json={"category": "misc", "subcategory": None}, headers=GOOD)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert set(body) == CHANGE_KEYS and isinstance(body["created_at"], str)
+    assert {k: v for k, v in body.items() if k != "created_at"} == {
+        "seq": 1, "transaction_id": "t2", "source": "app",
+        "old": {"category": "food", "subcategory": "cafe", "decided_by": "rule:r1"},
+        "new": {"category": "misc", "subcategory": None}}
+    [e] = [e for e in store.load_ledger(mongo_conn) if e.transaction_id == "t2"]
+    assert (e.category, e.decided_by) == ("misc", "ruling:category:t2")
+
+
+@pytest.mark.parametrize("token, headers, tx, body, status", [
+    ("", GOOD, "nope", "bad", 403),
+    (TOKEN, {}, "nope", "bad", 401),
+    (TOKEN, GOOD, "nope", "bad", 400),
+    (TOKEN, GOOD, "nope", {"category": "nope", "subcategory": None}, 404),
+    (TOKEN, GOOD, "t4", {"category": "nope", "subcategory": None}, 409),
+    (TOKEN, GOOD, "t1", {"category": "nope", "subcategory": None}, 400),
+    (TOKEN, GOOD, "t1", {"category": "misc", "subcategory": "cafe"}, 400),
+    (TOKEN, GOOD, "t3", {"category": "nope", "subcategory": None}, 409),
+    (TOKEN, GOOD, "t1", {"category": "food", "subcategory": None}, 409),
+], ids=["writes-off-403", "no-token-401", "bad-body-400", "unknown-tx-404", "imported-before-name-409",
+        "unknown-category-400", "foreign-subcategory-400", "not-categorizable-before-name-409", "build-refused-409"])
+def test_put_refusal_order(mongo_db_url, mongo_conn, monkeypatch, request, token, headers, tx, body, status):
+    seed_rebuildable(mongo_conn)
+    if request.node.callspec.id == "build-refused-409":
+        def refuse(inputs):
+            raise BuildRefused("mock refusal", None)
+
+        monkeypatch.setattr("moneyflow.core.build.build", refuse)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
+    client = TestClient(create_app(mongo_db_url, today=lambda: BUILD_TODAY))
+    before = _tx_state(mongo_conn)
+    if body == "bad":
+        response = client.put(f"/api/transactions/{tx}/category", json={"category": 5}, headers=headers)
+    else:
+        response = client.put(f"/api/transactions/{tx}/category", json=body, headers=headers)
+    assert response.status_code == status, response.text
+    assert _tx_state(mongo_conn) == before
+
+
+@pytest.mark.parametrize("token, headers, tx, status", [
+    ("", GOOD, "t5", 403),
+    (TOKEN, {}, "t5", 401),
+    (TOKEN, GOOD, "nope", 404),
+    (TOKEN, GOOD, "t3", 409),
+    (TOKEN, GOOD, "t5", 409),
+], ids=["writes-off-403", "no-token-401", "unknown-tx-404", "not-categorizable-409", "build-refused-409"])
+def test_delete_refusal_order(mongo_db_url, mongo_conn, monkeypatch, request, token, headers, tx, status):
+    seed_rebuildable(mongo_conn)
+    if request.node.callspec.id == "build-refused-409":
+        def refuse(inputs):
+            raise BuildRefused("mock refusal", None)
+
+        monkeypatch.setattr("moneyflow.core.build.build", refuse)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
+    client = TestClient(create_app(mongo_db_url, today=lambda: BUILD_TODAY))
+    before = _tx_state(mongo_conn)
+    response = client.delete(f"/api/transactions/{tx}/category", headers=headers)
+    assert response.status_code == status, response.text
+    assert _tx_state(mongo_conn) == before
+
+
+def test_put_refuses_an_imported_ruling(tx_editor, mongo_conn):
+    before = _tx_state(mongo_conn)
+    response = tx_editor.put("/api/transactions/t4/category", json={"category": "misc", "subcategory": None}, headers=GOOD)
+    assert response.status_code == 409
+    assert _tx_state(mongo_conn) == before
+
+
+def test_delete_refuses_an_imported_ruling(tx_editor, mongo_conn):
+    before = _tx_state(mongo_conn)
+    assert tx_editor.delete("/api/transactions/t4/category", headers=GOOD).status_code == 409
+    assert _tx_state(mongo_conn) == before
+
+
+def test_delete_without_ruling_is_404_and_logs_nothing(tx_editor, mongo_conn):
+    before = _tx_state(mongo_conn)
+    assert tx_editor.delete("/api/transactions/t1/category", headers=GOOD).status_code == 404
+    assert _tx_state(mongo_conn) == before
+
+
+def test_delete_returns_the_change_and_rebuilds(tx_editor, mongo_conn):
+    response = tx_editor.delete("/api/transactions/t5/category", headers=GOOD)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert set(body) == CHANGE_KEYS and body["new"] is None and body["seq"] == 1
+    assert body["old"] == {"category": "misc", "subcategory": None, "decided_by": "ruling:category:t5"}
+    [e] = [e for e in store.load_ledger(mongo_conn) if e.transaction_id == "t5"]
+    assert e.status == "unresolved"
+
+
+def test_history_is_empty_list_then_oldest_first(tx_editor):
+    assert _get(tx_editor, "/api/transactions/t2/history") == []
+    tx_editor.put(PUT_T2, json={"category": "misc", "subcategory": None}, headers=GOOD)
+    tx_editor.put(PUT_T2, json={"category": "food", "subcategory": "cafe"}, headers=GOOD)
+    items = _get(tx_editor, "/api/transactions/t2/history")
+    assert [i["seq"] for i in items] == [1, 2]
+    assert all(set(i) == CHANGE_KEYS for i in items)
+    assert items[1]["old"] == {"category": "misc", "subcategory": None, "decided_by": "ruling:category:t2"}
+    assert tx_editor.get("/api/transactions/nope/history").status_code == 404
+
+
+def test_history_needs_no_token(mongo_db_url, mongo_conn, monkeypatch):
+    seed_rebuildable(mongo_conn)
+    monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
+    client = TestClient(create_app(mongo_db_url, today=lambda: BUILD_TODAY))
+    assert client.get(HISTORY_T2).status_code == 200 and client.get(HISTORY_T2).json() == []

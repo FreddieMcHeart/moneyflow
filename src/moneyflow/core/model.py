@@ -129,6 +129,16 @@ class Inputs:
     today: date  # filled by services from the clock; core never reads one
 
 
+@dataclass(frozen=True)
+class RulingChange:
+    seq: int
+    transaction_id: str
+    old: dict | None
+    new: dict | None
+    source: str
+    created_at: datetime
+
+
 Ledger = tuple[LedgerEntry, ...]
 
 
