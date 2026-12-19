@@ -76,6 +76,8 @@ const row = (id: string, over: Partial<TxRow> = {}): TxRow => ({
   currency: 'UAH',
   amount_uah: null,
   mcc: null,
+  editable: true,
+  ruled: false,
   ...over,
 });
 

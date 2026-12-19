@@ -28,6 +28,8 @@ const row = (id: string, mcc: string | null): TxRow => ({
   currency: 'UAH',
   amount_uah: null,
   mcc,
+  editable: true,
+  ruled: false,
 });
 
 function stub(handler: (url: string) => Response) {

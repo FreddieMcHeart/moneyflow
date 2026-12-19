@@ -63,6 +63,30 @@ describe.each([
 
 const cents = (s: string) => Math.round(Number(s) * 100)
 
+// MF-31/T5 item 2
+describe.each([
+  ['transactions.json', txUah as unknown as TransactionsScreen],
+  ['transactions.USD.json', txUsd as unknown as TransactionsScreen],
+  ['transactions.ALL.json', txAll as unknown as TransactionsScreen],
+] as const)('%s editable and ruled flags', (_name, data) => {
+  const rows = [...data.to_review, ...data.groups.flatMap((g) => g.rows)]
+
+  it('carries boolean editable and ruled on every row', () => {
+    for (const r of rows) {
+      expect({ id: r.transaction_id, editable: typeof r.editable, ruled: typeof r.ruled }).toEqual({
+        id: r.transaction_id,
+        editable: 'boolean',
+        ruled: 'boolean',
+      })
+    }
+  })
+
+  it('has at least one non-editable row and one ruled row', () => {
+    expect(rows.some((r) => r.editable === false)).toBe(true)
+    expect(rows.some((r) => r.ruled === true)).toBe(true)
+  })
+})
+
 describe.each([
   ['transactions.json', txUah as unknown as TransactionsScreen, 'UAH'],
   ['transactions.USD.json', txUsd as unknown as TransactionsScreen, 'USD'],

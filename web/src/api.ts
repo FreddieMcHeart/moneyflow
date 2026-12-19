@@ -14,6 +14,8 @@ export interface TxRow {
   currency: string
   amount_uah: Money | null
   mcc: string | null
+  editable: boolean
+  ruled: boolean
 }
 
 export interface Meta {
@@ -384,6 +386,41 @@ export async function getTransactions(q: {
     category: q.category,
     text: q.text === '' ? undefined : q.text,
   })
+}
+
+export interface RulingSnapshot {
+  category: string
+  subcategory: string | null
+}
+
+export interface RulingChange {
+  seq: number
+  transaction_id: string
+  old: RulingSnapshot | null
+  new: RulingSnapshot | null
+  source: string
+  created_at: string
+}
+
+// STUBS (MF-31/T5 red step): the green step replaces these.
+export async function putTransactionCategory(
+  _id: string,
+  _body: { category: string; subcategory: string | null },
+  _token: string,
+): Promise<unknown> {
+  return undefined
+}
+
+export async function clearTransactionCategory(_id: string, _token: string): Promise<unknown> {
+  return undefined
+}
+
+export async function getTransactionHistory(_id: string): Promise<RulingChange[]> {
+  return []
+}
+
+export function resetMockTransactions(): void {
+  // stub
 }
 
 export interface PlanCell {
