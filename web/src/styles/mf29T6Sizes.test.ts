@@ -1274,12 +1274,12 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    [
     "[aria-labelledby=\"tx-review\"] .data-table th.num",
     "width",
-    "109px"
+    "12em"
    ],
    [
     "[aria-labelledby^=\"tx-group-\"] .data-table th.num",
     "width",
-    "111px"
+    "12em"
    ]
   ],
   "absent": []
