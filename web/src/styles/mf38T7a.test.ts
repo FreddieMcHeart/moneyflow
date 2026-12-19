@@ -163,6 +163,15 @@ describe('MF-38/T7a V15: editor at 390 stays inside its card', () => {
     expect(declIn(input, 'min-width')).toMatch(/^0(px)?$/);
   });
 
+  it('V15: at <640px the editor is pinned to the visible scroller: sticky left 0, width bounded by the scroller (cqi) on a container-type inline-size wrap', () => {
+    const ed = mob((s) => s === '.tx-editor');
+    expect(declIn(ed, 'position')).toBe('sticky');
+    expect(declIn(ed, 'left')).toMatch(/^0(px)?$/);
+    expect(declIn(ed, 'width')).toMatch(/100cqi/);
+    const wrap = mob((s) => TX(s) && s.endsWith('.data-table-wrap'));
+    expect(declIn(wrap, 'container-type')).toBe('inline-size');
+  });
+
   it('guard: V15 the chevron never shrinks away (.select-chevron flex: none)', () => {
     expect(declIn(any((s) => s === '.select-chevron'), 'flex')).toBe('none');
   });

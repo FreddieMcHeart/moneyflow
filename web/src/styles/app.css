@@ -773,6 +773,10 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .tx-history p { color: var(--ink-2); }
 .tx-history-line { display: grid; grid-template-columns: 120px minmax(0, 200px) 16px minmax(0, 1fr); column-gap: 10px; align-items: baseline; font-size: calc(var(--fs-small) * var(--fs-scale)); line-height: 14px; }
 @media (max-width: 639px) {
+  [aria-labelledby="tx-review"] .data-table-wrap, [aria-labelledby^="tx-group-"] .data-table-wrap { container-type: inline-size; }
+  .tx-editor { position: sticky; left: 0; width: calc(100cqi - 2 * var(--s3)); box-sizing: border-box; }
+  .tx-editor .tx-history { min-width: 0; }
+  .tx-editor .tx-history-line { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); overflow-wrap: anywhere; white-space: normal; }
   .tx-editor .field-box { flex: 1 1 100%; }
   .tx-editor .field-box select { flex: 1; }
   .tx-editor .plan-editor-token { flex-basis: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
