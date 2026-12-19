@@ -352,7 +352,7 @@ def read_debt_accounts(manual: Path, owner: str) -> tuple[Account, ...]:
         Account(
             id=str(name), name=str(name), currency="UAH", owner=owner, role="debt", include=False, cash_from=None,
             fx_income_floor_step=Decimal("1"), cash_opening=None, kind="debt",
-            opening_balance=Decimal(str(p["opening_balance"])),
+            opening_balance=Decimal(str(p["opening_balance"])), note=p.get("note"),
         )
         for name, p in (_load(manual).get("debt_people") or {}).items()
     )

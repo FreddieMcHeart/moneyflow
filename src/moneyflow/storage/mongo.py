@@ -168,7 +168,7 @@ _INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
     "accounts": (
         ("id", None), ("name", None), ("currency", None), ("owner", None), ("role", None), ("include", None),
         ("cash_from", "day"), ("fx_income_floor_step", "money"), ("cash_opening", "money"), ("kind", None),
-        ("opening_balance", "money"),
+        ("opening_balance", "money"), ("note", None),
     ),
     "transactions": (
         ("id", None), ("account_id", None), ("date", "day"), ("time", "instant"), ("amount", "money"),
@@ -356,7 +356,7 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
         accounts=tuple(
             Account(
                 r["id"], r["name"], r["currency"], r["owner"], r["role"], r["include"], r["cash_from"],
-                r["fx_income_floor_step"], r["cash_opening"], r["kind"], r["opening_balance"],
+                r["fx_income_floor_step"], r["cash_opening"], r["kind"], r["opening_balance"], r["note"],
             )
             for r in _sorted_by(rows["accounts"], "id")
         ),
@@ -460,7 +460,7 @@ _COMPARED = {
     "owners": ("id", "display", "counterparty_strings", "budget"),
     "accounts": (
         "id", "name", "currency", "owner", "role", "include", "cash_from", "fx_income_floor_step", "cash_opening",
-        "kind", "opening_balance",
+        "kind", "opening_balance", "note",
     ),
     "transactions": (
         "id", "account_id", "date", "time", "amount", "currency", "direction", "mcc", "description", "comment",
@@ -886,7 +886,7 @@ def stored_accounts(store: MongoStore) -> tuple[Account, ...]:
     return tuple(
         Account(
             r["id"], r["name"], r["currency"], r["owner"], r["role"], r["include"], r["cash_from"],
-            r["fx_income_floor_step"], r["cash_opening"], r["kind"], r["opening_balance"],
+            r["fx_income_floor_step"], r["cash_opening"], r["kind"], r["opening_balance"], r["note"],
         )
         for r in _sorted_by(rows, "id")
     )

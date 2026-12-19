@@ -34,7 +34,7 @@ def _plan(db, session) -> tuple[list[tuple[str, str]], list[dict]]:
         {
             "_id": p["_id"], "id": p["_id"], "name": p["display"], "currency": "UAH", "owner": budget[0], "role": "debt",
             "include": False, "cash_from": None, "fx_income_floor_step": Decimal128("1.00"), "cash_opening": None,
-            "kind": "debt", "opening_balance": p["opening_balance"],
+            "kind": "debt", "opening_balance": p["opening_balance"], "note": p.get("note"),
         }
         for p in people
     ]
