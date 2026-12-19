@@ -700,6 +700,8 @@ a { color: inherit; text-decoration: none; }
 [aria-labelledby="tx-review"] .data-table th.num { width: 109px; }
 [aria-labelledby^="tx-group-"] .data-table th.num { width: 111px; }
 [aria-labelledby="tx-review"] .data-table td { padding: 8.5px 11px; }
+/* ×1.15 type scale: the amount cell (edit button 22px + gap + text) was ~5px wider than the fixed 109/111px column; a 2px gap fits it */
+[aria-labelledby="tx-review"] .tx-edit-btn, [aria-labelledby^="tx-group-"] .tx-edit-btn { margin-right: 2px; }
 [aria-labelledby^="tx-group-"] .data-table td { padding: 8.5px 11px; }
 [aria-labelledby="tx-review"] .data-table th { font-size: calc(10px * var(--fs-scale)); font-weight: 500; letter-spacing: 0.1px; padding: 0 11px 3px; }
 [aria-labelledby^="tx-group-"] .data-table th { font-size: calc(10px * var(--fs-scale)); font-weight: 500; letter-spacing: 0.1px; padding: 0 11px 3px; }
