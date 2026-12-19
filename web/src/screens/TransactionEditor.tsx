@@ -40,10 +40,11 @@ function History({ id }: { id: string }) {
         </p>
       ) : null}
       {q.data?.map((c) => (
-        <p key={c.seq} className="plan-editor-note">
-          {stamp(c.created_at)}
-          {"  "}
-          {snap(c.old)} → {snap(c.new)}
+        <p key={c.seq} className="tx-history-line">
+          <span>{stamp(c.created_at)}</span>{" "}
+          <span>{snap(c.old)}</span>{" "}
+          <span aria-hidden="true">→</span>{" "}
+          <span>{snap(c.new)}</span>
         </p>
       ))}
     </div>
@@ -103,13 +104,14 @@ export function TransactionEditor({
 
   return (
     <div className="plan-editor tx-editor" onClick={(e) => e.stopPropagation()}>
+      <div className="field">
+      <span className="field-label" aria-hidden="true">Category</span>
       <span
         className="cat-dot"
         aria-hidden="true"
         style={category ? colourOf(category) : undefined}
       />
       <select
-        className="al-select"
         aria-label="Category"
         value={category}
         onChange={(e) => {
@@ -124,8 +126,10 @@ export function TransactionEditor({
           </option>
         ))}
       </select>
+      </div>
+      <div className="field">
+      <span className="field-label" aria-hidden="true">Subcategory</span>
       <select
-        className="al-select"
         aria-label="Subcategory"
         value={sub}
         onChange={(e) => setSub(e.target.value)}
@@ -137,6 +141,7 @@ export function TransactionEditor({
           </option>
         ))}
       </select>
+      </div>
       <button
         type="button"
         className="btn btn-primary"
@@ -155,9 +160,6 @@ export function TransactionEditor({
           Undo
         </button>
       ) : null}
-      <button type="button" className="btn" onClick={onClose}>
-        Cancel
-      </button>
       {!tokenState.token ? (
         <div className="plan-editor-token">
           <input

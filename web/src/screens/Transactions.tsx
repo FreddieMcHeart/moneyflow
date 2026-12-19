@@ -50,6 +50,12 @@ function toRows(rows: TxRow[], view: View, open?: (r: TxRow) => void) {
       <>
         {r.description}
         {r.ruled ? <span className="chip tx-edited">Edited</span> : null}
+      </>
+    ),
+    account: r.account,
+    mcc: r.mcc ? <span className="mcc-chip">{r.mcc}</span> : '—',
+    amount: (
+      <>
         {r.editable && open ? (
           <button
             type="button"
@@ -63,11 +69,9 @@ function toRows(rows: TxRow[], view: View, open?: (r: TxRow) => void) {
             <PencilIcon />
           </button>
         ) : null}
+        {money(view === 'ALL' ? (r.amount_uah ?? r.amount) : r.amount, view)}
       </>
     ),
-    account: r.account,
-    mcc: r.mcc ? <span className="mcc-chip">{r.mcc}</span> : '—',
-    amount: money(view === 'ALL' ? (r.amount_uah ?? r.amount) : r.amount, view),
   }));
 }
 
