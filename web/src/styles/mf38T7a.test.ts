@@ -201,3 +201,18 @@ describe('MF-38/T7a PLAN-STICKY: sticky first column on Plan', () => {
     expect(declIn(s, 'left')).toMatch(/^0(px)?$/);
   });
 });
+
+describe('MF-38/T7a review fixes', () => {
+  const mobRules = rules.filter((r) => r.media !== null && MOBILE.test(r.media));
+  it('R1: the mobile .tx-editor .tx-history-line rule does not declare grid-template-columns (it would beat the 2-column phone rule)', () => {
+    const r = mobRules.filter((x) => sels(x).some((s) => s === '.tx-editor .tx-history-line'));
+    expect(r.length).toBeGreaterThan(0);
+    expect(declIn(r, 'grid-template-columns')).toBeUndefined();
+  });
+
+  it('R2: the mobile sticky first-column td selectors on Transactions exclude the editor detail row', () => {
+    const tds = mobRules.flatMap((x) => sels(x)).filter((s) => TX(s) && /td:first-child$/.test(s));
+    expect(tds.length).toBeGreaterThan(0);
+    for (const s of tds) expect(s).toContain('tr:not(.row-detail)');
+  });
+});
