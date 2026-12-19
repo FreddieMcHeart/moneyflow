@@ -91,44 +91,44 @@ const TOKENS: [string, string, string][] = [
   ['--accent-ink', '#96541f', '#d98b4a'],
   ['--nav-active-bg', 'var(--fill-strong)', 'var(--fill-strong)'],
   ['--nav-active-ink', 'var(--on-fill-strong)', 'var(--on-fill-strong)'],
-  ['--nav-hover-bg', '#f0eef0', '#222026'],
-  ['--nav-ink', 'var(--ink-3)', 'var(--ink-3)'],
+  ['--nav-hover-bg', '#f0eef0', '#26221f'],
+  ['--nav-ink', 'var(--ink-3)', '#9d9289'], // dark matches the Penpot export (v3), no longer an alias of --ink-3
   ['--logo-mark', 'var(--fill-strong)', 'var(--fill-strong)'],
-  ['--page', '#fafafa', '#171519'],
+  ['--page', '#fafafa', '#191715'],
   ['--page-glow', 'none', 'radial-gradient(520px 360px at 94% 6%, rgba(56, 32, 14, 0.72), transparent 72%), radial-gradient(520px 360px at 14% 94%, rgba(22, 38, 54, 0.65), transparent 72%)'],
-  ['--bg-side', '#fdfcfd', '#141316'],
-  ['--line', '#eceaed', '#2b2830'],
-  ['--bg', '#ffffff', '#1e1c21'],
-  ['--row', '#ffffff', '#252329'],
-  ['--inner-bg', '#fafafa', '#252329'],
-  ['--row-border', '#eceaed', '#35323b'],
-  ['--ink', '#171519', '#f7f6f7'],
-  ['--ink-2', '#5d5b5e', '#b4b0b8'],
-  ['--ink-3', '#6a666e', '#9c98a1'],
-  ['--ink-quiet', 'var(--ink-3)', 'var(--ink-3)'],
-  ['--chip-bg', '#f0eef0', '#2c2931'],
-  ['--toggle-track', '#f0eef0', '#252329'],
-  ['--track-bg', '#e9e7ea', '#35323b'],
+  ['--bg-side', '#fdfcfd', '#161412'],
+  ['--line', '#eceaed', '#332e2a'],
+  ['--bg', '#ffffff', '#211e1b'],
+  ['--row', '#ffffff', '#282420'],
+  ['--inner-bg', '#fafafa', '#282420'],
+  ['--row-border', '#eceaed', '#36302b'],
+  ['--ink', '#171519', '#ebe4dc'],
+  ['--ink-2', '#5d5b5e', '#c4bab0'],
+  ['--ink-3', '#6a666e', '#aba095'],
+  ['--ink-quiet', 'var(--ink-3)', '#9d9289'], // dark matches the Penpot export (v3), no longer an alias of --ink-3
+  ['--chip-bg', '#f0eef0', '#3a332d'],
+  ['--toggle-track', '#f0eef0', '#282420'],
+  ['--track-bg', '#e9e7ea', '#36302b'],
   ['--ok', '#1f6b36', '#72d490'],
   ['--ok-bg', '#e3f4e6', 'rgba(74,181,108,.16)'],
-  ['--btn-bg', '#ffffff', '#252329'],
-  ['--border-control', '#e5e2e7', '#35323b'],
-  ['--salmon', '#f7c3aa', '#33241e'],
-  ['--butter', '#f7e082', '#332c18'],
-  ['--rose', '#f7bce4', '#302530'],
-  ['--sky', '#a4cdfb', '#212c39'],
-  ['--salmon-b', '#f7c3aa', '#33241e'],
-  ['--butter-b', '#f7e082', '#332c18'],
-  ['--rose-b', '#f7bce4', '#302530'],
-  ['--sky-b', '#a4cdfb', '#212c39'],
+  ['--btn-bg', '#ffffff', '#282420'],
+  ['--border-control', '#e5e2e7', '#3a342f'],
+  ['--salmon', '#f7c3aa', '#47291c'],
+  ['--butter', '#f7e082', '#46341a'],
+  ['--rose', '#f7bce4', '#45223a'],
+  ['--sky', '#a4cdfb', '#1b314b'],
+  ['--salmon-b', '#f7c3aa', '#5e3826'],
+  ['--butter-b', '#f7e082', '#5c4522'],
+  ['--rose-b', '#f7bce4', '#5c2f4d'],
+  ['--sky-b', '#a4cdfb', '#28466a'],
   ['--t-sky', 'var(--bg)', 'var(--bg)'],
   ['--t-salmon', 'var(--bg)', 'var(--bg)'],
-  ['--t-butter', '#fff5df', '#241f1c'],
+  ['--t-butter', '#fff5df', '#33241b'],
   ['--t-plan', '#fbf8f1', 'var(--bg)'],
   ['--t-sky-b', 'var(--line)', 'var(--line)'],
   ['--t-salmon-b', 'var(--line)', 'var(--line)'],
-  ['--t-butter-b', '#f3e2bc', '#3a3027'],
-  ['--review-border', '#f3e2bc', '#3a3027'],
+  ['--t-butter-b', '#f3e2bc', '#4d3526'],
+  ['--review-border', '#f3e2bc', '#4d3526'],
   ['--tabbar-bg', 'var(--bg-side)', 'var(--bg-side)'],
 ];
 
@@ -261,12 +261,12 @@ describe('MF-29/T3 shell CSS from the base rules', () => {
     expect(last(r, 'height')).toBe('26px');
     expect(last(r, 'border-radius')).toBe('7px');
     expect(last(r, 'background')).toBe('var(--logo-mark)');
-    expect(last(r, 'font-size')).toBe('10px');
+    expect(last(r, 'font-size')).toBe('calc(10px * var(--fs-scale))');
     expect(last(r, 'font-weight')).toBe('600');
   });
   it('.brand name is 13px / 600', () => {
     const r = exact('.brand');
-    expect(last(r, 'font-size')).toBe('13px');
+    expect(last(r, 'font-size')).toBe('calc(13px * var(--fs-scale))');
     expect(last(r, 'font-weight')).toBe('600');
   });
   it('.headline h1 is 32px / 500 / -0.03em, with no 640px override', () => {

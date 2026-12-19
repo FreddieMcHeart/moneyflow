@@ -101,10 +101,10 @@ const ratio = (a: string | undefined, b: string | undefined): number => {
 
 const CARDS = ['income', 'plan', 'spent', 'left'] as const;
 const CARD_TOKENS: Record<(typeof CARDS)[number], { light: [string, string, string]; dark: [string, string, string] }> = {
-  income: { light: ['#f7c3aa', '#2b1a12', '#8d4b2d'], dark: ['#e3b097', '#2f2019', '#864d2f'] },
-  plan: { light: ['#f7e082', '#2b230a', '#856717'], dark: ['#e3cc6f', '#2e2a19', '#6e5d05'] },
-  spent: { light: ['#f7bce4', '#2b1323', '#873b6e'], dark: ['#e3a9d0', '#2c1e27', '#834471'] },
-  left: { light: ['#a4cdfb', '#0f2238', '#2d5c91'], dark: ['#92bae7', '#18212c', '#306093'] },
+  income: { light: ['#f7c3aa', '#2b1a12', '#8d4b2d'], dark: ['#47291c', '#fbdccc', '#f5a684'] },
+  plan: { light: ['#f7e082', '#2b230a', '#856717'], dark: ['#46341a', '#f8e2a4', '#f0c35c'] },
+  spent: { light: ['#f7bce4', '#2b1323', '#873b6e'], dark: ['#45223a', '#f8d2ec', '#ec98cf'] },
+  left: { light: ['#a4cdfb', '#0f2238', '#2d5c91'], dark: ['#1b314b', '#d2e6fd', '#89bdf7'] },
 };
 
 describe('MF-29/T4 D1: stat card tokens (decision 1)', () => {
@@ -185,7 +185,7 @@ describe('MF-29/T4 D1: stat card CSS (decision 1)', () => {
 
   it('.scard-lab: 10px / 500 / uppercase / .06em / opacity .78', () => {
     const r = exact('.scard-lab');
-    expect(last(r, 'font-size')).toBe('10px');
+    expect(last(r, 'font-size')).toBe('calc(10px * var(--fs-scale))');
     expect(last(r, 'font-weight')).toBe('500');
     expect(last(r, 'text-transform')).toBe('uppercase');
     expect(canon(last(r, 'letter-spacing'))).toBe(canon('0.06em'));
@@ -202,7 +202,7 @@ describe('MF-29/T4 D1: stat card CSS (decision 1)', () => {
 
   it('.scard-cap: 11px, line-height 1.35, opacity .74', () => {
     const r = exact('.scard-cap');
-    expect(last(r, 'font-size')).toBe('11px');
+    expect(last(r, 'font-size')).toBe('calc(11px * var(--fs-scale))');
     expect(last(r, 'line-height')).toBe('1.35');
     expect(canon(last(r, 'opacity'))).toBe(canon('0.74'));
   });
@@ -269,7 +269,7 @@ describe('MF-29/T4 D6: donut legend (decision 4)', () => {
     expect(last(r, 'border-radius')).toBe('var(--r-row)');
     expect(last(r, 'background')).toBe('var(--inner-bg)');
     expect(last(r, 'border')).toBe('1px solid var(--row-border)');
-    expect(last(r, 'font-size')).toBe('12.5px');
+    expect(last(r, 'font-size')).toBe('calc(12.5px * var(--fs-scale))');
     expect(last(r, 'grid-template-columns')).toBe('7px 1fr auto auto'); // MF-29/T6 pass 3 (anchor legend row); was 14px 1fr auto 44px
   });
 
@@ -316,7 +316,7 @@ describe('MF-29/T4 V13: MCC chip (decision 6)', () => {
   const chip = exact('.mcc-chip');
 
   it('.mcc-chip is a global rule: 10px, pill, padding 2px 6px, background var(--chip-bg)', () => {
-    expect(last(chip, 'font-size')).toBe('10px');
+    expect(last(chip, 'font-size')).toBe('calc(10px * var(--fs-scale))');
     expect(last(chip, 'border-radius')).toBe('var(--r-pill)');
     expect(last(chip, 'padding')).toBe('2px 6px');
     expect(last(chip, 'background')).toBe('var(--chip-bg)');
@@ -343,7 +343,7 @@ describe('MF-29/T4 V10: panel title (decision 7)', () => {
   it('This cycle panel titles are 14px / 500 (rule .panel h2 or .ph h2, no theme)', () => {
     const r = RULES.filter((x) => x.media === null && ['.panel h2', '.ph h2', '.panel .ph h2'].includes(x.selector));
     const size = last(r, 'font-size');
-    expect(size === '14px' || (size === 'var(--fs-h2)' && lightTok.get('--fs-h2') === '14px' && darkTok.get('--fs-h2') === undefined), 'font-size ' + size).toBe(true);
+    expect(size === 'calc(14px * var(--fs-scale))' || (size === 'calc(var(--fs-h2) * var(--fs-scale))' && lightTok.get('--fs-h2') === '14px' && darkTok.get('--fs-h2') === undefined), 'font-size ' + size).toBe(true);
     expect(last(r, 'font-weight')).toBe('500');
   });
 });

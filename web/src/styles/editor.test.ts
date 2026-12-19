@@ -82,19 +82,19 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
   it('.plan-editor-amount input is the borderless amount input', () => {
     expectDecls('.plan-editor-amount input', [
       ['width', '72px'], ['border', '0'], ['background', 'transparent'], ['color', 'var(--field-ink)'], ['font-family', 'inherit'],
-      ['font-size', '12px'], ['line-height', '16px'], ['font-weight', '500'], ['font-variant-numeric', 'tabular-nums'],
+      ['font-size', 'calc(12px * var(--fs-scale))'], ['line-height', '16px'], ['font-weight', '500'], ['font-variant-numeric', 'tabular-nums'],
       ['text-align', 'right'], ['outline', 'none'],
     ]);
   });
   it('.plan-editor-cur is the small muted currency label', () => {
     expectDecls('.plan-editor-cur', [
-      ['font-size', '11px'], ['line-height', '14px'], ['color', 'var(--ctl-ink-muted)'], ['font-weight', '500'], ['user-select', 'none'],
+      ['font-size', 'calc(11px * var(--fs-scale))'], ['line-height', '14px'], ['color', 'var(--ctl-ink-muted)'], ['font-weight', '500'], ['user-select', 'none'],
     ]);
   });
   it('.plan-editor .btn is the Cancel button look', () => {
     expectDecls('.plan-editor .btn', [
       ['height', '26px'], ['padding', '0 8px'], ['border-radius', '6px'], ['border', '1px solid var(--border-control)'], ['background', 'var(--btn-bg)'],
-      ['color', 'var(--ctl-ink-muted)'], ['font-family', 'inherit'], ['font-size', '12px'], ['font-weight', '400'], ['cursor', 'pointer'],
+      ['color', 'var(--ctl-ink-muted)'], ['font-family', 'inherit'], ['font-size', 'calc(12px * var(--fs-scale))'], ['font-weight', '400'], ['cursor', 'pointer'],
       ['transition', 'background 150ms ease, color 150ms ease'], ['white-space', 'nowrap'],
     ]);
   });
@@ -133,7 +133,7 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
     expect(ruleIndex('.plan-editor-token input', '.cat-token input'), 'no rule lists both selectors').toBeGreaterThanOrEqual(0);
     expectDecls('.plan-editor-token input', [
       ['height', '24px'], ['width', '132px'], ['padding', '0 8px'], ['border-radius', '6px'], ['border', '1px solid var(--field-border)'],
-      ['background', 'var(--field-bg)'], ['color', 'var(--field-ink)'], ['font-family', 'inherit'], ['font-size', '11px'], ['outline', 'none'],
+      ['background', 'var(--field-bg)'], ['color', 'var(--field-ink)'], ['font-family', 'inherit'], ['font-size', 'calc(11px * var(--fs-scale))'], ['outline', 'none'],
       ['transition', 'border-color 150ms ease'],
     ]);
   });
@@ -151,7 +151,7 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
     expectAfter(idx, ruleIndex('.plan-editor .btn-primary'), 'token button rule after .plan-editor .btn-primary');
     expectDecls('.plan-editor-token .btn', [
       ['height', '24px'], ['padding', '0 9px'], ['border-radius', '6px'], ['border', '0'], ['background', 'var(--btn-token-bg)'], ['color', 'var(--btn-token-ink)'],
-      ['font-family', 'inherit'], ['font-size', '11px'], ['font-weight', '500'], ['cursor', 'pointer'], ['white-space', 'nowrap'],
+      ['font-family', 'inherit'], ['font-size', 'calc(11px * var(--fs-scale))'], ['font-weight', '500'], ['cursor', 'pointer'], ['white-space', 'nowrap'],
       ['transition', 'background 150ms ease'],
     ]);
   });
@@ -160,7 +160,7 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
     expectDecls('.plan-editor-token .btn:hover', [['background', 'var(--btn-hover)']]);
   });
   it('.plan-editor-note is the small muted hint', () => {
-    expectDecls('.plan-editor-note', [['font-size', '11px'], ['line-height', '14px'], ['color', 'var(--note-ink)']]);
+    expectDecls('.plan-editor-note', [['font-size', 'calc(11px * var(--fs-scale))'], ['line-height', '14px'], ['color', 'var(--note-ink)']]);
   });
   it('.plan-editor-error is red and comes after .plan-editor-note', () => {
     expectDecls('.plan-editor-error', [['color', 'var(--error-ink)'], ['font-weight', '500']]);
@@ -179,10 +179,10 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
     expectDecls('.cat-token-row', [['display', 'flex'], ['align-items', 'center'], ['gap', '5px'], ['flex-wrap', 'nowrap']]);
   });
   it('MF-19/T4: .cat-token-hint is the small muted hint', () => {
-    expectDecls('.cat-token-hint', [['font-size', '11px'], ['line-height', '14px'], ['color', 'var(--note-ink)']]);
+    expectDecls('.cat-token-hint', [['font-size', 'calc(11px * var(--fs-scale))'], ['line-height', '14px'], ['color', 'var(--note-ink)']]);
   });
   it('MF-19/T4: .cat-token-kept is the inline pill text', () => {
-    expectDecls('.cat-token-kept', [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '8px'], ['font-size', '12px'], ['color', 'var(--ctl-ink-muted)']]);
+    expectDecls('.cat-token-kept', [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '8px'], ['font-size', 'calc(12px * var(--fs-scale))'], ['color', 'var(--ctl-ink-muted)']]);
   });
   it('MF-19/T4: .cat-token-dot is a green dot', () => {
     expectDecls('.cat-token-dot', [['width', '7px'], ['height', '7px'], ['border-radius', '50%'], ['background', 'var(--kept-dot)']]);
@@ -190,7 +190,7 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
   it('MF-19/T4: .cat-token .btn-link-muted is the muted underlined link button', () => {
     expectDecls('.cat-token .btn-link-muted', [
       ['height', 'auto'], ['padding', '0'], ['border', '0'], ['background', 'transparent'], ['color', 'var(--note-ink)'],
-      ['font-size', '11px'], ['text-decoration', 'underline'], ['cursor', 'pointer'],
+      ['font-size', 'calc(11px * var(--fs-scale))'], ['text-decoration', 'underline'], ['cursor', 'pointer'],
     ]);
   });
   it('MF-19/T4: .cat-token .btn-link-muted:hover keeps the background transparent', () => {

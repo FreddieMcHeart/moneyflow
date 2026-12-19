@@ -188,13 +188,13 @@ describe('MF-29/T6 decision 9: Categories contrast tokens', () => {
 describe('MF-29/T6 decision 8: the --j-* tokens move to tokens.css', () => {
   // [name, light, dark]: today's values from the two .cat-page blocks of app.css (light 304-316, dark 489-500)
   const J: [string, string, string][] = [
-    ['--j-inner', '#f6f6f3', '#151313'],
-    ['--j-elevated', '#f1f0ec', '#302d2c'],
+    ['--j-inner', '#f6f6f3', '#1a1715'],
+    ['--j-elevated', '#f1f0ec', '#2d2925'],
     ['--j-border', '#e6e6e1', '#ffffff12'],
     ['--j-border-strong', '#d4d3cc', '#5a5350'],
-    ['--j-rule', '#ecebe6', '#242120'],
-    ['--j-heading', '#141413', '#f7f6f3'],
-    ['--j-soft', '#2c2c2a', '#f1efec'],
+    ['--j-rule', '#ecebe6', '#2a2622'],
+    ['--j-heading', '#141413', '#ebe4dc'],
+    ['--j-soft', '#2c2c2a', '#ece5dd'],
     ['--j-muted', '#71716a', '#999999'],
     ['--j-dim', '#9a9a92', '#8f8a8a'],
     ['--j-red', '#d94336', '#ff8b80'],

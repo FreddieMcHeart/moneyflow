@@ -91,7 +91,7 @@ describe('MF-29/T5 V9: table headers (decision 2)', () => {
   const base = thRules.filter(noTheme);
 
   it('th is 10px from rules that name no theme', () => {
-    expect(last(base, 'font-size')).toBe('10px');
+    expect(last(base, 'font-size')).toBe('calc(10px * var(--fs-scale))');
   });
   it('th is weight 500', () => {
     expect(last(base, 'font-weight')).toBe('500');
@@ -142,7 +142,7 @@ describe('MF-29/T5 V12: Open/Closed chips (decision 4)', () => {
   });
   it('both chips are 10.5px / 500, padding 2.5px 9px, pill radius (from .months-chip or .chip)', () => {
     const all = RULES.filter((r) => r.media === null && (r.selector === '.months-chip' || r.selector === '.chip'));
-    expect(last(all, 'font-size')).toBe('10.5px');
+    expect(last(all, 'font-size')).toBe('calc(10.5px * var(--fs-scale))');
     expect(last(all, 'font-weight')).toBe('500');
     expect(last(chipRules, 'padding')).toBe('2.5px 9px');
     expect(last(all, 'border-radius')).toBe('var(--r-pill)');
@@ -151,8 +151,8 @@ describe('MF-29/T5 V12: Open/Closed chips (decision 4)', () => {
 
 describe('MF-29/T5 V8: To review panel (decision 5)', () => {
   it.each([
-    ['--bg-review', '#fff5df', '#241f1c'],
-    ['--border-review', '#f3e2bc', '#3a3027'],
+    ['--bg-review', '#fff5df', '#33241b'],
+    ['--border-review', '#f3e2bc', '#4d3526'],
   ])('%s is %s in light and %s in dark', (name, light, dark) => {
     expect({ light: canon(lightTok.get(name)), dark: canon(darkTok.get(name)) }).toEqual({ light: canon(light), dark: canon(dark) });
   });

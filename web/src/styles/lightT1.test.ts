@@ -102,7 +102,7 @@ describe('MF-27/T1 light tokens (plan T1 value table)', () => {
   });
 
   it('row 9: --toggle-track dark is #252329 (MF-29/T3)', () => {
-    expect(darkTok.get('--toggle-track')).toBe('#252329');
+    expect(darkTok.get('--toggle-track')).toBe('#282420');
   });
 
   it('row 9: the .toggle track background uses var(--toggle-track)', () => {
@@ -127,7 +127,7 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
   });
 
   it('row 2: the logo mark is 10px in light (MF-29/T3)', () => {
-    expect(last(pick({ end: '.logo' }), 'font-size')).toBe('10px');
+    expect(last(pick({ end: '.logo' }), 'font-size')).toBe('calc(10px * var(--fs-scale))');
   });
 
   it('row 7: the headline is 32px / 500 / -0.03em from the base rule (MF-29/T3, sized by MF-29/T6 sizes)', () => {
@@ -188,13 +188,13 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
 
   // Superseded by the operator's axe ruling 2026-12-10 (B, through Juice gen_XFFbPMmG8oys2TBuccSBO8UE): was var(--ink-3)
   // MF-29/T3: --ink-3 itself is now the AA value and --ink-quiet is an alias of it in both blocks
-  it('row 13: the .mcc-chip text is var(--ink-2) (Transactions anchor), --ink-quiet stays an alias of --ink-3 (#6a666e light, #9c98a1 dark) (MF-29/T3, T4 D6, T6 pass 2)', () => {
+  it('row 13: the .mcc-chip text is var(--ink-2) (Transactions anchor), --ink-quiet matches the Penpot export (light var(--ink-3), dark #9d9289) (MF-29/T3, T4 D6, T6 pass 2)', () => {
     const r = pick({ has: /\.mcc-chip$/ });
     expect(last(r, 'color')).toBe('var(--ink-2)');
     expect(lightTok.get('--ink-quiet')).toBe('var(--ink-3)');
-    expect(darkTok.get('--ink-quiet')).toBe('var(--ink-3)');
+    expect(darkTok.get('--ink-quiet')).toBe('#9d9289');
     expect(lightTok.get('--ink-3')).toBe('#6a666e');
-    expect(darkTok.get('--ink-3')).toBe('#9c98a1');
+    expect(darkTok.get('--ink-3')).toBe('#aba095');
   });
 
   it('row 2: the logo mark sits on --logo-mark, which is var(--fill-strong) in both blocks (MF-29/T3)', () => {
