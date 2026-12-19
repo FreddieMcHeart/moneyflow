@@ -1,3 +1,9 @@
+## [0.16.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.15.0...v0.16.0) (2026-12-19)
+
+### Features
+
+* **MF-38/T6:** This cycle, Months and the shell use the kit ([#126](https://github.com/FreddieMcHeart/moneyflow/issues/126)) ([8537714](https://github.com/FreddieMcHeart/moneyflow/commit/853771409d46a54cd0cf0dd473aa1ee6386e953d))
+
 ## [0.15.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.14.0...v0.15.0) (2026-12-19)
 
 ### Features
