@@ -148,8 +148,8 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(last(r, 'font-size') ?? '').toContain('var(--fs-stat)');
   });
 
-  it('row 8: the This cycle stat value is 24px under 640px, with no light override (MF-29/T4 D1)', () => {
-    expect(last(pick({ has: /\.scard-big$/, phone: true }), 'font-size') ?? '').toBe('var(--fs-stat)');
+  it('row 8: under 640px the This cycle stat value keeps the base fit-to-card size, no phone override (MF-29/T4 D1, superseded by MF-38/T6 V17)', () => {
+    expect(last(pick({ has: /\.scard-big$/, phone: true }), 'font-size')).toBeUndefined();
   });
 
   it('row 8: the stat card is min-height 126px with padding 15px in light (MF-29/T4 D1)', () => {

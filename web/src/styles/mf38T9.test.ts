@@ -83,7 +83,6 @@ describe('MF-38/T9 B: font-size mapping, one real selector per raw value', () =>
     ['14 -> h2', '.panel h2', null, scaled('h2')],
     ['15 -> h2', '.cat-rename-input', null, scaled('h2')],
     ['17 -> h2 (mobile)', '.cycle[data-layout] .ph h2', M639, scaled('h2')],
-    ['bare 24 -> stat, no scale (mobile)', '.cycle[data-layout] .scard-big', M639, 'var(--fs-stat)'],
     ['bare 28 -> title, no scale (mobile)', '.page-title', M760, 'var(--fs-title)'],
     ['bare 32 -> title, no scale', '.headline h1', null, 'var(--fs-title)'],
     ['min(25px, fit) cap -> var(--fs-stat)', '.scard-big', null, 'min(var(--fs-stat), calc(100cqi / (var(--chars, 15) * 0.6)))'],

@@ -154,6 +154,14 @@ describe('MF-38/T6 css: segmented, cards, panels', () => {
     expect(norm(declIn(base, 'font-size'))).toContain('var(--fs-stat)');
     expect(declIn(base, 'white-space')).toBe('nowrap');
   });
+
+  it('V17: no media rule lets the stat figure wrap at 390', () => {
+    const mob = rules.filter((r) => r.media !== null && sels(r).some((s) => /scard-big/.test(s)));
+    for (const r of mob) {
+      expect(decl(r, 'white-space') ?? 'nowrap').toBe('nowrap');
+      expect(decl(r, 'overflow-wrap')).toBeUndefined();
+    }
+  });
 });
 
 describe('MF-38/T6 css: shell and Months', () => {
