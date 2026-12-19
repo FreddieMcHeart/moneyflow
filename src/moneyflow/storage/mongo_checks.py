@@ -28,6 +28,9 @@ REQUIRED_INPUTS = {
     "categories": ("name", "created_by"),
     "fx_rates": ("id", "date", "rate", "kind", "method"),
     "plan_lines": ("id", "budget_month", "category", "subcategory", "currency", "amount", "handed_over"),
+    "transfers": (
+        "id", "date", "time", "from_account", "to_account", "amount", "currency", "created_by", "created_at",
+    ),
 }
 _NOT_NULL = REQUIRED | REQUIRED_INPUTS
 
@@ -51,13 +54,16 @@ RULES_KIND_CHECK = frozenset(
 )
 RULINGS_KIND_CHECK = frozenset({"category", "exclude", "white_card", "split", "reimbursement", "debt", "attribute"})
 FX_RATES_KIND_CHECK = frozenset({"sell", "official", "effective", "midpoint"})
+TRANSFERS_CURRENCY_CHECK = frozenset({"UAH"})  # debts are UAH only (A19)
+TRANSFERS_CREATED_BY_CHECK = frozenset({"operator"})
 INPUT_COLLECTIONS = (
-    "owners", "accounts", "transactions", "rules", "rulings", "categories", "fx_rates", "plan_lines",
+    "owners", "accounts", "transactions", "rules", "rulings", "categories", "fx_rates", "plan_lines", "transfers",
 )
 BARE_CHECKS = frozenset({"transactions_amount_check", "fx_rates_rate_check"})
 FOREIGN_KEYS = frozenset({
     "accounts_owner_fkey", "transactions_account_id_fkey", "rulings_transaction_id_fkey", "plan_lines_category_fkey",
     "ledger_entries_transaction_id_fkey", "ledger_entries_account_id_fkey", "ledger_entries_category_fkey",
+    "transfers_from_account_fkey", "transfers_to_account_fkey",
 })
 UNIQUE_KEYS = frozenset({"plan_lines_key", "owners_one_budget"})
 
@@ -75,6 +81,8 @@ CHECK_VALUES = {
     "rulings_kind_check": RULINGS_KIND_CHECK,
     "categories_created_by_check": CATEGORIES_CREATED_BY_CHECK,
     "fx_rates_kind_check": FX_RATES_KIND_CHECK,
+    "transfers_currency_check": TRANSFERS_CURRENCY_CHECK,
+    "transfers_created_by_check": TRANSFERS_CREATED_BY_CHECK,
 }
 CHECK_PATTERNS = {
     "categories_colour_check": CATEGORY_COLOUR_PATTERN,
@@ -184,6 +192,11 @@ _INPUT_RULES = {
         ("plan_lines_currency_check", _field("currency", _matches(CURRENCY_PATTERN))),
         ("plan_lines_budget_month_check", _field("budget_month", _matches(BUDGET_MONTH_PATTERN))),
     ),
+    "transfers": (
+        ("transfers_amount_check", _field("amount", _positive)),
+        ("transfers_currency_check", _field("currency", _one_of(TRANSFERS_CURRENCY_CHECK))),
+        ("transfers_created_by_check", _field("created_by", _one_of(TRANSFERS_CREATED_BY_CHECK))),
+    ),
 }
 # (constraint, child collection, child field, parent collection, parent field)
 _FOREIGN_RULES = (
@@ -191,6 +204,8 @@ _FOREIGN_RULES = (
     ("transactions_account_id_fkey", "transactions", "account_id", "accounts", "id"),
     ("rulings_transaction_id_fkey", "rulings", "transaction_id", "transactions", "id"),
     ("plan_lines_category_fkey", "plan_lines", "category", "categories", "name"),
+    ("transfers_from_account_fkey", "transfers", "from_account", "accounts", "id"),
+    ("transfers_to_account_fkey", "transfers", "to_account", "accounts", "id"),
 )
 _PRIMARY_KEY = {c: "name" if c == "categories" else "id" for c in INPUT_COLLECTIONS}
 CHECKS = frozenset(

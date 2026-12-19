@@ -151,4 +151,5 @@ def inputs(
         categories=categories,
         fx_rates=fx_rates,
         today=TODAY,
+        transfers=(),
     )

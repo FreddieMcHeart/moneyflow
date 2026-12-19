@@ -338,7 +338,7 @@ def test_the_write_routes_are_the_category_edits(client):
     app = client.app
     api = [r for r in app.routes if getattr(r, "path", "").startswith("/api")]
     gets = [r for r in api if set(r.methods) & {"GET", "HEAD"}]
-    assert sorted(r.path for r in gets) == sorted((*ALL_ROUTES, "/api/transactions/{transaction_id}/history"))
+    assert sorted(r.path for r in gets) == sorted((*ALL_ROUTES, "/api/transactions/{transaction_id}/history", "/api/accounts", "/api/transfers"))
     assert all(set(r.methods) <= {"GET", "HEAD"} for r in gets)
     others = [r for r in api if r not in gets]
     assert sorted((r.path, sorted(r.methods)) for r in others) == sorted([
@@ -349,7 +349,8 @@ def test_the_write_routes_are_the_category_edits(client):
         ("/api/categories/{name}/subcategories/{sub}", ["PATCH"]),
         ("/api/categories/{name}/subcategories/{sub}", ["DELETE"]),
         ("/api/transactions/{transaction_id}/category", ["PUT"]),
-        ("/api/transactions/{transaction_id}/category", ["DELETE"])])
+        ("/api/transactions/{transaction_id}/category", ["DELETE"]),
+        ("/api/transfers", ["POST"]), ("/api/transfers/{transfer_id}", ["DELETE"])])
 
 
 @pytest.mark.parametrize("path", [r for r in ALL_ROUTES if r != "/api/categories"])
@@ -1140,3 +1141,143 @@ def test_history_needs_no_token(mongo_db_url, mongo_conn, monkeypatch):
     monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
     client = TestClient(create_app(mongo_db_url, today=lambda: BUILD_TODAY))
     assert client.get(HISTORY_T2).status_code == 200 and client.get(HISTORY_T2).json() == []
+
+
+# ---------------------------------------------------------------- transfers (MF-36/T2, spec section 5, Routes)
+
+from tests.services.test_transfers import seed as _seed_transfers  # noqa: E402
+
+TRANSFERS = "/api/transfers"
+T_BODY = {"date": "2026-01-20", "from_account": "alice", "to_account": "cash", "amount": "200.00", "note": "back"}
+
+
+@pytest.fixture
+def tclient(mongo_db_url, mongo_conn, monkeypatch):
+    """Cash 1000.00 from 2026-01-01, Alice owes 500.00, Bob 0.00; the app's today is 2026-02-10."""
+    _seed_transfers(mongo_conn)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    return _client(mongo_db_url)
+
+
+def _accounts(client):
+    return _get(client, "/api/accounts")
+
+
+def _tpost(client, body=None, headers=GOOD):
+    return client.post(TRANSFERS, json=T_BODY if body is None else body, headers=headers)
+
+
+def test_accounts_lists_cash_and_the_debt_accounts_by_name(tclient):
+    assert _accounts(tclient) == {
+        "cash": {"id": "cash", "name": "cash", "currency": "UAH", "balance": "1000.00"},
+        "debts": [
+            {"id": "alice", "name": "Alice", "currency": "UAH", "balance": "500.00"},
+            {"id": "bob", "name": "Bob", "currency": "UAH", "balance": "0.00"}]}
+
+
+def test_accounts_has_a_null_cash_and_no_debts_on_an_empty_store(empty_client):
+    assert _accounts(empty_client) == {"cash": None, "debts": []}
+
+
+def test_transfers_is_empty_before_any_is_recorded(tclient):
+    assert _get(tclient, TRANSFERS) == []
+
+
+def test_post_is_201_with_the_transfer_and_the_three_numbers_move(tclient):
+    response = _tpost(tclient)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert (body["date"], body["from_account"], body["to_account"], body["amount"], body["currency"], body["note"]) == (
+        "2026-01-20", "alice", "cash", "200.00", "UAH", "back")
+    assert len(body["id"]) == 32
+    accounts = _accounts(tclient)
+    assert accounts["cash"]["balance"] == "1200.00"
+    assert [d["balance"] for d in accounts["debts"]] == ["300.00", "0.00"]
+
+
+def test_get_transfers_is_newest_first_with_names(tclient):
+    first = _tpost(tclient, {**T_BODY, "date": "2026-01-10", "amount": "10.00", "note": None}).json()
+    second = _tpost(tclient).json()
+    rows = _get(tclient, TRANSFERS)
+    assert [r["id"] for r in rows] == [second["id"], first["id"]]
+    assert set(rows[0]) == {"id", "date", "from_account", "to_account", "from_name", "to_name", "amount", "currency",
+                            "note", "created_at"}
+    assert (rows[0]["from_name"], rows[0]["to_name"], rows[0]["amount"], rows[0]["note"]) == ("Alice", "cash", "200.00", "back")
+    assert rows[1]["note"] is None
+
+
+def test_delete_is_204_and_restores_the_numbers(tclient):
+    before = _accounts(tclient)
+    made = _tpost(tclient).json()
+    response = tclient.delete(f"{TRANSFERS}/{made['id']}", headers=GOOD)
+    assert (response.status_code, response.content) == (204, b"")
+    assert _accounts(tclient) == before
+    assert _get(tclient, TRANSFERS) == []
+
+
+def test_delete_is_404_for_an_unknown_transfer(tclient):
+    response = tclient.delete(f"{TRANSFERS}/nope", headers=GOOD)
+    assert (response.status_code, response.json()) == (404, {"detail": "no such transfer"})
+
+
+def test_post_over_the_balance_is_409_with_the_build_message_and_writes_nothing(tclient):
+    response = _tpost(tclient, {**T_BODY, "amount": "600.00"})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "repaid 600.00 is more than Alice owes (500.00 before this row)"}
+    assert _get(tclient, TRANSFERS) == []
+
+
+@pytest.mark.parametrize("frm,to", [("acc1", "alice"), ("alice", "acc1"), ("alice", "bob"), ("cash", "acc1")])
+def test_post_with_a_pair_other_than_cash_and_debt_is_409_and_writes_nothing(tclient, frm, to):
+    response = _tpost(tclient, {**T_BODY, "from_account": frm, "to_account": to})
+    assert response.status_code == 409
+    assert "only cash <-> debt is supported" in response.json()["detail"]
+    assert _get(tclient, TRANSFERS) == []
+
+
+def test_delete_of_a_loan_a_later_repayment_needs_is_409_and_writes_nothing(mongo_db_url, mongo_conn, monkeypatch):
+    _seed_transfers(mongo_conn, alice="0.00")
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    client = _client(mongo_db_url)
+    lent = _tpost(client, {**T_BODY, "from_account": "cash", "to_account": "alice", "amount": "100.00", "date": "2026-01-10"}).json()
+    _tpost(client, {**T_BODY, "amount": "100.00"})
+    before = (_accounts(client), _get(client, TRANSFERS))
+    response = client.delete(f"{TRANSFERS}/{lent['id']}", headers=GOOD)
+    assert response.status_code == 409
+    assert "repaid 100.00 is more than Alice owes (0.00 before this row)" in response.json()["detail"]
+    assert (_accounts(client), _get(client, TRANSFERS)) == before
+
+
+@pytest.mark.parametrize("override", [
+    {"amount": "0"}, {"amount": "-5.00"}, {"amount": "abc"}, {"amount": "1.234"}, {"amount": ""}, {"amount": None},
+    {"from_account": "ghost"}, {"to_account": "ghost"},
+    {"date": "20-01-2026"}, {"date": "yesterday"}, {"date": None},
+    {"date": "2026-02-11"},  # after the app's today, 2026-02-10
+])
+def test_post_with_a_bad_request_is_400_and_writes_nothing(tclient, override):
+    response = _tpost(tclient, {**T_BODY, **override})
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]
+    assert _get(tclient, TRANSFERS) == []
+    assert _accounts(tclient)["cash"]["balance"] == "1000.00"
+
+
+@pytest.mark.parametrize("token", [None, ""])
+def test_transfer_writes_are_403_when_the_server_has_no_write_token(mongo_db_url, mongo_conn, monkeypatch, token):
+    _seed_transfers(mongo_conn)
+    if token is None:
+        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
+    client = _client(mongo_db_url)
+    forbidden = (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
+    for response in (_tpost(client), client.delete(f"{TRANSFERS}/x", headers=GOOD)):
+        assert (response.status_code, response.json()) == forbidden
+
+
+@pytest.mark.parametrize("headers", [{}, {"authorization": "Basic abc"}, {"authorization": "Bearer wrong"}])
+def test_transfer_writes_are_401_without_the_right_bearer_token(tclient, headers):
+    unauthorised = (401, {"detail": "write token missing or wrong"})
+    for response in (_tpost(tclient, headers=headers), tclient.delete(f"{TRANSFERS}/x", headers=headers)):
+        assert (response.status_code, response.json()) == unauthorised
+    assert _get(tclient, TRANSFERS) == []

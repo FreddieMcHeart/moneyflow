@@ -65,6 +65,12 @@ def good() -> dict[str, list[dict]]:
                 "currency": "UAH", "amount": Decimal("1.00"), "source": None, "handed_over": False,
             }
         ],
+        "transfers": [
+            {
+                "_id": "x1", "id": "x1", "date": date(2026, 1, 1), "time": NOW, "from_account": "a1", "to_account": "a1",
+                "amount": Decimal("1.00"), "currency": "UAH", "note": "", "created_by": "operator", "created_at": NOW,
+            }
+        ],
     }
 
 
@@ -109,6 +115,9 @@ _BAD = {
     "fx_rates_rate_check": ("fx_rates", {"rate": Decimal("0")}),
     "plan_lines_currency_check": ("plan_lines", {"currency": "uah"}),
     "plan_lines_budget_month_check": ("plan_lines", {"budget_month": "2026-13"}),
+    "transfers_amount_check": ("transfers", {"amount": Decimal("0.00")}),
+    "transfers_currency_check": ("transfers", {"currency": "USD"}),
+    "transfers_created_by_check": ("transfers", {"created_by": "robot"}),
 }
 
 

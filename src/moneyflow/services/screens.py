@@ -5,13 +5,14 @@ from datetime import UTC, date
 from moneyflow.core import screens
 from moneyflow.core.cycles import build_cycles
 from moneyflow.core.reports import month_summaries
+from moneyflow.core.transfers import expand
 from moneyflow.storage import store
 
 NoSuchMonth = screens.NoSuchMonth
 
 
 def load(conn: store.Connection, *, today: date) -> screens.Data:
-    inputs = store.load_inputs(conn, today=today)
+    inputs = expand(store.load_inputs(conn, today=today))
     ledger = store.load_ledger(conn)
     return screens.Data(
         ledger=ledger,

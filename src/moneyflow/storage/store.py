@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from datetime import date, datetime
 from decimal import Decimal
 
-from moneyflow.core.model import Account, Inputs, Ledger, PlanLine, RulingChange
+from moneyflow.core.model import Account, Inputs, Ledger, PlanLine, RulingChange, Transfer
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import mongo
@@ -171,3 +171,11 @@ def transaction_exists(conn, transaction_id: str) -> bool:
 
 def load_name_changes(conn) -> tuple[NameChange, ...]:
     return mongo.load_name_changes(conn)
+
+
+def insert_transfer(conn, transfer: Transfer) -> None:
+    mongo.insert_transfer(conn, transfer)
+
+
+def delete_transfer(conn, transfer_id: str) -> None:
+    mongo.delete_transfer(conn, transfer_id)

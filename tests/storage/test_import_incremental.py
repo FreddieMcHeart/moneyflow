@@ -215,3 +215,30 @@ def test_second_identical_import_reports_zero_changes(store_conn):
     second = _write(store_conn)
     assert set(second) == set(_KEYS)
     assert all(tuple(c[:3]) == _ZERO for c in second.values())
+
+
+# ---------------------------------------------------------------- MF-36/T2: transfers survive an import (AC5)
+
+
+def test_an_import_run_leaves_transfers_and_debt_accounts_in_place(store_conn):
+    from tests.services import test_transfers as svc
+    from moneyflow.services import transfers
+    from moneyflow.services.rebuild import rebuild
+    from tests.core._builders import TODAY, attribute_ruling
+
+    svc.seed(store_conn)
+    first = svc.record(store_conn, "alice", "cash", "200.00", note="back")
+    second = svc.record(store_conn, "cash", "bob", "30.00", day=21)
+    before = (svc.stored(store_conn), svc.numbers(store_conn), svc.numbers(store_conn, "bob"))
+    accounts = tuple(a for a in store.load_inputs(store_conn, today=TODAY).accounts if a.kind in ("bank", "cash"))
+    counts = store.replace_imported(
+        store_conn, owners=(owner(),), accounts=accounts, transactions=(tx("salary", account_id="inc", direction="income", amount="500.00", day=5, hour=9),),
+        rules=(), rulings=(replace(attribute_ruling("salary", "2026-01"), created_by="import"),),
+        categories=("Debts", "Food"), fx_rates=(), category_colours={})
+    rebuild(store_conn, today=TODAY)
+    assert "transfers" not in counts
+    assert {t.id for t in svc.stored(store_conn)} == {first.id, second.id}
+    assert (svc.stored(store_conn), svc.numbers(store_conn), svc.numbers(store_conn, "bob")) == before
+    assert {a.id for a in store.load_inputs(store_conn, today=TODAY).accounts if a.kind == "debt"} == {"alice", "bob"}
+    transfers.undo(store_conn, first.id, today=TODAY)
+    assert [t.id for t in svc.stored(store_conn)] == [second.id]
