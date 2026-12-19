@@ -7,14 +7,14 @@ from moneyflow.core.model import BuildRefused
 from decimal import Decimal
 
 from moneyflow.core.kinds import debt
-from tests.core._builders import account, debt_account, debt_ruling, inputs, person, ruling, tx
+from tests.core._builders import account, debt_account, debt_ruling, inputs, ruling, tx
 
 CATS = frozenset({"Debts", "Fuel"})
-ALICE = person("alice", "Alice", "0")
+ALICE = debt_account("alice", "Alice", "0")
 
 
-def _build(txs, rulings, people=(ALICE,), accounts=()):
-    ins = inputs(transactions=txs, rulings=rulings, categories=CATS, people=people, accounts=accounts)
+def _build(txs, rulings, debts=(ALICE,), accounts=()):
+    ins = inputs(transactions=txs, rulings=rulings, categories=CATS, accounts=(*(accounts or (account(),)), *debts))
     return {(e.transaction_id, e.part): e for e in build(ins)}
 
 
@@ -64,8 +64,8 @@ def test_debt_balance_is_checked_in_date_order():
 
 
 def test_debt_opening_balance_covers_a_repayment():
-    bob = person("bob", "Bob", "100")
-    got = _build((tx(amount="60.00", direction="income"),), (debt_ruling("t1", "bob", "repaid", id="d1"),), people=(bob,))
+    bob = debt_account("bob", "Bob", "100")
+    got = _build((tx(amount="60.00", direction="income"),), (debt_ruling("t1", "bob", "repaid", id="d1"),), debts=(bob,))
     assert got[("t1", 0)].category == "Debts"
 
 

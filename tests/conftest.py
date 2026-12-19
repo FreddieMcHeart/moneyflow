@@ -83,7 +83,7 @@ def mongo_conn(mongo_db_url):
     from moneyflow.storage import mongo
 
     with mongo.connect(mongo_db_url) as store:
-        for name in mongo.COLLECTIONS:
+        for name in (*mongo.COLLECTIONS, "people"):  # "people": left by the move tool's tests (MF-36), no longer a collection
             store.db[name].delete_many({})
         yield store
 

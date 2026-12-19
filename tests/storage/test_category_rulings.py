@@ -30,7 +30,7 @@ def seed_rebuildable(conn):
             tx("t4", description="old ruled"), tx("t5", description="app ruled")),
         rules=(dataclasses.replace(rule("r1", 10, 0, "food", "cafe", description_contains="cafe"), created_by="import"),),
         rulings=(dataclasses.replace(ruling("override:t4", "t4", "food"), created_by="import"),),
-        categories=("food", "misc", "other"), people=(), fx_rates=(), category_colours={})
+        categories=("food", "misc", "other"), fx_rates=(), category_colours={})
     insert_row(conn, "rulings", {
         "id": "category:t5", "transaction_id": "t5", "kind": "category",
         "payload": {"category": "misc", "subcategory": None, "note": None}, "created_by": "operator",

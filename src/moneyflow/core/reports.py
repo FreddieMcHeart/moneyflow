@@ -95,7 +95,7 @@ def _sums(ledger: Ledger) -> tuple[dict[str, dict[str, Decimal]], dict[str, dict
 
 
 def _cash_account(inputs: Inputs) -> Account | None:
-    found = [a for a in inputs.accounts if a.cash_from is not None]
+    found = [a for a in inputs.accounts if a.kind == "cash"]
     if len(found) > 1:
         raise BuildRefused("more than one cash account", None)
     return found[0] if found else None

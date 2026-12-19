@@ -69,7 +69,7 @@ def test_the_largest_amount_that_fits_is_stored(mongo_conn):
 
 INPUT_MONEY = (
     ("accounts", "fx_income_floor_step"), ("accounts", "cash_opening"), ("transactions", "amount"),
-    ("people", "opening_balance"), ("plan_lines", "amount"),
+    ("accounts", "opening_balance"), ("plan_lines", "amount"),
 )
 MONEY_VALUES = ("0.1", "0.30", "1234567890.12", "999999999999.99", "0.005")
 MONEY_EXPECTED = ("0.10", "0.30", "1234567890.12", "999999999999.99", "0.01")

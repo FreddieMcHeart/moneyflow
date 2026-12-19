@@ -1,4 +1,4 @@
-"""python -m tools.month_totals dump|compare FILE --db URL"""
+"""python -m tools.month_totals dump|compare FILE --db URL: month summaries and ledger entries."""
 
 import argparse
 import json
@@ -10,14 +10,24 @@ from moneyflow.storage import mongo, store
 
 
 _COMPARED = (*mongo._SUMMARY_MONEY, "cycle_start", "cycle_end", "cycle_open", "days_total")  # not built_for, days_left
+_LEDGER_COMPARED = (
+    "status", "reason", "category", "subcategory", "direction", "amount", "currency", "budget_month", "account_id",
+)
 
 
 def _rows(conn: store.Connection) -> dict[str, str]:
-    """budget_month|currency -> the compared fields (money, cycle dates, open flag, days_total) as JSON."""
-    return {
+    """budget_month|currency -> the compared summary fields, and ledger:transaction_id#part -> the compared entry fields."""
+    rows = {
         f"{doc['budget_month']}|{doc['currency']}": json.dumps({f: doc[f] for f in _COMPARED}, sort_keys=True, default=str)
         for doc in store.month_summary_docs(conn)
     }
+    rows |= {
+        f"ledger:{doc['transaction_id']}#{doc['part']}": json.dumps(
+            {f: doc.get(f) for f in _LEDGER_COMPARED}, sort_keys=True, default=str
+        )
+        for doc in store.ledger_entry_docs(conn)
+    }
+    return rows
 
 
 def dump(conn: store.Connection, path: Path) -> int:

@@ -162,9 +162,9 @@ def test_zero_length_closed_cycle_refuses():
 
 CUTOVER = date(2026, 1, 10)
 CASH = Account(id="cash", name="cash", currency="UAH", owner="o", role="main", include=True, cash_from=CUTOVER,
-               fx_income_floor_step=Decimal("5"), cash_opening=Decimal("100.00"))
+               fx_income_floor_step=Decimal("5"), cash_opening=Decimal("100.00"), kind="cash")
 CARD = Account(id="acc1", name="acc1", currency="UAH", owner="o", role="main", include=True, cash_from=None,
-               fx_income_floor_step=Decimal("5"), cash_opening=None)
+               fx_income_floor_step=Decimal("5"), cash_opening=None, kind="bank")
 
 
 def test_cash_in_hand_before_cutover_is_none():

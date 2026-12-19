@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from moneyflow.core.model import Account, FxRate, Owner, Person, Rule, Ruling, Transaction
+from moneyflow.core.model import Account, FxRate, Owner, Rule, Ruling, Transaction
 
 _DIRECTIONS = ("income", "expense")
 _AMOUNT_KEYS = ("amount_lt", "amount_gte")
@@ -32,7 +32,7 @@ def read_accounts(path: Path) -> tuple[Account, ...]:
             id=str(a["id"]), name=str(a["name"]), currency=str(a["currency"]),
             owner=str(a["owner"]), role=str(a["role"]), include=bool(a["include"]),
             cash_from=None,
-            fx_income_floor_step=_DEFAULT_FLOOR_STEP, cash_opening=None,
+            fx_income_floor_step=_DEFAULT_FLOOR_STEP, cash_opening=None, kind="bank",
         )
         for a in _load(path)["accounts"]
     )
@@ -346,10 +346,14 @@ def read_debt_rulings(manual: Path) -> tuple[Ruling, ...]:
     )
 
 
-def read_people(manual: Path) -> tuple[Person, ...]:
-    """`debt_people:`; the person's name is both id and display, as the old pipeline wrote it into the subcategory."""
+def read_debt_accounts(manual: Path, owner: str) -> tuple[Account, ...]:
+    """`debt_people:` as debt accounts of `owner`; the person's name is both id and name, as the old pipeline wrote it."""
     return tuple(
-        Person(id=str(name), display=str(name), opening_balance=Decimal(str(p["opening_balance"])), note=p.get("note"))
+        Account(
+            id=str(name), name=str(name), currency="UAH", owner=owner, role="debt", include=False, cash_from=None,
+            fx_income_floor_step=Decimal("1"), cash_opening=None, kind="debt",
+            opening_balance=Decimal(str(p["opening_balance"])),
+        )
         for name, p in (_load(manual).get("debt_people") or {}).items()
     )
 

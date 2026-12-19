@@ -6,12 +6,12 @@ from decimal import Decimal
 
 from moneyflow.core.model import FxRate, PlanLine
 from moneyflow.storage import store
-from tests.core._builders import account, owner, person, rule, ruling, tx
+from tests.core._builders import account, owner, rule, ruling, tx
 from tests.store_rows import insert_row, read_rows
 
 _KEYS = {
     "owners": "id", "accounts": "id", "transactions": "id", "rules": "id", "rulings": "id",
-    "categories": "name", "people": "id", "fx_rates": "id", "plan_lines": "id",
+    "categories": "name", "fx_rates": "id", "plan_lines": "id",
 }
 _ZERO = (0, 0, 0)
 
@@ -39,7 +39,6 @@ def _input(**over):
         rules=(_import_rule("r1", description_contains="shop"),),
         rulings=(_import_ruling("g1", "t1"),),
         categories=("food", "misc"),
-        people=(person("alice", "Alice", "12.50", "n"),),
         fx_rates=(FxRate("x1", date(2026, 1, 5), Decimal("41.2500"), "sell", "bank"),),
         category_colours={},
         plan_lines=(_plan("food"), _plan("misc", "x")),
@@ -80,7 +79,7 @@ def _iud(counts, table):
 def test_second_import_of_same_input_writes_nothing(mongo_conn):
     first = _write(mongo_conn)
     assert all(first[t][0] > 0 for t in ("owners", "accounts", "transactions", "rules", "rulings", "categories",
-                                         "people", "fx_rates", "plan_lines"))
+                                         "fx_rates", "plan_lines"))
     before = _snapshot(mongo_conn)
     _plant_probe(mongo_conn)
     second = _write(mongo_conn)
@@ -119,7 +118,7 @@ def test_removed_import_rule_is_one_delete(store_conn):
     assert all(_iud(got, t) == _ZERO for t in _KEYS if t != "rules")
 
 
-def test_changed_rule_ruling_person_and_fx_rate_are_updates_not_replacements(mongo_conn):
+def test_changed_rule_ruling_and_fx_rate_are_updates_not_replacements(mongo_conn):
     _write(mongo_conn)
     before = _snapshot(mongo_conn)
     _plant_probe(mongo_conn)
@@ -127,13 +126,12 @@ def test_changed_rule_ruling_person_and_fx_rate_are_updates_not_replacements(mon
         mongo_conn,
         rules=(_import_rule("r1", description_contains="other"),),
         rulings=(_import_ruling("g1", "t1", "misc"),),
-        people=(person("alice", "Alice", "13.00", "n"),),
         fx_rates=(FxRate("x1", date(2026, 1, 5), Decimal("41.3000"), "sell", "bank"),),
     )
-    for table in ("rules", "rulings", "people", "fx_rates"):
+    for table in ("rules", "rulings", "fx_rates"):
         assert _iud(got, table) == (0, 1, 0), table
     after = _snapshot(mongo_conn)
-    changed = {("rules", "r1"), ("rulings", "g1"), ("people", "alice"), ("fx_rates", "x1")}
+    changed = {("rules", "r1"), ("rulings", "g1"), ("fx_rates", "x1")}
     assert {k for k in before if before[k] != after[k]} == changed
     assert _probed(mongo_conn) == set(before)  # changed rows were updated in place, the others not rewritten
 
@@ -147,10 +145,9 @@ def test_changed_owner_budget_flag_moves_without_touching_other_rows(store_conn)
     assert got["owners"][3] == 0
 
 
-def test_import_removed_person_and_fx_rate_are_deleted(store_conn):
+def test_import_removed_fx_rate_is_deleted(store_conn):
     _write(store_conn)
-    got = _write(store_conn, people=(), fx_rates=())
-    assert _iud(got, "people") == (0, 0, 1)
+    got = _write(store_conn, fx_rates=())
     assert _iud(got, "fx_rates") == (0, 0, 1)
 
 

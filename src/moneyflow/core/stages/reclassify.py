@@ -99,17 +99,17 @@ def _reimbursements(entries: list[LedgerEntry], inputs: Inputs) -> list[LedgerEn
 
 
 def _debts(entries: list[LedgerEntry], inputs: Inputs) -> list[LedgerEntry]:
-    """A19: Debts / the person's display; a repayment flips to a reimbursement."""
-    people = {p.id: p for p in inputs.people}
+    """A19: Debts / the debt account's name; a repayment flips to a reimbursement."""
+    accounts = debt.debt_accounts(inputs)
     txs = {t.id: t for t in inputs.transactions}
     booked: list[debt.Booked] = []
 
     def change(entry: LedgerEntry, ruling: Ruling) -> LedgerEntry:
-        person, kind = debt.parse(ruling, people)
+        person, kind = debt.parse(ruling, accounts)
         tx = txs[entry.transaction_id]
         debt.check_row(tx, kind)
         booked.append((person, kind, tx))
-        return _booked(entry, ruling, debt.CATEGORY, person.display, "reimbursement" if kind == "repaid" else entry.direction, inputs)
+        return _booked(entry, ruling, debt.CATEGORY, person.name, "reimbursement" if kind == "repaid" else entry.direction, inputs)
 
     out = _by_ruling(entries, _rulings(inputs, "debt"), change)
     debt.check_balances(booked)

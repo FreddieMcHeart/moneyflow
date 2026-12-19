@@ -259,7 +259,7 @@ def test_reimport_is_idempotent_and_keeps_non_import_rows(store_conn, tmp_path):
         "payload": {"category": "misc", "subcategory": None}, "created_by": "operator", "created_at": datetime(2026, 1, 1)})
     second = run(repo, store_conn)
     assert {t: c.inserted for t, c in first.items()} == {
-        "owners": 1, "accounts": 2, "transactions": 2, "rules": 13, "rulings": 2, "categories": 2, "people": 0,
+        "owners": 1, "accounts": 2, "transactions": 2, "rules": 13, "rulings": 2, "categories": 2,
         "fx_rates": 0}
     assert second == {t: (0, 0, 0, c.inserted) for t, c in first.items()}  # the operator ruling is not counted
     assert {r.id for r in store.load_inputs(store_conn, today=TODAY).rulings} == {"op1", "split:t1:1", "split:t1:2"}
@@ -435,8 +435,8 @@ def test_debts_and_people_imported(store_conn, tmp_path):
         "debts": {"t1": {"person": "alice", "kind": "lent", "note": "loan"}},
     }
     run(_manual_repo(tmp_path, manual=manual), store_conn)
-    (person,) = store.load_inputs(store_conn, today=TODAY).people
-    assert (person.id, person.display, person.opening_balance, person.note) == ("alice", "alice", Decimal("10.00"), "start")
+    (person,) = (a for a in store.load_inputs(store_conn, today=TODAY).accounts if a.kind == "debt")
+    assert (person.id, person.name, person.opening_balance) == ("alice", "alice", Decimal("10.00"))
     ruling = _by_id(store_conn, "rulings")["debt:t1"]
     assert (ruling.kind, dict(ruling.payload)) == ("debt", {"person": "alice", "kind": "lent", "note": "loan"})
 

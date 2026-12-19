@@ -10,8 +10,7 @@ def test_store_load_plan_lines_empty(store_conn):
 
 def test_store_load_plan_lines_ordered_by_id_on_both_backends(store_conn):
     store.replace_imported(
-        store_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"),
-        people=(), fx_rates=(),
+        store_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"), fx_rates=(),
         plan_lines=(
             PlanLine("b", "2099-01", "Rent", "", "UAH", Decimal("100.00"), None, False),
             PlanLine("a", "2099-01", "Food", "Cafe", "USD", Decimal("120.50"), "template", True),
@@ -28,8 +27,7 @@ def test_store_load_plan_lines_ordered_by_id_on_both_backends(store_conn):
 
 def _seed_plan(store_conn, *lines):
     store.replace_imported(
-        store_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"),
-        people=(), fx_rates=(), plan_lines=lines, category_colours={},
+        store_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"), fx_rates=(), plan_lines=lines, category_colours={},
     )
 
 
@@ -80,7 +78,6 @@ def test_replace_imported_without_plan_lines_leaves_an_app_saved_line_unchanged_
     saved = PlanLine("2099-01|Food|Cafe|UAH", "2099-01", "Food", "Cafe", "UAH", Decimal("250.50"), "app", False)
     _seed_plan(store_conn, saved)
     store.replace_imported(
-        store_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"),
-        people=(), fx_rates=(), plan_lines=None, category_colours={},
+        store_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"), fx_rates=(), plan_lines=None, category_colours={},
     )
     assert store.load_plan_lines(store_conn) == (saved,)
