@@ -38,7 +38,7 @@ export function DataTable(props: {
               <Fragment key={i}>
                 <tr
                   onClick={clickable ? () => onRowClick(i) : undefined}
-                  className={clickable ? 'row-click' : undefined}
+                  className={[clickable && 'row-click', extra && 'is-selected'].filter(Boolean).join(' ') || undefined}
                   tabIndex={clickable ? 0 : undefined}
                   role={clickable ? 'button' : undefined}
                   onKeyDown={

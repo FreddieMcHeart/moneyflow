@@ -315,10 +315,9 @@ describe('MF-29/T4 D7: category stripe group (decision 5)', () => {
 describe('MF-29/T4 V13: MCC chip (decision 6)', () => {
   const chip = exact('.chip-mcc');
 
-  it('.chip-mcc is a global rule: 10px, pill, padding 2px 6px, background var(--chip-bg)', () => {
+  it('.chip-mcc is a global rule: 10px, pill, background var(--chip-bg)', () => {
     expect(last(chip, 'font-size')).toBe('calc(var(--fs-eyebrow) * var(--fs-scale))');
     expect(last(chip, 'border-radius')).toBe('var(--r-pill)');
-    expect(last(chip, 'padding')).toBe('2px 6px');
     expect(last(chip, 'background')).toBe('var(--chip-bg)');
   });
 

@@ -16,6 +16,7 @@ import {
 import type { CatEntry } from '../api';
 import { clearWriteToken, getWriteToken, setWriteToken } from '../writeToken';
 import { useCategoryColour } from '../categoryColour';
+import { CrossIcon, LockIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/Icons';
 import { QueryState } from '../QueryState';
 import { PRESETS } from '../palette';
 
@@ -49,45 +50,6 @@ function useEdit<A>(edit: Edit, run: (arg: A, token: string) => Promise<unknown>
   });
 }
 
-// Inline icons copied from the Juice page.
-function Icon({ size, width = 1.75, children }: { size: number; width?: number; children: ReactNode }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
-    </svg>
-  );
-}
-const PencilIcon = ({ size }: { size: number }) => (
-  <Icon size={size}>
-    <path d="M12 20h9" />
-    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-  </Icon>
-);
-const TrashIcon = ({ size }: { size: number }) => (
-  <Icon size={size}>
-    <polyline points="3 6 5 6 21 6" />
-    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-  </Icon>
-);
-const PlusIcon = ({ size }: { size: number }) => (
-  <Icon size={size} width={2}>
-    <line x1="12" y1="5" x2="12" y2="19" />
-    <line x1="5" y1="12" x2="19" y2="12" />
-  </Icon>
-);
-const CrossIcon = ({ size }: { size: number }) => (
-  <Icon size={size} width={2}>
-    <line x1="18" y1="6" x2="6" y2="18" />
-    <line x1="6" y1="6" x2="18" y2="18" />
-  </Icon>
-);
-const LockIcon = ({ size }: { size: number }) => (
-  <Icon size={size} width={2}>
-    <rect x="3" y="11" width="18" height="11" rx="2" />
-    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-  </Icon>
-);
-
 const IDLE: Edit = { token: null, onUnauthorized: () => undefined, onError: () => undefined };
 
 function AddForm({ label, variant, edit, add, onClose }: { label: string; variant: 'category' | 'sub'; edit: Edit; add: (name: string, token: string) => Promise<unknown>; onClose: () => void }) {
@@ -117,7 +79,7 @@ function AddForm({ label, variant, edit, add, onClose }: { label: string; varian
           Cancel
         </button>
       ) : (
-        <button type="button" className="btn btn-ghost btn-icon icon-btn" aria-label="Cancel" onClick={cancel}>
+        <button type="button" className="btn btn-ghost btn-icon" aria-label="Cancel" onClick={cancel}>
           <CrossIcon size={14} />
         </button>
       )}
@@ -174,7 +136,7 @@ function EditableName(props: NameProps) {
   const isCat = variant === 'category';
   const size = isCat ? 15 : 14;
   const cancelBtn = (
-    <button type="button" className="btn btn-ghost btn-icon icon-btn" aria-label="Cancel" onClick={toView}>
+    <button type="button" className="btn btn-ghost btn-icon" aria-label="Cancel" onClick={toView}>
       <CrossIcon size={14} />
     </button>
   );
@@ -212,7 +174,7 @@ function EditableName(props: NameProps) {
       <>
         <button
           type="button"
-          className="btn btn-ghost btn-icon icon-btn"
+          className="btn btn-ghost btn-icon"
           title={isCat ? 'Rename category' : 'Rename subcategory'}
           aria-label={'Rename ' + name}
           disabled={!edit.token}
@@ -223,7 +185,7 @@ function EditableName(props: NameProps) {
         >
           <PencilIcon size={size} />
         </button>
-        <button type="button" className="btn btn-ghost btn-icon icon-btn danger" title={isCat ? 'Remove category' : 'Remove subcategory'} aria-label={'Remove ' + name} disabled={!edit.token} onClick={() => setMode('confirm')}>
+        <button type="button" className="btn btn-ghost btn-icon danger" title={isCat ? 'Remove category' : 'Remove subcategory'} aria-label={'Remove ' + name} disabled={!edit.token} onClick={() => setMode('confirm')}>
           <TrashIcon size={size} />
         </button>
       </>

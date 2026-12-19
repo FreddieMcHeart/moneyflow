@@ -161,7 +161,7 @@ describe('review 9: the kit .field class is only ever on inputs', () => {
     stub();
     mount(<TransactionsScreen />, '/transactions');
     await userEvent.click(await screen.findByText('Row tx-1'));
-    const root = (await screen.findByRole('group', { name: 'Change category' })) as HTMLElement;
+    const root = (await screen.findByRole('dialog', { name: 'Change category' })) as HTMLElement;
     const bad = Array.from(root.querySelectorAll('.field')).filter((e) => e.tagName !== 'INPUT').map((e) => e.tagName);
     expect(bad).toEqual([]);
   });

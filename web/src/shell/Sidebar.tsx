@@ -100,7 +100,7 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
               ) : null}
               {review && !collapsed ? (
                 <span className="k">
-                  <span className="cnt">{toReviewCount}</span>
+                  <span className="cnt chip-count-accent">{toReviewCount}</span>
                 </span>
               ) : null}
             </NavLink>

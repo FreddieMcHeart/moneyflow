@@ -5,7 +5,7 @@ import { ApiError, getCategories, getPlan, putPlanAmount, type PlanLine, type Pl
 import { useCategoryColour } from '../categoryColour';
 import { type View } from '../format';
 import { AnchoredPopover } from '../components/AnchoredPopover';
-import { ChevronDown, ChevronRight } from '../components/Icons';
+import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
@@ -415,15 +415,17 @@ function AddLineForm({ months, openMonth, draft, patch, onSaved, onCancel }: For
         <Pick label="Subcategory" value={draft.subcategory} options={subOptions(list, draft.category)} onChange={(subcategory) => patch({ subcategory })} />
         <Pick label="Month" value={draft.month} options={monthOpts} onChange={(month) => patch({ month })} />
         <span className={error ? 'al-amount has-error' : 'al-amount'}>
-          <input type="text" className="field" inputMode="decimal" placeholder="0.00" aria-label="Amount" value={draft.amount} onChange={(e) => patch({ amount: e.target.value })} />
-          <span className="al-cur">UAH</span>
+          <span className="field-suffix">
+            <input type="text" className="field" inputMode="decimal" placeholder="0.00" aria-label="Amount" value={draft.amount} onChange={(e) => patch({ amount: e.target.value })} />
+            <span className="field-suffix-unit">UAH</span>
+          </span>
         </span>
         <ScopeSwitch scope={draft.scope} onChange={(scope) => patch({ scope })} />
         <div className="al-actions">
-          <button type="button" className="al-save" disabled={!tokenState.token || !draft.category || pending} onClick={() => void save()}>
+          <button type="button" className="btn btn-primary" disabled={!tokenState.token || !draft.category || pending} onClick={() => void save()}>
             Save
           </button>
-          <button type="button" className="al-cancel" onClick={onCancel}>
+          <button type="button" className="btn btn-ghost" onClick={onCancel}>
             Cancel
           </button>
         </div>
@@ -464,7 +466,7 @@ export function AddPlanLine({ months, openMonth }: { months: string[]; openMonth
       {open ? (
         <AddLineForm months={months} openMonth={openMonth} draft={draft} patch={patch} onSaved={saved} onCancel={close} />
       ) : (
-        <button type="button" className="al-open" ref={openRef} onClick={() => setOpen(true)}>
+        <button type="button" className="btn btn-secondary" ref={openRef} onClick={() => setOpen(true)}>
           Add a plan line
         </button>
       )}
@@ -517,10 +519,7 @@ function PlanEmpty() {
   return (
     <div className="empty-state" role="status">
       <span className="empty-icon" aria-hidden="true">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="4" width="18" height="17" rx="2" />
-          <path d="M16 2v4M8 2v4M3 10h18" />
-        </svg>
+        <CalendarIcon />
       </span>
       <h2 className="empty-title">Nothing here yet</h2>
       <p className="empty-line">Plan lines you add show up here.</p>

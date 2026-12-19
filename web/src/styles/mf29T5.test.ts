@@ -140,11 +140,11 @@ describe('MF-29/T5 V12: Open/Closed chips (decision 4)', () => {
     expect(last(okRules, 'background')).toBe('var(--ok-bg)');
     expect(last(okRules, 'color')).toBe('var(--ok)');
   });
-  it('both chips are 10.5px / 500, padding 2.5px 9px, pill radius (from .chip-month or .chip)', () => {
+  it('both chips are 10.5px / 500, padding from .chip (T7c C12), pill radius (from .chip-month or .chip)', () => {
     const all = RULES.filter((r) => r.media === null && (r.selector === '.chip-month' || r.selector === '.chip'));
     expect(last(all, 'font-size')).toBe('calc(var(--fs-eyebrow) * var(--fs-scale))');
     expect(last(all, 'font-weight')).toBe('500');
-    expect(last(chipRules, 'padding')).toBe('2.5px 9px');
+    expect(last(all, 'padding')).toBe('2px var(--s2)');
     expect(last(all, 'border-radius')).toBe('var(--r-pill)');
   });
 });

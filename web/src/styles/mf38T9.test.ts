@@ -112,7 +112,6 @@ describe('MF-38/T9 D: radius mapping, one real selector per raw value', () => {
   // raw 2px and 999px do not occur in app.css today (only inside tokens), so they have no case here.
   const cases: [raw: string, selector: string, media: string | null, want: string][] = [
     ['4 -> r-sm', '.al-scope button', null, 'var(--r-sm)'],
-    ['6 -> r-sm', '.icon-btn', null, 'var(--r-sm)'],
     ['7 -> r-sm', '.logo', null, 'var(--r-sm)'],
     ['8 -> r-row', '.al-card', null, 'var(--r-row)'],
     ['9 -> r-row', '.btn-token', null, 'var(--r-row)'],
