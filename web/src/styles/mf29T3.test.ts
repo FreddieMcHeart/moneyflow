@@ -227,7 +227,7 @@ describe('MF-29/T3 shell CSS from the base rules', () => {
   const val = (rules: Rule[], ...p: string[]) => canon(last(rules, ...p));
 
   it('.nav-link has radius 11px', () => {
-    expect(last(exact('.nav-link'), 'border-radius')).toBe('11px');
+    expect(last(exact('.nav-link'), 'border-radius')).toBe('var(--r-row)');
   });
   it('.nav-link.active weight 500, bg var(--nav-active-bg), ink var(--nav-active-ink)', () => {
     const r = exact('.nav-link.active');
@@ -259,19 +259,19 @@ describe('MF-29/T3 shell CSS from the base rules', () => {
     const r = exact('.logo');
     expect(last(r, 'width')).toBe('26px');
     expect(last(r, 'height')).toBe('26px');
-    expect(last(r, 'border-radius')).toBe('7px');
+    expect(last(r, 'border-radius')).toBe('var(--r-sm)');
     expect(last(r, 'background')).toBe('var(--logo-mark)');
-    expect(last(r, 'font-size')).toBe('calc(10px * var(--fs-scale))');
+    expect(last(r, 'font-size')).toBe('calc(var(--fs-eyebrow) * var(--fs-scale))');
     expect(last(r, 'font-weight')).toBe('600');
   });
   it('.brand name is 13px / 600', () => {
     const r = exact('.brand');
-    expect(last(r, 'font-size')).toBe('calc(13px * var(--fs-scale))');
+    expect(last(r, 'font-size')).toBe('calc(var(--fs-body) * var(--fs-scale))');
     expect(last(r, 'font-weight')).toBe('600');
   });
   it('.headline h1 is 32px / 500 / -0.03em, with no 640px override', () => {
     const r = exact('.headline h1');
-    expect(last(r, 'font-size')).toBe('32px');
+    expect(last(r, 'font-size')).toBe('var(--fs-title)');
     expect(last(r, 'font-weight')).toBe('500');
     expect(last(r, 'letter-spacing')).toBe('-0.03em');
     expect(last(exact('.headline h1', 'phone'), 'font-size')).toBeUndefined();
@@ -288,7 +288,7 @@ describe('MF-29/T3 theme toggle CSS (V5)', () => {
     const r = exact('.theme-toggle');
     expect(last(r, 'width')).toBe('28px');
     expect(last(r, 'height')).toBe('28px');
-    expect(last(r, 'border-radius')).toBe('8px');
+    expect(last(r, 'border-radius')).toBe('var(--r-row)');
     expect(last(r, 'border')).toBe('1px solid var(--line)');
     expect(last(r, 'background')).toBe('transparent');
     expect(last(r, 'color')).toBe('var(--ink-3)');

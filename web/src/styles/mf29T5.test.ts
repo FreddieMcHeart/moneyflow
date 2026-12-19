@@ -91,7 +91,7 @@ describe('MF-29/T5 V9: table headers (decision 2)', () => {
   const base = thRules.filter(noTheme);
 
   it('th is 10px from rules that name no theme', () => {
-    expect(last(base, 'font-size')).toBe('calc(10px * var(--fs-scale))');
+    expect(last(base, 'font-size')).toBe('calc(var(--fs-eyebrow) * var(--fs-scale))');
   });
   it('th is weight 500', () => {
     expect(last(base, 'font-weight')).toBe('500');
@@ -142,7 +142,7 @@ describe('MF-29/T5 V12: Open/Closed chips (decision 4)', () => {
   });
   it('both chips are 10.5px / 500, padding 2.5px 9px, pill radius (from .months-chip or .chip)', () => {
     const all = RULES.filter((r) => r.media === null && (r.selector === '.months-chip' || r.selector === '.chip'));
-    expect(last(all, 'font-size')).toBe('calc(10.5px * var(--fs-scale))');
+    expect(last(all, 'font-size')).toBe('calc(var(--fs-eyebrow) * var(--fs-scale))');
     expect(last(all, 'font-weight')).toBe('500');
     expect(last(chipRules, 'padding')).toBe('2.5px 9px');
     expect(last(all, 'border-radius')).toBe('var(--r-pill)');

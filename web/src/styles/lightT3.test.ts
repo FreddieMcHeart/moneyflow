@@ -119,7 +119,7 @@ describe('MF-27/T3 Plan (rows 29-32)', () => {
 
   it('row 30: .plan-toggle span[aria-hidden="true"] is 11px / line-height 1 and no dark-prefixed copy remains', () => {
     const r = exact('.plan-toggle span[aria-hidden="true"]');
-    expect(last(r, 'font-size')).toBe('calc(11px * var(--fs-scale))');
+    expect(last(r, 'font-size')).toBe('calc(var(--fs-small) * var(--fs-scale))');
     expect(last(r, 'line-height')).toBe('1');
     expect(RULES.some((x) => x.selector === '[data-theme="dark"] .plan-toggle span[aria-hidden="true"]')).toBe(false);
   });

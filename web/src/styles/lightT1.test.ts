@@ -127,12 +127,12 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
   });
 
   it('row 2: the logo mark is 10px in light (MF-29/T3)', () => {
-    expect(last(pick({ end: '.logo' }), 'font-size')).toBe('calc(10px * var(--fs-scale))');
+    expect(last(pick({ end: '.logo' }), 'font-size')).toBe('calc(var(--fs-eyebrow) * var(--fs-scale))');
   });
 
   it('row 7: the headline is 32px / 500 / -0.03em from the base rule (MF-29/T3, sized by MF-29/T6 sizes)', () => {
     const r = pick({ end: '.headline h1', phone: false });
-    expect(last(r, 'font-size')).toBe('32px');
+    expect(last(r, 'font-size')).toBe('var(--fs-title)');
     expect(last(r, 'font-weight')).toBe('500');
     expect(last(r, 'letter-spacing')).toBe('-0.03em');
   });
@@ -145,11 +145,11 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     const r = RULES.filter((x) => x.selector === '.scard-big' && x.media === null); // exact: Months has its own .months-stats .scard-big (MF-29/T6 pass 3)
     expect(last(r, 'font-weight')).toBe('500');
     expect(last(r, 'letter-spacing')).toBe('-0.03em');
-    expect(last(r, 'font-size') ?? '').toContain('25px');
+    expect(last(r, 'font-size') ?? '').toContain('var(--fs-stat)');
   });
 
   it('row 8: the This cycle stat value is 24px under 640px, with no light override (MF-29/T4 D1)', () => {
-    expect(last(pick({ has: /\.scard-big$/, phone: true }), 'font-size') ?? '').toBe('24px');
+    expect(last(pick({ has: /\.scard-big$/, phone: true }), 'font-size') ?? '').toBe('var(--fs-stat)');
   });
 
   it('row 8: the stat card is min-height 126px with padding 15px 15px 16px in light (MF-29/T4 D1)', () => {
