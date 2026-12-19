@@ -5,7 +5,7 @@ const okJson = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
 
 function stubFetch(body: unknown = {}) {
-  const fn = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => Promise.resolve(okJson(body)))
+  const fn = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(okJson(body)))
   vi.stubGlobal('fetch', fn)
   return fn
 }
