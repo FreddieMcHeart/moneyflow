@@ -1,4 +1,4 @@
-# Local environment: MongoDB. Data lives in a bind mount under the gitignored .local/.
+# Local environment: MongoDB. The data dir is the main checkout's .local/mongo (gitignored), passed in by ./local.sh as MF_MONGO_DATA.
 # Pinned tag: mongo 8.0.38 (the tag CI runs, ci.yml:49), checked 2026-11-29.
 name: moneyflow-local
 
@@ -7,7 +7,7 @@ services:
     image: mongo:8.0.38
     command: ["--replSet", "rs0", "--bind_ip_all"]
     volumes:
-      - ../.local/mongo:/data/db
+      - ${MF_MONGO_DATA:?set by ./local.sh}:/data/db
     ports:
       - "127.0.0.1:${MF_MONGO_PORT:-27018}:27017"
     healthcheck:

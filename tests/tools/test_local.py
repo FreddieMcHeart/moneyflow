@@ -100,7 +100,6 @@ def test_fresh_env_is_a_private_copy_of_the_example(tmp_path):
 def test_there_is_no_postgres_or_metabase_machinery():
     for name in ("GENERATED", "local_url", "new_password", "check_passwords", "_query", "_health"):
         assert not hasattr(local, name), name
-    assert local.BIND_DIRS == (".local/mongo",)
     keys = set(read_env(local.ROOT / ".env.example"))
     assert not {k for k in keys if k.startswith(("MB_", "MF_MB_", "MF_PG_", "POSTGRES_", "MF_READER_"))}
 
@@ -147,26 +146,87 @@ def test_refresh_and_stop(tmp_path):
     assert r2.calls[-1][0][-1] == "stop"
 
 
-def test_up_creates_bind_dirs_before_the_compose_call(tmp_path):
-    root = _root(tmp_path)
+def _worktree(tmp_path):
+    """A main checkout with one registered worktree; returns (main, worktree) with .env.example in the worktree."""
+    main, wt = tmp_path / "main", tmp_path / "wt"
+    (main / ".git" / "worktrees" / "wt").mkdir(parents=True)
+    (main / ".git" / "worktrees" / "wt" / "commondir").write_text("../..\n")  # git writes this in every worktree
+    wt.mkdir()
+    (wt / ".git").write_text(f"gitdir: {main}/.git/worktrees/wt\n")
+    return main, _root(wt)
+
+
+def _compose_calls(runner):
+    return [(cmd, env) for cmd, env in runner.calls if "compose" in cmd and cmd[-2:] != ["compose", "version"]]
+
+
+def test_mongo_data_dir_of_a_main_checkout_is_its_own_local_dir(tmp_path):
+    (tmp_path / ".git").mkdir()
+    assert local.mongo_data_dir(tmp_path) == tmp_path / ".local" / "mongo"
+    bare = tmp_path / "nogit"
+    bare.mkdir()
+    assert local.mongo_data_dir(bare) == bare / ".local" / "mongo"
+
+
+def test_mongo_data_dir_of_a_worktree_with_a_relative_gitdir_is_absolute_and_the_main_checkouts(tmp_path, monkeypatch):
+    # git >= 2.48 with worktree.useRelativePaths writes a relative gitdir; it is relative to the worktree, not the cwd
+    main, wt = _worktree(tmp_path)
+    (wt / ".git").write_text("gitdir: ../main/.git/worktrees/wt\n")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    got = local.mongo_data_dir(wt)
+    assert got.is_absolute()
+    assert got == main.resolve() / ".local" / "mongo"
+
+
+def test_mongo_data_dir_of_a_git_file_that_is_not_a_worktree_is_its_own_local_dir(tmp_path):
+    # a submodule's .git file points into .git/modules/<name>, which has no commondir
+    sub = tmp_path / "sub"
+    (tmp_path / ".git" / "modules" / "sub").mkdir(parents=True)
+    sub.mkdir()
+    (sub / ".git").write_text("gitdir: ../.git/modules/sub\n")
+    assert local.mongo_data_dir(sub) == sub.resolve() / ".local" / "mongo"
+
+
+def test_mongo_data_dir_of_a_worktree_is_the_main_checkouts_local_dir(tmp_path):
+    main, wt = _worktree(tmp_path)
+    assert local.mongo_data_dir(wt) == main / ".local" / "mongo"
+
+
+def test_up_hands_the_shared_data_dir_to_compose_and_creates_it_first(tmp_path):
+    main, wt = _worktree(tmp_path)
+    shared = main / ".local" / "mongo"
     seen = []
 
     class Checking(Runner):
         def __call__(self, cmd, env=None):
             if "up" in cmd and "compose" in cmd:
-                seen.extend((root / rel).is_dir() for rel in local.BIND_DIRS)
+                seen.append(shared.is_dir())
             return super().__call__(cmd, env)
 
-    assert local.up(root, Checking(), which=_which("docker"), out=lambda s: None) == 0
-    assert seen and all(seen)
+    r = Checking()
+    assert local.up(wt, r, which=_which("docker"), out=lambda s: None) == 0
+    assert seen == [True]
+    ups = [env for cmd, env in _compose_calls(r) if "up" in cmd]
+    assert len(ups) == 1 and (ups[0] or {}).get("MF_MONGO_DATA") == str(shared)
+    assert not (wt / ".local").exists()
 
 
-def test_bind_dirs_cover_every_local_bind_mount_in_compose():
-    import yaml
+def test_stop_and_status_hand_the_data_dir_to_every_compose_call(tmp_path, monkeypatch):
+    main, wt = _worktree(tmp_path)
+    shared = str(main / ".local" / "mongo")
+    r = Runner()
+    local.stop(wt, r, which=_which("docker"))
+    _no_network(monkeypatch)
+    local.status(wt, r, which=_which("docker"), mongo_query=lambda url: {}, out=lambda s: None)
+    calls = _compose_calls(r)
+    assert any(cmd[-1] == "stop" for cmd, _ in calls) and len(calls) >= 2
+    assert [(env or {}).get("MF_MONGO_DATA") for _, env in calls] == [shared] * len(calls)
 
-    compose = yaml.safe_load((local.ROOT / local.COMPOSE_FILE).read_text())
-    mounts = {v.split(":", 1)[0] for s in compose["services"].values() for v in s.get("volumes", []) if v.startswith("../.local/")}
-    assert mounts == {"../" + rel for rel in local.BIND_DIRS}
+
+def test_bind_dirs_is_gone():
+    assert not hasattr(local, "BIND_DIRS")
 
 
 def test_up_passes_no_url_in_any_argv(tmp_path):
