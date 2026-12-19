@@ -28,6 +28,10 @@ describe('MF-32/T3 donut and swatch rules', () => {
     expect(rule('.swatch')).toContain('background: var(--cat, var(--cat-none));');
   });
 
+  it('MF-38/T5: .donut-total does not wrap', () => {
+    expect(rule('.donut-total')).toContain('white-space: nowrap;');
+  });
+
   it('no donut rule keeps stroke-width 28', () => {
     expect(rule('.donut-slice')).not.toMatch(/stroke-width: 28/);
     expect(rule('.donut-track')).not.toMatch(/stroke-width: 28/);
