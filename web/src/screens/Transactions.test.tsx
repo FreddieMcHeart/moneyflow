@@ -76,6 +76,8 @@ const row = (id: string, over: Partial<TxRow> = {}): TxRow => ({
   currency: 'UAH',
   amount_uah: null,
   mcc: null,
+  editable: true,
+  ruled: false,
   ...over,
 });
 
@@ -329,8 +331,8 @@ describe('TransactionsScreen content', () => {
   });
 });
 
-describe('TransactionsScreen is read-only', () => {
-  it('has no write controls beyond its one search form', async () => {
+describe('TransactionsScreen writes only through the per-row editor (MF-31/T5)', () => {
+  it('has no write controls beyond its one search form and the Edit category buttons', async () => {
     stubFetch();
     const { container } = renderScreen('?month=2099-01');
     expect(await screen.findByRole('searchbox')).toBeInTheDocument();
@@ -341,7 +343,8 @@ describe('TransactionsScreen is read-only', () => {
     expect(screen.getAllByRole('searchbox')).toHaveLength(1);
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
     expect(container.querySelectorAll('textarea')).toHaveLength(0);
-    expect(screen.queryAllByRole('button', { name: /save|delete|edit|add|new|change/i })).toHaveLength(0);
+    const writeButtons = screen.queryAllByRole('button', { name: /save|delete|edit|add|new|change/i });
+    expect(writeButtons.filter((b) => b.getAttribute('aria-label') !== 'Edit category')).toHaveLength(0);
   });
 });
 

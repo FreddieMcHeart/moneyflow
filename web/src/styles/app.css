@@ -336,6 +336,16 @@ a { color: inherit; text-decoration: none; }
 [aria-labelledby^="months-"] .data-table { border-spacing: 0 6px; }
 [aria-labelledby^="months-"] .panel-head { margin-bottom: 12px; }
 [aria-labelledby^="months-"] { padding: 16px; }
+.data-table tr.row-click { cursor: pointer; }
+.data-table tr.row-detail td { padding: 6px 8px; text-align: left; white-space: normal; background: var(--row-editing); }
+.tx-editor { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 5px; }
+.tx-editor .plan-editor-token, .tx-editor .tx-history, .tx-editor .plan-editor-error { flex-basis: 100%; }
+.tx-edited { margin-left: var(--s2); }
+.tx-edit-btn { margin-right: var(--s2); width: 22px; height: 22px; vertical-align: middle; }
+.tx-edit-btn svg { width: 14px; height: 14px; }
+.tx-history { display: flex; flex-direction: column; gap: 2px; }
+.tx-history-title { margin: 0; font-size: 11px; font-weight: 500; color: var(--ink-2); }
+.tx-history p { margin: 0; white-space: pre; }
 .tx-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .tx-toolbar .field { flex-direction: row; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; background: var(--bg); color: var(--ink-2); height: 34px; }
 .tx-toolbar .field:focus-within { border-color: var(--sky-b); }
@@ -691,4 +701,31 @@ a { color: inherit; text-decoration: none; }
   .sidebar[data-collapsed="true"] { width: 64px; }
   [aria-labelledby="months-overview"] .data-table, [aria-labelledby="months-history"] .data-table { table-layout: auto; min-width: 540px; }
   [aria-labelledby="plan-ahead"] .data-table { table-layout: auto; width: max-content; min-width: 100%; }
+}
+
+/* MF-31/T5: category editor laid out as the approved boards "MF-31 / Edit category" */
+.tx-edit-btn { display: inline-flex; opacity: 0; transition: opacity 150ms ease; }
+.data-table td:has(> .tx-edit-btn) { white-space: nowrap; }
+.data-table tr:hover .tx-edit-btn, .data-table tr:focus-within .tx-edit-btn, .tx-edit-btn:focus-visible { opacity: 1; }
+.card-rows .data-table tr:has(+ tr.row-detail) td { border-top-color: var(--accent); border-bottom-color: var(--accent); }
+.card-rows .data-table tr:has(+ tr.row-detail) td:first-child { border-left-color: var(--accent); }
+.card-rows .data-table tr:has(+ tr.row-detail) td:last-child { border-right-color: var(--accent); }
+.tx-editor { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 8px; }
+.tx-editor .field { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; background: var(--bg); color: var(--ink-2); height: 34px; min-width: 0; }
+.tx-editor .field:focus-within { border-color: var(--sky-b); }
+.tx-editor select { border: 0; outline: 0; background: transparent; font: inherit; color: var(--ink); font-weight: 500; min-width: 0; font-size: 11.5px; height: auto; padding: 0; }
+.tx-editor .btn { height: 34px; padding: 0 14px; border-radius: 10px; }
+.tx-editor .plan-editor-token { flex-basis: auto; }
+.tx-history { gap: 4px; }
+.tx-history p { color: var(--ink-2); }
+.tx-history-line { display: grid; grid-template-columns: 120px minmax(0, 200px) 16px minmax(0, 1fr); column-gap: 10px; align-items: baseline; font-size: 11px; line-height: 14px; }
+@media (max-width: 639px) {
+  .tx-editor .field { flex: 1 1 100%; }
+  .tx-editor .field select { flex: 1; }
+  .tx-history-line { grid-template-columns: auto minmax(0, 1fr); }
+  .tx-history-line span:nth-child(3) { display: none; }
+}
+@media (max-width: 600px) {
+  /* touch widths: the row itself opens the editor; the pencil would widen the table */
+  .tx-edit-btn { display: none; }
 }

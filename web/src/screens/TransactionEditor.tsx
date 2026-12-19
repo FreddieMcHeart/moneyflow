@@ -1,0 +1,191 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  ApiError,
+  clearTransactionCategory,
+  getCategories,
+  getTransactionHistory,
+  putTransactionCategory,
+  type RulingSnapshot,
+  type TxRow,
+} from "../api";
+import { useCategoryColour } from "../categoryColour";
+import { useWriteTokenState } from "./Plan";
+
+const NONE = "";
+const INVALIDATE = ["transactions", "cycle", "months", "plan"];
+
+function snap(s: RulingSnapshot | null): string {
+  if (s === null) return "—";
+  return s.subcategory === null
+    ? s.category
+    : s.category + " › " + s.subcategory;
+}
+
+function stamp(iso: string): string {
+  return iso.slice(0, 10) + " " + iso.slice(11, 16);
+}
+
+function History({ id }: { id: string }) {
+  const q = useQuery({
+    queryKey: ["transaction-history", id],
+    queryFn: () => getTransactionHistory(id),
+  });
+  return (
+    <div className="tx-history">
+      <h3 className="tx-history-title">Change history</h3>
+      {q.data && q.data.length === 0 ? (
+        <p className="plan-editor-note">
+          No changes yet. The category comes from the rules.
+        </p>
+      ) : null}
+      {q.data?.map((c) => (
+        <p key={c.seq} className="tx-history-line">
+          <span>{stamp(c.created_at)}</span>{" "}
+          <span>{snap(c.old)}</span>{" "}
+          <span aria-hidden="true">→</span>{" "}
+          <span>{snap(c.new)}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+export function TransactionEditor({
+  row,
+  onClose,
+}: {
+  row: TxRow;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const colourOf = useCategoryColour();
+  const tokenState = useWriteTokenState();
+  const cats = useQuery({ queryKey: ["categories"], queryFn: getCategories });
+  const [category, setCategory] = useState(row.category ?? "");
+  const [sub, setSub] = useState(row.subcategory ?? NONE);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const entries = cats.data?.categories ?? [];
+  const subs = (
+    entries.find((c) => c.category === category)?.subcategories ?? []
+  ).filter((s): s is string => !!s);
+  const changed =
+    category !== (row.category ?? "") || sub !== (row.subcategory ?? NONE);
+
+  async function run(write: (token: string) => Promise<unknown>) {
+    if (!tokenState.token || pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      await write(tokenState.token);
+      onClose();
+      void Promise.all(
+        INVALIDATE.map((k) => queryClient.invalidateQueries({ queryKey: [k] })),
+      );
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) tokenState.drop();
+      else setError(e instanceof Error ? e.message : "Save failed");
+      setPending(false);
+    }
+  }
+
+  const save = () =>
+    run((token) =>
+      putTransactionCategory(
+        row.transaction_id,
+        { category, subcategory: sub === NONE ? null : sub },
+        token,
+      ),
+    );
+  const undo = () =>
+    run((token) => clearTransactionCategory(row.transaction_id, token));
+
+  return (
+    <div className="plan-editor tx-editor" onClick={(e) => e.stopPropagation()}>
+      <div className="field">
+      <span className="field-label" aria-hidden="true">Category</span>
+      <span
+        className="cat-dot"
+        aria-hidden="true"
+        style={category ? colourOf(category) : undefined}
+      />
+      <select
+        aria-label="Category"
+        value={category}
+        onChange={(e) => {
+          setCategory(e.target.value);
+          setSub(NONE);
+        }}
+      >
+        {category === "" ? <option value="">Choose…</option> : null}
+        {entries.map((c) => (
+          <option key={c.category} value={c.category}>
+            {c.category}
+          </option>
+        ))}
+      </select>
+      </div>
+      <div className="field">
+      <span className="field-label" aria-hidden="true">Subcategory</span>
+      <select
+        aria-label="Subcategory"
+        value={sub}
+        onChange={(e) => setSub(e.target.value)}
+      >
+        <option value={NONE}>none</option>
+        {subs.map((s) => (
+          <option key={s} value={s}>
+            {s}
+          </option>
+        ))}
+      </select>
+      </div>
+      <button
+        type="button"
+        className="btn btn-primary"
+        disabled={!changed || category === "" || pending}
+        onClick={() => void save()}
+      >
+        Save
+      </button>
+      {row.ruled ? (
+        <button
+          type="button"
+          className="btn"
+          disabled={pending}
+          onClick={() => void undo()}
+        >
+          Undo
+        </button>
+      ) : null}
+      {!tokenState.token ? (
+        <div className="plan-editor-token">
+          <input
+            type="password"
+            placeholder="Write token"
+            aria-label="Write token"
+            value={tokenState.tokenDraft}
+            onChange={(e) => tokenState.setTokenDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              tokenState.keep();
+            }}
+          />
+          <button type="button" className="btn" onClick={tokenState.keep}>
+            Keep token
+          </button>
+          <span className="plan-editor-note">
+            Enter the write token to save changes.
+          </span>
+        </div>
+      ) : null}
+      {error ? (
+        <span className="plan-editor-note plan-editor-error">{error}</span>
+      ) : null}
+      <History id={row.transaction_id} />
+    </div>
+  );
+}

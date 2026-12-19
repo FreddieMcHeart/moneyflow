@@ -14,6 +14,8 @@ export interface TxRow {
   currency: string
   amount_uah: Money | null
   mcc: string | null
+  editable: boolean
+  ruled: boolean
 }
 
 export interface Meta {
@@ -384,6 +386,82 @@ export async function getTransactions(q: {
     category: q.category,
     text: q.text === '' ? undefined : q.text,
   })
+}
+
+export interface RulingSnapshot {
+  category: string
+  subcategory: string | null
+}
+
+export interface RulingChange {
+  seq: number
+  transaction_id: string
+  old: RulingSnapshot | null
+  new: RulingSnapshot | null
+  source: string
+  created_at: string
+}
+
+let mockRulingHistory: RulingChange[] = []
+
+export function resetMockTransactions(): void {
+  mockRulingHistory = []
+}
+
+const txPath = (id: string, tail: string) => `/api/transactions/${encodeURIComponent(id)}/${tail}`
+
+function lastMockRuling(id: string): RulingSnapshot | null {
+  const mine = mockRulingHistory.filter((c) => c.transaction_id === id)
+  return mine.length === 0 ? null : mine[mine.length - 1].new
+}
+
+function pushMockRuling(id: string, next: RulingSnapshot | null): void {
+  mockRulingHistory.push({
+    seq: mockRulingHistory.length + 1,
+    transaction_id: id,
+    old: lastMockRuling(id),
+    new: next,
+    source: 'app',
+    created_at: new Date().toISOString().slice(0, 19),
+  })
+}
+
+export async function putTransactionCategory(
+  id: string,
+  body: { category: string; subcategory: string | null },
+  token: string,
+): Promise<unknown> {
+  if (isMock()) {
+    pushMockRuling(id, { category: body.category, subcategory: body.subcategory })
+    return {}
+  }
+  const res = await fetch(txPath(id, 'category'), {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) return throwApiError(res)
+  return await res.json()
+}
+
+export async function clearTransactionCategory(id: string, token: string): Promise<unknown> {
+  if (isMock()) {
+    pushMockRuling(id, null)
+    return {}
+  }
+  const res = await fetch(txPath(id, 'category'), {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) return throwApiError(res)
+  return await res.json()
+}
+
+export async function getTransactionHistory(id: string): Promise<RulingChange[]> {
+  if (isMock()) {
+    return mockRulingHistory.filter((c) => c.transaction_id === id).slice().reverse()
+  }
+  return request<RulingChange[]>(txPath(id, 'history'), {})
 }
 
 export interface PlanCell {
