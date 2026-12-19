@@ -1,3 +1,9 @@
+## [0.12.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.11.0...v0.12.0) (2026-12-19)
+
+### Features
+
+* **MF-38/T4:** One Select component replaces every native select ([#122](https://github.com/FreddieMcHeart/moneyflow/issues/122)) ([1ccc80c](https://github.com/FreddieMcHeart/moneyflow/commit/1ccc80c1bcbe749cdd7481ddd31c8b1a0ddfcd70))
+
 ## [0.11.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.10.0...v0.11.0) (2026-12-17)
 
 ### Features
