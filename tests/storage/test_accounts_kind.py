@@ -105,3 +105,17 @@ def test_t1_note_round_trips_on_a_debt_account(store_conn):
     _import(store_conn, accounts=(replace(debt_account("alice", "Alice", "1.00"), note="a note"), account()))
     got = {a.id: a.note for a in store.load_inputs(store_conn, today=TODAY).accounts}
     assert got == {"acc1": None, "alice": "a note"}
+
+
+def test_t1_load_inputs_refuses_an_account_without_a_kind_and_names_the_move(store_conn):
+    from moneyflow.core.model import BuildRefused
+    from tests.store_rows import insert_row
+
+    insert_row(store_conn, "owners", {"id": "o", "display": "o", "counterparty_strings": [], "budget": True})
+    insert_row(store_conn, "accounts", {
+        "id": "old1", "name": "old1", "currency": "UAH", "owner": "o", "role": "main", "include": True,
+        "cash_from": None, "fx_income_floor_step": Decimal("5.00"), "cash_opening": None,
+    })
+    with pytest.raises(BuildRefused) as refusal:
+        store.load_inputs(store_conn, today=TODAY)
+    assert "old1" in refusal.value.reason and "tools.accounts_kind" in refusal.value.reason
