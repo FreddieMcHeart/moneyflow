@@ -435,6 +435,7 @@ a { color: inherit; text-decoration: none; }
 .cat-page .btn-primary:active:not(:disabled) { transform: translateY(0); }
 .btn-ghost { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: var(--r-row); background: var(--btn-ghost-bg); color: var(--j-soft); font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 500; transition: background-color 150ms ease, color 150ms ease; }
 .btn-ghost:hover { background: var(--btn-ghost-hover-bg); color: var(--ink); }
+.btn-icon { padding: 0; }
 .btn-token { height: 36px; padding: 0 14px; border-radius: var(--r-row); background: var(--j-elevated); border: 1px solid var(--j-border-strong); color: var(--ink); font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 500; transition: background-color 150ms ease, border-color 150ms ease; white-space: nowrap; }
 .btn-token:hover:not(:disabled) { background: var(--btn-token-hover-bg); border-color: var(--btn-token-hover-border); }
 .btn-token-sm { height: 32px; padding: 0 12px; }

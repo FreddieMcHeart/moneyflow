@@ -25,3 +25,15 @@ describe('review 8: pins kept for values that still live in app.css', () => {
     expect(body('.tx-toolbar input.field')).toMatch(/padding:\s*0\b/);
   });
 });
+
+describe('icon buttons', () => {
+  it('icon buttons: .btn-icon padding 0 wins over .btn-ghost padding', () => {
+    const spec = (s: string) => (s.match(/\.[\w-]+/g) ?? []).length;
+    const ghostIdx = rules.map((r, i) => (r.selectors.includes('.btn-ghost') && /(^|;)\s*padding:/.test(r.body) ? i : -1)).filter((i) => i >= 0);
+    const lastGhost = Math.max(...ghostIdx);
+    const winners = rules.filter((r, i) =>
+      /(^|;)\s*padding:\s*0\s*(;|$)/.test(r.body) &&
+      r.selectors.some((s) => /\.btn-icon(?![\w-])/.test(s) && (spec(s) > 1 || i > lastGhost)));
+    expect(winners.length).toBeGreaterThan(0);
+  });
+});
