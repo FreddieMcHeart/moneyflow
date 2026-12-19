@@ -9,6 +9,7 @@ import type { Meta, TransactionsScreen as TxData, TxRow } from '../api';
 import { money } from '../format';
 import metaMock from '../mocks/meta.json';
 import txUah from '../mocks/transactions.json';
+import { listOptions, pickOption } from '../test/select';
 import { TransactionsScreen } from './Transactions';
 
 const META = metaMock as unknown as Meta;
@@ -183,7 +184,7 @@ describe('TransactionsScreen URL drives the query', () => {
     const fn = stubFetch();
     renderScreen('?month=2099-01');
     const select = await screen.findByRole('combobox', { name: 'Month' });
-    await userEvent.selectOptions(select, '2098-12');
+    await pickOption(userEvent, select, '2098-12');
     expect(where().get('month')).toBe('2098-12');
     await waitFor(() => expect(lastTx(fn).searchParams.get('month')).toBe('2098-12'));
   });
@@ -192,11 +193,11 @@ describe('TransactionsScreen URL drives the query', () => {
     const fn = stubFetch();
     renderScreen('?month=2099-01');
     const select = await screen.findByRole('combobox', { name: 'Category' });
-    expect(within(select).getAllByRole('option')[0]).toHaveTextContent('All categories');
-    await userEvent.selectOptions(select, 'Rent');
+    expect((await listOptions(userEvent, select))[0]).toBe('All categories');
+    await pickOption(userEvent, select, 'Rent');
     expect(where().get('category')).toBe('Rent');
     await waitFor(() => expect(lastTx(fn).searchParams.get('category')).toBe('Rent'));
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'All categories');
+    await pickOption(userEvent, screen.getByRole('combobox', { name: 'Category' }), 'All categories');
     expect(where().has('category')).toBe(false);
     await waitFor(() => expect(lastTx(fn).searchParams.has('category')).toBe(false));
   });

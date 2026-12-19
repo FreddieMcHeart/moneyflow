@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../palette.fixture.json';
+import { listOptions, pickOption } from '../test/select';
 import type { PlanScreen as PlanData } from '../api';
 import { approx, money } from '../format';
 import { PlanScreen } from './Plan';
@@ -863,9 +864,9 @@ async function openAdd() {
   await userEvent.click(within(g).getByRole('button', { name: 'Add a plan line' }));
   return g;
 }
-const optionNames = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
+const optionNames = (select: HTMLElement) => listOptions(userEvent, select);
 const pickCategory = async (g: HTMLElement, name: string) =>
-  userEvent.selectOptions(within(g).getByLabelText('Category'), name);
+  pickOption(userEvent, within(g).getByLabelText('Category'), name);
 
 describe('PlanScreen add a plan line (MF-22/T2)', () => {
   beforeEach(() => localStorage.clear());
@@ -874,23 +875,23 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
   it('lists the categories and, once one is chosen, its subcategories after "No subcategory"', async () => {
     renderAdd();
     const g = await openAdd();
-    expect(optionNames(within(g).getByLabelText('Category'))).toEqual(['Choose a category', 'Food', 'Pets', 'Travel']);
+    expect(await optionNames(within(g).getByLabelText('Category'))).toEqual(['Choose a category', 'Food', 'Pets', 'Travel']);
     await pickCategory(g, 'Food');
-    expect(optionNames(within(g).getByLabelText('Subcategory'))).toEqual(['No subcategory', 'Groceries', 'Markets', 'Snacks']);
+    expect(await optionNames(within(g).getByLabelText('Subcategory'))).toEqual(['No subcategory', 'Groceries', 'Markets', 'Snacks']);
   });
 
   it('a category with no subcategories offers only "No subcategory"', async () => {
     renderAdd();
     const g = await openAdd();
     await pickCategory(g, 'Pets');
-    expect(optionNames(within(g).getByLabelText('Subcategory'))).toEqual(['No subcategory']);
+    expect(await optionNames(within(g).getByLabelText('Subcategory'))).toEqual(['No subcategory']);
   });
 
   it('offers only the open month and later, the open month selected', async () => {
     renderAdd();
     const g = await openAdd();
     const month = within(g).getByLabelText('Month') as HTMLSelectElement;
-    expect(optionNames(month)).toEqual(['2099-02', '2099-03']);
+    expect(await optionNames(month)).toEqual(['2099-02', '2099-03']);
     expect(month.value).toBe('2099-02');
   });
 
@@ -918,7 +919,7 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
     const { puts } = renderAdd();
     const g = await openAdd();
     await pickCategory(g, 'Food');
-    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'Groceries');
+    await pickOption(userEvent, within(g).getByLabelText('Subcategory'), 'Groceries');
     await userEvent.type(within(g).getByLabelText('Amount'), '500');
     await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
     await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
@@ -941,7 +942,7 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
     const { puts } = renderAdd();
     const g = await openAdd();
     await pickCategory(g, 'Food');
-    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'Groceries');
+    await pickOption(userEvent, within(g).getByLabelText('Subcategory'), 'Groceries');
     await userEvent.type(within(g).getByLabelText('Amount'), '500');
     await userEvent.click(within(g).getByRole('button', { name: 'Every month from this one' }));
     await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
@@ -956,7 +957,7 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
     const { puts } = renderAdd();
     const g = await openAdd();
     await pickCategory(g, 'Food');
-    await userEvent.selectOptions(within(g).getByLabelText('Month'), '2099-03');
+    await pickOption(userEvent, within(g).getByLabelText('Month'), '2099-03');
     await userEvent.type(within(g).getByLabelText('Amount'), '500');
     await userEvent.click(within(g).getByRole('button', { name: 'Every month from this one' }));
     await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
@@ -979,7 +980,7 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
     await expandFood(g);
     expect(within(g).queryByText('Snacks')).toBeNull();
     await pickCategory(g, 'Food');
-    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'Snacks');
+    await pickOption(userEvent, within(g).getByLabelText('Subcategory'), 'Snacks');
     await userEvent.type(within(g).getByLabelText('Amount'), '500');
     await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
     await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
@@ -999,7 +1000,7 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
     const g = await openAdd();
     expect(within(g).queryByRole('button', { name: /Travel/ })).toBeNull();
     await pickCategory(g, 'Travel');
-    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'Flights');
+    await pickOption(userEvent, within(g).getByLabelText('Subcategory'), 'Flights');
     await userEvent.type(within(g).getByLabelText('Amount'), '500');
     await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
     await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
@@ -1094,8 +1095,8 @@ describe('PlanScreen add a plan line fixes (MF-22/T2 fix round)', () => {
     const { puts } = renderAdd();
     const g = await openAdd();
     await pickCategory(g, 'Food');
-    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'Groceries');
-    await userEvent.selectOptions(within(g).getByLabelText('Subcategory'), 'No subcategory');
+    await pickOption(userEvent, within(g).getByLabelText('Subcategory'), 'Groceries');
+    await pickOption(userEvent, within(g).getByLabelText('Subcategory'), 'No subcategory');
     await userEvent.type(within(g).getByLabelText('Amount'), '500');
     await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(puts).toHaveLength(1));
