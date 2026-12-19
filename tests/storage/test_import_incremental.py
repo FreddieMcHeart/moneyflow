@@ -224,7 +224,7 @@ def test_an_import_run_leaves_transfers_and_debt_accounts_in_place(store_conn):
     from tests.services import test_transfers as svc
     from moneyflow.services import transfers
     from moneyflow.services.rebuild import rebuild
-    from tests.core._builders import TODAY
+    from tests.core._builders import TODAY, attribute_ruling
 
     svc.seed(store_conn)
     first = svc.record(store_conn, "alice", "cash", "200.00", note="back")
@@ -233,7 +233,8 @@ def test_an_import_run_leaves_transfers_and_debt_accounts_in_place(store_conn):
     accounts = tuple(a for a in store.load_inputs(store_conn, today=TODAY).accounts if a.kind in ("bank", "cash"))
     counts = store.replace_imported(
         store_conn, owners=(owner(),), accounts=accounts, transactions=(tx("salary", account_id="inc", direction="income", amount="500.00", day=5, hour=9),),
-        rules=(), rulings=(), categories=("Debts", "Food"), fx_rates=(), category_colours={})
+        rules=(), rulings=(replace(attribute_ruling("salary", "2026-01"), created_by="import"),),
+        categories=("Debts", "Food"), fx_rates=(), category_colours={})
     rebuild(store_conn, today=TODAY)
     assert "transfers" not in counts
     assert {t.id for t in svc.stored(store_conn)} == {first.id, second.id}

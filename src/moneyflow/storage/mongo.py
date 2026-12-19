@@ -15,7 +15,7 @@ from pymongo.uri_parser import parse_uri
 
 from moneyflow.core.model import (
     Account, BuildRefused, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling, RulingChange,
-    Transaction,
+    Transaction, Transfer,
 )
 from moneyflow.core.kinds import debt
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
@@ -27,7 +27,7 @@ from moneyflow.storage.mongo_checks import (
 
 COLLECTIONS = (
     "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories",
-    "transactions", "accounts", "owners", "subcategories", "name_changes", "ruling_changes",
+    "transactions", "accounts", "owners", "subcategories", "name_changes", "ruling_changes", "transfers",
 )
 _INDEXES = (
     ("plan_lines", ("budget_month", "category", "subcategory", "currency"), "plan_lines_key", True),
@@ -39,6 +39,7 @@ _INDEXES = (
     ("plan_lines", ("category",), "plan_lines_category_idx", False),
     ("transactions", ("date",), "transactions_date_idx", False),
     ("subcategories", ("category", "name"), "subcategories_key", True),
+    ("transfers", ("date",), "transfers_date_idx", False),
 )
 _CENT = Decimal("0.01")
 _ENTRY_MONEY = ("amount", "amount_uah")
@@ -192,6 +193,10 @@ _INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
         ("id", None), ("budget_month", None), ("category", None), ("subcategory", None), ("currency", None),
         ("amount", "money"), ("source", None), ("handed_over", None),
     ),
+    "transfers": (
+        ("id", None), ("date", "day"), ("time", "instant"), ("from_account", None), ("to_account", None),
+        ("amount", "money"), ("currency", None), ("note", None), ("created_by", None), ("created_at", "instant"),
+    ),
 }
 _ENCODE = {
     "money": _money, "rate": _rate, "day": _day, "instant": _instant,
@@ -266,7 +271,7 @@ def _references(store: MongoStore, session: ClientSession) -> dict[str, set[str]
         return {d[field] for d in store.db[collection].find({}, {field: 1}, session=session)}
 
     return {
-        "transaction_ids": ids("transactions", "_id"),
+        "transaction_ids": ids("transactions", "_id") | {f"transfer:{i}" for i in ids("transfers", "_id")},
         "account_ids": ids("accounts", "_id"),
         "categories": ids("categories", "name"),
     }
@@ -386,6 +391,13 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
             FxRate(r["id"], r["date"], r["rate"], r["kind"], r["method"]) for r in _sorted_by(rows["fx_rates"], "id")
         ),
         today=today,
+        transfers=tuple(
+            Transfer(
+                r["id"], r["date"], r["time"], r["from_account"], r["to_account"], r["amount"], r["currency"],
+                r["note"], r["created_at"],
+            )
+            for r in _sorted_by(rows["transfers"], "id")
+        ),
     )
 
 
@@ -999,6 +1011,22 @@ def clear_category_ruling(store: MongoStore, transaction_id: str) -> RulingChang
         old = _ledger_values(db, session, transaction_id)
         db.rulings.delete_many({"transaction_id": transaction_id, "kind": "category"}, session=session)
         return _append_ruling_change(db, session, transaction_id, old, None)
+
+
+def insert_transfer(store: MongoStore, transfer: Transfer) -> None:
+    """Store one transfer; the checks run over the stored inputs plus it, and a refusal aborts the write."""
+    doc = _to_document("transfers", {
+        "id": transfer.id, "date": transfer.date, "time": transfer.time, "from_account": transfer.from_account,
+        "to_account": transfer.to_account, "amount": transfer.amount, "currency": transfer.currency,
+        "note": transfer.note, "created_by": "operator", "created_at": transfer.created_at,
+    })
+    with store.client.start_session() as session, session.start_transaction():
+        store.db.transfers.insert_one(doc, session=session)
+        check_stored_inputs(store, session)
+
+
+def delete_transfer(store: MongoStore, transfer_id: str) -> None:
+    store.db.transfers.delete_one({"_id": transfer_id})
 
 
 def transaction_exists(store: MongoStore, transaction_id: str) -> bool:

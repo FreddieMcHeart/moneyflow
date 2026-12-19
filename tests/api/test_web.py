@@ -338,7 +338,7 @@ def test_the_write_routes_are_the_category_edits(client):
     app = client.app
     api = [r for r in app.routes if getattr(r, "path", "").startswith("/api")]
     gets = [r for r in api if set(r.methods) & {"GET", "HEAD"}]
-    assert sorted(r.path for r in gets) == sorted((*ALL_ROUTES, "/api/transactions/{transaction_id}/history"))
+    assert sorted(r.path for r in gets) == sorted((*ALL_ROUTES, "/api/transactions/{transaction_id}/history", "/api/accounts", "/api/transfers"))
     assert all(set(r.methods) <= {"GET", "HEAD"} for r in gets)
     others = [r for r in api if r not in gets]
     assert sorted((r.path, sorted(r.methods)) for r in others) == sorted([
@@ -349,7 +349,8 @@ def test_the_write_routes_are_the_category_edits(client):
         ("/api/categories/{name}/subcategories/{sub}", ["PATCH"]),
         ("/api/categories/{name}/subcategories/{sub}", ["DELETE"]),
         ("/api/transactions/{transaction_id}/category", ["PUT"]),
-        ("/api/transactions/{transaction_id}/category", ["DELETE"])])
+        ("/api/transactions/{transaction_id}/category", ["DELETE"]),
+        ("/api/transfers", ["POST"]), ("/api/transfers/{transfer_id}", ["DELETE"])])
 
 
 @pytest.mark.parametrize("path", [r for r in ALL_ROUTES if r != "/api/categories"])

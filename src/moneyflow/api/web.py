@@ -4,20 +4,21 @@ import hmac
 import os
 import re
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 import pymongo.errors
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from moneyflow.api import web_models as m
 from moneyflow.core import names
 from moneyflow.core.model import BuildRefused
-from moneyflow.services import category_edit, screens
+from moneyflow.services import category_edit, screens, transfers
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import CATEGORY_COLOUR_PATTERN
 
@@ -151,6 +152,36 @@ def _category_edit(run: Callable[[], object]):
         return _refusal(f"no such {exc.kind}")
 
 
+_TRANSFER_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_TRANSFER_AMOUNT = re.compile(r"[0-9]{1,12}(\.[0-9]{1,2})?")
+
+
+def _transfer_request(body: object) -> dict | str:
+    """The arguments of transfers.record read from a POST body, or the 400 detail for a malformed one."""
+    if not isinstance(body, dict):
+        return "body must be an object"
+    if not all(isinstance(body.get(f), str) for f in ("date", "from_account", "to_account", "amount")) or not (
+        body.get("note") is None or isinstance(body["note"], str)
+    ):
+        return "body must have date, from_account, to_account and amount as strings and note as a string or null"
+    if not _TRANSFER_DATE.fullmatch(body["date"]):
+        return "date must be YYYY-MM-DD"
+    if not _TRANSFER_AMOUNT.fullmatch(body["amount"]):
+        return "amount must be a positive number with at most 2 decimals"
+    try:
+        day = date.fromisoformat(body["date"])
+    except ValueError:
+        return "date must be YYYY-MM-DD"
+    return {
+        "date": day, "from_account": body["from_account"], "to_account": body["to_account"],
+        "amount": Decimal(body["amount"]), "note": body["note"],
+    }
+
+
+def _transfer_row(conn: store.Connection, transfer_id: str, today: date) -> dict:
+    return next(r for r in transfers.listing(conn, today=today) if r["id"] == transfer_id)
+
+
 _NAME_REFUSALS: dict[type[Exception], int] = {
     names.BadName: 400, names.NameTaken: 409, names.NamedInCode: 409, names.InUse: 409,
 }
@@ -222,6 +253,49 @@ def _remove_subcategory(category: str, sub: str):
         store.remove_subcategory(conn, category, sub)
         return {"removed": sub}
     return run
+
+
+def _transfer_routes(app: FastAPI, url: str, write_token: str, today: Callable[[], date]) -> None:
+    @app.get("/api/accounts", response_model=m.AccountsOut)
+    def accounts():
+        with store.connect(url) as conn:
+            return transfers.accounts(conn, today=today())
+
+    @app.get("/api/transfers", response_model=list[m.TransferOut])
+    def list_transfers():
+        with store.connect(url) as conn:
+            return transfers.listing(conn, today=today())
+
+    @app.post("/api/transfers", response_model=m.TransferOut, status_code=201)
+    async def record_transfer(request: Request):
+        if (refused := _check_write(request, write_token)) is not None:
+            return refused
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        args = _transfer_request(body)
+        if isinstance(args, str):
+            return _refusal(args)
+        # ponytail: synchronous store calls inside an async route, as in _set_colour.
+        with store.connect(url) as conn:
+            try:
+                made = transfers.record(
+                    conn, **args, today=today(), now=datetime.now(ZoneInfo("Europe/Kyiv")).replace(tzinfo=None))
+            except transfers.BadRequest as exc:
+                return _refusal(str(exc))
+            return _transfer_row(conn, made.id, today())
+
+    @app.delete("/api/transfers/{transfer_id}", status_code=204)
+    async def undo_transfer(transfer_id: str, request: Request):
+        if (refused := _check_write(request, write_token)) is not None:
+            return refused
+        with store.connect(url) as conn:
+            try:
+                transfers.undo(conn, transfer_id, today=today())
+            except transfers.NoSuchTransfer:
+                return _refusal("no such transfer", 404)
+        return Response(status_code=204)
 
 
 def create_app(db_url: str | None = None, today: Callable[[], date] = date.today) -> FastAPI:
@@ -341,6 +415,8 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
             if not store.transaction_exists(conn, transaction_id):
                 return _refusal("no such transaction", 404)
             return store.load_ruling_changes(conn, transaction_id)
+
+    _transfer_routes(app, url, write_token, today)
 
     _mount_ui(app)
     return app

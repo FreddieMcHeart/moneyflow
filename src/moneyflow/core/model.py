@@ -112,6 +112,19 @@ class LedgerEntry:
 
 
 @dataclass(frozen=True)
+class Transfer:
+    id: str
+    date: date
+    time: datetime
+    from_account: str
+    to_account: str
+    amount: Decimal
+    currency: str
+    note: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
 class Inputs:
     owners: tuple[Owner, ...]
     accounts: tuple[Account, ...]
@@ -121,6 +134,7 @@ class Inputs:
     categories: frozenset[str]
     fx_rates: tuple[FxRate, ...]
     today: date  # filled by services from the clock; core never reads one
+    transfers: tuple[Transfer, ...]
 
 
 @dataclass(frozen=True)

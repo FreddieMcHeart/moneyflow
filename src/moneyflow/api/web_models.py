@@ -220,3 +220,28 @@ class RulingChangeOut(BaseModel):
 class ColourOut(BaseModel):
     category: str
     colour: str
+
+
+class AccountOut(BaseModel):
+    id: str
+    name: str
+    currency: str
+    balance: Money
+
+
+class AccountsOut(BaseModel):
+    cash: AccountOut | None
+    debts: list[AccountOut]
+
+
+class TransferOut(BaseModel):
+    id: str
+    date: date
+    from_account: str
+    to_account: str
+    from_name: str
+    to_name: str
+    amount: Money
+    currency: str
+    note: str | None
+    created_at: datetime

@@ -12,6 +12,7 @@ from moneyflow.core.stages.exclude_late import exclude_late
 from moneyflow.core.stages.ingest import ingest
 from moneyflow.core.stages.reclassify import reclassify
 from moneyflow.core.stages.split import split
+from moneyflow.core.transfers import expand
 
 Stage = Callable[[list[LedgerEntry], Inputs], list[LedgerEntry]]
 
@@ -32,6 +33,7 @@ def _refuse_manual_not_kept(inputs: Inputs, entries: list[LedgerEntry]) -> None:
 
 
 def build(inputs: Inputs) -> Ledger:
+    inputs = expand(inputs)
     known = {t.id for t in inputs.transactions}
     for ruling in inputs.rulings:
         if ruling.transaction_id not in known:
