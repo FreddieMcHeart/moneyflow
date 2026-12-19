@@ -1,3 +1,9 @@
+## [0.13.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.12.0...v0.13.0) (2026-12-19)
+
+### Features
+
+* **MF-38/T3:** v3 tokens, scaled type and highlight hue ([#123](https://github.com/FreddieMcHeart/moneyflow/issues/123)) ([b07651f](https://github.com/FreddieMcHeart/moneyflow/commit/b07651ff01e4aa9b9b4384b8b49fc02b4ea5a14c))
+
 ## [0.12.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.11.0...v0.12.0) (2026-12-19)
 
 ### Features
