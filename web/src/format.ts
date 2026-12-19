@@ -41,8 +41,24 @@ export function signed(value: string, view: View): string {
   return render(value, view === 'USD' ? 'usd' : 'uah', true)
 }
 
-export function money(value: string, view: View, _opts?: { whole?: boolean }): string {
-  return view === 'USD' ? usd(value) : uah(value)
+// Rounds a decimal string to an integer string, half away from zero, digits only.
+function roundWhole(value: string): string {
+  const negative = value.startsWith('-')
+  const [int = '0', frac = ''] = value.replace(/^[-+]/, '').split('.')
+  const digits = (int.replace(/^0+(?=\d)/, '') || '0').split('')
+  if (frac.startsWith('5') || /^[6-9]/.test(frac)) {
+    let i = digits.length - 1
+    while (i >= 0 && digits[i] === '9') digits[i--] = '0'
+    if (i < 0) digits.unshift('1')
+    else digits[i] = '123456789'['012345678'.indexOf(digits[i])]
+  }
+  const out = digits.join('')
+  return negative && /[1-9]/.test(out) ? '-' + out : out
+}
+
+export function money(value: string, view: View, opts?: { whole?: boolean }): string {
+  const v = opts?.whole ? roundWhole(value) : value
+  return view === 'USD' ? usd(v) : uah(v)
 }
 
 export function approx(text: string): string {

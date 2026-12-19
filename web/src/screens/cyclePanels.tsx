@@ -282,7 +282,13 @@ export function DonutPanel({ data, view }: Props) {
         </svg>
         <div className="donut-hole">
           <span>
-            <b className="num donut-total">{money(data.stats.spent, view)}</b>
+            <b
+              className="num donut-total"
+              title={money(data.stats.spent, view)}
+              aria-label={money(data.stats.spent, view)}
+            >
+              {money(data.stats.spent, view, { whole: true })}
+            </b>
             <span className="muted small">spent</span>
           </span>
         </div>
