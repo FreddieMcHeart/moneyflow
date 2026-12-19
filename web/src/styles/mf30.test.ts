@@ -156,9 +156,9 @@ describe('MF-30/T2 sidebar resize handle CSS', () => {
     pin('.sidebar-resize', 'right', '-3px');
   });
 
-  it('.sidebar-resize:focus-visible uses var(--accent)', () => {
-    const vals = RULES.filter((r) => r.selector === '.sidebar-resize:focus-visible').flatMap((r) => [...r.decls.values()]);
-    expect(vals.some((v) => v.includes('var(--accent)')), '.sidebar-resize:focus-visible rule with var(--accent)').toBe(true);
+  it('.sidebar-resize focus ring is var(--accent) (the global :focus-visible; MF-38/T6 O2)', () => {
+    const vals = RULES.filter((r) => r.selector === ':focus-visible').flatMap((r) => [...r.decls.values()]);
+    expect(vals.some((v) => v.includes('var(--accent)')), ':focus-visible rule with var(--accent)').toBe(true);
   });
 
   it('640-1099px: .sidebar-resize is display none', () => {

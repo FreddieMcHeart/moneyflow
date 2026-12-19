@@ -4,6 +4,7 @@ export function ThemeToggle() {
   const [theme, setTheme] = useTheme();
   const dark = theme === 'dark';
   return (
+    <span className="segmented theme-seg">
     <button
       type="button"
       className="theme-toggle"
@@ -23,5 +24,6 @@ export function ThemeToggle() {
         )}
       </svg>
     </button>
+    </span>
   );
 }

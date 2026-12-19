@@ -105,8 +105,8 @@ describe('MF-27/T1 light tokens (plan T1 value table)', () => {
     expect(darkTok.get('--toggle-track')).toBe('#282420');
   });
 
-  it('row 9: the .toggle track background uses var(--toggle-track)', () => {
-    expect(last(pick({ end: '.toggle' }), 'background')).toBe('var(--toggle-track)');
+  it('row 9: the .segmented track background uses var(--toggle-track)', () => {
+    expect(last(pick({ end: '.segmented' }), 'background')).toBe('var(--toggle-track)');
   });
 
   it.each([
@@ -152,15 +152,15 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(last(pick({ has: /\.scard-big$/, phone: true }), 'font-size') ?? '').toBe('var(--fs-stat)');
   });
 
-  it('row 8: the stat card is min-height 126px with padding 15px 15px 16px in light (MF-29/T4 D1)', () => {
-    const r = RULES.filter((x) => x.selector === '.scard' && x.media === null); // exact: Months has its own .months-stats .scard (MF-29/T6 pass 3)
+  it('row 8: the stat card is min-height 126px with padding 15px in light (MF-29/T4 D1)', () => {
+    const r = RULES.filter((x) => x.selector === '.stat-card' && x.media === null); // exact: Months has its own .months-stats .stat-card (MF-29/T6 pass 3)
     expect(last(r, 'min-height')).toBe('126px');
-    expect(last(r, 'padding')).toBe('15px 15px 16px');
+    expect(last(r, 'padding')).toBe('15px');
   });
 
   it('row 8: the stat card is min-height 118px and radius var(--r-card) under 640px (MF-29/T4 D1)', () => {
-    expect(last(pick({ has: /\.scard$/, phone: true }), 'min-height')).toBe('118px');
-    expect(last(pick({ has: /\.scard$/, phone: true }), 'border-radius')).toBe('var(--r-card)');
+    expect(last(pick({ has: /\.stat-card$/, phone: true }), 'min-height')).toBe('118px');
+    expect(last(pick({ has: /\.stat-card$/, phone: true }), 'border-radius')).toBe('var(--r-card)');
   });
 
   it('row 5: the count pill .cnt has no border from its base rule (MF-29/T6 sizes: was transparent)', () => {

@@ -296,7 +296,7 @@ describe('MF-29/T3 theme toggle CSS (V5)', () => {
   });
   it('.theme-toggle:hover is var(--ink) and its focus ring is var(--accent)', () => {
     expect(last(exact('.theme-toggle:hover'), 'color')).toBe('var(--ink)');
-    expect(last(exact('.theme-toggle:focus-visible'), 'outline') ?? '').toContain('var(--accent)');
+    expect(last(exact(':focus-visible'), 'outline') ?? '').toContain('var(--accent)'); // MF-38/T6: one global focus ring
   });
   it('the top bar toggle is hidden above 639px and shown under it', () => {
     expect(last(exact('.topbar .theme-toggle'), 'display')).toBe('none');

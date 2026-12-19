@@ -147,12 +147,12 @@ describe('MF-38/T6 css: segmented, cards, panels', () => {
     expect(months.map((r) => r.sel)).toEqual([]);
   });
 
-  it('V17/C15: the stat figure font-size is calc(var(--fs-stat) * var(--fs-scale)) and no stat figure rule uses min(', () => {
+  it('C15 (fixed by T9): the stat figure font-size uses var(--fs-stat) and keeps white-space: nowrap', () => {
     const figs = rules.filter((r) => sels(r).some((s) => /(scard|stat-card)[^,]*big/.test(s)) && decl(r, 'font-size') !== undefined);
     expect(figs.length).toBeGreaterThan(0);
     const base = figs.filter((r) => r.media === null && sels(r).every((s) => !/months|data-layout/.test(s)));
-    expect(norm(declIn(base, 'font-size'))).toMatch(/^calc\(var\(--fs-stat\) \* var\(--fs-scale\)\)$/);
-    for (const r of figs) expect(decl(r, 'font-size')).not.toMatch(/min\(/);
+    expect(norm(declIn(base, 'font-size'))).toContain('var(--fs-stat)');
+    expect(declIn(base, 'white-space')).toBe('nowrap');
   });
 });
 

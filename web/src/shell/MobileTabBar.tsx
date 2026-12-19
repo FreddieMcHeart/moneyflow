@@ -3,9 +3,9 @@ import { NavIcon, type NavIconName } from './icons';
 import { navClass, useCurrencyQuery } from './nav';
 
 const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
-  { name: 'Cycle', to: '/', icon: 'cycle' },
+  { name: 'This cycle', to: '/', icon: 'cycle' },
   { name: 'Months', to: '/months', icon: 'months' },
-  { name: 'Money', to: '/transactions', icon: 'transactions' },
+  { name: 'Transactions', to: '/transactions', icon: 'transactions' },
   { name: 'Plan', to: '/plan', icon: 'plan' },
   { name: 'Categories', to: '/categories', icon: 'categories' },
 ];

@@ -74,7 +74,7 @@ describe('MF-38/T9 B: font-size mapping, one real selector per raw value', () =>
   const cases: [raw: string, selector: string, media: string | null, want: string][] = [
     ['10 -> eyebrow', '.logo', null, scaled('eyebrow')],
     ['10.5 -> eyebrow', '.cchip', null, scaled('eyebrow')],
-    ['11 -> small', '.toggle button', null, scaled('small')],
+    ['11 -> small', '.segmented button', null, scaled('small')],
     ['11.5 -> small', '.pc', null, scaled('small')],
     ['12 -> body', '.headline-sub', null, scaled('body')],
     ['12.5 -> body', '.leg', null, scaled('body')],

@@ -113,7 +113,7 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
         <button
           type="button"
           ref={toggleRef}
-          className="sidebar-toggle"
+          className="btn sidebar-toggle"
           aria-expanded={!collapsed}
           aria-controls="sidebar-nav"
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}

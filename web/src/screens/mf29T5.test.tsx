@@ -57,34 +57,34 @@ async function averages(): Promise<HTMLElement> {
 }
 
 describe('MF-29/T5 D1: Months totals reuse the This cycle StatCard (decision 1)', () => {
-  it('Averages holds four section.scard cards', async () => {
+  it('Averages holds four section.stat-card cards', async () => {
     const avg = await averages();
-    expect(avg.querySelectorAll('section.scard').length).toBe(4);
+    expect(avg.querySelectorAll('section.stat-card').length).toBe(4);
   });
 
   it('the cards are Income, Plan, Spent, Balance, in that order, each label in .scard-lab', async () => {
     const avg = await averages();
-    const labels = Array.from(avg.querySelectorAll('.scard .scard-lab')).map((e) => e.textContent);
+    const labels = Array.from(avg.querySelectorAll('.stat-card .scard-lab')).map((e) => e.textContent);
     expect(labels).toEqual(['Income', 'Plan', 'Spent', 'Balance']);
   });
 
   it('each card has an icon svg in .scard-top', async () => {
     const avg = await averages();
-    const cards = Array.from(avg.querySelectorAll('.scard'));
+    const cards = Array.from(avg.querySelectorAll('.stat-card'));
     expect(cards.length).toBe(4);
     expect(cards.map((c) => c.querySelectorAll('.scard-top svg').length)).toEqual([1, 1, 1, 1]);
   });
 
   it('class map: Income stat-income, Plan stat-plan, Spent stat-spent, Balance carries the left-card class stat-left', async () => {
     const avg = await averages();
-    const cls = Array.from(avg.querySelectorAll('.scard')).map((c) => ['stat-income', 'stat-plan', 'stat-spent', 'stat-left'].filter((k) => c.classList.contains(k)));
+    const cls = Array.from(avg.querySelectorAll('.stat-card')).map((c) => ['stat-income', 'stat-plan', 'stat-spent', 'stat-left'].filter((k) => c.classList.contains(k)));
     expect(cls).toEqual([['stat-income'], ['stat-plan'], ['stat-spent'], ['stat-left']]);
   });
 
   it('each card has the figure in .scard-big and the caption "N cycles" in .scard-cap', async () => {
     const avg = await averages();
     const n = MONTHS.averages.cycles_counted;
-    const cards = Array.from(avg.querySelectorAll('.scard'));
+    const cards = Array.from(avg.querySelectorAll('.stat-card'));
     expect(cards.length).toBe(4);
     for (const c of cards) {
       expect(c.querySelector('.scard-big')?.textContent ?? '').not.toBe('');

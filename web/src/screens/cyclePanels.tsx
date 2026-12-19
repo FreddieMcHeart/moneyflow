@@ -63,7 +63,7 @@ type StatProps = Props & { mobile?: boolean };
 
 export function StatCard(props: { cls: string; icon: CardIconName; label: string; value: string; children?: ReactNode }) {
   return (
-    <section className={'scard ' + props.cls}>
+    <section className={'stat-card ' + props.cls}>
       <div className="scard-top">
         <span className="scard-lab">{props.label}</span>
         <CardIcon name={props.icon} size={20} />
@@ -118,7 +118,7 @@ export function noSpendingYet(line: { plan: string; count: number }): boolean {
 
 export function chipOf(l: Line, view: View): { text: string; cls: string } {
   if (noSpendingYet(l)) return { text: 'no spending yet', cls: ' cchip-none' };
-  if (l.state === 'unplanned') return { text: 'unplanned', cls: '' };
+  if (l.state === 'unplanned') return { text: 'unplanned', cls: ' cchip-none' };
   if (l.state === 'over') return { text: 'over ' + money(l.left.replace(/^-/, ''), view), cls: ' cchip-over' };
   // A line under two units short of its plan reads as paid (MF-14): kopecks left over are not money still to pay.
   if (Number(l.plan) > 0 && Number(l.spent) > 0 && Number(l.left) >= 0 && Number(l.left) < 2) return { text: 'paid', cls: ' cchip-paid' };

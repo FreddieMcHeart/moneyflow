@@ -115,7 +115,7 @@ function History({ data, view }: { data: MonthsData; view: View }) {
       <div className="panel-head">
         <h2 id="months-history">History</h2>
         <span className="count-pill">{rows.length}</span>
-        <div className="toggle panel-head-end" role="group" aria-label="History value">
+        <div className="segmented panel-head-end" role="group" aria-label="History value">
           {MODES.map((o) => (
             <button key={o.value} type="button" aria-pressed={mode === o.value} onClick={() => setMode(o.value)}>
               {o.label}

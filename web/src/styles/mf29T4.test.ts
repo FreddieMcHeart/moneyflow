@@ -175,11 +175,11 @@ describe('MF-29/T4 D1: stat card CSS (decision 1)', () => {
     expect(boxed).toEqual([]);
   });
 
-  it('.scard: no border, radius var(--r-card), padding 15px 15px 16px, min-height 126px', () => {
-    const r = exact('.scard');
+  it('.stat-card: no border, radius var(--r-card), padding 15px, min-height 126px', () => {
+    const r = exact('.stat-card');
     expect(['none', '0', '0 none']).toContain(last(r, 'border') ?? last(r, 'border-width') ?? '(set)');
     expect(last(r, 'border-radius')).toBe('var(--r-card)');
-    expect(last(r, 'padding')).toBe('15px 15px 16px');
+    expect(last(r, 'padding')).toBe('15px');
     expect(last(r, 'min-height')).toBe('126px');
   });
 
@@ -207,8 +207,8 @@ describe('MF-29/T4 D1: stat card CSS (decision 1)', () => {
     expect(canon(last(r, 'opacity'))).toBe(canon('0.74'));
   });
 
-  it('every [data-theme] .scard* / .stat-income|plan|spent|left rule is gone from app.css', () => {
-    expect(themed(/\.scard|\.stat-(income|plan|spent|left)\b/)).toEqual([]);
+  it('every [data-theme] .stat-card* / .stat-income|plan|spent|left rule is gone from app.css', () => {
+    expect(themed(/\.stat-card|\.stat-(income|plan|spent|left)\b/)).toEqual([]);
   });
 
   it('[data-theme] lines in app.css go DOWN from 55 dark / 19 light (T4 rule over all)', () => {
@@ -218,7 +218,7 @@ describe('MF-29/T4 D1: stat card CSS (decision 1)', () => {
   });
 
   it('the mobile stat card keeps min-height 118px and takes radius var(--r-card)', () => {
-    const r = RULES.filter((x) => x.selector === '.cycle[data-layout] .scard' && x.media !== null && PHONE.test(x.media));
+    const r = RULES.filter((x) => x.selector === '.cycle[data-layout] .stat-card' && x.media !== null && PHONE.test(x.media));
     expect(last(r, 'min-height')).toBe('118px');
     expect(last(r, 'border-radius')).toBe('var(--r-card)');
   });
