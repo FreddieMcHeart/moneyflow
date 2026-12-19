@@ -97,3 +97,11 @@ def test_t1_people_collection_is_gone_from_the_store_constants():
 def test_t1_load_inputs_has_no_people(store_conn):
     _import(store_conn)
     assert not hasattr(store.load_inputs(store_conn, today=TODAY), "people")
+
+
+def test_t1_note_round_trips_on_a_debt_account(store_conn):
+    from dataclasses import replace
+
+    _import(store_conn, accounts=(replace(debt_account("alice", "Alice", "1.00"), note="a note"), account()))
+    got = {a.id: a.note for a in store.load_inputs(store_conn, today=TODAY).accounts}
+    assert got == {"acc1": None, "alice": "a note"}

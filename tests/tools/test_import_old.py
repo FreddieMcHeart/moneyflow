@@ -933,3 +933,8 @@ def test_t1_import_refuses_a_debt_person_with_the_id_of_a_bank_or_cash_account(s
     with pytest.raises(SystemExit) as refusal:
         run(repo, store_conn)
     assert refusal.value.code == 2
+
+
+def test_t1_debt_people_import_keeps_the_note_of_a_new_person(store_conn, tmp_path):
+    run(_manual_repo(tmp_path, manual={"debt_people": {"alice": {"opening_balance": "10.00", "note": "start"}}}), store_conn)
+    assert _accounts(store_conn)["alice"].note == "start"

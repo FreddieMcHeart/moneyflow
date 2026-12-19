@@ -99,3 +99,11 @@ def test_t1_move_refuses_a_store_without_exactly_one_budget_owner(store_conn, st
     _account(store_conn, "card")
     _person(store_conn, "alice", "Alice", "1.00")
     _refuses_and_writes_nothing(store_conn, store_url)
+
+
+def test_t1_move_keeps_the_persons_note_on_the_debt_account(store_conn, store_url):
+    _unmoved(store_conn)
+    main(["--db", store_url])
+    accounts = {d["_id"]: d for d in store_conn.db.accounts.find()}
+    assert accounts["alice"].get("note") == "a note"
+    assert accounts["bob"].get("note") is None

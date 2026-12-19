@@ -28,6 +28,7 @@ class Account:
     cash_opening: Decimal | None  # opening cash balance; set only on the account whose cash_from is set
     kind: Literal["bank", "cash", "debt", "investment"]
     opening_balance: Decimal | None = None  # set only on debt accounts
+    note: str | None = None  # RED STUB MF-36/T1 note: nothing reads or writes it yet
 
 
 @dataclass(frozen=True)
