@@ -890,9 +890,9 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
   it('offers only the open month and later, the open month selected', async () => {
     renderAdd();
     const g = await openAdd();
-    const month = within(g).getByLabelText('Month') as HTMLSelectElement;
+    const month = within(g).getByLabelText('Month');
     expect(await optionNames(month)).toEqual(['2099-02', '2099-03']);
-    expect(month.value).toBe('2099-02');
+    expect(month).toHaveTextContent(/^\s*2099-02\s*$/);
   });
 
   it('Save is disabled until a category is chosen', async () => {
@@ -1022,7 +1022,7 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toHaveTextContent("subcategory is not in the category's list");
     expect(within(g).getByLabelText('Amount')).toHaveValue('500');
-    expect((within(g).getByLabelText('Category') as HTMLSelectElement).value).toBe('Food');
+    expect(within(g).getByLabelText('Category')).toHaveTextContent(/^\s*Food\s*$/);
   });
 
   it('a 401 clears the token', async () => {

@@ -10,6 +10,7 @@ import {
   type TxRow,
 } from "../api";
 import { useCategoryColour } from "../categoryColour";
+import { Select } from "../components/Select";
 import { useWriteTokenState } from "./Plan";
 
 const NONE = "";
@@ -106,41 +107,25 @@ export function TransactionEditor({
     <div className="plan-editor tx-editor" onClick={(e) => e.stopPropagation()}>
       <div className="field">
       <span className="field-label" aria-hidden="true">Category</span>
-      <span
-        className="cat-dot"
-        aria-hidden="true"
-        style={category ? colourOf(category) : undefined}
-      />
-      <select
-        aria-label="Category"
+      <Select
+        label="Category"
         value={category}
-        onChange={(e) => {
-          setCategory(e.target.value);
+        placeholder="Choose…"
+        options={entries.map((c) => ({ value: c.category, label: c.category, colourStyle: colourOf(c.category) }))}
+        onChange={(v) => {
+          setCategory(v);
           setSub(NONE);
         }}
-      >
-        {category === "" ? <option value="">Choose…</option> : null}
-        {entries.map((c) => (
-          <option key={c.category} value={c.category}>
-            {c.category}
-          </option>
-        ))}
-      </select>
+      />
       </div>
       <div className="field">
       <span className="field-label" aria-hidden="true">Subcategory</span>
-      <select
-        aria-label="Subcategory"
+      <Select
+        label="Subcategory"
         value={sub}
-        onChange={(e) => setSub(e.target.value)}
-      >
-        <option value={NONE}>none</option>
-        {subs.map((s) => (
-          <option key={s} value={s}>
-            {s}
-          </option>
-        ))}
-      </select>
+        options={[{ value: NONE, label: 'none' }, ...subs.map((s) => ({ value: s, label: s }))]}
+        onChange={setSub}
+      />
       </div>
       <button
         type="button"

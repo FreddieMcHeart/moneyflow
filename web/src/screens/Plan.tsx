@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, getCategories, getPlan, putPlanAmount, type PlanLine, type PlanScreen as PlanData } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { type View } from '../format';
+import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 import { clearWriteToken, getWriteToken, setWriteToken } from '../writeToken';
@@ -269,13 +270,15 @@ function planLines(d: Draft, months: string[]): PlanLine[] {
 
 function Pick({ label, value, options, onChange, placeholder, autoFocus }: { label: string; value: string; options: Opt[]; onChange: (v: string) => void; placeholder?: boolean; autoFocus?: boolean }) {
   return (
-    <select className={placeholder ? 'al-select is-placeholder' : 'al-select'} aria-label={label} value={value} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)}>
-      {options.map(([v, l]) => (
-        <option key={v} value={v}>
-          {l}
-        </option>
-      ))}
-    </select>
+    <Select
+      className={placeholder ? 'al-select is-placeholder' : 'al-select'}
+      label={label}
+      value={value}
+      autoFocus={autoFocus}
+      placeholder={placeholder ? (options.find(([v]) => v === value)?.[1] ?? '') : undefined}
+      options={options.map(([v, l]) => ({ value: v, label: l }))}
+      onChange={onChange}
+    />
   );
 }
 

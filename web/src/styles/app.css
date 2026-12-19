@@ -619,6 +619,29 @@ a { color: inherit; text-decoration: none; }
 /* Plan: caps line above the title, current month, larger chevron, lighter total bar */
 .plan-toggle span[aria-hidden="true"] { font-size: 11px; line-height: 1; color: var(--ink-3); }
 
+/* MF-38/T4: custom Select (button + listbox). Tokens only. */
+.select { position: relative; display: inline-block; min-width: 0; }
+.select-trigger { display: flex; align-items: center; gap: var(--s2); width: 100%; min-width: 0; height: 34px; padding: 0 var(--s3); border: 1px solid var(--field-border); border-radius: var(--r-row); background: var(--field-bg); color: var(--field-ink); font: inherit; font-size: var(--fs-body); text-align: left; cursor: pointer; transition: border-color 150ms ease; }
+.select-trigger:hover:not(:disabled) { border-color: var(--border-control-hover); }
+.select-trigger:focus-visible, .select-trigger.is-open { outline: none; border-color: var(--accent); }
+.select-trigger:disabled { cursor: default; color: var(--btn-disabled-ink); }
+.select-trigger.is-placeholder { color: var(--placeholder-ink); }
+.select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-chevron { flex: none; color: var(--ctl-ink-muted); }
+.select-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.select-list { position: absolute; top: calc(100% + var(--s1)); left: 0; z-index: 30; min-width: 100%; width: max-content; max-width: 80vw; max-height: 240px; overflow-y: auto; margin: 0; padding: var(--s1); list-style: none; background: var(--popover-bg); border: 1px solid var(--field-border); border-radius: var(--r-row); box-shadow: 0 10px 28px var(--shadow-popover); }
+.select-list.is-up { top: auto; bottom: calc(100% + var(--s1)); }
+.select-option { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--s2); color: var(--ink); font-size: var(--fs-body); cursor: pointer; }
+.select-option.is-active { background: var(--nav-hover-bg); }
+.select-option[aria-selected="true"] { background: var(--chip-bg); font-weight: 500; }
+.select-label { flex: 1; min-width: 0; }
+.select-check { flex: none; color: var(--accent-ink); }
+.tx-toolbar .field .select-trigger, .tx-editor .field .select-trigger { border: 0; background: transparent; height: auto; padding: 0; font-size: 11.5px; font-weight: 500; color: var(--ink); }
+.tx-toolbar .field .select, .tx-editor .field .select { flex: 1; }
+.tx-toolbar .field .select-list, .tx-editor .field .select-list { left: calc(-1 * var(--s3)); }
+.select-trigger.al-select { height: 26px; padding: 0 var(--s2); border: 1px solid var(--field-border); background: var(--field-bg); font-size: 12px; }
+@media (max-width: 640px) { .select-list { max-width: calc(100vw - var(--s6)); } }
+
 /* MF-29/T6 review: desktop first-column width sits before the MF-28 phone rule so the phone 164px wins */
 [aria-labelledby="plan-ahead"] .data-table th:first-child { width: 141px; }
 /* MF-28: Plan category column stays in view */
@@ -729,3 +752,4 @@ a { color: inherit; text-decoration: none; }
   /* touch widths: the row itself opens the editor; the pencil would widen the table */
   .tx-edit-btn { display: none; }
 }
+

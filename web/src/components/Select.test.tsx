@@ -324,3 +324,15 @@ describe('Select disabled', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe('Select re-pick (MF-38/T4 review)', () => {
+  it('picking the option that is already selected does not call onChange, like a native select', async () => {
+    const { user, onChange, trigger } = setup();
+    await user.click(trigger);
+    await user.click(screen.getByRole('option', { name: 'Banana' }));
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
