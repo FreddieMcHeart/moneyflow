@@ -1,3 +1,5 @@
+import { Select } from './Select';
+
 const ALL = '';
 
 export function CategorySelect(props: {
@@ -9,14 +11,12 @@ export function CategorySelect(props: {
   return (
     <label className="field">
       <span className="field-label">Category</span>
-      <select value={value ?? ALL} onChange={(e) => onChange(e.target.value === ALL ? undefined : e.target.value)}>
-        <option value={ALL}>All categories</option>
-        {categories.map((c) => (
-          <option key={c} value={c}>
-            {c}
-          </option>
-        ))}
-      </select>
+      <Select
+        label="Category"
+        value={value ?? ALL}
+        options={[{ value: ALL, label: 'All categories' }, ...categories.map((c) => ({ value: c, label: c }))]}
+        onChange={(v) => onChange(v === ALL ? undefined : v)}
+      />
     </label>
   );
 }

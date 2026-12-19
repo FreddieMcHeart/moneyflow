@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Meta, RulingChange, TransactionsScreen as TxData, TxRow } from '../api';
 import metaMock from '../mocks/meta.json';
+import { listOptions, pickOption } from '../test/select';
 import { TransactionsScreen } from './Transactions';
 
 // MF-31/T5 items 3-8. Labels come from the approved boards "MF-31 / Edit category / 1..5":
@@ -148,7 +149,7 @@ async function openEditor(id: string): Promise<HTMLElement> {
 }
 
 const flat = (el: HTMLElement) => (el.textContent ?? '').replace(/\s+/g, ' ');
-const optionTexts = (sel: HTMLElement) => within(sel).getAllByRole('option').map((o) => o.textContent);
+const optionTexts = (sel: HTMLElement) => listOptions(userEvent, sel);
 const FOUR = ['transactions', 'cycle', 'months', 'plan'];
 
 describe('MF-31/T5 Transactions category editor', () => {
@@ -168,8 +169,8 @@ describe('MF-31/T5 Transactions category editor', () => {
     stubFetch({ history: [] });
     renderScreen();
     const editor = await openEditor('tx-1');
-    expect(within(editor).getByLabelText('Category')).toHaveDisplayValue('Food');
-    expect(within(editor).getByLabelText('Subcategory')).toHaveDisplayValue('Groceries');
+    expect(within(editor).getByLabelText('Category')).toHaveTextContent(/^\s*Food\s*$/);
+    expect(within(editor).getByLabelText('Subcategory')).toHaveTextContent(/^\s*Groceries\s*$/);
     expect(within(editor).getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(within(editor).getByText('Change history')).toBeInTheDocument();
     expect(await within(editor).findByText(EMPTY)).toBeInTheDocument();
@@ -181,12 +182,12 @@ describe('MF-31/T5 Transactions category editor', () => {
     renderScreen();
     const editor = await openEditor('tx-1');
     const category = within(editor).getByLabelText('Category');
-    expect(optionTexts(category).slice().sort()).toEqual(['Food', 'Fun', 'Pets']);
-    expect(optionTexts(within(editor).getByLabelText('Subcategory')).slice().sort()).toEqual(['Bakery', 'Groceries', 'none']);
-    await userEvent.selectOptions(category, 'Fun');
+    expect((await optionTexts(category)).slice().sort()).toEqual(['Food', 'Fun', 'Pets']);
+    expect((await optionTexts(within(editor).getByLabelText('Subcategory'))).slice().sort()).toEqual(['Bakery', 'Groceries', 'none']);
+    await pickOption(userEvent, category, 'Fun');
     const sub = within(editor).getByLabelText('Subcategory');
-    expect(sub).toHaveDisplayValue('none');
-    expect(optionTexts(sub).slice().sort()).toEqual(['Cinema', 'Games', 'none']);
+    expect(sub).toHaveTextContent(/^\s*none\s*$/);
+    expect((await optionTexts(sub)).slice().sort()).toEqual(['Cinema', 'Games', 'none']);
     expect(within(editor).getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
@@ -197,8 +198,8 @@ describe('MF-31/T5 Transactions category editor', () => {
     expect(within(await rowEl('tx-2')).getByText('Edited')).toBeInTheDocument();
     expect(within(await rowEl('tx-1')).queryByText('Edited')).toBeNull();
     const editor = await openEditor('tx-1');
-    await userEvent.selectOptions(within(editor).getByLabelText('Category'), 'Fun');
-    await userEvent.selectOptions(within(editor).getByLabelText('Subcategory'), 'Cinema');
+    await pickOption(userEvent, within(editor).getByLabelText('Category'), 'Fun');
+    await pickOption(userEvent, within(editor).getByLabelText('Subcategory'), 'Cinema');
     await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     const put = calls.find((c) => c.method === 'PUT') as Call;
@@ -230,7 +231,7 @@ describe('MF-31/T5 Transactions category editor', () => {
     const calls = stubFetch({ write: () => json({ detail: 'write token missing or wrong' }, 401) });
     renderScreen();
     const editor = await openEditor('tx-1');
-    await userEvent.selectOptions(within(editor).getByLabelText('Category'), 'Fun');
+    await pickOption(userEvent, within(editor).getByLabelText('Category'), 'Fun');
     await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     await waitFor(() => expect(localStorage.getItem(TOKEN_KEY)).toBeNull());
@@ -254,7 +255,7 @@ describe('MF-31/T5 Transactions category editor', () => {
     const editor = await openEditor('tx-1');
     expect(within(editor).getByLabelText('Write token')).toBeInTheDocument();
     expect(within(editor).getByRole('button', { name: 'Keep token' })).toBeInTheDocument();
-    await userEvent.selectOptions(within(editor).getByLabelText('Category'), 'Fun');
+    await pickOption(userEvent, within(editor).getByLabelText('Category'), 'Fun');
     await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);
   });
