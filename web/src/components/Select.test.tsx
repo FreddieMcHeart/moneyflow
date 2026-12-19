@@ -336,3 +336,11 @@ describe('Select re-pick (MF-38/T4 review)', () => {
   });
 });
 
+
+describe('Select inside a clipping parent (MF-38/T4 browser check)', () => {
+  it('positions the list fixed against the trigger, so an overflow parent cannot cut it', async () => {
+    const { user, trigger } = setup();
+    await user.click(trigger);
+    expect(screen.getByRole('listbox')).toHaveStyle({ position: 'fixed' });
+  });
+});

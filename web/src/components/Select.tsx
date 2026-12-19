@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 
 // colourStyle: the category's CSS variables from colourOf, so the dot follows the theme like the category chips
@@ -34,22 +35,46 @@ function Check() {
 }
 
 // The popover piece: a listbox under its anchor that flips up when there is no room below. Rendered only while open.
-function Popover({ id, anchor, children }: { id: string; anchor: React.RefObject<HTMLElement | null>; children: React.ReactNode }) {
-  const ref = useRef<HTMLUListElement>(null);
+// Rendered into document.body: a parent with overflow or container-type (.panel, main) would clip or offset it.
+function Popover({ id, anchor, listRef: ref, children }: { id: string; anchor: React.RefObject<HTMLElement | null>; listRef: React.RefObject<HTMLUListElement | null>; children: React.ReactNode }) {
   const [up, setUp] = useState(false);
+  // Fixed against the trigger, so a clipping (overflow) parent such as a table row cannot cut the list.
+  const [pos, setPos] = useState<CSSProperties>({ position: 'fixed' });
   useLayoutEffect(() => {
-    const a = anchor.current;
-    const el = ref.current;
-    if (!a || !el) return;
-    const r = a.getBoundingClientRect();
-    const need = Math.min(el.scrollHeight, MAX_LIST);
-    const below = window.innerHeight - r.bottom;
-    setUp(below < need && r.top > below);
-  }, [anchor]);
-  return (
-    <ul ref={ref} id={id} role="listbox" aria-label={undefined} className={up ? 'select-list is-up' : 'select-list'}>
+    const place = () => {
+      // clientWidth, not innerWidth: a wide table can make the layout viewport wider than the screen.
+      const vw = document.documentElement.clientWidth;
+      const vh = document.documentElement.clientHeight;
+      const a = anchor.current;
+      const el = ref.current;
+      if (!a || !el) return;
+      const r = a.getBoundingClientRect();
+      const gap = parseFloat(getComputedStyle(el).getPropertyValue('--s1')) || 0;
+      const need = Math.min(el.scrollHeight, MAX_LIST);
+      const below = vh - r.bottom;
+      const flip = below < need && r.top > below;
+      const minWidth = Math.min(r.width, vw - 2 * gap);
+      const left = Math.max(gap, Math.min(r.left, vw - Math.max(el.offsetWidth, minWidth) - gap));
+      setUp(flip);
+      setPos(
+        flip
+          ? { position: 'fixed', left, minWidth, top: 'auto', bottom: vh - r.top + gap }
+          : { position: 'fixed', left, minWidth, top: r.bottom + gap, bottom: 'auto' },
+      );
+    };
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [anchor, ref]);
+  return createPortal(
+    <ul ref={ref} id={id} role="listbox" style={pos} className={up ? 'select-list is-up' : 'select-list'}>
       {children}
-    </ul>
+    </ul>,
+    document.body,
   );
 }
 
@@ -59,6 +84,7 @@ export function Select({ label, value, options, onChange, placeholder, disabled,
   const optId = (i: number) => uid + '-opt-' + i;
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const selected = options.findIndex((o) => o.value === value);
   const [active, setActive] = useState(0);
@@ -79,7 +105,8 @@ export function Select({ label, value, options, onChange, placeholder, disabled,
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => {
-      if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
+      const n = e.target as Node;
+      if (root.current && !root.current.contains(n) && !list.current?.contains(n)) setOpen(false);
     };
     document.addEventListener('mousedown', away);
     return () => document.removeEventListener('mousedown', away);
@@ -162,7 +189,7 @@ export function Select({ label, value, options, onChange, placeholder, disabled,
         <Chevron />
       </button>
       {open ? (
-        <Popover id={listId} anchor={trigger}>
+        <Popover id={listId} anchor={trigger} listRef={list}>
           {options.map((o, i) => (
             <li
               key={o.value}
