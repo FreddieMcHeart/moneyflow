@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { MobileTabBar } from './MobileTabBar';
 
 const EXPECTED = [
-  { name: 'Cycle', href: '/' },
+  { name: 'This cycle', href: '/' },
   { name: 'Months', href: '/months' },
-  { name: 'Money', href: '/transactions' },
+  { name: 'Transactions', href: '/transactions' },
   { name: 'Plan', href: '/plan' },
   { name: 'Categories', href: '/categories' },
 ];

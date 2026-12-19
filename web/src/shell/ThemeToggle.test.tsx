@@ -54,7 +54,7 @@ describe('ThemeToggle', () => {
     const toggle = brand!.querySelector('[data-testid="theme-toggle"]');
     expect(toggle, 'no toggle inside .sidebar .brand').not.toBeNull();
     expect(brand!.textContent).toContain('MoneyFlow');
-    expect(brand!.lastElementChild).toBe(toggle);
+    expect(brand!.lastElementChild).toBe(toggle!.closest('.segmented')); // MF-38/T6: the toggle sits in .segmented
     expect(brand!.querySelector('.logo')).not.toBeNull();
   });
 

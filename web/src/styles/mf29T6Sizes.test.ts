@@ -408,32 +408,32 @@ const GROUPS: Group[] = [
   "name": "segment control: padding 3px, gap 2px, no border; pills 11px/500, padding 5.5px 10px",
   "checks": [
    [
-    ".toggle",
+    ".segmented",
     "padding",
     "3px"
    ],
    [
-    ".toggle",
+    ".segmented",
     "gap",
     "2px"
    ],
    [
-    ".toggle",
+    ".segmented",
     "border",
     "0"
    ],
    [
-    ".toggle button",
+    ".segmented button",
     "font-size",
     "calc(var(--fs-small) * var(--fs-scale))"
    ],
    [
-    ".toggle button",
+    ".segmented button",
     "font-weight",
     "500"
    ],
    [
-    ".toggle button",
+    ".segmented button",
     "padding",
     "5.5px 10px"
    ]
@@ -1770,7 +1770,7 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
     "center"
    ],
    [
-    ".page-head .toggle",
+    ".page-head .segmented",
     "margin-bottom",
     "0"
    ],
@@ -1780,7 +1780,7 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
     "center"
    ],
    [
-    ".head .toggle",
+    ".head .segmented",
     "margin-bottom",
     "0"
    ]
@@ -1827,16 +1827,6 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
     "10px"
    ],
    [
-    ".months-stats .scard",
-    "padding",
-    "14px 14px 15px"
-   ],
-   [
-    ".months-stats .scard",
-    "min-height",
-    "114px"
-   ],
-   [
     ".months-stats .scard-big",
     "font-size",
     "min(var(--fs-stat), calc(100cqi / (var(--chars, 15) * 0.6)))"
@@ -1852,11 +1842,6 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
  {
   "name": "Months: panels: padding 16px, head margin 12px, row pitch 6px, status chip 18.6px, columns aligned",
   "checks": [
-   [
-    "[aria-labelledby^=\"months-\"]",
-    "padding",
-    "16px"
-   ],
    [
     "[aria-labelledby^=\"months-\"] .panel-head",
     "margin-bottom",

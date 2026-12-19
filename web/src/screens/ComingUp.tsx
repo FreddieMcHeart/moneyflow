@@ -9,6 +9,7 @@ export type ComingUpProps = {
 
 export function ComingUp({ items, view }: ComingUpProps) {
   const colourOf = useCategoryColour();
+  if (items.length === 0) return <p className="muted">Nothing due this cycle</p>;
   return (
     <ul className="coming-list">
       {items.map((item, i) => {

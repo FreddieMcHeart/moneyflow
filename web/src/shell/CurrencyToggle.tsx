@@ -19,7 +19,7 @@ export function CurrencyToggle() {
   }
 
   return (
-    <div className="toggle" role="group" aria-label="Currency">
+    <div className="segmented" role="group" aria-label="Currency">
       {OPTIONS.map((o) => (
         <button key={o.value} type="button" aria-pressed={current === o.value} onClick={() => choose(o.value)}>
           {o.label}
