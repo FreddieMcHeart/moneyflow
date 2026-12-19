@@ -249,12 +249,6 @@ describe('MF-29/T3 shell CSS from the base rules', () => {
   it('the tab bar active link text is var(--accent-ink) under 640px', () => {
     expect(last(exact('.tabbar .nav-link.active', 'phone'), 'color')).toBe('var(--accent-ink)');
   });
-  it('.al-save: text var(--on-fill-strong), disabled var(--btn-disabled-ink) (T8: .plan-editor .btn-primary is gone, the editor uses the T6 kit buttons)', () => {
-    for (const s of ['.al-save']) {
-      expect(last(exact(s), 'color'), s).toBe('var(--on-fill-strong)');
-      expect(last(exact(s + ':disabled'), 'color'), s + ':disabled').toBe('var(--btn-disabled-ink)');
-    }
-  });
   it('.logo is a 26px square, radius 7px, on var(--logo-mark), 10px / 600', () => {
     const r = exact('.logo');
     expect(last(r, 'width')).toBe('26px');

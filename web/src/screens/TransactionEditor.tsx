@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import {
   ApiError,
-  clearTransactionCategory,
   getCategories,
   getTransactionHistory,
   putTransactionCategory,
@@ -15,6 +14,7 @@ import { Select } from "../components/Select";
 import { useWriteTokenState } from "./Plan";
 
 const NONE = "";
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"]):not([role="dialog"])';
 const INVALIDATE = ["transactions", "cycle", "months", "plan"];
 
 function snap(s: RulingSnapshot | null): ReactNode {
@@ -60,10 +60,15 @@ function History({ id }: { id: string }) {
 export function TransactionEditor({
   row,
   onClose,
+  onSaved,
 }: {
   row: TxRow;
   onClose: () => void;
+  onSaved?: (row: TxRow) => void;
 }) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const opener = useRef<Element | null>(typeof document === "undefined" ? null : document.activeElement);
   const queryClient = useQueryClient();
   const colourOf = useCategoryColour();
   const tokenState = useWriteTokenState();
@@ -87,6 +92,32 @@ export function TransactionEditor({
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  // Focus moves into the dialog on open and returns to the opener on close.
+  useEffect(() => {
+    const from = opener.current;
+    const first = dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE);
+    (first ?? dialogRef.current)?.focus();
+    return () => {
+      if (from instanceof HTMLElement && from.isConnected) from.focus();
+    };
+  }, []);
+  // Tab wraps inside the dialog.
+  function trap(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "Tab") return;
+    const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const at = document.activeElement;
+    if (e.shiftKey && (at === first || at === dialogRef.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && at === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
   const entries = cats.data?.categories ?? [];
   const subs = (
     entries.find((c) => c.category === category)?.subcategories ?? []
@@ -94,13 +125,14 @@ export function TransactionEditor({
   const changed =
     category !== (row.category ?? "") || sub !== (row.subcategory ?? NONE);
 
-  async function run(write: (token: string) => Promise<unknown>) {
+  async function run(write: (token: string) => Promise<unknown>, done?: () => void) {
     if (!tokenState.token || pending) return;
     setPending(true);
     setError(null);
     try {
       await write(tokenState.token);
       onClose();
+      done?.();
       void Promise.all(
         INVALIDATE.map((k) => queryClient.invalidateQueries({ queryKey: [k] })),
       );
@@ -118,18 +150,13 @@ export function TransactionEditor({
         { category, subcategory: sub === NONE ? null : sub },
         token,
       ),
+      () => onSaved?.(row),
     );
-  const undo = () =>
-    run((token) => clearTransactionCategory(row.transaction_id, token));
 
   return (
-    <div
-      className="plan-editor tx-editor"
-      role="group"
-      aria-label="Change category"
-      tabIndex={0}
-      onClick={(e) => e.stopPropagation()}
-    >
+    <div className="modal-backdrop" onClick={(e) => { e.stopPropagation(); if (!pending) onClose(); }}>
+    <div ref={dialogRef} className="modal plan-editor tx-editor" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={0} onKeyDown={trap} onClick={(e) => e.stopPropagation()}>
+    <h2 id={titleId} className="modal-title">Change category</h2>
       <div className="field-box">
       <span className="field-label" aria-hidden="true">Category</span>
       <Select
@@ -152,24 +179,6 @@ export function TransactionEditor({
         onChange={setSub}
       />
       </div>
-      <button
-        type="button"
-        className="btn btn-primary"
-        disabled={!changed || category === "" || pending}
-        onClick={() => void save()}
-      >
-        Save
-      </button>
-      {row.ruled ? (
-        <button
-          type="button"
-          className="btn btn-secondary"
-          disabled={pending}
-          onClick={() => void undo()}
-        >
-          Undo
-        </button>
-      ) : null}
       {!tokenState.token ? (
         <div className="plan-editor-token">
           <input
@@ -197,6 +206,20 @@ export function TransactionEditor({
         <span className="plan-editor-note plan-editor-error">{error}</span>
       ) : null}
       <History id={row.transaction_id} />
+    <div className="modal-actions">
+      <button type="button" className="btn btn-ghost" disabled={pending} onClick={onClose}>
+        Cancel
+      </button>
+      <button
+        type="button"
+        className="btn btn-primary"
+        disabled={!changed || category === "" || pending}
+        onClick={() => void save()}
+      >
+        Save
+      </button>
+    </div>
+    </div>
     </div>
   );
 }

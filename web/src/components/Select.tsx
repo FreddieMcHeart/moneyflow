@@ -1,3 +1,4 @@
+import { SelectChevron as Chevron, SelectCheck as Check } from './Icons';
 import { createPortal } from 'react-dom';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 
@@ -17,22 +18,6 @@ export type SelectProps = {
 };
 
 const MAX_LIST = 240;
-
-function Chevron() {
-  return (
-    <svg className="select-chevron" aria-hidden="true" width="10" height="6" viewBox="0 0 10 6" fill="none">
-      <path d="M1 1l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function Check() {
-  return (
-    <svg className="select-check" data-testid="select-check" aria-hidden="true" width="12" height="10" viewBox="0 0 12 10" fill="none">
-      <path d="M1 5l3.5 3.5L11 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 // The popover piece: a listbox under its anchor that flips up when there is no room below. Rendered only while open.
 // Rendered into document.body: a parent with overflow or container-type (.panel, main) would clip or offset it.

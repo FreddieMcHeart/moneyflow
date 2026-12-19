@@ -84,10 +84,11 @@ describe('MF-38/T6 css: buttons', () => {
     expect(declIn(icon, 'padding')).toMatch(/^0\b/);
   });
 
-  it('C9: a disabled .btn is opacity .5 with cursor not-allowed', () => {
+  it('C9: a disabled .btn is a muted fill and muted ink with cursor not-allowed, no opacity (T7c V9)', () => {
     const dis = rules.filter((r) => sels(r).some((s) => /^\.btn(?![\w-]).*(:disabled|\[disabled\])/.test(s)));
     expect(dis.length).toBeGreaterThan(0);
-    expect(declIn(dis, 'opacity')).toMatch(/^0?\.5$/);
+    expect(declIn(dis, 'opacity')).toBeUndefined();
+    expect(declIn(dis, 'color')).toBe('var(--btn-disabled-ink)');
     expect(declIn(dis, 'cursor')).toBe('not-allowed');
   });
 

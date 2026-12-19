@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
 import { approx, money, signed, type View } from '../format';
+import { CheckCircleIcon } from '../components/Icons';
 import { CardIcon, type CardIconName } from '../shell/icons';
 import { useCategoryColour } from '../categoryColour';
 import { catVars } from '../palette';
@@ -326,18 +327,29 @@ export function ToReviewPanel({ data, view }: Props) {
         count={data.to_review.length}
         right={<Link className="panel-link" to="/transactions">View all</Link>}
       />
-      <ul className="row-list">
-        {data.to_review.map((t) => (
-          <li key={t.transaction_id + ':' + t.part} className="row review-row">
-            <span className="muted small">{dayMonth(t.date)}</span>
-            <div className="tname">
-              <span className="review-desc">{t.description}</span>
-              <span className="chip chip-mcc">{t.mcc !== null ? 'MCC ' + t.mcc : 'MCC none'}</span>
-            </div>
-            <span className="num">{signed(view === 'ALL' && t.amount_uah != null ? t.amount_uah : t.amount, view)}</span>
-          </li>
-        ))}
-      </ul>
+      {data.to_review.length === 0 ? (
+        <div className="empty-state">
+          <span className="empty-icon" aria-hidden="true">
+            <CheckCircleIcon />
+          </span>
+          <h3 className="empty-title">Nothing to review</h3>
+          <p className="empty-line">Every transaction this cycle has a category.</p>
+        </div>
+      ) : (
+        <ul className="row-list">
+          {data.to_review.map((t) => (
+            <li key={t.transaction_id + ':' + t.part} className="row review-row">
+              <span className="muted small">{dayMonth(t.date)}</span>
+              <div className="tname">
+                <span className="review-desc">{t.description}</span>
+                <span className="chip chip-mcc">{t.mcc !== null ? 'MCC ' + t.mcc : 'MCC none'}</span>
+              </div>
+              <span className="num">{signed(view === 'ALL' && t.amount_uah != null ? t.amount_uah : t.amount, view)}</span>
+            </li>
+          ))}
+        </ul>
+  
+      )}
     </section>
   );
 }

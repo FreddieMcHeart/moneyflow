@@ -96,7 +96,7 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
   it('.plan-editor-token input and .cat-token input share one rule with the token input look (T8: height, radius and font-size come from .field)', () => {
     expect(ruleIndex('.plan-editor-token input', '.cat-token input'), 'no rule lists both selectors').toBeGreaterThanOrEqual(0);
     expectDecls('.plan-editor-token input', [
-      ['width', '132px'], ['padding', '0 8px'], ['border', '1px solid var(--field-border)'],
+      ['width', '132px'], ['padding', '0 var(--s3)'], ['border', '1px solid var(--field-border)'],
       ['background', 'var(--field-bg)'], ['color', 'var(--field-ink)'], ['font-family', 'inherit'],
       ['transition', 'border-color 150ms ease'],
     ]);

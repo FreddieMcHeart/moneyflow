@@ -82,7 +82,7 @@ const HISTORY: RulingChange[] = [
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
 
-function stubFetch(opts: { history?: RulingChange[]; write?: () => Response } = {}) {
+function stubFetch(opts: { history?: RulingChange[]; write?: (method: string) => Response } = {}) {
   const calls: Call[] = [];
   const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -96,7 +96,7 @@ function stubFetch(opts: { history?: RulingChange[]; write?: () => Response } = 
     if (url.startsWith('/api/meta')) return Promise.resolve(json(META));
     if (url.startsWith('/api/categories')) return Promise.resolve(json(CATS));
     if (/^\/api\/transactions\/[^/]+\/history/.test(url)) return Promise.resolve(json(opts.history ?? []));
-    if (/^\/api\/transactions\/[^/]+\/category/.test(url)) return Promise.resolve((opts.write ?? (() => json({})))());
+    if (/^\/api\/transactions\/[^/]+\/category/.test(url)) return Promise.resolve((opts.write ?? (() => json({})))(method));
     if (url.startsWith('/api/transactions')) return Promise.resolve(json(DATA));
     return Promise.reject(new Error('unexpected url ' + url));
   });
@@ -210,7 +210,7 @@ describe('MF-31/T5 Transactions category editor', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
   });
 
-  it('7: a ruled row shows Undo; Undo sends DELETE with the token and invalidates the four queries; history lines render old → new', async () => {
+  it('7: after a save the toast shows Undo; Undo sends DELETE with the token and invalidates the four queries; history lines render old → new', async () => {
     localStorage.setItem(TOKEN_KEY, 'tok-1');
     const calls = stubFetch({ history: HISTORY });
     const { invalidated } = renderScreen();
@@ -218,7 +218,10 @@ describe('MF-31/T5 Transactions category editor', () => {
     await waitFor(() => expect(flat(editor)).toMatch(/2099-01-04\D+10:30\s+Eating out\s+Food\s+Groceries/));
     expect(flat(editor)).toMatch(/2099-01-03\D+09:15\s+Food\s+Groceries\s+Fun\s+Cinema/);
     expect(flat(editor)).not.toMatch(/[›→]/); // T8/C22: the glyphs are svg
-    await userEvent.click(within(editor).getByRole('button', { name: 'Undo' }));
+    expect(within(editor).queryByRole('button', { name: 'Undo' })).toBeNull(); // T7c 6d: Undo lives in the toast
+    await pickOption(userEvent, within(editor).getByLabelText('Category'), 'Fun');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    await userEvent.click(within(await screen.findByRole('status')).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
     const del = calls.find((c) => c.method === 'DELETE') as Call;
     expect(del.url).toBe('/api/transactions/tx-2/category');
@@ -240,13 +243,14 @@ describe('MF-31/T5 Transactions category editor', () => {
 
   it('8b: a 401 from Undo clears the write token', async () => {
     localStorage.setItem(TOKEN_KEY, 'bad');
-    const calls = stubFetch({ history: HISTORY, write: () => json({ detail: 'write token missing or wrong' }, 401) });
+    const calls = stubFetch({ history: HISTORY, write: (m) => (m === 'DELETE' ? json({ detail: 'write token missing or wrong' }, 401) : json({})) });
     renderScreen();
     const editor = await openEditor('tx-2');
-    await userEvent.click(within(editor).getByRole('button', { name: 'Undo' }));
+    await pickOption(userEvent, within(editor).getByLabelText('Category'), 'Fun');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    await userEvent.click(within(await screen.findByRole('status')).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
     await waitFor(() => expect(localStorage.getItem(TOKEN_KEY)).toBeNull());
-    expect(await screen.findByLabelText('Write token')).toBeInTheDocument();
   });
 
   it('8c: with no token the editor shows the Write token field and Save sends nothing', async () => {

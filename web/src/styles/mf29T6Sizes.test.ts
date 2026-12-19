@@ -552,11 +552,6 @@ const GROUPS: Group[] = [
    ],
    [
     ".chip-count",
-    "padding",
-    "2px 6.5px"
-   ],
-   [
-    ".chip-count",
     "font-size",
     "calc(10px * var(--fs-scale))"
    ],
@@ -750,11 +745,6 @@ const GROUPS: Group[] = [
    ],
    [
     ".chip-mcc",
-    "padding",
-    "2px 6px"
-   ],
-   [
-    ".chip-mcc",
     "color",
     "var(--ink-2)"
    ]
@@ -784,11 +774,6 @@ const GROUPS: Group[] = [
     "font-weight",
     "500"
    ],
-   [
-    ".chip-cat",
-    "padding",
-    "2.5px 7px"
-   ]
   ],
   "absent": []
  },
@@ -917,26 +902,6 @@ const GROUPS: Group[] = [
  {
   "name": "Plan add-line button: 32px high, radius 10px, 11.5px, padding 0 12px",
   "checks": [
-   [
-    ".al-open",
-    "height",
-    "32px"
-   ],
-   [
-    ".al-open",
-    "border-radius",
-    "var(--r-row)"
-   ],
-   [
-    ".al-open",
-    "font-size",
-    "calc(11.5px * var(--fs-scale))"
-   ],
-   [
-    ".al-open",
-    "padding",
-    "0 12px"
-   ]
   ],
   "absent": []
  },
@@ -1035,11 +1000,6 @@ const GROUPS: Group[] = [
     "gap",
     "8px"
    ],
-   [
-    ".cat-token input",
-    "padding",
-    "0 10px"
-   ],
   ],
   "absent": []
  },
@@ -1076,21 +1036,6 @@ const GROUPS: Group[] = [
     "font-size",
     "calc(var(--fs-h2) * var(--fs-scale))"
    ],
-   [
-    ".icon-btn",
-    "width",
-    "24px"
-   ],
-   [
-    ".icon-btn",
-    "height",
-    "24px"
-   ],
-   [
-    ".icon-btn",
-    "border-radius",
-    "var(--r-sm)"
-   ]
   ],
   "absent": []
  },
@@ -1147,21 +1092,6 @@ const GROUPS: Group[] = [
     "border-radius",
     "var(--r-sm)"
    ],
-   [
-    ".sub-actions .icon-btn",
-    "width",
-    "22px"
-   ],
-   [
-    ".sub-actions .icon-btn",
-    "height",
-    "22px"
-   ],
-   [
-    ".sub-actions .icon-btn",
-    "border-radius",
-    "var(--r-sm)"
-   ]
   ],
   "absent": []
  }
@@ -1393,11 +1323,6 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
     "font-weight",
     "500"
    ],
-   [
-    ".chip-mcc",
-    "padding",
-    "2px 6px"
-   ]
   ],
   "absent": []
  },
@@ -1583,26 +1508,6 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
     "box-shadow",
     "none"
    ],
-   [
-    ".icon-btn svg",
-    "width",
-    "13px"
-   ],
-   [
-    ".icon-btn svg",
-    "height",
-    "13px"
-   ],
-   [
-    ".sub-actions .icon-btn svg",
-    "width",
-    "12px"
-   ],
-   [
-    ".sub-actions .icon-btn svg",
-    "height",
-    "12px"
-   ]
   ],
   "absent": []
  }

@@ -1,16 +1,18 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCategoryColour } from '../categoryColour';
 import { catVars } from '../palette';
-import { getMeta, getTransactions, type Meta, type TxGroup, type TxRow } from '../api';
+import { ApiError, clearTransactionCategory, getMeta, getTransactions, type Meta, type TxGroup, type TxRow } from '../api';
 import { CategorySelect } from '../components/CategorySelect';
 import { DataTable, type Column } from '../components/DataTable';
-import { ChevronRight } from '../components/Icons';
+import { ChevronRight, PencilIcon } from '../components/Icons';
+import { Toast } from '../components/Toast';
 import { MonthSelect } from '../components/MonthSelect';
 import { SearchBox } from '../components/SearchBox';
 import { money, type View } from '../format';
 import { QueryState } from '../QueryState';
+import { clearWriteToken, getWriteToken } from '../writeToken';
 import { TransactionEditor } from './TransactionEditor';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 
@@ -32,15 +34,6 @@ const REVIEW_COLUMNS: Column[] = [
   { key: 'mcc', label: 'MCC', className: 'col-mcc' },
   { key: 'amount', label: 'Amount', align: 'right' },
 ];
-
-function PencilIcon() {
-  return (
-    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
-    </svg>
-  );
-}
 
 const rowKey = (r: TxRow) => r.transaction_id + ':' + r.part;
 
@@ -110,6 +103,29 @@ function Filters(props: {
 
 export function TransactionsScreen() {
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ id: string; n: number } | null>(null);
+  const [undoFailed, setUndoFailed] = useState(false);
+  const [undoing, setUndoing] = useState(false);
+  const queryClient = useQueryClient();
+  const dismiss = useCallback(() => setSaved(null), []);
+  const undo = async () => {
+    const token = getWriteToken();
+    if (!saved || !token) return;
+    setUndoing(true);
+    setUndoFailed(false);
+    try {
+      await clearTransactionCategory(saved.id, token);
+      void Promise.all(['transactions', 'cycle', 'months', 'plan'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+      setSaved(null);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        clearWriteToken();
+        setSaved(null);
+      } else setUndoFailed(true);
+    } finally {
+      setUndoing(false);
+    }
+  };
   const toggle = (r: TxRow) => {
     if (r.editable) setOpenKey((k) => (k === rowKey(r) ? null : rowKey(r)));
   };
@@ -117,7 +133,7 @@ export function TransactionsScreen() {
     onRowClick: (i: number) => toggle(rows[i]),
     isRowClickable: (i: number) => rows[i].editable,
     detail: (i: number) =>
-      openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} /> : null,
+      openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} onSaved={(r) => { setUndoFailed(false); setSaved((s) => ({ id: r.transaction_id, n: (s?.n ?? 0) + 1 })); }} /> : null,
   });
   const [params, setParams] = useSearchParams();
   const view = parseView(params.get('currency'));
@@ -192,6 +208,7 @@ export function TransactionsScreen() {
           </div>
         )}
       </QueryState>
+      {saved ? <Toast key={saved.n} message={undoFailed ? 'Undo failed, try again' : 'Category saved'} actionLabel="Undo" busy={undoing} onAction={() => void undo()} onDismiss={dismiss} /> : null}
     </>
   );
 }
