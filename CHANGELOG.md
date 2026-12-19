@@ -1,3 +1,9 @@
+## [0.15.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.14.0...v0.15.0) (2026-12-19)
+
+### Features
+
+* **MF-38/T9:** snap app.css font sizes and radii to tokens ([#125](https://github.com/FreddieMcHeart/moneyflow/issues/125)) ([b4dd2a4](https://github.com/FreddieMcHeart/moneyflow/commit/b4dd2a4bf62c6acb81e1cf238bf1d5e90a405e27))
+
 ## [0.14.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.13.0...v0.14.0) (2026-12-19)
 
 ### Features
