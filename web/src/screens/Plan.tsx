@@ -244,7 +244,7 @@ type Scope = 'only' | 'every';
 type Draft = { category: string; subcategory: string; month: string; amount: string; scope: Scope };
 type Opt = [value: string, label: string];
 
-function useWriteTokenState() {
+export function useWriteTokenState() {
   const [token, setToken] = useState<string | null>(() => getWriteToken());
   const [tokenDraft, setTokenDraft] = useState('');
   const keep = () => {

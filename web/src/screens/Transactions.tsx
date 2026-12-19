@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCategoryColour } from '../categoryColour';
 import { catVars } from '../palette';
@@ -9,6 +10,7 @@ import { MonthSelect } from '../components/MonthSelect';
 import { SearchBox } from '../components/SearchBox';
 import { money, type View } from '../format';
 import { QueryState } from '../QueryState';
+import { TransactionEditor } from './TransactionEditor';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 
 function parseView(raw: string | null): View {
@@ -30,10 +32,39 @@ const REVIEW_COLUMNS: Column[] = [
   { key: 'amount', label: 'Amount', align: 'right' },
 ];
 
-function toRows(rows: TxRow[], view: View) {
+function PencilIcon() {
+  return (
+    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
+    </svg>
+  );
+}
+
+const rowKey = (r: TxRow) => r.transaction_id + ':' + r.part;
+
+function toRows(rows: TxRow[], view: View, open?: (r: TxRow) => void) {
   return rows.map((r) => ({
     date: r.date,
-    description: r.description,
+    description: (
+      <>
+        {r.description}
+        {r.ruled ? <span className="chip tx-edited">Edited</span> : null}
+        {r.editable && open ? (
+          <button
+            type="button"
+            className="theme-toggle tx-edit-btn"
+            aria-label="Edit category"
+            onClick={(e) => {
+              e.stopPropagation();
+              open(r);
+            }}
+          >
+            <PencilIcon />
+          </button>
+        ) : null}
+      </>
+    ),
     account: r.account,
     mcc: r.mcc ? <span className="mcc-chip">{r.mcc}</span> : '—',
     amount: money(view === 'ALL' ? (r.amount_uah ?? r.amount) : r.amount, view),
@@ -63,6 +94,15 @@ function Filters(props: {
 }
 
 export function TransactionsScreen() {
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const toggle = (r: TxRow) => {
+    if (r.editable) setOpenKey((k) => (k === rowKey(r) ? null : rowKey(r)));
+  };
+  const tableProps = (rows: TxRow[]) => ({
+    onRowClick: (i: number) => toggle(rows[i]),
+    detail: (i: number) =>
+      openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} /> : null,
+  });
   const [params, setParams] = useSearchParams();
   const view = parseView(params.get('currency'));
   const category = params.get('category') ?? undefined;
@@ -117,7 +157,7 @@ export function TransactionsScreen() {
                   <h2 id="tx-review">To review</h2>
                   <span className="count-pill">{d.to_review.length}</span>
                 </div>
-                <DataTable columns={REVIEW_COLUMNS} rows={toRows(d.to_review, view)} label="To review table" />
+                <DataTable columns={REVIEW_COLUMNS} rows={toRows(d.to_review, view, toggle)} label="To review table" {...tableProps(d.to_review)} />
               </section>
             ) : null}
             {d.groups.map((g, i) => (
@@ -130,7 +170,7 @@ export function TransactionsScreen() {
                   <span className="count-pill">{g.count}</span>
                   <span className="num panel-head-end">{money(g.total, view)}</span>
                 </div>
-                <DataTable columns={COLUMNS} rows={toRows(g.rows, view)} label={groupName(g) + ' table'} />
+                <DataTable columns={COLUMNS} rows={toRows(g.rows, view, toggle)} label={groupName(g) + ' table'} {...tableProps(g.rows)} />
               </section>
             ))}
           </div>

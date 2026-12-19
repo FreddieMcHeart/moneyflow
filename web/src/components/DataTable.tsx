@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
 export interface Column {
   key: string;
@@ -7,8 +7,14 @@ export interface Column {
   className?: string;
 }
 
-export function DataTable(props: { columns: Column[]; rows: Record<string, ReactNode>[]; label?: string }) {
-  const { columns, rows, label = 'Data table' } = props;
+export function DataTable(props: {
+  columns: Column[];
+  rows: Record<string, ReactNode>[];
+  label?: string;
+  onRowClick?: (index: number) => void;
+  detail?: (index: number) => ReactNode;
+}) {
+  const { columns, rows, label = 'Data table', onRowClick, detail } = props;
   const cls = (c: Column) => (c.align === 'right' ? 'num' : undefined);
   const tdCls = (c: Column) => [cls(c), c.className].filter(Boolean).join(' ') || undefined;
   return (
@@ -24,15 +30,25 @@ export function DataTable(props: { columns: Column[]; rows: Record<string, React
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, i) => (
-            <tr key={i}>
-              {columns.map((c) => (
-                <td key={c.key} className={tdCls(c)}>
-                  {row[c.key]}
-                </td>
-              ))}
-            </tr>
-          ))}
+          {rows.map((row, i) => {
+            const extra = detail?.(i);
+            return (
+              <Fragment key={i}>
+                <tr onClick={onRowClick ? () => onRowClick(i) : undefined} className={onRowClick ? 'row-click' : undefined}>
+                  {columns.map((c) => (
+                    <td key={c.key} className={tdCls(c)}>
+                      {row[c.key]}
+                    </td>
+                  ))}
+                </tr>
+                {extra ? (
+                  <tr className="row-detail">
+                    <td colSpan={columns.length}>{extra}</td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </div>

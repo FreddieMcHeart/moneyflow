@@ -12,7 +12,9 @@
       "amount": "-120.50",
       "currency": "UAH",
       "amount_uah": null,
-      "mcc": "5411"
+      "mcc": "5411",
+      "editable": true,
+      "ruled": false
     }
   ],
   "groups": [
@@ -33,7 +35,9 @@
           "amount": "-120.50",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": true,
+          "ruled": false
         },
         {
           "transaction_id": "tx-3",
@@ -46,7 +50,9 @@
           "amount": "-30.00",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": true,
+          "ruled": true
         }
       ]
     },
@@ -67,7 +73,9 @@
           "amount": "-100.00",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": false,
+          "ruled": false
         }
       ]
     },
@@ -88,7 +96,9 @@
           "amount": "-45.00",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": true,
+          "ruled": false
         },
         {
           "transaction_id": "tx-7",
@@ -101,7 +111,9 @@
           "amount": "-25.00",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": true,
+          "ruled": false
         }
       ]
     },
@@ -122,7 +134,9 @@
           "amount": "-60.00",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": true,
+          "ruled": false
         },
         {
           "transaction_id": "tx-9",
@@ -135,7 +149,9 @@
           "amount": "-55.00",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": true,
+          "ruled": false
         },
         {
           "transaction_id": "tx-10",
@@ -148,7 +164,9 @@
           "amount": "-50.00",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": true,
+          "ruled": false
         }
       ]
     },
@@ -169,7 +187,9 @@
           "amount": "-15.00",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": true,
+          "ruled": false
         },
         {
           "transaction_id": "tx-12",
@@ -182,7 +202,9 @@
           "amount": "-20.00",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": true,
+          "ruled": false
         }
       ]
     },
@@ -203,7 +225,9 @@
           "amount": "-22.00",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": true,
+          "ruled": false
         },
         {
           "transaction_id": "tx-14",
@@ -216,7 +240,9 @@
           "amount": "-18.00",
           "currency": "UAH",
           "amount_uah": null,
-          "mcc": null
+          "mcc": null,
+          "editable": true,
+          "ruled": false
         }
       ]
     }
