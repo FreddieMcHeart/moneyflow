@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from bson.decimal128 import Decimal128
 
 from moneyflow.storage import mongo
@@ -80,3 +81,34 @@ def test_month_totals_reports_a_changed_cycle_end(store_conn, tmp_path):
     lines = compare(store_conn, path)
     assert len(lines) == 1
     assert lines[0].startswith("changed: 2026-02|UAH")
+
+
+# MF-36/T1: dump and compare also cover the ledger
+
+def _seed_ledger(conn, *entries) -> None:
+    from tests.storage.test_mongo_ledger import entry
+
+    conn.db.ledger_entries.delete_many({})
+    conn.db.ledger_entries.insert_many([mongo._encode_entry(mongo._entry_doc(entry(*e))) for e in entries])
+
+
+def test_t1_month_totals_dumps_the_ledger_entries(store_conn, tmp_path):
+    _seed_ledger(store_conn, ("t1",), ("t2", 0, "-5.50"))
+    path = tmp_path / "totals.txt"
+    dump(store_conn, path)
+    text = path.read_text()
+    assert "t1" in text and "t2" in text and "-5.50" in text
+
+
+@pytest.mark.parametrize("field, value", [
+    ("amount", Decimal128("-11.00")), ("category", "misc"), ("status", "excluded"), ("budget_month", "2026-02"),
+    ("account_id", "acc2"),
+])
+def test_t1_month_totals_reports_a_changed_ledger_entry(store_conn, tmp_path, field, value):
+    _seed_ledger(store_conn, ("t1",), ("t2",))
+    path = tmp_path / "totals.txt"
+    dump(store_conn, path)
+    assert compare(store_conn, path) == []
+    store_conn.db.ledger_entries.update_one({"transaction_id": "t2"}, {"$set": {field: value}})
+    lines = compare(store_conn, path)
+    assert len(lines) == 1 and "t2" in lines[0]

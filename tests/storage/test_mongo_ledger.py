@@ -725,3 +725,10 @@ def test_a_failed_name_change_append_in_rename_category_rolls_the_rename_back(na
         mongo.rename_category(names_conn, "Groceries", "Food")
     monkeypatch.undo()
     assert snapshot(names_conn) == before
+
+
+def test_t1_debts_subcategory_guard_names_debt_accounts(names_conn):
+    seed_names(names_conn)
+    with pytest.raises(NamedInCode) as refusal:
+        mongo.add_subcategory(names_conn, "Debts", "Bob")
+    assert refusal.value.detail == "a debt subcategory is a debt account: add people in manual.yaml debt_people"

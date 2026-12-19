@@ -26,6 +26,8 @@ class Account:
     cash_from: date | None  # non-null marks the cash account and its cutover date
     fx_income_floor_step: Decimal  # floor step for a USD income row on this account (5 unless the FOP account)
     cash_opening: Decimal | None  # opening cash balance; set only on the account whose cash_from is set
+    kind: str = "bank"  # RED STUB MF-36/T1: becomes a required Literal["bank","cash","debt","investment"] in green
+    opening_balance: Decimal | None = None  # RED STUB MF-36/T1: set only on debt accounts in green
 
 
 @dataclass(frozen=True)

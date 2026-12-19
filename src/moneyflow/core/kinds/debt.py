@@ -10,7 +10,7 @@ The "outside every budget cycle" check needs cycles and lives in the cycles stag
 from decimal import Decimal
 
 from moneyflow.core.kinds._fields import _text
-from moneyflow.core.model import BuildRefused, Person, Ruling, Transaction
+from moneyflow.core.model import BuildRefused, Inputs, Person, Ruling, Transaction
 
 CATEGORY = "Debts"
 WANTED_DIRECTION = {"lent": "expense", "repaid": "income"}
@@ -45,3 +45,8 @@ def check_balances(booked: list[Booked]) -> None:
         balance[person.id] = current + tx.amount if kind == "lent" else current - tx.amount
         if balance[person.id] < 0:
             raise BuildRefused(f"repaid is more than lent plus the opening balance for {person.id}", tx.id)
+
+
+def balances(inputs: Inputs) -> dict[str, Decimal]:
+    """RED STUB MF-36/T1: green returns opening + lent - repaid per debt account."""
+    return {}

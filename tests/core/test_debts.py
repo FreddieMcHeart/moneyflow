@@ -1,8 +1,13 @@
+from datetime import date
+
 import pytest
 
 from moneyflow.core.build import build
 from moneyflow.core.model import BuildRefused
-from tests.core._builders import account, debt_ruling, inputs, person, ruling, tx
+from decimal import Decimal
+
+from moneyflow.core.kinds import debt
+from tests.core._builders import account, debt_account, debt_ruling, inputs, person, ruling, tx
 
 CATS = frozenset({"Debts", "Fuel"})
 ALICE = person("alice", "Alice", "0")
@@ -91,3 +96,70 @@ def test_debt_inside_cycle_builds():
     salary = tx("s", account_id="inc", direction="income", amount="500.00", day=10, hour=9)
     got = _build((salary, tx("t1", amount="50.00", day=12)), (attribute_ruling("s", "2026-01"), debt_ruling("t1", "alice", "lent", id="d1")), accounts=accounts)
     assert got[("t1", 0)].budget_month == "2026-01"
+
+
+# MF-36/T1: debts read debt accounts, not people
+
+def _ins(txs, rulings, debts, accounts=None):
+    return inputs(transactions=txs, rulings=rulings, categories=CATS, accounts=(*(accounts or (account(),)), *debts))
+
+
+def _built(txs, rulings, debts, accounts=None):
+    try:
+        return {(e.transaction_id, e.part): e for e in build(_ins(txs, rulings, debts, accounts))}
+    except BuildRefused as exc:
+        pytest.fail(f"build refused: {exc.reason}")
+
+
+def test_t1_debt_ruling_names_a_debt_account_and_refuses_a_bank_or_cash_account():
+    got = _built((tx(amount="50.00"),), (debt_ruling("t1", "alice", "lent", id="d1"),), (debt_account("alice"),))[("t1", 0)]
+    assert (got.status, got.category) == ("kept", "Debts")
+    for not_debt in ("acc1", "cash"):
+        accounts = (account(), account("cash", kind="cash", cash_from=date(2026, 1, 1)))
+        with pytest.raises(BuildRefused) as refusal:
+            build(_ins((tx(amount="50.00"),), (debt_ruling("t1", not_debt, "lent", id="d1"),), (debt_account("alice"),), accounts))
+        assert refusal.value.reason == f"debt ruling d1: unknown person {not_debt}"
+
+
+def test_t1_debts_subcategory_is_the_account_name():
+    got = _built((tx(amount="50.00"),), (debt_ruling("t1", "alice", "lent", id="d1"),), (debt_account("alice", "Alice Smith"),))
+    assert (got[("t1", 0)].category, got[("t1", 0)].subcategory) == ("Debts", "Alice Smith")
+
+
+def test_t1_check_balances_message_names_the_person_and_the_balance():
+    txs = (tx("t1", amount="50.00"), tx("t2", amount="60.00", direction="income", day=2))
+    rulings = (debt_ruling("t1", "alice", "lent", id="d1"), debt_ruling("t2", "alice", "repaid", id="d2"))
+    with pytest.raises(BuildRefused) as refusal:
+        build(_ins(txs, rulings, (debt_account("alice", "Alice", "0"),)))
+    assert refusal.value.reason == "repaid 60.00 is more than Alice owes (50.00 before this row)"
+
+
+def test_t1_balances_opening_only():
+    ins = _ins((), (), (debt_account("alice", "Alice", "100.00"), debt_account("bob", "Bob", "40.50")))
+    assert debt.balances(ins) == {"alice": Decimal("100.00"), "bob": Decimal("40.50")}
+
+
+def test_t1_balances_opening_plus_lent_minus_repaid():
+    txs = (tx("t1", amount="50.00"), tx("t2", amount="30.00", direction="income", day=2), tx("t3", amount="5.00", day=3))
+    rulings = (debt_ruling("t1", "alice", "lent"), debt_ruling("t2", "alice", "repaid"), debt_ruling("t3", "bob", "lent"))
+    ins = _ins(txs, rulings, (debt_account("alice", "Alice", "100.00"), debt_account("bob", "Bob", "0")))
+    assert debt.balances(ins) == {"alice": Decimal("120.00"), "bob": Decimal("5.00")}
+
+
+def test_t1_balances_reads_rulings_as_they_are_in_time_order_without_refusing():
+    # repaid 60 on day 1 comes before lent 70 on day 2: check_balances would refuse, balances just reports 10
+    txs = (tx("t1", amount="60.00", direction="income", day=1), tx("t2", amount="70.00", day=2))
+    rulings = (debt_ruling("t2", "alice", "lent"), debt_ruling("t1", "alice", "repaid"))
+    assert debt.balances(_ins(txs, rulings, (debt_account("alice", "Alice", "0"),))) == {"alice": Decimal("10.00")}
+
+
+def test_t1_debt_accounts_in_inputs_change_no_other_ledger_row():
+    txs = (
+        tx("t1", amount="50.00"), tx("t2", amount="12.00", day=2), tx("t3", amount="7.00", day=3),
+        tx("t4", amount="90.00", direction="income", day=4),
+    )
+    base = _built(txs, (), ())
+    debts = (debt_account("alice", "Alice", "10"), debt_account("bob", "Bob", "0"))
+    with_debts = _built(txs, (debt_ruling("t1", "alice", "lent", id="d1"),), debts)
+    assert (with_debts[("t1", 0)].category, with_debts[("t1", 0)].subcategory) == ("Debts", "Alice")
+    assert {k: v for k, v in with_debts.items() if k[0] != "t1"} == {k: v for k, v in base.items() if k[0] != "t1"}

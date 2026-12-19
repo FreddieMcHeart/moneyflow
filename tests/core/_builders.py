@@ -9,10 +9,18 @@ TODAY = date(2026, 1, 31)
 
 
 def account(
-    id: str = "acc1", currency: str = "UAH", include: bool = True, role: str = "main", income_floor_step: str = "5"
+    id: str = "acc1", currency: str = "UAH", include: bool = True, role: str = "main", income_floor_step: str = "5",
+    kind: str = "bank", cash_from: date | None = None,
 ) -> Account:
-    return Account(id=id, name=id, currency=currency, owner="o", role=role, include=include, cash_from=None,
-                   fx_income_floor_step=Decimal(income_floor_step), cash_opening=None)
+    return Account(id=id, name=id, currency=currency, owner="o", role=role, include=include, cash_from=cash_from,
+                   fx_income_floor_step=Decimal(income_floor_step), cash_opening=None, kind=kind)
+
+
+def debt_account(id: str = "alice", name: str = "Alice", opening_balance: str = "0") -> Account:
+    """A debt account with the values of spec lead default 1 (MF-36)."""
+    return Account(id=id, name=name, currency="UAH", owner="o", role="debt", include=False, cash_from=None,
+                   fx_income_floor_step=Decimal("1"), cash_opening=None, kind="debt",
+                   opening_balance=Decimal(opening_balance))
 
 
 def owner(id: str = "o", budget: bool = True, counterparty_strings: tuple[str, ...] = ()) -> Owner:

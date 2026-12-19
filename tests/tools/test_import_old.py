@@ -876,3 +876,60 @@ def test_import_after_adoption_keeps_adopted_rulings(store_conn, tmp_path):
     after = {r["id"]: r for r in read_rows(store_conn, "rulings")}
     assert after == {"override:t1": before["override:t1"] | {"created_by": "operator"}}
     assert counts["rulings"].deleted == 0
+
+
+# MF-36/T1: debt_people become debt accounts (Fork 2 A)
+
+def _plant_debt_account(conn, id: str, name: str, opening: str) -> dict:
+    """A stored debt account written around the store API (raw document, as the move tool leaves it)."""
+    from bson.decimal128 import Decimal128
+
+    doc = {
+        "_id": id, "id": id, "name": name, "currency": "UAH", "owner": "o", "role": "debt", "include": False,
+        "cash_from": None, "fx_income_floor_step": Decimal128("1.00"), "cash_opening": None, "kind": "debt",
+        "opening_balance": Decimal128(opening),
+    }
+    conn.db.accounts.insert_one(doc)
+    return doc
+
+
+def _accounts(conn) -> dict:
+    return {a.id: a for a in store.load_inputs(conn, today=TODAY).accounts}
+
+
+def test_t1_debt_people_inserts_a_new_debt_account(store_conn, tmp_path):
+    run(_manual_repo(tmp_path, manual={"debt_people": {"alice": {"opening_balance": "10.00", "note": "start"}}}), store_conn)
+    a = _accounts(store_conn).get("alice")
+    assert a is not None, "no account alice after the import"
+    assert (a.kind, a.name, a.currency, a.owner, a.role, a.include) == ("debt", "alice", "UAH", "o", "debt", False)
+    assert (a.cash_from, a.cash_opening, a.fx_income_floor_step, a.opening_balance) == (None, None, Decimal("1"), Decimal("10.00"))
+
+
+def test_t1_import_reads_kinds_of_the_accounts_it_reads(store_conn, tmp_path):
+    run(_manual_repo(tmp_path), store_conn)
+    assert {a.id: a.kind for a in _accounts(store_conn).values()} == {"acc1": "bank", "cash-test": "cash"}
+
+
+def test_t1_import_never_updates_a_stored_debt_account_and_says_not_applied(store_conn, tmp_path, capsys):
+    planted = _plant_debt_account(store_conn, "alice", "Alice Stored", "99.00")
+    run(_manual_repo(tmp_path, manual={"debt_people": {"alice": {"opening_balance": "10.00"}}}), store_conn)
+    assert "debt_people alice: differs from the stored debt account, not applied" in capsys.readouterr().out
+    assert store_conn.db.accounts.find_one({"_id": "alice"}) == planted
+
+
+def test_t1_a_stored_debt_account_survives_an_import_run(store_conn, tmp_path):
+    _plant_debt_account(store_conn, "carol", "Carol", "5.00")
+    run(_manual_repo(tmp_path), store_conn)
+    carol = _accounts(store_conn).get("carol")
+    assert carol is not None, "stored debt account carol was deleted by the import"
+    assert (carol.kind, carol.opening_balance) == ("debt", Decimal("5.00"))
+    assert run(_manual_repo(tmp_path / "again"), store_conn) is not None
+    assert _accounts(store_conn)["carol"].kind == "debt"
+
+
+@pytest.mark.parametrize("clash", ["acc1", "cash-test"])
+def test_t1_import_refuses_a_debt_person_with_the_id_of_a_bank_or_cash_account(store_conn, tmp_path, clash):
+    repo = _manual_repo(tmp_path, manual={"debt_people": {clash: {"opening_balance": "1.00"}}})
+    with pytest.raises(SystemExit) as refusal:
+        run(repo, store_conn)
+    assert refusal.value.code == 2
