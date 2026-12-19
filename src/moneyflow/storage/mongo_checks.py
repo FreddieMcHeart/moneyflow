@@ -19,14 +19,13 @@ REQUIRED = {
 
 REQUIRED_INPUTS = {
     "owners": ("id", "display", "counterparty_strings", "budget"),
-    "accounts": ("id", "name", "currency", "owner", "role", "include", "fx_income_floor_step"),
+    "accounts": ("id", "name", "currency", "owner", "role", "include", "fx_income_floor_step", "kind"),
     "transactions": (
         "id", "account_id", "date", "time", "amount", "currency", "direction", "description", "comment", "source",
     ),
     "rules": ("id", "kind", "priority", "ordinal", "match", "result", "active", "created_by", "created_at"),
     "rulings": ("id", "transaction_id", "kind", "payload", "created_by", "created_at"),
     "categories": ("name", "created_by"),
-    "people": ("id", "display", "opening_balance"),
     "fx_rates": ("id", "date", "rate", "kind", "method"),
     "plan_lines": ("id", "budget_month", "category", "subcategory", "currency", "amount", "handed_over"),
 }
@@ -40,6 +39,7 @@ CURRENCY_PATTERN = "^[A-Z]{3}$"
 BUDGET_MONTH_PATTERN = "^[0-9]{4}-(0[1-9]|1[0-2])$"
 CATEGORY_COLOUR_PATTERN = "^#[0-9a-f]{6}$"
 
+ACCOUNTS_KIND_CHECK = frozenset({"bank", "cash", "debt", "investment"})
 TRANSACTIONS_DIRECTION_CHECK = frozenset({"income", "expense"})
 TRANSACTIONS_SOURCE_CHECK = frozenset({"bank", "manual"})
 CREATED_BY_CHECK = frozenset({"import", "operator", "agent"})
@@ -52,7 +52,7 @@ RULES_KIND_CHECK = frozenset(
 RULINGS_KIND_CHECK = frozenset({"category", "exclude", "white_card", "split", "reimbursement", "debt", "attribute"})
 FX_RATES_KIND_CHECK = frozenset({"sell", "official", "effective", "midpoint"})
 INPUT_COLLECTIONS = (
-    "owners", "accounts", "transactions", "rules", "rulings", "categories", "people", "fx_rates", "plan_lines",
+    "owners", "accounts", "transactions", "rules", "rulings", "categories", "fx_rates", "plan_lines",
 )
 BARE_CHECKS = frozenset({"transactions_amount_check", "fx_rates_rate_check"})
 FOREIGN_KEYS = frozenset({
@@ -62,6 +62,7 @@ FOREIGN_KEYS = frozenset({
 UNIQUE_KEYS = frozenset({"plan_lines_key", "owners_one_budget"})
 
 CHECK_VALUES = {
+    "accounts_kind_check": ACCOUNTS_KIND_CHECK,
     "ledger_entries_status_check": LEDGER_ENTRIES_STATUS_CHECK,
     "ledger_entries_direction_check": LEDGER_ENTRIES_DIRECTION_CHECK,
     "ledger_entries_sign_check": LEDGER_ENTRIES_SIGN_CHECK,
@@ -126,6 +127,17 @@ def _field(name: str, test: Callable[[object], bool]) -> Callable[[_Document], b
     return lambda doc: test(doc[name])
 
 
+def _cash_from_ok(doc: _Document) -> bool:
+    """`cash_from` is set if and only if the account is cash."""
+    return (doc.get("cash_from") is not None) == (doc.get("kind") == "cash")
+
+
+def _opening_balance_ok(doc: _Document) -> bool:
+    """`opening_balance` is set if and only if the account is a debt account, and is not negative."""
+    opening = doc.get("opening_balance")
+    return (opening is not None) == (doc.get("kind") == "debt") and _non_negative(opening)
+
+
 _LEDGER_RULES = (
     ("ledger_entries_status_check", _field("status", _one_of(LEDGER_ENTRIES_STATUS_CHECK))),
     ("ledger_entries_direction_check", _field("direction", _one_of(LEDGER_ENTRIES_DIRECTION_CHECK))),
@@ -141,6 +153,11 @@ _SUMMARY_RULES = (
 )
 _COLOUR_MATCHES = _matches(CATEGORY_COLOUR_PATTERN)
 _INPUT_RULES = {
+    "accounts": (
+        ("accounts_kind_check", _field("kind", _one_of(ACCOUNTS_KIND_CHECK))),
+        ("accounts_cash_from_check", _cash_from_ok),
+        ("accounts_opening_balance_check", _opening_balance_ok),
+    ),
     "transactions": (
         ("transactions_amount_check", _field("amount", _non_negative)),
         ("transactions_direction_check", _field("direction", _one_of(TRANSACTIONS_DIRECTION_CHECK))),
@@ -247,7 +264,7 @@ def check_ruling_change(doc: _Document) -> None:
 
 
 def check_inputs(docs: Mapping[str, list[_Document]]) -> None:
-    """Raise StoreRefused at the first refusal over the final state of the nine input collections.
+    """Raise StoreRefused at the first refusal over the final state of the eight input collections.
 
     Order: NOT NULL, checks, foreign keys, repeated keys, `owners_one_budget`. `docs` maps a collection name to its
     documents, Decimal and date values not yet encoded. A NULL passes a CHECK and a foreign key.

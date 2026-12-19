@@ -17,7 +17,7 @@ CUTOVER = date(2026, 1, 10)
 
 def acct(id: str, owner_id: str = "o", currency: str = "UAH", cash_from: date | None = None, include: bool = True) -> Account:
     return Account(id=id, name=id, currency=currency, owner=owner_id, role="main", include=include, cash_from=cash_from,
-                   fx_income_floor_step=Decimal("5"), cash_opening=None)
+                   fx_income_floor_step=Decimal("5"), cash_opening=None, kind="cash" if cash_from is not None else "bank")
 
 
 CARD = acct("card")
@@ -104,3 +104,17 @@ def test_an_account_not_included_stays_not_included():
 def test_two_cash_accounts_refuse():
     with pytest.raises(BuildRefused, match="more than one cash account"):
         run(withdrawal(), accounts=(CARD, CASH, acct("cash2", cash_from=CUTOVER)))
+
+
+# MF-36/T1: the cash account is found by kind
+
+def test_t1_cash_account_is_found_by_kind_and_cash_from_alone_does_not_make_cash():
+    from moneyflow.core import cash, reports
+    from tests.core._builders import account as build_account
+
+    bank_with_date = build_account("card", kind="bank", cash_from=CUTOVER)
+    assert cash._cash_account(inputs(accounts=(bank_with_date,))) is None
+    assert reports._cash_account(inputs(accounts=(bank_with_date,))) is None
+    real = build_account("cash", kind="cash", cash_from=CUTOVER)
+    assert cash._cash_account(inputs(accounts=(bank_with_date, real))) == (real, CUTOVER)
+    assert reports._cash_account(inputs(accounts=(bank_with_date, real))) == real

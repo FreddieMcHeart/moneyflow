@@ -91,7 +91,7 @@ def seed(store_conn, *, plan=None, rates=None, ledger=None, colours=None):
                   dataclasses.replace(account("acc_usd", "USD"), name="Card USD")),
         transactions=_facts(), rules=(),
         rulings=(attribute_ruling("pay1", "2026-01"), attribute_ruling("pay2", "2026-02")),
-        categories=CATEGORIES, people=(), fx_rates=_rates() if rates is None else rates,
+        categories=CATEGORIES, fx_rates=_rates() if rates is None else rates,
         plan_lines=_plan() if plan is None else plan,
         category_colours={} if colours is None else colours)
     store.save_ledger(store_conn, _ledger() if ledger is None else ledger, summaries=(), built_for=TODAY)

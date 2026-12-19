@@ -154,8 +154,7 @@ def test_no_float_in_any_stored_document(mongo_conn):
 
 def test_mongo_stores_the_colour_on_the_category_document_and_null_when_it_has_none(mongo_conn):
     store.replace_imported(
-        mongo_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"),
-        people=(), fx_rates=(), category_colours={"Food": "#e8a87c"},
+        mongo_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"), fx_rates=(), category_colours={"Food": "#e8a87c"},
     )
     assert mongo_conn.db.categories.find_one({"_id": "Food"}).get("colour", "missing") == "#e8a87c"
     assert mongo_conn.db.categories.find_one({"_id": "Rent"}).get("colour", "missing") is None
@@ -165,8 +164,7 @@ def test_mongo_stores_the_colour_on_the_category_document_and_null_when_it_has_n
 
 def test_mongo_set_category_colour_leaves_the_import_record_as_it_was(mongo_conn):
     store.replace_imported(
-        mongo_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food",),
-        people=(), fx_rates=(), category_colours={"Food": "#e8a87c"},
+        mongo_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food",), fx_rates=(), category_colours={"Food": "#e8a87c"},
     )
     before = mongo_conn.db.categories.find_one({"_id": "Food"})
     mongo.set_category_colour(mongo_conn, "Food", "#112233")
@@ -184,8 +182,7 @@ def test_mongo_set_category_colour_for_an_unknown_name_raises_key_error(mongo_co
 def test_mongo_reimport_keeps_a_saved_colour_and_fills_a_null_one(mongo_conn):
     def run(colours):
         store.replace_imported(
-            mongo_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"),
-            people=(), fx_rates=(), category_colours=colours,
+            mongo_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"), fx_rates=(), category_colours=colours,
         )
 
     run({"Food": "#e8a87c"})
@@ -221,7 +218,7 @@ def seed_names(connection) -> None:
         connection, owners=(owner(),), accounts=(account(),), transactions=(tx("t1"), tx("t2")),
         rules=(_imported(rule, "r1", 1, 0, "Groceries", "Cafe", description_contains="shop"),),
         rulings=(_imported(ruling, "g1", "t1", "Groceries", "Cafe"),),
-        categories=("Groceries", "Fun", "Alpha", "Credit", "Debts"), people=(), fx_rates=(),
+        categories=("Groceries", "Fun", "Alpha", "Credit", "Debts"), fx_rates=(),
         category_colours={"Groceries": "#e8a87c"},
         plan_lines=[
             PlanLine("2026-01|Groceries|Cafe|UAH", "2026-01", "Groceries", "Cafe", "UAH", Decimal("10.00"), None, False),
@@ -348,7 +345,7 @@ def test_a_category_only_a_rule_names_is_in_use(names_conn):
         names_conn, owners=(owner(),), accounts=(account(),), transactions=(tx("t1"), tx("t2")),
         rules=(_imported(rule, "r1", 1, 0, "Groceries", "Cafe", description_contains="shop"), _imported(rule, "r2", 1, 1, "Alpha", description_contains="x")),
         rulings=(_imported(ruling, "g1", "t1", "Groceries", "Cafe"),),
-        categories=("Groceries", "Fun", "Alpha", "Credit", "Debts"), people=(), fx_rates=(), category_colours={},
+        categories=("Groceries", "Fun", "Alpha", "Credit", "Debts"), fx_rates=(), category_colours={},
     )
     with pytest.raises(InUse) as refusal:
         mongo.remove_category(names_conn, "Alpha")
@@ -380,7 +377,7 @@ def test_an_import_adopts_an_operator_category_it_now_carries(names_conn):
     names_conn.db.categories.insert_one({"_id": "Beta", "name": "Beta", "colour": None, "created_by": "operator"})
     try:
         store.replace_imported(
-            names_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Beta",), people=(),
+            names_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Beta",),
             fx_rates=(), category_colours={},
         )
     except Exception as error:  # noqa: BLE001
@@ -546,7 +543,7 @@ def test_add_subcategory_under_debts_is_refused_with_the_debt_people_text(names_
     seed_names(names_conn)
     with pytest.raises(NamedInCode) as refusal:
         mongo.add_subcategory(names_conn, "Debts", "Bob")
-    assert refusal.value.detail == "a debt subcategory is a person: change debt_people in manual.yaml"
+    assert refusal.value.detail == "a debt subcategory is a debt account: add people in manual.yaml debt_people"
     assert names_conn.db.subcategories.count_documents({}) == 0
 
 
@@ -629,7 +626,7 @@ def test_rename_subcategory_under_debts_is_refused(names_conn):
     before = snapshot(names_conn)
     with pytest.raises(NamedInCode) as refusal:
         mongo.rename_subcategory(names_conn, "Debts", "Bob", "Rob")
-    assert refusal.value.detail == "a debt subcategory is a person: change debt_people in manual.yaml"
+    assert refusal.value.detail == "a debt subcategory is a debt account: add people in manual.yaml debt_people"
     assert snapshot(names_conn) == before
 
 
@@ -725,3 +722,10 @@ def test_a_failed_name_change_append_in_rename_category_rolls_the_rename_back(na
         mongo.rename_category(names_conn, "Groceries", "Food")
     monkeypatch.undo()
     assert snapshot(names_conn) == before
+
+
+def test_t1_debts_subcategory_guard_names_debt_accounts(names_conn):
+    seed_names(names_conn)
+    with pytest.raises(NamedInCode) as refusal:
+        mongo.add_subcategory(names_conn, "Debts", "Bob")
+    assert refusal.value.detail == "a debt subcategory is a debt account: add people in manual.yaml debt_people"

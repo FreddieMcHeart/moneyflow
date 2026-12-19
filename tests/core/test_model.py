@@ -20,7 +20,7 @@ def test_account_requires_fx_floor_step_and_cash_opening():
 
 
 def test_inputs_requires_fx_rates_and_today():
-    base = dict(owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=frozenset(), people=())
+    base = dict(owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=frozenset())
     with pytest.raises(TypeError):
         Inputs(**base, today=date(2026, 1, 1))  # type: ignore[call-arg]
     with pytest.raises(TypeError):

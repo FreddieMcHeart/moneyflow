@@ -46,7 +46,7 @@ def _repo(tmp_path):
 def test_import_rebuild_query_mcp(store_conn, store_url, tmp_path):
     counts = run(_repo(tmp_path), store_conn)
     assert {t: c.inserted for t, c in counts.items()} == {
-        "owners": 1, "accounts": 3, "transactions": 5, "rules": 14, "rulings": 0, "categories": 2, "people": 0,
+        "owners": 1, "accounts": 3, "transactions": 5, "rules": 14, "rulings": 0, "categories": 2,
         "fx_rates": 1}
 
     ledger = rebuild(store_conn, today=TODAY)

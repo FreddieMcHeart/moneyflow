@@ -18,7 +18,7 @@ WITHDRAWAL = "cash-withdrawal"
 
 
 def _cash_account(inputs: Inputs) -> tuple[Account, date] | None:
-    found = [(a, a.cash_from) for a in inputs.accounts if a.cash_from is not None]
+    found = [(a, a.cash_from) for a in inputs.accounts if a.kind == "cash" and a.cash_from is not None]
     if len(found) > 1:
         raise BuildRefused("more than one cash account", None)
     return found[0] if found else None

@@ -6,7 +6,7 @@ import pytest
 
 from moneyflow.core.model import FxRate, LedgerEntry, Ruling
 from moneyflow.storage import store
-from tests.core._builders import TODAY, account, owner, person, rule, ruling, tx
+from tests.core._builders import TODAY, account, owner, rule, ruling, tx
 from tests.store_rows import insert_row, read_rows
 
 
@@ -15,7 +15,7 @@ def _entry(tid: str, category: str, amount: str = "-10.00") -> LedgerEntry:
     return LedgerEntry(tid, 0, t.date, "acc1", category, None, Decimal(amount), "UAH", "kept", None, "rule:r1", "expense", None, None, None, None, None)
 
 
-def _write(store_conn, rules=(), rulings=(), transactions=(), categories=("food",), people=(), accounts=None, fx_rates=(), category_colours=None):
+def _write(store_conn, rules=(), rulings=(), transactions=(), categories=("food",), accounts=None, fx_rates=(), category_colours=None):
     return store.replace_imported(
         store_conn,
         owners=(owner(),),
@@ -24,7 +24,6 @@ def _write(store_conn, rules=(), rulings=(), transactions=(), categories=("food"
         rules=rules,
         rulings=rulings,
         categories=categories,
-        people=people,
         fx_rates=fx_rates, category_colours={} if category_colours is None else category_colours,
     )
 
@@ -49,7 +48,7 @@ def test_round_trip_inputs(store_conn):
     assert got.rulings == rulings
     assert got.categories == frozenset({"food", "misc"})
     assert {t: c.inserted for t, c in counts.items()} == {
-        "owners": 1, "accounts": 1, "transactions": 2, "rules": 1, "rulings": 1, "categories": 2, "people": 0,
+        "owners": 1, "accounts": 1, "transactions": 2, "rules": 1, "rulings": 1, "categories": 2,
         "fx_rates": 0}
 
 
@@ -107,7 +106,7 @@ def test_reimport_replaces_ruling_of_transaction_still_in_source(store_conn):
 def _replace(store_conn, owners, accounts, rules=(), rulings=(), transactions=()):
     return store.replace_imported(
         store_conn, owners=owners, accounts=accounts, transactions=transactions,
-        rules=rules, rulings=rulings, categories=("food",), people=(), fx_rates=(), category_colours={})
+        rules=rules, rulings=rulings, categories=("food",), fx_rates=(), category_colours={})
 
 
 def test_owners_round_trip(store_conn):
@@ -119,7 +118,7 @@ def test_owners_round_trip(store_conn):
 
 
 def test_cash_from_round_trip(store_conn):
-    cash = replace(account("cash1"), cash_from=date(2026, 11, 1))
+    cash = replace(account("cash1"), cash_from=date(2026, 11, 1), kind="cash")
     _replace(store_conn, (owner(),), (account(), cash))
     got = {a.id: a.cash_from for a in store.load_inputs(store_conn, today=TODAY).accounts}
     assert got == {"acc1": None, "cash1": date(2026, 11, 1)}
@@ -162,13 +161,6 @@ def test_new_rule_and_ruling_kinds_accepted_by_db(store_conn):
     assert [r.kind for r in store.load_inputs(store_conn, today=TODAY).rules] == [r.kind for r in rules]
 
 
-def test_people_round_trip(store_conn):
-    people = (person("alice", "Alice", "12.50", "a note"), person("bob", "Bob", "0.00"))
-    counts = _write(store_conn, people=people)
-    assert store.load_inputs(store_conn, today=TODAY).people == people
-    assert counts["people"] == (2, 0, 0, 0)
-
-
 def test_transaction_source_round_trip(store_conn):
     txs = (tx("t1"), tx("m1", source="manual"))
     _write(store_conn, transactions=txs)
@@ -202,7 +194,7 @@ def test_fx_rates_round_trip(store_conn):
 def test_account_floor_step_and_cash_opening_round_trip(store_conn):
     accounts = (
         replace(account("fop", "USD"), fx_income_floor_step=Decimal("100")),
-        replace(account("cash"), cash_from=date(2026, 11, 1), cash_opening=Decimal("1234.50")),
+        replace(account("cash"), cash_from=date(2026, 11, 1), cash_opening=Decimal("1234.50"), kind="cash"),
         account("plain"),
     )
     _write(store_conn, accounts=accounts)

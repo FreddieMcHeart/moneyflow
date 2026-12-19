@@ -926,7 +926,7 @@ def test_post_subcategory_is_409_for_a_used_or_declared_name(editor, existing):
 
 def test_post_subcategory_is_409_under_debts_because_a_subcategory_there_is_a_person(editor):
     _refused(editor, _post(editor, CAT + "/Debts/subcategories", {"name": "Bob"}), 409,
-             "a debt subcategory is a person: change debt_people in manual.yaml")
+             "a debt subcategory is a debt account: add people in manual.yaml debt_people")
 
 
 # --- PATCH /api/categories/{name}/subcategories/{sub}
@@ -955,7 +955,7 @@ def test_patch_subcategory_is_409_for_an_existing_name_the_same_one_included(edi
 
 def test_patch_subcategory_is_409_under_debts_because_a_subcategory_there_is_a_person(editor):
     _refused(editor, _patch(editor, CAT + "/Debts/subcategories/Ann", {"name": "Bob"}), 409,
-             "a debt subcategory is a person: change debt_people in manual.yaml")
+             "a debt subcategory is a debt account: add people in manual.yaml debt_people")
 
 
 # --- DELETE /api/categories/{name}/subcategories/{sub}
@@ -974,7 +974,7 @@ def test_delete_subcategory_is_404_for_an_unknown_subcategory(editor):
 
 def test_delete_subcategory_is_409_under_debts_because_a_subcategory_there_is_a_person(editor):
     _refused(editor, _delete(editor, CAT + "/Debts/subcategories/Ann"), 409,
-             "a debt subcategory is a person: change debt_people in manual.yaml")
+             "a debt subcategory is a debt account: add people in manual.yaml debt_people")
 
 
 def test_delete_subcategory_is_409_naming_what_still_uses_it(editor):

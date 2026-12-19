@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from datetime import date, datetime
 from decimal import Decimal
 
-from moneyflow.core.model import Inputs, Ledger, PlanLine, RulingChange
+from moneyflow.core.model import Account, Inputs, Ledger, PlanLine, RulingChange
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import mongo
@@ -123,6 +123,16 @@ def imported_override_count(conn) -> int:
 def adopt_imported_overrides(conn) -> int:
     """Flip exactly those rulings to created_by "operator" in one transaction; the modified count."""
     return mongo.adopt_imported_overrides(conn)
+
+
+def ledger_entry_docs(conn) -> list[dict]:
+    """Every ledger_entries document without _id, money values as str(Decimal)."""
+    return mongo.ledger_entry_docs(conn)
+
+
+def stored_accounts(conn) -> tuple[Account, ...]:
+    """The stored accounts, sorted by id."""
+    return mongo.stored_accounts(conn)
 
 
 def month_summary_docs(conn) -> list[dict]:

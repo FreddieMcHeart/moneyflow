@@ -10,17 +10,16 @@ import pytest
 from moneyflow.core.model import PlanLine
 from moneyflow.storage import mongo, mongo_checks, store
 from moneyflow.storage.mongo_checks import StoreRefused, check_inputs
-from tests.core._builders import account, fx_rate, owner, person, rule, ruling, tx
+from tests.core._builders import account, fx_rate, owner, rule, ruling, tx
 
 NOW = datetime(2026, 1, 1, 12, 0)
 REQUIRED_INPUT = {
     "owners": ["id", "display", "counterparty_strings", "budget"],
-    "accounts": ["id", "name", "currency", "owner", "role", "include", "fx_income_floor_step"],
+    "accounts": ["id", "name", "currency", "owner", "role", "include", "fx_income_floor_step", "kind"],
     "transactions": ["id", "account_id", "date", "time", "amount", "currency", "direction", "description", "comment", "source"],
     "rules": ["id", "kind", "priority", "ordinal", "match", "result", "active", "created_by", "created_at"],
     "rulings": ["id", "transaction_id", "kind", "payload", "created_by", "created_at"],
     "categories": ["name", "created_by"],
-    "people": ["id", "display", "opening_balance"],
     "fx_rates": ["id", "date", "rate", "kind", "method"],
     "plan_lines": ["id", "budget_month", "category", "subcategory", "currency", "amount", "handed_over"]
 }
@@ -34,6 +33,7 @@ def good() -> dict[str, list[dict]]:
             {
                 "_id": "a1", "id": "a1", "name": "Card", "currency": "UAH", "owner": "o1", "role": "spending",
                 "include": True, "cash_from": None, "fx_income_floor_step": Decimal("5.00"), "cash_opening": None,
+                "kind": "bank", "opening_balance": None,
             }
         ],
         "transactions": [
@@ -56,7 +56,6 @@ def good() -> dict[str, list[dict]]:
             }
         ],
         "categories": [{"_id": "Food", "name": "Food", "created_by": "import"}],
-        "people": [{"_id": "p1", "id": "p1", "display": "P", "opening_balance": Decimal("0.00"), "note": None}],
         "fx_rates": [
             {"_id": "f1", "id": "f1", "date": date(2026, 1, 1), "rate": Decimal("41.5"), "kind": "sell", "method": "m"}
         ],
@@ -94,6 +93,9 @@ def test_not_null(collection, field):
 
 
 _BAD = {
+    "accounts_kind_check": ("accounts", {"kind": "savings"}),
+    "accounts_cash_from_check": ("accounts", {"kind": "cash"}),
+    "accounts_opening_balance_check": ("accounts", {"kind": "debt"}),
     "transactions_amount_check": ("transactions", {"amount": Decimal("-0.01")}),
     "transactions_direction_check": ("transactions", {"direction": "transfer"}),
     "transactions_source_check": ("transactions", {"source": "scraped"}),
@@ -225,7 +227,7 @@ def _incoming(**changes) -> dict:
         "owners": (owner(),), "accounts": (account(),), "transactions": (tx("t1"),),
         "rules": (replace(rule("r1", 10, 0, "food"), created_by="import"),),
         "rulings": (replace(ruling("g1", "t1", "food"), created_by="import"),), "categories": ("food",),
-        "people": (person("p1", "P"),), "fx_rates": (fx_rate(1, "41.5"),),
+        "fx_rates": (fx_rate(1, "41.5"),),
         "category_colours": {},
         "plan_lines": (PlanLine("l1", "2026-01", "food", "", "UAH", Decimal("1.00"), None, False),),
     }
@@ -238,7 +240,7 @@ _END_TO_END = {
     "transactions_amount_check": {"transactions": (tx("t1", amount="-1.00"),)},
     "rules_kind_check": {"rules": (replace(rule("r1", 10, 0, "food"), created_by="import", kind="magic"),)},
     "rulings_transaction_id_fkey": {"rulings": (replace(ruling("g1", "ghost", "food"), created_by="import"),)},
-    "people_display_not_null": {"people": (person("p1", None),)},
+    "accounts_kind_not_null": {"accounts": (account(kind=None),)},
     "fx_rates_rate_check": {"fx_rates": (fx_rate(1, "0"),)},
     "categories_colour_check": {"category_colours": {"food": "red"}},
     "plan_lines_category_fkey": {

@@ -23,9 +23,12 @@ class Account:
     owner: str
     role: str
     include: bool
-    cash_from: date | None  # non-null marks the cash account and its cutover date
+    cash_from: date | None  # the cash account's cutover date; set if and only if kind is "cash"
     fx_income_floor_step: Decimal  # floor step for a USD income row on this account (5 unless the FOP account)
     cash_opening: Decimal | None  # opening cash balance; set only on the account whose cash_from is set
+    kind: Literal["bank", "cash", "debt", "investment"]
+    opening_balance: Decimal | None = None  # set only on debt accounts
+    note: str | None = None  # a debt account's note, from the person it replaced
 
 
 @dataclass(frozen=True)
@@ -47,14 +50,6 @@ class PlanLine:
     amount: Decimal
     source: str | None
     handed_over: bool
-
-
-@dataclass(frozen=True)
-class Person:
-    id: str
-    display: str
-    opening_balance: Decimal
-    note: str | None
 
 
 @dataclass(frozen=True)
@@ -124,7 +119,6 @@ class Inputs:
     rules: tuple[Rule, ...]
     rulings: tuple[Ruling, ...]
     categories: frozenset[str]
-    people: tuple[Person, ...]
     fx_rates: tuple[FxRate, ...]
     today: date  # filled by services from the clock; core never reads one
 

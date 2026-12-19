@@ -13,9 +13,9 @@ OWNERS = (
 )
 ACCOUNTS = (
     Account(id="mine", name="mine", currency="UAH", owner="a", role="main", include=True, cash_from=None,
-            fx_income_floor_step=Decimal("5"), cash_opening=None),
+            fx_income_floor_step=Decimal("5"), cash_opening=None, kind="bank"),
     Account(id="theirs", name="theirs", currency="UAH", owner="b", role="main", include=True, cash_from=None,
-            fx_income_floor_step=Decimal("5"), cash_opening=None),
+            fx_income_floor_step=Decimal("5"), cash_opening=None, kind="bank"),
 )
 
 

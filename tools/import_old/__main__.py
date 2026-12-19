@@ -6,7 +6,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from moneyflow.core.model import Ruling
+from moneyflow.core.model import Account, Ruling
 from moneyflow.core.names import apply_changes
 from moneyflow.storage import store
 from tools.import_old.read import (
@@ -22,7 +22,7 @@ from tools.import_old.read import (
     read_fx_rates,
     read_manual_transactions,
     read_owners,
-    read_people,
+    read_debt_accounts,
     read_raw,
     read_reclassify_rules,
     read_reimbursement_rulings,
@@ -39,6 +39,25 @@ def _report_absent(label: str, rulings: tuple[Ruling, ...], known: set[str]) -> 
     for g in dropped:
         print(f"  {g.transaction_id}")
     return kept
+
+
+def _debt_accounts(
+    incoming: tuple[Account, ...], stored: tuple[Account, ...], imported: tuple[Account, ...]
+) -> tuple[Account, ...]:
+    """Fork 2 A: debt accounts to hand the store. A stored one goes back as it is, so it is never updated or deleted;
+    an entry whose id is a stored or imported bank or cash account is refused (exit 2)."""
+    stored_by_id = {a.id: a for a in stored}
+    taken = {a.id for a in imported} | {a.id for a in stored if a.kind != "debt"}
+    out = {a.id: a for a in stored if a.kind == "debt"}
+    for a in incoming:
+        if a.id in taken:
+            print(f"debt_people {a.id}: the id is a bank or cash account", file=sys.stderr)
+            raise SystemExit(2)
+        if a.id not in stored_by_id:
+            out[a.id] = a
+        elif (stored_by_id[a.id].name, stored_by_id[a.id].opening_balance) != (a.name, a.opening_balance):
+            print(f"debt_people {a.id}: differs from the stored debt account, not applied")
+    return tuple(out.values())
 
 
 def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
@@ -59,10 +78,13 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
         raise ValueError(f"cash account {cash_account!r} is not among the imported accounts")
     steps = read_fx_floor_steps(source / "fx.py", read)
     accounts = tuple(
-        replace(a, fx_income_floor_step=steps[a.id], **({"cash_from": cash_from, "cash_opening": cash_opening} if a.id == cash_account else {}))
+        replace(a, fx_income_floor_step=steps[a.id], **({"cash_from": cash_from, "cash_opening": cash_opening, "kind": "cash"} if a.id == cash_account else {}))
         for a in read
     )
     manual = data / "manual.yaml"
+    owners = read_owners(data / "accounts.yaml")
+    budget_owner = next(o.id for o in owners if o.budget)
+    debts = _debt_accounts(read_debt_accounts(manual, budget_owner), store.stored_accounts(conn), accounts)
     manual_transactions, manual_rulings = read_manual_transactions(manual, accounts)
     transactions = read_raw(data / "monobank_import", accounts) + manual_transactions
     known = {t.id for t in transactions}
@@ -98,14 +120,13 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
     )
     counts = store.replace_imported(
         conn,
-        owners=read_owners(data / "accounts.yaml"),
-        accounts=accounts,
+        owners=owners,
+        accounts=accounts + debts,
         transactions=transactions,
         rules=translated.rules,
         rulings=translated.rulings,
         categories=sorted(translated.categories),
         category_colours=translated.category_colours,
-        people=read_people(manual),
         fx_rates=read_fx_rates(data / "history" / "usd_rate.csv"),
         plan_lines=None,
     )

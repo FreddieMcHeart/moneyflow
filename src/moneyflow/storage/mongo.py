@@ -14,7 +14,7 @@ from pymongo.database import Database
 from pymongo.uri_parser import parse_uri
 
 from moneyflow.core.model import (
-    Account, FxRate, Inputs, Ledger, LedgerEntry, Owner, Person, PlanLine, Rule, Ruling, RulingChange,
+    Account, BuildRefused, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling, RulingChange,
     Transaction,
 )
 from moneyflow.core.kinds import debt
@@ -26,7 +26,7 @@ from moneyflow.storage.mongo_checks import (
 )
 
 COLLECTIONS = (
-    "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories", "people",
+    "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories",
     "transactions", "accounts", "owners", "subcategories", "name_changes", "ruling_changes",
 )
 _INDEXES = (
@@ -113,7 +113,7 @@ class NoRuling(Exception):
     pass
 
 
-_TABLE_ORDER = ("owners", "accounts", "transactions", "rules", "rulings", "categories", "people", "fx_rates", "plan_lines")
+_TABLE_ORDER = ("owners", "accounts", "transactions", "rules", "rulings", "categories", "fx_rates", "plan_lines")
 
 def _cents(value: Decimal | None) -> Decimal | None:
     """Two decimals, half away from zero, refused past 14 digits: the stored scale."""
@@ -167,7 +167,8 @@ _INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
     "owners": (("id", None), ("display", None), ("counterparty_strings", None), ("budget", None)),
     "accounts": (
         ("id", None), ("name", None), ("currency", None), ("owner", None), ("role", None), ("include", None),
-        ("cash_from", "day"), ("fx_income_floor_step", "money"), ("cash_opening", "money"),
+        ("cash_from", "day"), ("fx_income_floor_step", "money"), ("cash_opening", "money"), ("kind", None),
+        ("opening_balance", "money"), ("note", None),
     ),
     "transactions": (
         ("id", None), ("account_id", None), ("date", "day"), ("time", "instant"), ("amount", "money"),
@@ -183,7 +184,6 @@ _INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
         ("created_at", "instant"),
     ),
     "categories": (("name", None), ("colour", None), ("created_by", None)),
-    "people": (("id", None), ("display", None), ("opening_balance", "money"), ("note", None)),
     "fx_rates": (
         ("id", None), ("date", "day"), ("rate", "rate"), ("kind", None), ("method", None), ("source_ids", None),
         ("observed_at", "instant"), ("note", None),
@@ -349,6 +349,11 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
     """
     with store.client.start_session() as session, session.start_transaction():
         rows = {c: _read_rows(store, c, session) for c in INPUT_COLLECTIONS if c != "plan_lines"}
+    unmoved = sorted(r["id"] for r in rows["accounts"] if r["kind"] is None)
+    if unmoved:
+        raise BuildRefused(
+            f"accounts without a kind: {', '.join(unmoved)}; run python -m tools.accounts_kind --db URL", None
+        )
     return Inputs(
         owners=tuple(
             Owner(r["id"], r["display"], tuple(r["counterparty_strings"]), r["budget"]) for r in _sorted_by(rows["owners"], "id")
@@ -356,7 +361,7 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
         accounts=tuple(
             Account(
                 r["id"], r["name"], r["currency"], r["owner"], r["role"], r["include"], r["cash_from"],
-                r["fx_income_floor_step"], r["cash_opening"],
+                r["fx_income_floor_step"], r["cash_opening"], r["kind"], r["opening_balance"], r["note"],
             )
             for r in _sorted_by(rows["accounts"], "id")
         ),
@@ -377,7 +382,6 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
             for r in _sorted_by(rows["rulings"], "id")
         ),
         categories=frozenset(r["name"] for r in rows["categories"]),
-        people=tuple(Person(r["id"], r["display"], r["opening_balance"], r["note"]) for r in _sorted_by(rows["people"], "id")),
         fx_rates=tuple(
             FxRate(r["id"], r["date"], r["rate"], r["kind"], r["method"]) for r in _sorted_by(rows["fx_rates"], "id")
         ),
@@ -461,6 +465,7 @@ _COMPARED = {
     "owners": ("id", "display", "counterparty_strings", "budget"),
     "accounts": (
         "id", "name", "currency", "owner", "role", "include", "cash_from", "fx_income_floor_step", "cash_opening",
+        "kind", "opening_balance", "note",
     ),
     "transactions": (
         "id", "account_id", "date", "time", "amount", "currency", "direction", "mcc", "description", "comment",
@@ -469,14 +474,13 @@ _COMPARED = {
     "rules": ("id", "kind", "priority", "ordinal", "match", "result", "active"),
     "rulings": ("id", "transaction_id", "kind", "payload"),
     "categories": ("name", "colour"),
-    "people": ("id", "display", "opening_balance", "note"),
     "fx_rates": ("id", "date", "rate", "kind", "method"),
     "plan_lines": (
         "id", "budget_month", "category", "subcategory", "currency", "amount", "source", "handed_over",
     ),
 }
 _MONEY_COLUMNS = {
-    "accounts": ("fx_income_floor_step", "cash_opening"), "transactions": ("amount",), "people": ("opening_balance",),
+    "accounts": ("fx_income_floor_step", "cash_opening", "opening_balance"), "transactions": ("amount",),
     "plan_lines": ("amount",),
 }
 
@@ -508,7 +512,7 @@ def _import_plans(**incoming) -> dict[str, _Plan]:
         "owners": {}, "accounts": {}, "transactions": {},
         "rules": {"owned": True, "extras": by | {"created_at": now}},
         "rulings": {"owned": True, "extras": by | {"created_at": now}, "transaction_ids": transaction_ids},
-        "categories": {"owned": True, "extras": by}, "people": {"whole": True}, "fx_rates": {"whole": True},
+        "categories": {"owned": True, "extras": by}, "fx_rates": {"whole": True},
         "plan_lines": {"whole": True},
     }
     return {
@@ -554,7 +558,6 @@ def replace_imported(
     rules: Iterable[Rule],
     rulings: Iterable[Ruling],
     categories: Iterable[str],
-    people: Iterable[Person],
     fx_rates: Iterable[FxRate],
     category_colours: Mapping[str, str],
     plan_lines: Iterable[PlanLine] | None = None,
@@ -563,7 +566,7 @@ def replace_imported(
 
     Order: build the incoming documents (a codec refusal raises before any write), open the transaction, refuse an
     operator ruling the import collides with, diff each collection against what is stored, check the final state of all
-    nine collections (`check_inputs`), then write only the diff. Any exception aborts the transaction.
+    eight collections (`check_inputs`), then write only the diff. Any exception aborts the transaction.
     """
     transactions, rulings, categories = tuple(transactions), tuple(rulings), tuple(categories)
     unknown = sorted(set(category_colours) - set(categories))
@@ -575,7 +578,7 @@ def replace_imported(
     merged = {**category_colours, **{c: v for c, v in stored_colours.items() if c in categories}}
     plans = _import_plans(
         owners=owners, accounts=accounts, transactions=transactions, rules=rules, rulings=rulings,
-        categories=[(c, merged.get(c)) for c in categories], people=people, fx_rates=fx_rates, plan_lines=plan_lines,
+        categories=[(c, merged.get(c)) for c in categories], fx_rates=fx_rates, plan_lines=plan_lines,
     )
     with store.client.start_session() as session, session.start_transaction():
         # R8: an app category that now arrives in categories.yaml is the import's.
@@ -671,7 +674,7 @@ def set_category_colour(store: MongoStore, name: str, colour: str) -> None:
         raise KeyError(name)
 
 
-_DEBT_PEOPLE = "a debt subcategory is a person: change debt_people in manual.yaml"
+_DEBT_PEOPLE = "a debt subcategory is a debt account: add people in manual.yaml debt_people"
 
 
 def _now() -> datetime:
@@ -863,12 +866,39 @@ def adopt_imported_overrides(store: MongoStore) -> int:
         return result.modified_count
 
 
+def _plain(d: dict) -> dict:
+    d.pop("_id", None)
+    return {k: (str(v.to_decimal()) if isinstance(v, Decimal128) else v) for k, v in d.items()}
+
+
+def check_stored_inputs(store: MongoStore, session: ClientSession) -> None:
+    """Raise StoreRefused when the input collections, as this session sees them, break a constraint."""
+    check_inputs({
+        c: [_from_document(c, d) | {"_id": d["_id"]} for d in store.db[c].find({}, session=session)]
+        for c in INPUT_COLLECTIONS
+    })
+
+
+def ledger_entry_docs(store: MongoStore) -> list[dict]:
+    """Every ledger_entries document without _id, money values as str(Decimal)."""
+    return [_plain(d) for d in store.db.ledger_entries.find({})]
+
+
+def stored_accounts(store: MongoStore) -> tuple[Account, ...]:
+    """The stored accounts, sorted by id, read in one transaction."""
+    with store.client.start_session() as session, session.start_transaction():
+        rows = _read_rows(store, "accounts", session)
+    return tuple(
+        Account(
+            r["id"], r["name"], r["currency"], r["owner"], r["role"], r["include"], r["cash_from"],
+            r["fx_income_floor_step"], r["cash_opening"], r["kind"], r["opening_balance"], r["note"],
+        )
+        for r in _sorted_by(rows, "id")
+    )
+
+
 def month_summary_docs(store: MongoStore) -> list[dict]:
-    docs = []
-    for d in store.db.month_summaries.find({}):
-        d.pop("_id", None)
-        docs.append({k: (str(v.to_decimal()) if isinstance(v, Decimal128) else v) for k, v in d.items()})
-    return docs
+    return [_plain(d) for d in store.db.month_summaries.find({})]
 
 
 def _refuse_unknown_transaction(db: Database, session: ClientSession, transaction_id: str) -> None:
