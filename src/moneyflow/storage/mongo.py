@@ -14,7 +14,7 @@ from pymongo.database import Database
 from pymongo.uri_parser import parse_uri
 
 from moneyflow.core.model import (
-    Account, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling, RulingChange,
+    Account, BuildRefused, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling, RulingChange,
     Transaction,
 )
 from moneyflow.core.kinds import debt
@@ -349,6 +349,11 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
     """
     with store.client.start_session() as session, session.start_transaction():
         rows = {c: _read_rows(store, c, session) for c in INPUT_COLLECTIONS if c != "plan_lines"}
+    unmoved = sorted(r["id"] for r in rows["accounts"] if r["kind"] is None)
+    if unmoved:
+        raise BuildRefused(
+            f"accounts without a kind: {', '.join(unmoved)}; run python -m tools.accounts_kind --db URL", None
+        )
     return Inputs(
         owners=tuple(
             Owner(r["id"], r["display"], tuple(r["counterparty_strings"]), r["budget"]) for r in _sorted_by(rows["owners"], "id")
