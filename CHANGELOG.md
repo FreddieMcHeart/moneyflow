@@ -1,3 +1,9 @@
+## [0.18.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.17.0...v0.18.0) (2026-12-19)
+
+### Features
+
+* **mf-38/T7c:** kit leftovers - modal, toast, accent badge, suffix input, selected row, empty state ([#129](https://github.com/FreddieMcHeart/moneyflow/issues/129)) ([9dba217](https://github.com/FreddieMcHeart/moneyflow/commit/9dba217806ca475607e51647aa7c3ce48bb0d95a))
+
 ## [0.17.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.16.0...v0.17.0) (2026-12-19)
 
 ### Features
