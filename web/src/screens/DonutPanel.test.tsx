@@ -209,6 +209,21 @@ describe('DonutPanel geometry', () => {
     expect(angEq(b.e, 0)).toBeLessThan(ANG)
   })
 
+  it('centre total shows whole hryvnias while title and aria-label keep the exact amount', () => {
+    const data = { ...(cycleUah as unknown as CycleScreen), stats: { ...(cycleUah as unknown as CycleScreen).stats, spent: '299999.99' } }
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><DonutPanel data={data} view="UAH" /></QueryClientProvider>)
+    const total = container.querySelector('.donut-total')!
+    expect(total.textContent).toBe(money('300000', 'UAH'))
+  })
+
+  it('centre total keeps the exact amount in its title and aria-label', () => {
+    const data = { ...(cycleUah as unknown as CycleScreen), stats: { ...(cycleUah as unknown as CycleScreen).stats, spent: '299999.99' } }
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><DonutPanel data={data} view="UAH" /></QueryClientProvider>)
+    const total = container.querySelector('.donut-total')!
+    expect(total.getAttribute('title')).toBe(money('299999.99', 'UAH'))
+    expect(total.getAttribute('aria-label')).toBe(money('299999.99', 'UAH'))
+  })
+
   it("the centre total is one element with class donut-total holding the amount, and 'spent' is a separate .small", () => {
     const c = renderPie([
       { label: 'Food', spent: '200.00', share_pct: 67 },
@@ -218,7 +233,7 @@ describe('DonutPanel geometry', () => {
     expect(total).not.toBeNull()
     const text = total!.textContent ?? ''
     const stats = (cycleUah as unknown as CycleScreen).stats
-    expect(text).toContain(money(stats.spent, 'UAH'))
+    expect(text).toContain(money(stats.spent, 'UAH', { whole: true }))
     expect(text).not.toContain('spent')
     const small = c.querySelector('.donut-hole .small')
     expect(small).not.toBeNull()

@@ -41,7 +41,7 @@ export function signed(value: string, view: View): string {
   return render(value, view === 'USD' ? 'usd' : 'uah', true)
 }
 
-export function money(value: string, view: View): string {
+export function money(value: string, view: View, _opts?: { whole?: boolean }): string {
   return view === 'USD' ? usd(value) : uah(value)
 }
 
