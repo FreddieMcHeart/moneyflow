@@ -24,7 +24,7 @@ export function QueryState<T>({
     return (
       <div>
         <p>{error?.message ?? 'Something went wrong'}</p>
-        <button type="button" onClick={() => void refetch()}>
+        <button type="button" className="btn btn-secondary" onClick={() => void refetch()}>
           Retry
         </button>
       </div>

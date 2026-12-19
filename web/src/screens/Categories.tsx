@@ -108,16 +108,16 @@ function AddForm({ label, variant, edit, add, onClose }: { label: string; varian
   const isCat = variant === 'category';
   return (
     <form className={isCat ? 'add-category-panel' : 'add-sub-form'} onSubmit={submit}>
-      <input type="text" className={isCat ? undefined : 'add-sub-input'} aria-label={label} placeholder={isCat ? 'Category name' : 'Subcategory name'} value={name} onChange={(e) => setName(e.target.value)} />
-      <button type="submit" className={isCat ? 'btn-primary' : 'btn-token btn-token-sm'} disabled={!edit.token || mutation.isPending}>
+      <input type="text" className={isCat ? 'field' : 'field add-sub-input'} aria-label={label} placeholder={isCat ? 'Category name' : 'Subcategory name'} value={name} onChange={(e) => setName(e.target.value)} />
+      <button type="submit" className="btn btn-primary" disabled={!edit.token || mutation.isPending}>
         Create
       </button>
       {isCat ? (
-        <button type="button" className="btn-ghost" onClick={cancel}>
+        <button type="button" className="btn btn-ghost" onClick={cancel}>
           Cancel
         </button>
       ) : (
-        <button type="button" className="icon-btn" aria-label="Cancel" onClick={cancel}>
+        <button type="button" className="btn btn-ghost btn-icon icon-btn" aria-label="Cancel" onClick={cancel}>
           <CrossIcon size={14} />
         </button>
       )}
@@ -174,13 +174,13 @@ function EditableName(props: NameProps) {
   const isCat = variant === 'category';
   const size = isCat ? 15 : 14;
   const cancelBtn = (
-    <button type="button" className="icon-btn" aria-label="Cancel" onClick={toView}>
+    <button type="button" className="btn btn-ghost btn-icon icon-btn" aria-label="Cancel" onClick={toView}>
       <CrossIcon size={14} />
     </button>
   );
   const nameNode =
     edit !== null && mode === 'rename' ? (
-      <input type="text" className={isCat ? 'cat-rename-input' : 'sub-rename-input'} aria-label={'New name of ' + name} value={draft} onChange={(e) => setDraft(e.target.value)} />
+      <input type="text" className={isCat ? 'field cat-rename-input' : 'field sub-rename-input'} aria-label={'New name of ' + name} value={draft} onChange={(e) => setDraft(e.target.value)} />
     ) : isCat ? (
       <h2 className="cat-entry-name" id={props.nameId}>
         {name}
@@ -192,7 +192,7 @@ function EditableName(props: NameProps) {
   if (edit !== null && mode === 'rename') {
     actions = (
       <>
-        <button type="button" className="btn-token btn-token-sm" disabled={!edit.token || renameM.isPending} onClick={save}>
+        <button type="button" className="btn btn-primary" disabled={!edit.token || renameM.isPending} onClick={save}>
           Save
         </button>
         {cancelBtn}
@@ -201,7 +201,7 @@ function EditableName(props: NameProps) {
   } else if (edit !== null && mode === 'confirm') {
     actions = (
       <>
-        <button type="button" className="btn-token btn-token-sm" disabled={!edit.token || removeM.isPending} onClick={() => removeM.mutate()}>
+        <button type="button" className="btn btn-primary" disabled={!edit.token || removeM.isPending} onClick={() => removeM.mutate()}>
           Confirm remove
         </button>
         {cancelBtn}
@@ -212,7 +212,7 @@ function EditableName(props: NameProps) {
       <>
         <button
           type="button"
-          className="icon-btn"
+          className="btn btn-ghost btn-icon icon-btn"
           title={isCat ? 'Rename category' : 'Rename subcategory'}
           aria-label={'Rename ' + name}
           disabled={!edit.token}
@@ -223,7 +223,7 @@ function EditableName(props: NameProps) {
         >
           <PencilIcon size={size} />
         </button>
-        <button type="button" className="icon-btn danger" title={isCat ? 'Remove category' : 'Remove subcategory'} aria-label={'Remove ' + name} disabled={!edit.token} onClick={() => setMode('confirm')}>
+        <button type="button" className="btn btn-ghost btn-icon icon-btn danger" title={isCat ? 'Remove category' : 'Remove subcategory'} aria-label={'Remove ' + name} disabled={!edit.token} onClick={() => setMode('confirm')}>
           <TrashIcon size={size} />
         </button>
       </>
@@ -324,7 +324,7 @@ function ColourPopover({ category, stored, token, colour, onPick }: { category: 
             colour.mutation.reset();
           }}
         />
-        <button type="button" className="btn-token btn-token-sm" aria-describedby={nameId} disabled={draft === stored || !token || colour.mutation.isPending} onClick={() => colour.mutation.mutate(draft)}>
+        <button type="button" className="btn btn-primary" aria-describedby={nameId} disabled={draft === stored || !token || colour.mutation.isPending} onClick={() => colour.mutation.mutate(draft)}>
           Save
         </button>
       </div>
@@ -393,7 +393,7 @@ function CategoryRow({ entry, colourOf, stored, token, editable, onUnauthorized 
         lead={editable ? <ColourDot category={c.category} stored={stored} token={token} colour={colour} /> : <span className="color-dot" aria-hidden="true" />}
         badge={
           c.category === PEOPLE ? (
-            <span className="lock-pill" title="Debts cannot be renamed or removed">
+            <span className="chip chip-lock" title="Debts cannot be renamed or removed">
               <LockIcon size={11} />
               People
             </span>
@@ -466,12 +466,13 @@ function TokenField({ token, setToken }: { token: string | null; setToken: (t: s
         <div className="cat-token-row">
           <input
             type="password"
+            className="field"
             aria-label="Write token"
             placeholder="Write token"
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
           />
-          <button type="button" onClick={keep}>
+          <button type="button" className="btn btn-secondary" onClick={keep}>
             Keep token
           </button>
         </div>
@@ -516,7 +517,7 @@ export function CategoriesScreen() {
         </div>
         {editable && !adding ? (
           <div className="header-actions">
-            <button type="button" className="btn-primary" disabled={!token} onClick={() => setAdding(true)}>
+            <button type="button" className="btn btn-primary" disabled={!token} onClick={() => setAdding(true)}>
               <PlusIcon size={16} />
               Add category
             </button>

@@ -9,7 +9,7 @@ export function CategorySelect(props: {
 }) {
   const { categories, value, onChange } = props;
   return (
-    <label className="field">
+    <label className="field-box">
       <span className="field-label">Category</span>
       <Select
         label="Category"

@@ -117,11 +117,11 @@ export function noSpendingYet(line: { plan: string; count: number }): boolean {
 }
 
 export function chipOf(l: Line, view: View): { text: string; cls: string } {
-  if (noSpendingYet(l)) return { text: 'no spending yet', cls: ' cchip-none' };
-  if (l.state === 'unplanned') return { text: 'unplanned', cls: ' cchip-none' };
-  if (l.state === 'over') return { text: 'over ' + money(l.left.replace(/^-/, ''), view), cls: ' cchip-over' };
+  if (noSpendingYet(l)) return { text: 'no spending yet', cls: ' chip-none' };
+  if (l.state === 'unplanned') return { text: 'unplanned', cls: ' chip-none' };
+  if (l.state === 'over') return { text: 'over ' + money(l.left.replace(/^-/, ''), view), cls: ' chip-cat-over' };
   // A line under two units short of its plan reads as paid (MF-14): kopecks left over are not money still to pay.
-  if (Number(l.plan) > 0 && Number(l.spent) > 0 && Number(l.left) >= 0 && Number(l.left) < 2) return { text: 'paid', cls: ' cchip-paid' };
+  if (Number(l.plan) > 0 && Number(l.spent) > 0 && Number(l.left) >= 0 && Number(l.left) < 2) return { text: 'paid', cls: ' chip-cat-paid' };
   return { text: money(l.left, view) + ' left', cls: '' };
 }
 
@@ -156,7 +156,7 @@ function SubRow({ sub, view, colour }: { sub: SubLine; view: View; colour: CSSPr
       </div>
       <Bar line={sub} />
       <Amounts line={sub} view={view} />
-      <span className={'cchip' + chip.cls}>{chip.text}</span>
+      <span className={'chip chip-cat' + chip.cls}>{chip.text}</span>
     </li>
   );
 }
@@ -180,7 +180,7 @@ function MobileCategoryRow({ c, view, colour }: { c: CategoryLine; view: View; c
     <li className="row cat-stripe" style={colour}>
       <div className="l1">
         <span className="cname">{c.category}</span>
-        <span className={'cchip' + chip.cls}>{chip.text}</span>
+        <span className={'chip chip-cat' + chip.cls}>{chip.text}</span>
       </div>
       <div className="l2 num">
         <span>{money(c.spent, view)}</span>
@@ -214,7 +214,7 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
                     </div>
                     <Bar line={c} />
                     <Amounts line={c} view={view} />
-                    <span className={'cchip' + chip.cls}>{chip.text}</span>
+                    <span className={'chip chip-cat' + chip.cls}>{chip.text}</span>
                   </div>
                   {c.subcategories.length > 0 ? (
                     <ul>
@@ -332,7 +332,7 @@ export function ToReviewPanel({ data, view }: Props) {
             <span className="muted small">{dayMonth(t.date)}</span>
             <div className="tname">
               <span className="review-desc">{t.description}</span>
-              <span className="mcc-chip">{t.mcc !== null ? 'MCC ' + t.mcc : 'MCC none'}</span>
+              <span className="chip chip-mcc">{t.mcc !== null ? 'MCC ' + t.mcc : 'MCC none'}</span>
             </div>
             <span className="num">{signed(view === 'ALL' && t.amount_uah != null ? t.amount_uah : t.amount, view)}</span>
           </li>

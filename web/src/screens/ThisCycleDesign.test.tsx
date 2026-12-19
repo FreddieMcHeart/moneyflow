@@ -79,7 +79,7 @@ describe('This cycle matches the MF-7 design (desktop, mock data)', () => {
     for (const li of Array.from(rows)) {
       const bar = li.querySelector(':scope > .bar');
       expect(bar).not.toBeNull();
-      expect(li.querySelector(':scope > .cchip')).not.toBeNull();
+      expect(li.querySelector(':scope > .chip-cat')).not.toBeNull();
     }
   });
 
@@ -139,7 +139,7 @@ describe('This cycle edge cases', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'November cycle' })).toBeInTheDocument();
   });
 
-  it('handles an open-ended cycle with no day, and a review row with no MCC (light shows the .mcc-chip "MCC none", MF-29/T4 V13)', () => {
+  it('handles an open-ended cycle with no day, and a review row with no MCC (light shows the .chip-mcc "MCC none", MF-29/T4 V13)', () => {
     document.documentElement.dataset.theme = 'light';
     try {
     const row = { ...(UAH.to_review[0] as CycleScreen['to_review'][number]), mcc: null };
@@ -154,7 +154,7 @@ describe('This cycle edge cases', () => {
       </MemoryRouter></QueryClientProvider>,
     );
     expect(screen.getByText('from 10 Nov')).toBeInTheDocument();
-    expect(screen.getByText('MCC none')).toHaveClass('mcc-chip');
+    expect(screen.getByText('MCC none')).toHaveClass('chip-mcc');
     } finally {
       delete document.documentElement.dataset.theme;
     }

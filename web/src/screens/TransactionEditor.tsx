@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
   clearTransactionCategory,
@@ -10,17 +10,22 @@ import {
   type TxRow,
 } from "../api";
 import { useCategoryColour } from "../categoryColour";
+import { ArrowRight, ChevronRight } from "../components/Icons";
 import { Select } from "../components/Select";
 import { useWriteTokenState } from "./Plan";
 
 const NONE = "";
 const INVALIDATE = ["transactions", "cycle", "months", "plan"];
 
-function snap(s: RulingSnapshot | null): string {
+function snap(s: RulingSnapshot | null): ReactNode {
   if (s === null) return "—";
-  return s.subcategory === null
-    ? s.category
-    : s.category + " › " + s.subcategory;
+  return s.subcategory === null ? (
+    s.category
+  ) : (
+    <>
+      {s.category} <ChevronRight /> {s.subcategory}
+    </>
+  );
 }
 
 function stamp(iso: string): string {
@@ -44,7 +49,7 @@ function History({ id }: { id: string }) {
         <p key={c.seq} className="tx-history-line">
           <span>{stamp(c.created_at)}</span>{" "}
           <span>{snap(c.old)}</span>{" "}
-          <span aria-hidden="true">→</span>{" "}
+          <ArrowRight />{" "}
           <span>{snap(c.new)}</span>
         </p>
       ))}
@@ -67,6 +72,20 @@ export function TransactionEditor({
   const [sub, setSub] = useState(row.subcategory ?? NONE);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Escape closes the editor wherever focus is (row, pencil, a field). A closed Select ignores Escape; an open one
+  // handles it and prevents default, so only the first closes the editor.
+  const live = useRef({ pending, onClose });
+  useEffect(() => {
+    live.current = { pending, onClose };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !live.current.pending) live.current.onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   const entries = cats.data?.categories ?? [];
   const subs = (
@@ -104,8 +123,14 @@ export function TransactionEditor({
     run((token) => clearTransactionCategory(row.transaction_id, token));
 
   return (
-    <div className="plan-editor tx-editor" onClick={(e) => e.stopPropagation()}>
-      <div className="field">
+    <div
+      className="plan-editor tx-editor"
+      role="group"
+      aria-label="Change category"
+      tabIndex={0}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="field-box">
       <span className="field-label" aria-hidden="true">Category</span>
       <Select
         label="Category"
@@ -118,7 +143,7 @@ export function TransactionEditor({
         }}
       />
       </div>
-      <div className="field">
+      <div className="field-box">
       <span className="field-label" aria-hidden="true">Subcategory</span>
       <Select
         label="Subcategory"
@@ -138,7 +163,7 @@ export function TransactionEditor({
       {row.ruled ? (
         <button
           type="button"
-          className="btn"
+          className="btn btn-secondary"
           disabled={pending}
           onClick={() => void undo()}
         >
@@ -149,6 +174,7 @@ export function TransactionEditor({
         <div className="plan-editor-token">
           <input
             type="password"
+            className="field"
             placeholder="Write token"
             aria-label="Write token"
             value={tokenState.tokenDraft}
@@ -159,7 +185,7 @@ export function TransactionEditor({
               tokenState.keep();
             }}
           />
-          <button type="button" className="btn" onClick={tokenState.keep}>
+          <button type="button" className="btn btn-secondary" onClick={tokenState.keep}>
             Keep token
           </button>
           <span className="plan-editor-note">

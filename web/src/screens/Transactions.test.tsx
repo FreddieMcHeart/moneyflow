@@ -275,7 +275,7 @@ describe('TransactionsScreen content', () => {
   it('hides To review when to_review is empty', async () => {
     stubFetch({ tx: () => json({ ...UAH, to_review: [] }) });
     renderScreen('?month=2099-01');
-    await screen.findByRole('region', { name: 'Food › Groceries' });
+    await screen.findByRole('region', { name: 'Food Groceries' });
     expect(screen.queryByRole('region', { name: 'To review' })).toBeNull();
   });
 
@@ -291,7 +291,7 @@ describe('TransactionsScreen content', () => {
     };
     stubFetch({ tx: () => json(data) });
     renderScreen('?month=2099-01');
-    const food = await screen.findByRole('region', { name: 'Food › Groceries' });
+    const food = await screen.findByRole('region', { name: 'Food Groceries' });
     expect(within(food).getByText(leafText('7'))).toBeInTheDocument();
     expect(within(food).getByText(leafText(money('-777.00', 'UAH')))).toBeInTheDocument();
     const rent = screen.getByRole('region', { name: 'Rent' });
@@ -309,8 +309,8 @@ describe('TransactionsScreen content', () => {
     };
     stubFetch({ tx: () => json(data) });
     renderScreen('?month=2099-01&currency=ALL');
-    const grp = await screen.findByRole('region', { name: 'Food › Groceries' });
-    const r = within(grp).getAllByRole('row').find((x) => within(x).queryByText('Row a1') !== null) as HTMLElement;
+    const grp = await screen.findByRole('region', { name: 'Food Groceries' });
+    const r = within(grp).getByText('Row a1').closest('tr') as HTMLElement;
     expect(r.textContent).toContain(money('-410.00', 'ALL'));
     expect(r.textContent).not.toContain(money('-10.00', 'ALL'));
   });
@@ -325,8 +325,8 @@ describe('TransactionsScreen content', () => {
     };
     stubFetch({ tx: () => json(data) });
     renderScreen('?month=2099-01&currency=UAH');
-    const grp = await screen.findByRole('region', { name: 'Food › Groceries' });
-    const r = within(grp).getAllByRole('row').find((x) => within(x).queryByText('Row u1') !== null) as HTMLElement;
+    const grp = await screen.findByRole('region', { name: 'Food Groceries' });
+    const r = within(grp).getByText('Row u1').closest('tr') as HTMLElement;
     expect(r.textContent).toContain(money('-120.50', 'UAH'));
     expect(r.textContent).not.toContain(money('-999.00', 'UAH'));
   });
@@ -345,7 +345,8 @@ describe('TransactionsScreen writes only through the per-row editor (MF-31/T5)',
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
     expect(container.querySelectorAll('textarea')).toHaveLength(0);
     const writeButtons = screen.queryAllByRole('button', { name: /save|delete|edit|add|new|change/i });
-    expect(writeButtons.filter((b) => b.getAttribute('aria-label') !== 'Edit category')).toHaveLength(0);
+    // T8/C8: a clickable row is role=button, its name holds the pencil's label; the row itself is not a write control
+    expect(writeButtons.filter((b) => b.tagName !== 'TR' && b.getAttribute('aria-label') !== 'Edit category')).toHaveLength(0);
   });
 });
 
@@ -397,8 +398,8 @@ describe('TransactionsScreen group colours (MF-15/T3)', () => {
   it('puts a cat-dot before the group label: Food in its colour', async () => {
     stubFetch({ meta: () => json(colours), tx: () => json(DATA_C) });
     renderScreen();
-    await waitFor(async () => expect(pairOf(await dotOf('Food ' + String.fromCharCode(0x203a) + ' Groceries'))).toEqual([FOOD, FD.dBase]));
-    expect(allVars(await dotOf('Food ' + String.fromCharCode(0x203a) + ' Groceries'))).toEqual(EXPECT_FOOD);
+    await waitFor(async () => expect(pairOf(await dotOf('Food Groceries'))).toEqual([FOOD, FD.dBase]));
+    expect(allVars(await dotOf('Food Groceries'))).toEqual(EXPECT_FOOD);
   });
 
   it('uses the fallback for a category without a colour', async () => {

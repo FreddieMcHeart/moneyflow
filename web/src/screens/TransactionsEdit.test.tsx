@@ -215,9 +215,9 @@ describe('MF-31/T5 Transactions category editor', () => {
     const calls = stubFetch({ history: HISTORY });
     const { invalidated } = renderScreen();
     const editor = await openEditor('tx-2');
-    await waitFor(() => expect(flat(editor)).toMatch(/2099-01-04\D+10:30\s+Eating out → Food › Groceries/));
-    expect(flat(editor)).toMatch(/2099-01-03\D+09:15\s+Food › Groceries → Fun › Cinema/);
-    expect(flat(editor)).not.toMatch(/Eating out ›/);
+    await waitFor(() => expect(flat(editor)).toMatch(/2099-01-04\D+10:30\s+Eating out\s+Food\s+Groceries/));
+    expect(flat(editor)).toMatch(/2099-01-03\D+09:15\s+Food\s+Groceries\s+Fun\s+Cinema/);
+    expect(flat(editor)).not.toMatch(/[›→]/); // T8/C22: the glyphs are svg
     await userEvent.click(within(editor).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
     const del = calls.find((c) => c.method === 'DELETE') as Call;

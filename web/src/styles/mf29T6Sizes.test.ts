@@ -536,37 +536,37 @@ const GROUPS: Group[] = [
     "13px"
    ],
    [
-    ".count-pill",
+    ".chip-count",
     "background",
     "var(--chip-bg)"
    ],
    [
-    ".count-pill",
+    ".chip-count",
     "color",
     "var(--ink-2)"
    ],
    [
-    ".count-pill",
+    ".chip-count",
     "border",
     "0"
    ],
    [
-    ".count-pill",
+    ".chip-count",
     "padding",
     "2px 6.5px"
    ],
    [
-    ".count-pill",
+    ".chip-count",
     "font-size",
     "calc(10px * var(--fs-scale))"
    ],
    [
-    ".count-pill",
+    ".chip-count",
     "font-weight",
     "500"
    ],
    [
-    ".count-pill",
+    ".chip-count",
     "line-height",
     "13px"
    ]
@@ -739,22 +739,22 @@ const GROUPS: Group[] = [
   "name": "MCC chip: 10px / 500, padding 2px 6px, var(--ink-2)",
   "checks": [
    [
-    ".mcc-chip",
+    ".chip-mcc",
     "font-size",
     "calc(10px * var(--fs-scale))"
    ],
    [
-    ".mcc-chip",
+    ".chip-mcc",
     "font-weight",
     "500"
    ],
    [
-    ".mcc-chip",
+    ".chip-mcc",
     "padding",
     "2px 6px"
    ],
    [
-    ".mcc-chip",
+    ".chip-mcc",
     "color",
     "var(--ink-2)"
    ]
@@ -775,17 +775,17 @@ const GROUPS: Group[] = [
     "10px"
    ],
    [
-    ".cchip",
+    ".chip-cat",
     "font-size",
     "calc(var(--fs-eyebrow) * var(--fs-scale))"
    ],
    [
-    ".cchip",
+    ".chip-cat",
     "font-weight",
     "500"
    ],
    [
-    ".cchip",
+    ".chip-cat",
     "padding",
     "2.5px 7px"
    ]
@@ -949,22 +949,22 @@ const GROUPS: Group[] = [
     "8px"
    ],
    [
-    ".tx-toolbar .field",
+    ".tx-toolbar .field-box",
     "height",
     "34px"
    ],
    [
-    ".tx-toolbar .field",
+    ".tx-toolbar .field-box",
     "padding",
     "0 10px"
    ],
    [
-    ".tx-toolbar .field",
+    ".tx-toolbar .field-box",
     "border-radius",
     "var(--r-row)"
    ],
    [
-    ".tx-toolbar .field",
+    ".tx-toolbar .field-box",
     "gap",
     "6px"
    ],
@@ -1037,34 +1037,9 @@ const GROUPS: Group[] = [
    ],
    [
     ".cat-token input",
-    "height",
-    "30px"
-   ],
-   [
-    ".cat-token input",
-    "border-radius",
-    "var(--r-row)"
-   ],
-   [
-    ".cat-token input",
     "padding",
     "0 10px"
    ],
-   [
-    ".cat-token button",
-    "height",
-    "30px"
-   ],
-   [
-    ".cat-token button",
-    "border-radius",
-    "var(--r-row)"
-   ],
-   [
-    ".cat-token button",
-    "padding",
-    "0 11px"
-   ]
   ],
   "absent": []
  },
@@ -1409,17 +1384,17 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
     "var(--ink-2)"
    ],
    [
-    ".mcc-chip",
+    ".chip-mcc",
     "color",
     "var(--ink-2)"
    ],
    [
-    ".mcc-chip",
+    ".chip-mcc",
     "font-weight",
     "500"
    ],
    [
-    ".mcc-chip",
+    ".chip-mcc",
     "padding",
     "2px 6px"
    ]
@@ -1513,16 +1488,6 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    ],
    [
     ".ph svg",
-    "color",
-    "var(--ink-3)"
-   ],
-   [
-    ".plan-toggle span[aria-hidden=\"true\"]",
-    "font-size",
-    "calc(var(--fs-small) * var(--fs-scale))"
-   ],
-   [
-    ".plan-toggle span[aria-hidden=\"true\"]",
     "color",
     "var(--ink-3)"
    ],
@@ -1729,7 +1694,7 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
     "0"
    ],
    [
-    ".cchip",
+    ".chip-cat",
     "border-width",
     "0"
    ],
@@ -1853,7 +1818,7 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
     "0 6px"
    ],
    [
-    ".months-chip",
+    ".chip-month",
     "display",
     "inline-block"
    ],
@@ -1961,11 +1926,6 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
    ],
    [
     ".tx-toolbar input",
-    "font-size",
-    "calc(11.5px * var(--fs-scale))"
-   ],
-   [
-    ".tx-toolbar input",
     "font-weight",
     "400"
    ],
@@ -2055,11 +2015,6 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
     ".cat-token",
     "margin-bottom",
     "13px"
-   ],
-   [
-    ".cat-token input",
-    "font-size",
-    "calc(11.5px * var(--fs-scale))"
    ],
    [
     ".sub-row",

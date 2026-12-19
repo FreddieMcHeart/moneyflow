@@ -95,7 +95,7 @@ describe('MF-29/T6 decision 1 and rule 8: app.css keeps two theme lines, both im
 
   it('the dark rules are the .al-select chevron and the .tx-toolbar label icon (background-image only), plus the MF-32 rule that sets only --cat* properties', () => {
     const dark = RULES.filter((r) => /data-theme="dark"/.test(r.selector));
-    expect(dark.map((r) => r.selector).sort()).toEqual([':root[data-theme="dark"] *', '[data-theme="dark"] .al-select', '[data-theme="dark"] .tx-toolbar form.field label']);
+    expect(dark.map((r) => r.selector).sort()).toEqual([':root[data-theme="dark"] *', '[data-theme="dark"] .al-select', '[data-theme="dark"] .tx-toolbar form.field-box label']);
     for (const r of dark) {
       if (r.selector === ':root[data-theme="dark"] *') expect([...r.decls.keys()].sort()).toEqual(['--cat', '--cat-ink', '--cat-over', '--cat-tint']);
       else expect([...r.decls.keys()], r.selector).toEqual(['background-image']);
@@ -161,8 +161,8 @@ describe('MF-29/T6 decision 6: donut', () => {
 });
 
 describe('MF-29/T6 decision 7: search magnifier', () => {
-  const base = RULES.filter((r) => r.selector === '.tx-toolbar form.field label' && noTheme(r));
-  it('the base .tx-toolbar form.field label rule carries the magnifier with the #777777 stroke', () => {
+  const base = RULES.filter((r) => r.selector === '.tx-toolbar form.field-box label' && noTheme(r));
+  it('the base .tx-toolbar form.field-box label rule carries the magnifier with the #777777 stroke', () => {
     const bg = last(base, 'background-image') ?? '';
     expect({ circle: bg.includes('circle'), stroke: bg.includes('%23777777') }).toEqual({ circle: true, stroke: true });
   });

@@ -118,11 +118,11 @@ async function review(): Promise<HTMLElement> {
 }
 
 describe('MF-29/T5 V13: Transactions To review MCC chip (decision 6)', () => {
-  it('a row with an MCC renders the value inside span.mcc-chip in the .col-mcc cell', async () => {
+  it('a row with an MCC renders the value inside span.chip-mcc in the .col-mcc cell', async () => {
     const panel = await review();
     const cell = within(panel).getByText('Row a').closest('tr')?.querySelector('td.col-mcc');
-    const chip = cell?.querySelector('span.mcc-chip');
-    expect(chip, 'span.mcc-chip in the MCC cell').not.toBeNull();
+    const chip = cell?.querySelector('span.chip-mcc');
+    expect(chip, 'span.chip-mcc in the MCC cell').not.toBeNull();
     expect(chip?.textContent).toContain('5411');
   });
 
@@ -130,6 +130,6 @@ describe('MF-29/T5 V13: Transactions To review MCC chip (decision 6)', () => {
     const panel = await review();
     const cell = within(panel).getByText('Row b').closest('tr')?.querySelector('td.col-mcc');
     expect(cell?.textContent?.trim()).toBe('—');
-    expect(cell?.querySelector('.mcc-chip')).toBeNull();
+    expect(cell?.querySelector('.chip-mcc')).toBeNull();
   });
 });

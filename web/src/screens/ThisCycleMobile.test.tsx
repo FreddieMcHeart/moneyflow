@@ -64,7 +64,7 @@ describe('ThisCycleMobile (given data)', () => {
     const { container } = renderIn(<ThisCycleMobile data={data} view="UAH" />);
     const row = screen.getByText('Savings').closest('li') as HTMLElement;
     expect(row).toHaveTextContent('no spending yet');
-    expect(container.querySelectorAll('.cchip-none')).toHaveLength(1);
+    expect(container.querySelectorAll('.chip-none')).toHaveLength(1);
   });
 
   it('has no write controls', () => {

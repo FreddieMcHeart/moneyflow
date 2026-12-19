@@ -313,9 +313,9 @@ describe('MF-29/T4 D7: category stripe group (decision 5)', () => {
 });
 
 describe('MF-29/T4 V13: MCC chip (decision 6)', () => {
-  const chip = exact('.mcc-chip');
+  const chip = exact('.chip-mcc');
 
-  it('.mcc-chip is a global rule: 10px, pill, padding 2px 6px, background var(--chip-bg)', () => {
+  it('.chip-mcc is a global rule: 10px, pill, padding 2px 6px, background var(--chip-bg)', () => {
     expect(last(chip, 'font-size')).toBe('calc(var(--fs-eyebrow) * var(--fs-scale))');
     expect(last(chip, 'border-radius')).toBe('var(--r-pill)');
     expect(last(chip, 'padding')).toBe('2px 6px');
@@ -330,8 +330,8 @@ describe('MF-29/T4 V13: MCC chip (decision 6)', () => {
     expect(ratio(darkTok.get(tok), darkTok.get('--chip-bg')), 'dark').toBeGreaterThanOrEqual(4.5);
   });
 
-  it('no .mcc-chip rule names a theme', () => {
-    expect(themed(/\.mcc-chip/)).toEqual([]);
+  it('no .chip-mcc rule names a theme', () => {
+    expect(themed(/\.chip-mcc/)).toEqual([]);
   });
 
   it('.mcc-none has no rule left (To review was its only user, checked with grep over web/src 2026-12-11)', () => {

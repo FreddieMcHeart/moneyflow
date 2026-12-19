@@ -110,15 +110,15 @@ describe('MF-38/T6 render: stat cards', () => {
 });
 
 describe('MF-38/T6 render: chips, empty state, labels', () => {
-  it('V10: the "unplanned" chip in Plan vs actual is the neutral chip (cchip-none), as "no spending yet" is', () => {
+  it('V10: the "unplanned" chip in Plan vs actual is the neutral chip (chip-none), as "no spending yet" is', () => {
     const data: CycleScreen = {
       ...CYCLE,
       categories: [{ category: 'Food', plan: '0.00', spent: '120.00', left: '-120.00', state: 'unplanned', count: 3, subcategories: [] }],
     };
     wrap(<CategoriesPanel data={data} view="UAH" />);
     const chip = screen.getByText('unplanned');
-    expect(chip.classList.contains('cchip')).toBe(true);
-    expect(chip.classList.contains('cchip-none')).toBe(true);
+    expect(chip.classList.contains('chip-cat')).toBe(true);
+    expect(chip.classList.contains('chip-none')).toBe(true);
     expect(chip.getAttribute('style') ?? '').not.toMatch(/--cat-(tint|ink)/);
   });
 

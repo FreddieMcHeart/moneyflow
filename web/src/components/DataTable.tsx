@@ -12,9 +12,10 @@ export function DataTable(props: {
   rows: Record<string, ReactNode>[];
   label?: string;
   onRowClick?: (index: number) => void;
+  isRowClickable?: (index: number) => boolean; // default: every row; a row that cannot act is not a focusable dead button
   detail?: (index: number) => ReactNode;
 }) {
-  const { columns, rows, label = 'Data table', onRowClick, detail } = props;
+  const { columns, rows, label = 'Data table', onRowClick, isRowClickable, detail } = props;
   const cls = (c: Column) => (c.align === 'right' ? 'num' : undefined);
   const tdCls = (c: Column) => [cls(c), c.className].filter(Boolean).join(' ') || undefined;
   return (
@@ -32,9 +33,25 @@ export function DataTable(props: {
         <tbody>
           {rows.map((row, i) => {
             const extra = detail?.(i);
+            const clickable = onRowClick !== undefined && (isRowClickable?.(i) ?? true);
             return (
               <Fragment key={i}>
-                <tr onClick={onRowClick ? () => onRowClick(i) : undefined} className={onRowClick ? 'row-click' : undefined}>
+                <tr
+                  onClick={clickable ? () => onRowClick(i) : undefined}
+                  className={clickable ? 'row-click' : undefined}
+                  tabIndex={clickable ? 0 : undefined}
+                  role={clickable ? 'button' : undefined}
+                  onKeyDown={
+                    clickable
+                      ? (e) => {
+                          // only the row itself: a key inside a button or input in the row keeps its own meaning
+                          if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                          e.preventDefault();
+                          onRowClick(i);
+                        }
+                      : undefined
+                  }
+                >
                   {columns.map((c) => (
                     <td key={c.key} className={tdCls(c)}>
                       {row[c.key]}

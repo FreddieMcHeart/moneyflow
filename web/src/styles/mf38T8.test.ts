@@ -108,7 +108,7 @@ describe('V5, C2: the native colour input has a round swatch', () => {
 describe('V19: the colour popover takes the kit popover look', () => {
   it('V19: .color-popover uses a radius token and the popover shadow token only', () => {
     expect(decl('.color-popover', 'border-radius') ?? '').toMatch(/^var\(--r-(card|row)\)$/);
-    expect(decl('.color-popover', 'box-shadow') ?? '').toMatch(/^var\(--shadow-popover\)$/);
+    expect(decl('.color-popover', 'box-shadow') ?? '').toMatch(/^0\s+\d+px\s+\d+px\s+var\(--shadow-popover\)$/);
     expect(decl('.color-popover', 'background') ?? '').toMatch(/var\(--popover-bg\)/);
   });
 });

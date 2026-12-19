@@ -5,7 +5,7 @@ export function SearchBox(props: { value: string; onSubmit: (text: string) => vo
   return (
     <form
       role="search"
-      className="field"
+      className="field-box"
       onSubmit={(e) => {
         e.preventDefault();
         props.onSubmit(text);
@@ -13,7 +13,7 @@ export function SearchBox(props: { value: string; onSubmit: (text: string) => vo
     >
       <label>
         <span className="field-label">Search</span>
-        <input type="search" value={text} onChange={(e) => setText(e.target.value)} />
+        <input type="search" className="field" value={text} onChange={(e) => setText(e.target.value)} />
       </label>
     </form>
   );
