@@ -123,14 +123,14 @@ describe('MF-29/T5 V11: Months Overview Plan column (decision 3)', () => {
 });
 
 describe('MF-29/T5 V12: Open/Closed chips (decision 4)', () => {
-  const chipRules = RULES.filter((r) => r.media === null && r.selector === '.months-chip');
-  const okRules = RULES.filter((r) => r.media === null && r.selector === '.months-chip.chip-ok');
+  const chipRules = RULES.filter((r) => r.media === null && r.selector === '.chip-month');
+  const okRules = RULES.filter((r) => r.media === null && r.selector === '.chip-month.chip-ok');
 
-  it('no months-chip rule has a ::before (no dot in either theme)', () => {
-    expect(RULES.filter((r) => /months-chip/.test(r.selector) && /::?before/.test(r.selector)).map((r) => r.selector)).toEqual([]);
+  it('no chip-month rule has a ::before (no dot in either theme)', () => {
+    expect(RULES.filter((r) => /chip-month/.test(r.selector) && /::?before/.test(r.selector)).map((r) => r.selector)).toEqual([]);
   });
-  it('no months-chip rule names a theme', () => {
-    expect(themed(/months-chip/)).toEqual([]);
+  it('no chip-month rule names a theme', () => {
+    expect(themed(/chip-month/)).toEqual([]);
   });
   it('Closed: background var(--chip-bg), colour var(--ink-3)', () => {
     expect(last(chipRules, 'background')).toBe('var(--chip-bg)');
@@ -140,8 +140,8 @@ describe('MF-29/T5 V12: Open/Closed chips (decision 4)', () => {
     expect(last(okRules, 'background')).toBe('var(--ok-bg)');
     expect(last(okRules, 'color')).toBe('var(--ok)');
   });
-  it('both chips are 10.5px / 500, padding 2.5px 9px, pill radius (from .months-chip or .chip)', () => {
-    const all = RULES.filter((r) => r.media === null && (r.selector === '.months-chip' || r.selector === '.chip'));
+  it('both chips are 10.5px / 500, padding 2.5px 9px, pill radius (from .chip-month or .chip)', () => {
+    const all = RULES.filter((r) => r.media === null && (r.selector === '.chip-month' || r.selector === '.chip'));
     expect(last(all, 'font-size')).toBe('calc(var(--fs-eyebrow) * var(--fs-scale))');
     expect(last(all, 'font-weight')).toBe('500');
     expect(last(chipRules, 'padding')).toBe('2.5px 9px');

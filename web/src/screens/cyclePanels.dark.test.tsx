@@ -36,33 +36,33 @@ function setTheme(t: 'light' | 'dark') {
 }
 
 describe('To review panel MCC chip (MF-25/T3)', () => {
-  it('dark, mcc 5411: an .mcc-chip with text "MCC 5411"', () => {
+  it('dark, mcc 5411: an .chip-mcc with text "MCC 5411"', () => {
     setTheme('dark');
     const { container } = renderPanel('5411');
-    const chip = container.querySelector('.mcc-chip');
+    const chip = container.querySelector('.chip-mcc');
     expect(chip).not.toBeNull();
     expect(chip).toHaveTextContent('MCC 5411');
   });
 
-  it('dark, mcc null: an .mcc-chip with text "MCC none"', () => {
+  it('dark, mcc null: an .chip-mcc with text "MCC none"', () => {
     setTheme('dark');
     const { container } = renderPanel(null);
-    const chip = container.querySelector('.mcc-chip');
+    const chip = container.querySelector('.chip-mcc');
     expect(chip).not.toBeNull();
     expect(chip).toHaveTextContent('MCC none');
   });
 
-  it('light, mcc null: the same .mcc-chip "MCC none" as dark, no .mcc-none (MF-29/T4 V13)', () => {
+  it('light, mcc null: the same .chip-mcc "MCC none" as dark, no .mcc-none (MF-29/T4 V13)', () => {
     setTheme('light');
     const { container } = renderPanel(null);
-    expect(container.querySelector('.review-row .mcc-chip')).toHaveTextContent('MCC none');
+    expect(container.querySelector('.review-row .chip-mcc')).toHaveTextContent('MCC none');
     expect(container.querySelector('.mcc-none')).toBeNull();
   });
 
-  it('light, mcc 5411: an .mcc-chip "MCC 5411" as in dark, no plain muted line (MF-29/T4 V13)', () => {
+  it('light, mcc 5411: an .chip-mcc "MCC 5411" as in dark, no plain muted line (MF-29/T4 V13)', () => {
     setTheme('light');
     const { container } = renderPanel('5411');
-    expect(container.querySelector('.review-row .mcc-chip')).toHaveTextContent('MCC 5411');
+    expect(container.querySelector('.review-row .chip-mcc')).toHaveTextContent('MCC 5411');
     expect(container.querySelector('.review-row .muted.small')?.textContent ?? '').not.toContain('MCC');
   });
 });

@@ -111,7 +111,7 @@ describe('ThisCycle (desktop, given data)', () => {
     expect(bakery).toHaveTextContent('no spending yet');
     const savings = screen.getByText('Savings').closest('li') as HTMLElement;
     expect(savings).toHaveTextContent('no spending yet');
-    expect(container.querySelectorAll('.cchip-none')).toHaveLength(2);
+    expect(container.querySelectorAll('.chip-none')).toHaveLength(2);
   });
 
   it('renders a donut for the pie (role img) with a legend row per slice', () => {

@@ -37,9 +37,9 @@ describe('MF-32/T2 over-plan bar', () => {
 
 describe('MF-32/T2 chips', () => {
   const cases: [string, string, string][] = [
-    ['.cchip', 'var(--chip-bg)', 'var(--ink-2)'],
-    ['.cchip-over', 'var(--over-bg)', 'var(--over)'],
-    ['.cchip-paid', 'var(--ok-bg)', 'var(--ok)'],
+    ['.chip-cat', 'var(--chip-bg)', 'var(--ink-2)'],
+    ['.chip-cat-over', 'var(--over-bg)', 'var(--over)'],
+    ['.chip-cat-paid', 'var(--ok-bg)', 'var(--ok)'],
   ];
   it.each(cases)('%s takes the category tint and ink, falling back to its old tokens', (sel, bg, ink) => {
     const body = rule(sel);
@@ -47,8 +47,8 @@ describe('MF-32/T2 chips', () => {
     expect(body).toContain('color: var(--cat-ink, ' + ink + ')');
   });
 
-  it('.cchip-none sets the neutral background and ink explicitly', () => {
-    const body = rule('.cchip-none');
+  it('.chip-none sets the neutral background and ink explicitly', () => {
+    const body = rule('.chip-none');
     expect(body).toContain('background: var(--chip-bg)');
     expect(body).toContain('color: var(--ink-2)');
   });

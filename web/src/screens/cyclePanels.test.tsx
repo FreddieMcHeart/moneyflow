@@ -29,7 +29,7 @@ describe('noSpendingYet', () => {
 
 describe('chipOf with noSpendingYet', () => {
   it('returns the no-spending chip for count 0 and plan > 0', () => {
-    expect(chipOf(line('100.00', '0.00', '100.00', 0), 'UAH')).toEqual({ text: 'no spending yet', cls: ' cchip-none' });
+    expect(chipOf(line('100.00', '0.00', '100.00', 0), 'UAH')).toEqual({ text: 'no spending yet', cls: ' chip-none' });
   });
   it('keeps the old chip for plan 0', () => {
     expect(chipOf(line('0.00', '0.00', '0.00', 0), 'UAH')).toEqual({ text: money('0.00', 'UAH') + ' left', cls: '' });
@@ -43,7 +43,7 @@ describe('chipOf with noSpendingYet', () => {
 });
 
 describe('chipOf paid within two hryvnias (MF-14)', () => {
-  const paid = { text: 'paid', cls: ' cchip-paid' };
+  const paid = { text: 'paid', cls: ' chip-cat-paid' };
   it('exactly paid', () => {
     expect(chipOf(line('100.00', '100.00', '0.00', 1), 'UAH')).toEqual(paid);
   });
@@ -246,7 +246,7 @@ describe('MF-32/T2 This cycle shades', () => {
     const { container } = renderWithMeta(<CategoriesPanel data={COLOUR_DATA} view="UAH" />);
     const group = screen.getByText('Food').closest('.cat-group') as HTMLElement;
     expect(allVars(scopeOf(group.querySelector('.row.cat .bar i')))).toEqual(EXPECT_FOOD);
-    expect(allVars(scopeOf(group.querySelector('.row.cat .cchip')))).toEqual(EXPECT_FOOD);
+    expect(allVars(scopeOf(group.querySelector('.row.cat .chip-cat')))).toEqual(EXPECT_FOOD);
     expect(container.querySelector('.cat-group')).not.toBeNull();
   });
 
@@ -256,7 +256,7 @@ describe('MF-32/T2 This cycle shades', () => {
     expect(allVars(sub)).toEqual(EXPECT_FOOD);
     expect(allVars(sub.querySelector('.cat-dot'))).toEqual(EXPECT_FOOD);
     expect(allVars(scopeOf(sub.querySelector('.bar i')))).toEqual(EXPECT_FOOD);
-    expect(allVars(scopeOf(sub.querySelector('.cchip')))).toEqual(EXPECT_FOOD);
+    expect(allVars(scopeOf(sub.querySelector('.chip-cat')))).toEqual(EXPECT_FOOD);
   });
 
   it('a mobile row carries the shades; its bar and chip inherit them; Kids has none', () => {
@@ -265,7 +265,7 @@ describe('MF-32/T2 This cycle shades', () => {
     const kids = screen.getByText('Kids').closest('li') as HTMLElement;
     expect(allVars(food)).toEqual(EXPECT_FOOD);
     expect(allVars(scopeOf(food.querySelector('.bar i')))).toEqual(EXPECT_FOOD);
-    expect(allVars(scopeOf(food.querySelector('.cchip')))).toEqual(EXPECT_FOOD);
+    expect(allVars(scopeOf(food.querySelector('.chip-cat')))).toEqual(EXPECT_FOOD);
     expect(allVars(kids)).toEqual(EXPECT_NONE);
   });
 
@@ -286,9 +286,9 @@ describe('MF-32/T2 This cycle shades', () => {
     expect(o.style.width).toBe('100%');
   });
 
-  it('an over line chip is a cchip-over that sits under the Food shades', () => {
+  it('an over line chip is a chip-cat-over that sits under the Food shades', () => {
     const { container } = renderWithMeta(<CategoriesPanel data={overData('100.00', '140.00', '-40.00')} view="UAH" />);
-    expect(allVars(scopeOf(container.querySelector('.cchip-over')))).toEqual(EXPECT_FOOD);
+    expect(allVars(scopeOf(container.querySelector('.chip-cat-over')))).toEqual(EXPECT_FOOD);
   });
 
   it('under plan the bar has no --keep and keeps its percentage width', () => {

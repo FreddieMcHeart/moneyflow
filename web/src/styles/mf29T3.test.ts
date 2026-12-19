@@ -212,8 +212,8 @@ describe('MF-29/T3 theme overrides that must be gone', () => {
     expect(themed(/\.plan-editor \.btn-primary/)).toEqual([]);
     expect(themed(/\.al-save/)).toEqual([]);
   });
-  it('.cnt, .cchip and .cchip-none have no light override', () => {
-    expect(themed(/\.cnt$|\.cchip(-none)?$/)).toEqual([]);
+  it('.cnt, .chip-cat and .chip-none have no light override', () => {
+    expect(themed(/\.cnt$|\.chip-cat(-none)?$/)).toEqual([]);
   });
   it('[data-theme] lines in app.css: at most 57 dark and 19 light after T3 (62322c8: 64 and 24)', () => {
     const lines = appCss.split('\n');
@@ -249,8 +249,8 @@ describe('MF-29/T3 shell CSS from the base rules', () => {
   it('the tab bar active link text is var(--accent-ink) under 640px', () => {
     expect(last(exact('.tabbar .nav-link.active', 'phone'), 'color')).toBe('var(--accent-ink)');
   });
-  it('.plan-editor .btn-primary and .al-save: text var(--on-fill-strong), disabled var(--btn-disabled-ink)', () => {
-    for (const s of ['.plan-editor .btn-primary', '.al-save']) {
+  it('.al-save: text var(--on-fill-strong), disabled var(--btn-disabled-ink) (T8: .plan-editor .btn-primary is gone, the editor uses the T6 kit buttons)', () => {
+    for (const s of ['.al-save']) {
       expect(last(exact(s), 'color'), s).toBe('var(--on-fill-strong)');
       expect(last(exact(s + ':disabled'), 'color'), s + ':disabled').toBe('var(--btn-disabled-ink)');
     }
@@ -276,10 +276,10 @@ describe('MF-29/T3 shell CSS from the base rules', () => {
     expect(last(r, 'letter-spacing')).toBe('-0.03em');
     expect(last(exact('.headline h1', 'phone'), 'font-size')).toBeUndefined();
   });
-  it('.cnt has no border, .cchip has a transparent one, .cchip-none a var(--line) one', () => {
+  it('.cnt has no border, .chip-cat has a transparent one, .chip-none a var(--line) one', () => {
     expect(last(exact('.cnt'), 'border', 'border-color') ?? '').toBe('0');
-    expect(last(exact('.cchip'), 'border', 'border-color') ?? '').toMatch(/transparent/);
-    expect(last(exact('.cchip-none'), 'border', 'border-color') ?? '').toContain('var(--line)');
+    expect(last(exact('.chip-cat'), 'border', 'border-color') ?? '').toMatch(/transparent/);
+    expect(last(exact('.chip-none'), 'border', 'border-color') ?? '').toContain('var(--line)');
   });
 });
 

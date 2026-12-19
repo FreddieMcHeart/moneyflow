@@ -117,11 +117,10 @@ describe('MF-27/T3 Plan (rows 29-32)', () => {
     expect(idx(r[0])).toBeGreaterThan(idx(cream[cream.length - 1]));
   });
 
-  it('row 30: .plan-toggle span[aria-hidden="true"] is 11px / line-height 1 and no dark-prefixed copy remains', () => {
-    const r = exact('.plan-toggle span[aria-hidden="true"]');
-    expect(last(r, 'font-size')).toBe('calc(var(--fs-small) * var(--fs-scale))');
-    expect(last(r, 'line-height')).toBe('1');
-    expect(RULES.some((x) => x.selector === '[data-theme="dark"] .plan-toggle span[aria-hidden="true"]')).toBe(false);
+  it('row 30: the Plan chevron (T8/C22: svg .plan-toggle .glyph) is var(--ink-3) and no dark-prefixed copy remains', () => {
+    const r = exact('.plan-toggle .glyph');
+    expect(last(r, 'color')).toBe('var(--ink-3)');
+    expect(RULES.some((x) => x.selector === '[data-theme="dark"] .plan-toggle .glyph')).toBe(false);
   });
 
   it('row 31: plan-ahead th[data-open-month] has color var(--ink) and weight 500 from a rule that names no theme (MF-29/T6)', () => {

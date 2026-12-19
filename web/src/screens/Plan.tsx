@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, getCategories, getPlan, putPlanAmount, type PlanLine, type PlanScreen as PlanData } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { type View } from '../format';
+import { AnchoredPopover } from '../components/AnchoredPopover';
+import { ChevronDown, ChevronRight } from '../components/Icons';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
@@ -57,7 +59,18 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
     }
   }, [editing]);
 
+  const uid = useId();
+  // only one editor open at a time, also when the next one is opened from the keyboard
+  useEffect(() => {
+    const other = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== uid) setEditing(false);
+    };
+    window.addEventListener('mf-plan-editor-open', other);
+    return () => window.removeEventListener('mf-plan-editor-open', other);
+  }, [uid]);
+
   const open = () => {
+    window.dispatchEvent(new CustomEvent('mf-plan-editor-open', { detail: uid }));
     setDraft(cell.native ?? '');
     setToken(getWriteToken());
     setError(null);
@@ -108,82 +121,96 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
     ? 'Not changed: ' + skipped.map((k) => `${k.month} (plan in ${k.currency ?? 'two lines'})`).join(', ')
     : null;
 
-  if (!editing) {
-    return (
-      <button
-        type="button"
-        className="plan-amount"
-        ref={buttonRef}
-        aria-label={`Edit ${target.subcategory ?? 'No subcategory'}, ${cell.month}`}
-        onClick={open}
-      >
-        {planText(cell.amount, view)}
-      </button>
-    );
-  }
-  return (
-    <div
-      className="plan-editor"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && !pending) close();
-      }}
+  const trigger = (
+    <button
+      type="button"
+      className="plan-amount"
+      ref={buttonRef}
+      aria-label={`Edit ${target.subcategory ?? 'No subcategory'}, ${cell.month}`}
+      aria-haspopup="dialog"
+      aria-expanded={editing}
+      onClick={editing ? close : open}
     >
-      <div className="plan-editor-row">
-        <span className={error ? 'plan-editor-amount has-error' : 'plan-editor-amount'}>
-        <input
-          type="text"
-          inputMode="decimal"
-          aria-label={`Amount for ${target.subcategory ?? 'No subcategory'}, ${cell.month}`}
-          value={draft}
-          autoFocus
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              void save();
-            }
-          }}
-        />
-        <span className="plan-editor-cur">{cell.currency}</span>
-        </span>
-        <button type="button" className="btn btn-primary" disabled={!token || pending} onClick={() => void save()}>
-          Save
-        </button>
-        <button type="button" className="btn" disabled={pending} onClick={close}>
-          Cancel
-        </button>
-      </div>
-      <div className="plan-editor-row">
-        <ScopeSwitch scope={scope} onChange={setScope} />
-      </div>
-      {note ? <div className="plan-editor-note">{note}</div> : null}
-      {!token ? (
-        <div className="plan-editor-row plan-editor-token">
-          <input
-            type="password"
-            placeholder="Write token"
-            aria-label="Write token"
-            value={tokenDraft}
-            onChange={(e) => setTokenDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                keepToken();
-              }
-            }}
-          />
-          <button type="button" className="btn" onClick={keepToken}>
-            Keep token
-          </button>
-          <span className="plan-editor-note">{NO_TOKEN}</span>
+      {planText(cell.amount, view)}
+    </button>
+  );
+  if (!editing) return trigger;
+  return (
+    <>
+      {trigger}
+      <AnchoredPopover
+        anchor={buttonRef}
+        label={`Plan amount for ${target.subcategory ?? 'No subcategory'}, ${cell.month}`}
+        onDismiss={(by) => {
+          if (pending) return;
+          if (by === 'key') close();
+          else {
+            setEditing(false); // a press elsewhere: focus stays where the user put it
+            setError(null);
+          }
+        }}
+      >
+        <div className="plan-editor">
+          <div className="plan-editor-row">
+            <span className={error ? 'plan-editor-amount has-error' : 'plan-editor-amount'}>
+              <input
+                type="text"
+                className="field"
+                inputMode="decimal"
+                aria-label={`Amount for ${target.subcategory ?? 'No subcategory'}, ${cell.month}`}
+                value={draft}
+                autoFocus
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void save();
+                  }
+                }}
+              />
+              <span className="plan-editor-cur">{cell.currency}</span>
+            </span>
+            <button type="button" className="btn btn-primary" disabled={!token || pending} onClick={() => void save()}>
+              Save
+            </button>
+            <button type="button" className="btn btn-ghost" disabled={pending} onClick={close}>
+              Cancel
+            </button>
+          </div>
+          <div className="plan-editor-row">
+            <SegmentedScope scope={scope} onChange={setScope} />
+          </div>
+          {note ? <div className="plan-editor-note">{note}</div> : null}
+          {!token ? (
+            <div className="plan-editor-row plan-editor-token">
+              <input
+                type="password"
+                className="field"
+                placeholder="Write token"
+                aria-label="Write token"
+                value={tokenDraft}
+                onChange={(e) => setTokenDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    keepToken();
+                  }
+                }}
+              />
+              <button type="button" className="btn btn-secondary" onClick={keepToken}>
+                Keep token
+              </button>
+              <span className="plan-editor-note">{NO_TOKEN}</span>
+            </div>
+          ) : null}
+          {error ? (
+            <div className="plan-editor-note plan-editor-error" role="alert">
+              {error}
+            </div>
+          ) : null}
         </div>
-      ) : null}
-      {error ? (
-        <div className="plan-editor-note plan-editor-error" role="alert">
-          {error}
-        </div>
-      ) : null}
-    </div>
+      </AnchoredPopover>
+    </>
   );
 }
 
@@ -215,7 +242,7 @@ function CategoryRows({ cat, months, view, openMonth }: { cat: PlanData['categor
       <tr>
         <td className="cat-stripe" style={colour}>
           <button type="button" className="plan-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-            <span aria-hidden="true">{open ? '▾' : '▸'} </span>
+            {open ? <ChevronDown /> : <ChevronRight />}{' '}
             {cat.category}
           </button>
         </td>
@@ -224,7 +251,7 @@ function CategoryRows({ cat, months, view, openMonth }: { cat: PlanData['categor
       {open
         ? cat.subcategories.map((s, i) => (
             <tr key={s.subcategory ?? 'none-' + i} className="plan-sub" style={colour}>
-              <td>
+              <td title={s.subcategory ?? 'No subcategory'}>
                 <span className="cat-dot" aria-hidden="true" style={colour} />
                 {s.subcategory ?? 'No subcategory'}
               </td>
@@ -296,6 +323,30 @@ function ScopeSwitch({ scope, onChange }: { scope: Scope; onChange: (s: Scope) =
   );
 }
 
+// The editor's scope: one horizontal segmented control, one label per line.
+function SegmentedScope({ scope, onChange }: { scope: Scope; onChange: (s: Scope) => void }) {
+  // roving tabindex: the checked radio is the one tab stop, arrows move the choice
+  const radio = (s: Scope, text: string) => (
+    <button type="button" role="radio" aria-checked={scope === s} tabIndex={scope === s ? 0 : -1} onClick={() => onChange(s)}>
+      {text}
+    </button>
+  );
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const next: Scope | null = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 'every' : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? 'only' : null;
+    if (next === null) return;
+    e.preventDefault();
+    onChange(next);
+    const radios = e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]');
+    radios[next === 'only' ? 0 : 1]?.focus();
+  };
+  return (
+    <div className="segmented" role="radiogroup" aria-label="Apply to months" onKeyDown={onKeyDown}>
+      {radio('only', 'This month')}
+      {radio('every', 'From this month on')}
+    </div>
+  );
+}
+
 function TokenField({ state }: { state: ReturnType<typeof useWriteTokenState> }) {
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== 'Enter') return;
@@ -305,8 +356,8 @@ function TokenField({ state }: { state: ReturnType<typeof useWriteTokenState> })
   return (
     <div className="al-token">
       <div className="al-token-row">
-        <input type="password" placeholder="Write token" aria-label="Write token" value={state.tokenDraft} onChange={(e) => state.setTokenDraft(e.target.value)} onKeyDown={onKey} />
-        <button type="button" onClick={state.keep}>
+        <input type="password" className="field" placeholder="Write token" aria-label="Write token" value={state.tokenDraft} onChange={(e) => state.setTokenDraft(e.target.value)} onKeyDown={onKey} />
+        <button type="button" className="btn btn-secondary" onClick={state.keep}>
           Keep token
         </button>
       </div>
@@ -364,7 +415,7 @@ function AddLineForm({ months, openMonth, draft, patch, onSaved, onCancel }: For
         <Pick label="Subcategory" value={draft.subcategory} options={subOptions(list, draft.category)} onChange={(subcategory) => patch({ subcategory })} />
         <Pick label="Month" value={draft.month} options={monthOpts} onChange={(month) => patch({ month })} />
         <span className={error ? 'al-amount has-error' : 'al-amount'}>
-          <input type="text" inputMode="decimal" placeholder="0.00" aria-label="Amount" value={draft.amount} onChange={(e) => patch({ amount: e.target.value })} />
+          <input type="text" className="field" inputMode="decimal" placeholder="0.00" aria-label="Amount" value={draft.amount} onChange={(e) => patch({ amount: e.target.value })} />
           <span className="al-cur">UAH</span>
         </span>
         <ScopeSwitch scope={draft.scope} onChange={(scope) => patch({ scope })} />
@@ -426,7 +477,7 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
     <section className="panel panel-cream panel-plan card-rows" aria-labelledby="plan-ahead">
       <div className="panel-head">
         <h2 id="plan-ahead">Plan ahead</h2>
-        <span className="count-pill">{data.categories.length}</span>
+        <span className="chip chip-count">{data.categories.length}</span>
       </div>
       {data.rate ? (
         <p className="stat-note">
@@ -461,6 +512,22 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
   );
 }
 
+// The kit empty state: icon circle, title, one line.
+function PlanEmpty() {
+  return (
+    <div className="empty-state" role="status">
+      <span className="empty-icon" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="4" width="18" height="17" rx="2" />
+          <path d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+      </span>
+      <h2 className="empty-title">Nothing here yet</h2>
+      <p className="empty-line">Plan lines you add show up here.</p>
+    </div>
+  );
+}
+
 export function PlanScreen() {
   const [params] = useSearchParams();
   const view = parseView(params.get('currency'));
@@ -482,12 +549,10 @@ export function PlanScreen() {
         error={query.error}
         data={query.data}
         refetch={query.refetch}
-        isEmpty={(d) => d.categories.length === 0}
+        isEmpty={() => false}
       >
         {(d) => (
-          <div className="cycle">
-            <Grid data={d} view={view} />
-          </div>
+          <div className="cycle">{d.categories.length === 0 ? <PlanEmpty /> : <Grid data={d} view={view} />}</div>
         )}
       </QueryState>
     </>

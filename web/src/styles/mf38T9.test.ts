@@ -73,7 +73,7 @@ describe('MF-38/T9 B: font-size mapping, one real selector per raw value', () =>
   const M760 = '@media (max-width: 760px)';
   const cases: [raw: string, selector: string, media: string | null, want: string][] = [
     ['10 -> eyebrow', '.logo', null, scaled('eyebrow')],
-    ['10.5 -> eyebrow', '.cchip', null, scaled('eyebrow')],
+    ['10.5 -> eyebrow', '.chip-cat', null, scaled('eyebrow')],
     ['11 -> small', '.segmented button', null, scaled('small')],
     ['11.5 -> small', '.pc', null, scaled('small')],
     ['12 -> body', '.headline-sub', null, scaled('body')],
@@ -81,7 +81,7 @@ describe('MF-38/T9 B: font-size mapping, one real selector per raw value', () =>
     ['13 -> body', '.brand', null, scaled('body')],
     ['13.5 -> h2', '.cat-entry-name', null, scaled('h2')],
     ['14 -> h2', '.panel h2', null, scaled('h2')],
-    ['15 -> h2', '.cat-rename-input', null, scaled('h2')],
+    ['15 -> h2', '.cat-entry-name', null, scaled('h2')],
     ['17 -> h2 (mobile)', '.cycle[data-layout] .ph h2', M639, scaled('h2')],
     ['bare 28 -> title, no scale (mobile)', '.page-title', M760, 'var(--fs-title)'],
     ['bare 32 -> title, no scale', '.headline h1', null, 'var(--fs-title)'],
@@ -112,11 +112,11 @@ describe('MF-38/T9 D: radius mapping, one real selector per raw value', () => {
   // raw 2px and 999px do not occur in app.css today (only inside tokens), so they have no case here.
   const cases: [raw: string, selector: string, media: string | null, want: string][] = [
     ['4 -> r-sm', '.al-scope button', null, 'var(--r-sm)'],
-    ['6 -> r-sm', '.sub-rename-input', null, 'var(--r-sm)'],
+    ['6 -> r-sm', '.icon-btn', null, 'var(--r-sm)'],
     ['7 -> r-sm', '.logo', null, 'var(--r-sm)'],
-    ['8 -> r-row', '.cat-rename-input', null, 'var(--r-row)'],
+    ['8 -> r-row', '.al-card', null, 'var(--r-row)'],
     ['9 -> r-row', '.btn-token', null, 'var(--r-row)'],
-    ['10 -> r-row', '.tx-toolbar .field', null, 'var(--r-row)'],
+    ['10 -> r-row', '.tx-toolbar .field-box', null, 'var(--r-row)'],
     ['11 -> r-row', '.nav-link', null, 'var(--r-row)'],
     ['12 -> r-card', '.color-popover', null, 'var(--r-card)'],
     ['14 -> r-card', '.category-card', null, 'var(--r-card)'],

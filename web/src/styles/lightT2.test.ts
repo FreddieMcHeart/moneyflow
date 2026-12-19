@@ -108,16 +108,16 @@ describe('MF-27/T2 Months (rows 16, 17, 19)', () => {
     expect(last(r, 'font-weight')).toBe('500');
   });
 
-  it('row 19: the Closed chip (.months-chip) is var(--chip-bg) / var(--ink-3), Open is var(--ok-bg) / var(--ok), 10.5px / 500, no ::before (MF-29/T5 V12)', () => {
-    const r = RULES.filter((x) => x.media === null && x.selector === '.months-chip');
+  it('row 19: the Closed chip (.chip-month) is var(--chip-bg) / var(--ink-3), Open is var(--ok-bg) / var(--ok), 10.5px / 500, no ::before (MF-29/T5 V12)', () => {
+    const r = RULES.filter((x) => x.media === null && x.selector === '.chip-month');
     expect(last(r, 'background')).toBe('var(--chip-bg)');
     expect(last(r, 'color')).toBe('var(--ink-3)');
     expect(last(r, 'font-size')).toBe('calc(var(--fs-eyebrow) * var(--fs-scale))');
     expect(last(r, 'font-weight')).toBe('500');
-    const open = RULES.filter((x) => x.media === null && x.selector === '.months-chip.chip-ok');
+    const open = RULES.filter((x) => x.media === null && x.selector === '.chip-month.chip-ok');
     expect(last(open, 'background')).toBe('var(--ok-bg)');
     expect(last(open, 'color')).toBe('var(--ok)');
-    expect(RULES.filter((x) => /months-chip/.test(x.selector) && /::?before/.test(x.selector)).length).toBe(0);
+    expect(RULES.filter((x) => /chip-month/.test(x.selector) && /::?before/.test(x.selector)).length).toBe(0);
   });
 });
 
@@ -147,7 +147,7 @@ describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
     expect(last(r, 'border', 'border-color') ?? '').toContain('var(--border-review)');
   });
 
-  // row 24 (.col-mcc grey cell) deleted in MF-29/T5 V13: the cell holds a span.mcc-chip, which carries the colour (mf29T5.test.tsx)
+  // row 24 (.col-mcc grey cell) deleted in MF-29/T5 V13: the cell holds a span.chip-mcc, which carries the colour (mf29T5.test.tsx)
 
   it('row 25: the group card title is 14px / 500 from a rule that names no theme (MF-29/T6)', () => {
     const r = pick({ shared: true, has: /^\.panel-plain\.card-rows h2$/ });
@@ -167,8 +167,8 @@ describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
     expect(last(pick({ has: /\.col-date$/ }), 'color')).toBe('var(--ink-2)');
   });
 
-  it('row 28: the count chip (.count-pill) is var(--chip-bg) with no border in light', () => {
-    const r = pick({ has: /\.count-pill$/ });
+  it('row 28: the count chip (.chip-count) is var(--chip-bg) with no border in light', () => {
+    const r = pick({ has: /\.chip-count$/ });
     expect(last(r, 'background')).toBe('var(--chip-bg)');
     expect(last(r, 'border', 'border-color') ?? '').toMatch(NO_BORDER);
   });
@@ -183,8 +183,8 @@ describe('MF-27/T2 review follow-ups (scope and order)', () => {
     const shared = RULES.filter((r) => !r.selector.includes('data-theme='));
     expect(shared.some((r) => /col-date$/.test(r.selector) && r.decls.get('color') === 'var(--ink-quiet)')).toBe(true);
     expect(
-      shared.some((r) => /\.count-pill$/.test(r.selector) && r.decls.get('background') === 'var(--chip-bg)' && r.decls.get('border') === '0'),
+      shared.some((r) => /\.chip-count$/.test(r.selector) && r.decls.get('background') === 'var(--chip-bg)' && r.decls.get('border') === '0'),
     ).toBe(true);
-    expect(RULES.filter((r) => r.selector.includes('data-theme=') && /(col-date|\.count-pill)$/.test(r.selector)).map((r) => r.selector)).toEqual([]);
+    expect(RULES.filter((r) => r.selector.includes('data-theme=') && /(col-date|\.chip-count)$/.test(r.selector)).map((r) => r.selector)).toEqual([]);
   });
 });

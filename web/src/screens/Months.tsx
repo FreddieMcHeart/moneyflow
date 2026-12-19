@@ -64,7 +64,7 @@ function Overview({ data, view }: { data: MonthsData; view: View }) {
       ) : (
         '–'
       ),
-    status: <span className={m.open ? 'chip chip-ok months-chip' : 'chip months-chip'}>{m.open ? 'Open' : 'Closed'}</span>,
+    status: <span className={m.open ? 'chip chip-ok chip-month' : 'chip chip-month'}>{m.open ? 'Open' : 'Closed'}</span>,
     income: money(m.income, view),
     plan: planText(m.plan, view),
     spent: money(m.spent, view),
@@ -74,7 +74,7 @@ function Overview({ data, view }: { data: MonthsData; view: View }) {
     <section className="panel card-rows" aria-labelledby="months-overview">
       <div className="panel-head">
         <h2 id="months-overview">Overview</h2>
-        <span className="count-pill">{data.overview.length}</span>
+        <span className="chip chip-count">{data.overview.length}</span>
       </div>
       <DataTable columns={OVERVIEW_COLUMNS} rows={rows} label="Overview table" />
     </section>
@@ -114,7 +114,7 @@ function History({ data, view }: { data: MonthsData; view: View }) {
     <section className="panel panel-cream card-rows" aria-labelledby="months-history">
       <div className="panel-head">
         <h2 id="months-history">History</h2>
-        <span className="count-pill">{rows.length}</span>
+        <span className="chip chip-count">{rows.length}</span>
         <div className="segmented panel-head-end" role="group" aria-label="History value">
           {MODES.map((o) => (
             <button key={o.value} type="button" aria-pressed={mode === o.value} onClick={() => setMode(o.value)}>

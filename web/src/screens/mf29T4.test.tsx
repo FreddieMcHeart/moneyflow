@@ -139,7 +139,7 @@ describe.each(['light', 'dark'] as const)('MF-29/T4 D7: category group markup, %
     expect(rows).toHaveLength(4);
     for (const row of rows) {
       expect(row.querySelector(':scope > .bar'), 'bar').not.toBeNull();
-      expect(row.querySelector(':scope > .cchip'), 'chip').not.toBeNull();
+      expect(row.querySelector(':scope > .chip-cat'), 'chip').not.toBeNull();
     }
   });
 });

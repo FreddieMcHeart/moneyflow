@@ -167,9 +167,9 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(last(RULES.filter((r) => r.selector === '.cnt' && r.media === null), 'border', 'border-color') ?? '').toBe('0');
   });
 
-  it('row 11: the status chip .cchip has a transparent border from its base rule, and .cchip-none keeps var(--line) there (MF-29/T3)', () => {
-    expect(last(RULES.filter((r) => r.selector === '.cchip' && r.media === null), 'border', 'border-color') ?? '').toMatch(/transparent/);
-    expect(last(RULES.filter((r) => r.selector === '.cchip-none' && r.media === null), 'border', 'border-color') ?? '').toContain('var(--line)');
+  it('row 11: the status chip .chip-cat has a transparent border from its base rule, and .chip-none keeps var(--line) there (MF-29/T3)', () => {
+    expect(last(RULES.filter((r) => r.selector === '.chip-cat' && r.media === null), 'border', 'border-color') ?? '').toMatch(/transparent/);
+    expect(last(RULES.filter((r) => r.selector === '.chip-none' && r.media === null), 'border', 'border-color') ?? '').toContain('var(--line)');
   });
 
   it('row 10: a category group (.cat-group) has a 3px left border in var(--cat) in light (MF-29/T4 D7)', () => {
@@ -188,8 +188,8 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
 
   // Superseded by the operator's axe ruling 2026-12-10 (B, through Juice gen_XFFbPMmG8oys2TBuccSBO8UE): was var(--ink-3)
   // MF-29/T3: --ink-3 itself is now the AA value and --ink-quiet is an alias of it in both blocks
-  it('row 13: the .mcc-chip text is var(--ink-2) (Transactions anchor), --ink-quiet matches the Penpot export (light var(--ink-3), dark #9d9289) (MF-29/T3, T4 D6, T6 pass 2)', () => {
-    const r = pick({ has: /\.mcc-chip$/ });
+  it('row 13: the .chip-mcc text is var(--ink-2) (Transactions anchor), --ink-quiet matches the Penpot export (light var(--ink-3), dark #9d9289) (MF-29/T3, T4 D6, T6 pass 2)', () => {
+    const r = pick({ has: /\.chip-mcc$/ });
     expect(last(r, 'color')).toBe('var(--ink-2)');
     expect(lightTok.get('--ink-quiet')).toBe('var(--ink-3)');
     expect(darkTok.get('--ink-quiet')).toBe('#9d9289');

@@ -6,6 +6,7 @@ import { catVars } from '../palette';
 import { getMeta, getTransactions, type Meta, type TxGroup, type TxRow } from '../api';
 import { CategorySelect } from '../components/CategorySelect';
 import { DataTable, type Column } from '../components/DataTable';
+import { ChevronRight } from '../components/Icons';
 import { MonthSelect } from '../components/MonthSelect';
 import { SearchBox } from '../components/SearchBox';
 import { money, type View } from '../format';
@@ -53,13 +54,13 @@ function toRows(rows: TxRow[], view: View, open?: (r: TxRow) => void) {
       </>
     ),
     account: r.account,
-    mcc: r.mcc ? <span className="mcc-chip">{r.mcc}</span> : '—',
+    mcc: r.mcc ? <span className="chip chip-mcc">{r.mcc}</span> : '—',
     amount: (
       <>
         {r.editable && open ? (
           <button
             type="button"
-            className="theme-toggle tx-edit-btn"
+            className="btn btn-ghost btn-icon tx-edit-btn"
             aria-label="Edit category"
             onClick={(e) => {
               e.stopPropagation();
@@ -77,7 +78,17 @@ function toRows(rows: TxRow[], view: View, open?: (r: TxRow) => void) {
 
 function groupName(g: TxGroup): string {
   const cat = g.category ?? 'Uncategorised';
-  return g.subcategory === null ? cat : cat + ' › ' + g.subcategory;
+  return g.subcategory === null ? cat : cat + ', ' + g.subcategory;
+}
+
+function GroupTitle({ g }: { g: TxGroup }) {
+  const cat = g.category ?? 'Uncategorised';
+  if (g.subcategory === null) return <>{cat}</>;
+  return (
+    <>
+      {cat} <ChevronRight /> {g.subcategory}
+    </>
+  );
 }
 
 function Filters(props: {
@@ -104,6 +115,7 @@ export function TransactionsScreen() {
   };
   const tableProps = (rows: TxRow[]) => ({
     onRowClick: (i: number) => toggle(rows[i]),
+    isRowClickable: (i: number) => rows[i].editable,
     detail: (i: number) =>
       openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} /> : null,
   });
@@ -159,7 +171,7 @@ export function TransactionsScreen() {
               <section className="panel panel-review card-rows" aria-labelledby="tx-review">
                 <div className="panel-head">
                   <h2 id="tx-review">To review</h2>
-                  <span className="count-pill">{d.to_review.length}</span>
+                  <span className="chip chip-count">{d.to_review.length}</span>
                 </div>
                 <DataTable columns={REVIEW_COLUMNS} rows={toRows(d.to_review, view, toggle)} label="To review table" {...tableProps(d.to_review)} />
               </section>
@@ -169,9 +181,9 @@ export function TransactionsScreen() {
                 <div className="panel-head">
                   <h2 id={'tx-group-' + i}>
                     <span className="cat-dot" aria-hidden="true" style={g.category === null ? catVars(undefined) : colourOf(g.category)} />
-                    {groupName(g)}
+                    <GroupTitle g={g} />
                   </h2>
-                  <span className="count-pill">{g.count}</span>
+                  <span className="chip chip-count">{g.count}</span>
                   <span className="num panel-head-end">{money(g.total, view)}</span>
                 </div>
                 <DataTable columns={COLUMNS} rows={toRows(g.rows, view, toggle)} label={groupName(g) + ' table'} {...tableProps(g.rows)} />

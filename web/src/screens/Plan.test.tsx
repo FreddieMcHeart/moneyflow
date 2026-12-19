@@ -441,7 +441,7 @@ const subCell = (g: HTMLElement, sub: string, month: string) => {
 const expandFood = async (g: HTMLElement) => userEvent.click(within(g).getByRole('button', { name: /Food/ }));
 const openEditor = async (g: HTMLElement, sub: string, month: string) => {
   await userEvent.click(within(subCell(g, sub, month)).getByRole('button'));
-  return subCell(g, sub, month);
+  return screen.findByRole('dialog'); // T8/O1: the editor is a popover in document.body, not in the cell
 };
 
 describe('PlanScreen editable cells (MF-19/T2)', () => {
@@ -504,10 +504,10 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     await expandFood(g);
     let td = await openEditor(g, 'Groceries', '2099-02');
     await userEvent.click(within(td).getByRole('button', { name: 'Cancel' }));
-    expect(within(subCell(g, 'Groceries', '2099-02')).queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
     td = await openEditor(g, 'Groceries', '2099-02');
     await userEvent.type(within(td).getByRole('textbox'), '9{Escape}');
-    expect(within(subCell(g, 'Groceries', '2099-02')).queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
     expect(puts).toHaveLength(0);
   });
 
@@ -565,7 +565,7 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     const td = await openEditor(g, 'Groceries', '2099-02');
     await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(puts).toHaveLength(1));
-    await waitFor(() => expect(within(subCell(g, 'Groceries', '2099-02')).queryByRole('textbox')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     const keys = invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
     expect(keys).toEqual(expect.arrayContaining(['plan', 'cycle', 'months']));
   });
@@ -577,8 +577,8 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     const td = await openEditor(g, 'Groceries', '2099-02');
     await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(puts).toHaveLength(1));
-    expect(await within(subCell(g, 'Groceries', '2099-02')).findByRole('alert')).toHaveTextContent('amount must be a positive number');
-    expect(within(subCell(g, 'Groceries', '2099-02')).getByRole('textbox')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('amount must be a positive number');
+    expect(screen.getByRole('textbox')).toBeInTheDocument();
     expect(localStorage.getItem(TOKEN_KEY)).toBe('tok-1');
     expect(invalidate).not.toHaveBeenCalled();
   });
@@ -622,7 +622,7 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     const td = await openEditor(g, 'Groceries', '2099-02');
     within(td).getByRole('button', { name: 'Save' }).focus();
     await userEvent.keyboard('{Escape}');
-    expect(within(subCell(g, 'Groceries', '2099-02')).queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
     expect(puts).toHaveLength(0);
   });
 
@@ -645,7 +645,7 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     const td = await openEditor(g, 'Groceries', '2099-02');
     await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(puts).toHaveLength(1));
-    await waitFor(() => expect(within(subCell(g, 'Groceries', '2099-02')).queryByRole('textbox')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
   });
 });
 
@@ -753,8 +753,8 @@ describe('MF-19/T3 editor token field and layout', () => {
     const { td } = await open({ token: null });
     const save = within(td).getByRole('button', { name: 'Save' });
     expect(save.className).toBe('btn btn-primary');
-    expect(within(td).getByRole('button', { name: 'Cancel' }).className).toBe('btn');
-    expect(within(td).getByRole('button', { name: 'Keep token' }).className).toBe('btn');
+    expect(within(td).getByRole('button', { name: 'Cancel' }).className).toBe('btn btn-ghost');
+    expect(within(td).getByRole('button', { name: 'Keep token' }).className).toBe('btn btn-secondary');
   });
 });
 
@@ -1158,14 +1158,15 @@ const openFwd = async (sub: string, month: string, opts: Parameters<typeof rende
   const g = await grid();
   await expandFood(g);
   await userEvent.click(within(fwdCell(g, sub, month)).getByRole('button'));
-  return { ...r, g, td: () => fwdCell(g, sub, month) };
+  await screen.findByRole('dialog'); // T8/O1: the editor is a popover in document.body
+  return { ...r, g, td: () => screen.getByRole('dialog') };
 };
 const setAmount = async (td: HTMLElement, v: string) => {
   const input = within(td).getByRole('textbox');
   await userEvent.clear(input);
   await userEvent.type(input, v);
 };
-const chooseEvery = (td: HTMLElement) => userEvent.click(within(td).getByRole('button', { name: 'Every month from this one' }));
+const chooseEvery = (td: HTMLElement) => userEvent.click(within(td).getByRole('radio', { name: 'From this month on' }));
 const save = (td: HTMLElement) => userEvent.click(within(td).getByRole('button', { name: 'Save' }));
 const keysOf = (invalidate: { mock: { calls: unknown[][] } }) =>
   invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
@@ -1174,17 +1175,17 @@ describe('MF-26 every month from this one', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
 
-  it('shows the "Apply to months" group with "Only this month" pressed by default', async () => {
+  it('shows the "Apply to months" radiogroup with "This month" checked by default', async () => {
     const { td } = await openFwd('Cafe', '2099-02');
-    const group = within(td()).getByRole('group', { name: 'Apply to months' });
-    expect(within(group).getByRole('button', { name: 'Only this month' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(group).getByRole('button', { name: 'Every month from this one' })).toHaveAttribute('aria-pressed', 'false');
+    const group = within(td()).getByRole('radiogroup', { name: 'Apply to months' });
+    expect(within(group).getByRole('radio', { name: 'This month' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(group).getByRole('radio', { name: 'From this month on' })).toHaveAttribute('aria-checked', 'false');
   });
 
   it('"Only this month" + Save sends one PUT with today\'s body', async () => {
     const { puts, td } = await openFwd('Cafe', '2099-02');
     await setAmount(td(), '250');
-    await userEvent.click(within(td()).getByRole('button', { name: 'Only this month' }));
+    await userEvent.click(within(td()).getByRole('radio', { name: 'This month' }));
     await save(td());
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].body).toEqual({ month: '2099-02', category: 'Food', subcategory: 'Cafe', currency: 'UAH', amount: '250' });
@@ -1239,7 +1240,7 @@ describe('MF-26 every month from this one', () => {
     expect(within(td()).queryByText(/Not changed: /)).toBeNull();
     await chooseEvery(td());
     expect(within(td()).getByText(/Not changed: /)).toHaveTextContent('2099-04 (plan in USD)');
-    await userEvent.click(within(td()).getByRole('button', { name: 'Only this month' }));
+    await userEvent.click(within(td()).getByRole('radio', { name: 'This month' }));
     expect(within(td()).queryByText(/Not changed: /)).toBeNull();
     await chooseEvery(td());
     await setAmount(td(), '250');
@@ -1304,10 +1305,10 @@ describe('MF-26 every month from this one', () => {
     await chooseEvery(td());
     await save(td());
     await waitFor(() => expect(puts).toHaveLength(4));
-    await waitFor(() => expect(within(fwdCell(g, 'Cafe', '2099-02')).queryByRole('textbox')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     await userEvent.click(within(fwdCell(g, 'Cafe', '2099-02')).getByRole('button'));
-    const group = within(td()).getByRole('group', { name: 'Apply to months' });
-    expect(within(group).getByRole('button', { name: 'Only this month' })).toHaveAttribute('aria-pressed', 'true');
+    const group = within(await screen.findByRole('dialog')).getByRole('radiogroup', { name: 'Apply to months' });
+    expect(within(group).getByRole('radio', { name: 'This month' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('Enter in the amount input saves with the selected choice', async () => {
