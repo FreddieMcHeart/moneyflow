@@ -61,7 +61,7 @@ Both `up` and `web` run `npm ci` in `web/` first when `web/node_modules` is miss
 
 ## Local environment
 
-A MongoDB in a container, filled from the old repo. Everything it stores lives under `.local/` (gitignored).
+A MongoDB in a container, filled from the old repo. Everything it stores lives in the main checkout's `.local/mongo` (gitignored), shared by every worktree.
 
 Prerequisites: `docker` (or `podman`; set `MF_COMPOSE="podman compose"`) and [uv](https://docs.astral.sh/uv/).
 
@@ -78,12 +78,12 @@ cp .env.example .env     # optional: `./local.sh up` creates .env from .env.exam
 | `./local.sh up` | start everything, migrate, import and rebuild into MongoDB, build and serve the app |
 | `./local.sh refresh` | import and rebuild into MongoDB only (the container must be running) |
 | `./local.sh status` | containers, MongoDB collection counts, `built_for` |
-| `./local.sh stop` | stop the containers; data stays in `.local/` |
+| `./local.sh stop` | stop the containers; data stays in the main checkout's `.local/mongo` |
 | `./local.sh web` | build the web UI and serve it with the JSON API on `127.0.0.1:8765`, over the local MongoDB (`MF_MONGO_URL` in `.env`); `MF_WRITE_TOKEN` in `.env` is the token the Categories page needs to save a colour (empty = editing off; a colour saved in the app is kept by later imports, `categories.yaml` only seeds a category with no colour) |
 | `./local.sh web --mock` | the web UI on fake data in the Vite dev server, no database |
 
 - **MongoDB.** `localhost:27018` (database `moneyflow_dev`), set by `MF_MONGO_PORT` in `.env` (`MF_MONGO_URL` in the environment overrides the whole URL); no authentication, published on 127.0.0.1 only.
-- **Reset.** There is no reset command: `./local.sh stop`, then delete `.local/` by hand. The next `./local.sh up` recreates the bind directories under `.local/` before it starts the containers.
+- **Reset.** There is no reset command: `./local.sh stop`, then delete the main checkout's `.local/mongo` by hand. The next `./local.sh up` recreates it before it starts the containers.
 - **Ports.** The MongoDB port is published on `127.0.0.1` only.
 - **Runtimes.** The local environment was tested on podman only, not on Docker Desktop.
 - **Podman VM.** The podman VM needs 4 GB: podman machine set --memory 4096 (the machine must be stopped first).

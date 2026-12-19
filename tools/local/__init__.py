@@ -12,7 +12,6 @@ from moneyflow.storage import store
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = "deploy/compose.yml"
 PLACEHOLDER_OLD_REPO = "/path/to/old/repo"
-BIND_DIRS = (".local/mongo",)  # every ../.local/... bind mount in deploy/compose.yml; must exist before compose up
 
 Runner = Callable[..., int]
 Which = Callable[[str], str | None]
@@ -20,6 +19,23 @@ Which = Callable[[str], str | None]
 
 class Refused(Exception):
     """A precondition failed; the message is the one clear line shown to the operator."""
+
+
+def mongo_data_dir(root: Path) -> Path:
+    """One MongoDB data dir for every checkout, so a worktree never starts an empty DB: the main checkout's
+    .local/mongo, always absolute (compose reads a relative path as a named volume). A worktree's .git file points
+    at <main>/.git/worktrees/<name>, whose `commondir` file leads back to <main>/.git; a .git file without one (a
+    submodule) is its own checkout."""
+    root = root.resolve()
+    dotgit = root / ".git"
+    if dotgit.is_file():
+        head, _, rest = dotgit.read_text().partition(":")
+        if head.strip() == "gitdir":
+            gitdir = (root / rest.strip()).resolve()
+            commondir = gitdir / "commondir"
+            if commondir.is_file():
+                return (gitdir / commondir.read_text().strip()).resolve().parent / ".local" / "mongo"
+    return root / ".local" / "mongo"
 
 
 def detect_compose(runner: Runner, which: Which = shutil.which, override: str | None = None) -> list[str]:
@@ -78,6 +94,10 @@ def _compose_cmd(compose: list[str], root: Path, *args: str) -> list[str]:
     return [*compose, "-f", str(root / COMPOSE_FILE), "--env-file", str(root / ".env"), *args]
 
 
+def _compose_env(root: Path) -> dict[str, str]:
+    return {"MF_MONGO_DATA": str(mongo_data_dir(root))}
+
+
 def _py(*args: str) -> list[str]:
     return [sys.executable, "-m", *args]
 
@@ -108,10 +128,9 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
     except Refused as refusal:
         out(f"refused: {refusal}")
         return 2
-    for rel in BIND_DIRS:
-        (root / rel).mkdir(parents=True, exist_ok=True)
+    mongo_data_dir(root).mkdir(parents=True, exist_ok=True)
     steps: list[tuple[str, Callable[[], int]]] = [
-        ("containers", lambda: runner(_compose_cmd(compose, root, "up", "-d", "--wait"))),
+        ("containers", lambda: runner(_compose_cmd(compose, root, "up", "-d", "--wait"), env=_compose_env(root))),
         ("mongo migrate", lambda: runner(_py("moneyflow", "migrate"), env={"MONEYFLOW_DATABASE_URL": mongo_url(env)})),
         ("import and rebuild", lambda: import_and_rebuild(env, runner)),
     ]
@@ -141,7 +160,7 @@ def stop(root: Path, runner: Runner, *, which: Which = shutil.which, environ: di
     except Refused as refusal:
         out(f"refused: {refusal}")
         return 2
-    return runner(_compose_cmd(compose, root, "stop"))
+    return runner(_compose_cmd(compose, root, "stop"), env=_compose_env(root))
 
 
 def _short_timeout(url: str) -> str:
@@ -168,7 +187,7 @@ def status(root: Path, runner: Runner, *, which: Which = shutil.which, environ: 
     except (Refused, FileNotFoundError) as refusal:
         out(f"refused: {refusal}")
         return 2
-    runner(_compose_cmd(compose, root, "ps"))
+    runner(_compose_cmd(compose, root, "ps"), env=_compose_env(root))
     try:
         url = mongo_url(env)
         counts = mongo_query(url)

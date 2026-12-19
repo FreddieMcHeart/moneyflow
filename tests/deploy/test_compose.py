@@ -66,8 +66,11 @@ def test_mongo_runs_a_replica_set():
     assert _mongo().get("command") == ["--replSet", "rs0", "--bind_ip_all"]
 
 
-def test_mongo_data_is_a_bind_mount_under_local():
-    assert "../.local/mongo:/data/db" in _mongo().get("volumes", [])
+def test_mongo_data_dir_comes_from_the_launcher_and_fails_loudly_without_it():
+    volumes = _mongo().get("volumes", [])
+    assert len(volumes) == 1
+    assert volumes[0].startswith("${MF_MONGO_DATA:?") and volumes[0].endswith(":/data/db")
+    assert not any("../.local" in v for v in volumes)
 
 
 def test_mongo_port_is_loopback_27018_by_default():
