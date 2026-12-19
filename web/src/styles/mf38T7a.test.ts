@@ -172,6 +172,13 @@ describe('MF-38/T7a V15: editor at 390 stays inside its card', () => {
     expect(declIn(wrap, 'container-type')).toBe('inline-size');
   });
 
+  it('V15: the history text (the empty-state note is a <p>, .tx-history p is white-space: pre) wraps inside the card at <640px', () => {
+    const p = mob((s) => s === '.tx-editor .tx-history p');
+    expect(declIn(p, 'white-space')).toBe('normal');
+    expect(declIn(p, 'overflow-wrap')).toBe('anywhere');
+    expect(declIn(p, 'min-width')).toMatch(/^0(px)?$/);
+  });
+
   it('guard: V15 the chevron never shrinks away (.select-chevron flex: none)', () => {
     expect(declIn(any((s) => s === '.select-chevron'), 'flex')).toBe('none');
   });

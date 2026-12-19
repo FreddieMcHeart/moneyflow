@@ -776,6 +776,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
   [aria-labelledby="tx-review"] .data-table-wrap, [aria-labelledby^="tx-group-"] .data-table-wrap { container-type: inline-size; }
   .tx-editor { position: sticky; left: 0; width: calc(100cqi - 2 * var(--s3)); box-sizing: border-box; }
   .tx-editor .tx-history { min-width: 0; }
+  .tx-editor .tx-history p { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
   .tx-editor .tx-history-line { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); overflow-wrap: anywhere; white-space: normal; }
   .tx-editor .field-box { flex: 1 1 100%; }
   .tx-editor .field-box select { flex: 1; }
