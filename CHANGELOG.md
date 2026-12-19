@@ -1,3 +1,9 @@
+## [0.14.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.13.0...v0.14.0) (2026-12-19)
+
+### Features
+
+* **MF-38/T5:** donut gaps from --donut-gap and a one-line whole-hryvnia centre total ([#124](https://github.com/FreddieMcHeart/moneyflow/issues/124)) ([ff608be](https://github.com/FreddieMcHeart/moneyflow/commit/ff608be79295d65123a2ba2e4dd2a783eb57c1f1))
+
 ## [0.13.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.12.0...v0.13.0) (2026-12-19)
 
 ### Features
