@@ -103,7 +103,8 @@ function Filters(props: {
 
 export function TransactionsScreen() {
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [saved, setSaved] = useState<{ id: string } | null>(null);
+  const [saved, setSaved] = useState<{ id: string; n: number } | null>(null);
+  const [undoFailed, setUndoFailed] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const queryClient = useQueryClient();
   const dismiss = useCallback(() => setSaved(null), []);
@@ -111,14 +112,18 @@ export function TransactionsScreen() {
     const token = getWriteToken();
     if (!saved || !token) return;
     setUndoing(true);
+    setUndoFailed(false);
     try {
       await clearTransactionCategory(saved.id, token);
       void Promise.all(['transactions', 'cycle', 'months', 'plan'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+      setSaved(null);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) clearWriteToken();
+      if (e instanceof ApiError && e.status === 401) {
+        clearWriteToken();
+        setSaved(null);
+      } else setUndoFailed(true);
     } finally {
       setUndoing(false);
-      setSaved(null);
     }
   };
   const toggle = (r: TxRow) => {
@@ -128,7 +133,7 @@ export function TransactionsScreen() {
     onRowClick: (i: number) => toggle(rows[i]),
     isRowClickable: (i: number) => rows[i].editable,
     detail: (i: number) =>
-      openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} onSaved={(r) => setSaved({ id: r.transaction_id })} /> : null,
+      openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} onSaved={(r) => { setUndoFailed(false); setSaved((s) => ({ id: r.transaction_id, n: (s?.n ?? 0) + 1 })); }} /> : null,
   });
   const [params, setParams] = useSearchParams();
   const view = parseView(params.get('currency'));
@@ -203,7 +208,7 @@ export function TransactionsScreen() {
           </div>
         )}
       </QueryState>
-      {saved ? <Toast message="Category saved" actionLabel="Undo" busy={undoing} onAction={() => void undo()} onDismiss={dismiss} /> : null}
+      {saved ? <Toast key={saved.n} message={undoFailed ? 'Undo failed, try again' : 'Category saved'} actionLabel="Undo" busy={undoing} onAction={() => void undo()} onDismiss={dismiss} /> : null}
     </>
   );
 }
