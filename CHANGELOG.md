@@ -1,3 +1,9 @@
+## [0.17.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.16.0...v0.17.0) (2026-12-19)
+
+### Features
+
+* **MF-38/T8:** Transactions, Plan, Categories and the editors use the kit ([#127](https://github.com/FreddieMcHeart/moneyflow/issues/127)) ([4fbd48f](https://github.com/FreddieMcHeart/moneyflow/commit/4fbd48f33b0284785eb2c2a558a069ea391c6066))
+
 ## [0.16.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.15.0...v0.16.0) (2026-12-19)
 
 ### Features
