@@ -216,6 +216,12 @@ describe('DonutPanel geometry', () => {
     expect(total.textContent).toBe(money('300000', 'UAH'))
   })
 
+  it('centre total has role img so screen readers use its aria-label', () => {
+    const data = { ...(cycleUah as unknown as CycleScreen), stats: { ...(cycleUah as unknown as CycleScreen).stats, spent: '299999.99' } }
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><DonutPanel data={data} view="UAH" /></QueryClientProvider>)
+    expect(container.querySelector('.donut-total')!.getAttribute('role')).toBe('img')
+  })
+
   it('centre total keeps the exact amount in its title and aria-label', () => {
     const data = { ...(cycleUah as unknown as CycleScreen), stats: { ...(cycleUah as unknown as CycleScreen).stats, spent: '299999.99' } }
     const { container } = render(<QueryClientProvider client={new QueryClient()}><DonutPanel data={data} view="UAH" /></QueryClientProvider>)

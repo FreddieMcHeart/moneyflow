@@ -284,6 +284,7 @@ export function DonutPanel({ data, view }: Props) {
           <span>
             <b
               className="num donut-total"
+              role="img"
               title={money(data.stats.spent, view)}
               aria-label={money(data.stats.spent, view)}
             >
