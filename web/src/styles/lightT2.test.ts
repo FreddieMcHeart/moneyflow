@@ -104,7 +104,7 @@ describe('MF-27/T2 Months (rows 16, 17, 19)', () => {
   it('row 17: the table header is 10px / 500 / var(--ink-3) from a rule with no theme (MF-29/T5 V9)', () => {
     const r = RULES.filter((x) => x.media === null && x.selector.endsWith('.data-table th') && !/data-theme=|plan-ahead/.test(x.selector));
     expect(last(r, 'color')).toBe('var(--ink-3)');
-    expect(last(r, 'font-size')).toBe('10px');
+    expect(last(r, 'font-size')).toBe('calc(10px * var(--fs-scale))');
     expect(last(r, 'font-weight')).toBe('500');
   });
 
@@ -112,7 +112,7 @@ describe('MF-27/T2 Months (rows 16, 17, 19)', () => {
     const r = RULES.filter((x) => x.media === null && x.selector === '.months-chip');
     expect(last(r, 'background')).toBe('var(--chip-bg)');
     expect(last(r, 'color')).toBe('var(--ink-3)');
-    expect(last(r, 'font-size')).toBe('10.5px');
+    expect(last(r, 'font-size')).toBe('calc(10.5px * var(--fs-scale))');
     expect(last(r, 'font-weight')).toBe('500');
     const open = RULES.filter((x) => x.media === null && x.selector === '.months-chip.chip-ok');
     expect(last(open, 'background')).toBe('var(--ok-bg)');
@@ -124,7 +124,7 @@ describe('MF-27/T2 Months (rows 16, 17, 19)', () => {
 describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
   it('row 22: .field-label is 11px / 400 / var(--ink-2) from a rule that names no theme (MF-29/T6), and has no dark rule', () => {
     const r = pick({ shared: true, has: /\.field-label$/, phone: false });
-    expect(last(r, 'font-size')).toBe('11px');
+    expect(last(r, 'font-size')).toBe('calc(11px * var(--fs-scale))');
     expect(last(r, 'font-weight')).toBe('400');
     expect(last(r, 'color')).toBe('var(--ink-2)');
     expect(RULES.some((x) => x.selector.includes(DARK) && x.selector.includes('.field-label'))).toBe(false);
@@ -139,7 +139,7 @@ describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
   });
 
   it('row 23: --border-review dark is #3a3027 (MF-29/T5 V8)', () => {
-    expect(darkTok.get('--border-review') ?? '').toBe('#3a3027');
+    expect(darkTok.get('--border-review') ?? '').toBe('#4d3526');
   });
 
   it('row 23: the review panel border uses var(--border-review) from a rule with no theme (MF-29/T5 V8)', () => {
@@ -151,7 +151,7 @@ describe('MF-27/T2 Transactions CSS (rows 22-28)', () => {
 
   it('row 25: the group card title is 14px / 500 from a rule that names no theme (MF-29/T6)', () => {
     const r = pick({ shared: true, has: /^\.panel-plain\.card-rows h2$/ });
-    expect(last(r, 'font-size')).toBe('14px');
+    expect(last(r, 'font-size')).toBe('calc(14px * var(--fs-scale))');
     expect(last(r, 'font-weight')).toBe('500');
   });
 

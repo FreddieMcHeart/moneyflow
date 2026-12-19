@@ -47,13 +47,19 @@ REF = re.compile(r"\{[\w-]+\.([\w-]+)\}")
 NUM = re.compile(r"-?\d+(\.\d+)?")
 
 
+class _Unitless(str):
+    """Value of a token typed "number": written to CSS without a unit."""
+
+
 def _flatten(node, prefix=""):
     out = {}
     for key, val in node.items():
         if key.startswith("$") or not isinstance(val, dict):
             continue
         if "$value" in val or "value" in val:
-            out[prefix + key] = str(val.get("$value", val.get("value")))
+            text = str(val.get("$value", val.get("value")))
+            kind = val.get("$type", val.get("type"))
+            out[prefix + key] = _Unitless(text) if kind == "number" else text
         else:
             out.update(_flatten(val, f"{prefix}{key}."))
     return out
@@ -108,6 +114,8 @@ def _css_value(token):
     ref = REF.fullmatch(token.strip())
     if ref:
         return f"var(--{ref.group(1)})"
+    if isinstance(token, _Unitless):
+        return str(token)
     return token + "px" if NUM.fullmatch(token.strip()) else token
 
 

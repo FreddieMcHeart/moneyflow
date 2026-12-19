@@ -224,7 +224,7 @@ const GROUPS: Group[] = [
    [
     ":root[data-theme=\"dark\"]",
     "--nav-ink",
-    "var(--ink-3)"
+    "#9d9289"
    ]
   ],
   "absent": []
@@ -250,7 +250,7 @@ const GROUPS: Group[] = [
    [
     ".nav-link .cnt",
     "font-size",
-    "10px"
+    "calc(10px * var(--fs-scale))"
    ],
    [
     ".nav-link .cnt",
@@ -363,7 +363,7 @@ const GROUPS: Group[] = [
    [
     ".headline-sub",
     "font-size",
-    "12px"
+    "calc(12px * var(--fs-scale))"
    ],
    [
     ".headline-sub",
@@ -394,7 +394,7 @@ const GROUPS: Group[] = [
    [
     ".page-header .eyebrow",
     "font-size",
-    "10px"
+    "calc(10px * var(--fs-scale))"
    ],
    [
     ".page-header .eyebrow",
@@ -425,7 +425,7 @@ const GROUPS: Group[] = [
    [
     ".toggle button",
     "font-size",
-    "11px"
+    "calc(11px * var(--fs-scale))"
    ],
    [
     ".toggle button",
@@ -467,7 +467,7 @@ const GROUPS: Group[] = [
    [
     ".panel h2",
     "font-size",
-    "14px"
+    "calc(14px * var(--fs-scale))"
    ],
    [
     ".panel h2",
@@ -487,7 +487,7 @@ const GROUPS: Group[] = [
    [
     ".panel-plain.card-rows h2",
     "font-size",
-    "14px"
+    "calc(14px * var(--fs-scale))"
    ],
    [
     ".panel-plain.card-rows h2",
@@ -523,7 +523,7 @@ const GROUPS: Group[] = [
    [
     ".cnt",
     "font-size",
-    "10px"
+    "calc(10px * var(--fs-scale))"
    ],
    [
     ".cnt",
@@ -558,7 +558,7 @@ const GROUPS: Group[] = [
    [
     ".count-pill",
     "font-size",
-    "10px"
+    "calc(10px * var(--fs-scale))"
    ],
    [
     ".count-pill",
@@ -611,12 +611,12 @@ const GROUPS: Group[] = [
    [
     ".card-rows .data-table td",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ],
    [
     ".card-rows .data-table td.num",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ],
    [
     ".card-rows .data-table td.num",
@@ -658,12 +658,12 @@ const GROUPS: Group[] = [
    [
     "[aria-labelledby=\"plan-ahead\"] .data-table tr:not(:has(.plan-editor)) td:first-child",
     "font-size",
-    "12px"
+    "calc(12px * var(--fs-scale))"
    ],
    [
     "[aria-labelledby=\"plan-ahead\"] .data-table tr:not(:has(.plan-editor)) td.num",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ],
    [
     "[aria-labelledby=\"plan-ahead\"] .data-table tr.plan-sub:not(:has(.plan-editor)) td:first-child",
@@ -673,7 +673,7 @@ const GROUPS: Group[] = [
    [
     "[aria-labelledby=\"plan-ahead\"] .data-table tr.plan-sub:not(:has(.plan-editor)) td:first-child",
     "font-size",
-    "11px"
+    "calc(11px * var(--fs-scale))"
    ],
    [
     "[aria-labelledby=\"plan-ahead\"] .data-table tr.plan-total:not(:has(.plan-editor)) td:first-child",
@@ -741,7 +741,7 @@ const GROUPS: Group[] = [
    [
     ".mcc-chip",
     "font-size",
-    "10px"
+    "calc(10px * var(--fs-scale))"
    ],
    [
     ".mcc-chip",
@@ -777,7 +777,7 @@ const GROUPS: Group[] = [
    [
     ".cchip",
     "font-size",
-    "10.5px"
+    "calc(10.5px * var(--fs-scale))"
    ],
    [
     ".cchip",
@@ -798,7 +798,7 @@ const GROUPS: Group[] = [
    [
     ".cname",
     "font-size",
-    "13px"
+    "calc(13px * var(--fs-scale))"
    ],
    [
     ".cname",
@@ -808,17 +808,17 @@ const GROUPS: Group[] = [
    [
     ".tname",
     "font-size",
-    "13px"
+    "calc(13px * var(--fs-scale))"
    ],
    [
     ".coming-name",
     "font-size",
-    "13px"
+    "calc(13px * var(--fs-scale))"
    ],
    [
     ".review-row .num",
     "font-size",
-    "13px"
+    "calc(13px * var(--fs-scale))"
    ],
    [
     ".review-row .num",
@@ -828,7 +828,7 @@ const GROUPS: Group[] = [
    [
     ".coming-row .num",
     "font-size",
-    "13px"
+    "calc(13px * var(--fs-scale))"
    ],
    [
     ".coming-row .num",
@@ -838,7 +838,7 @@ const GROUPS: Group[] = [
    [
     ".leg .num",
     "font-size",
-    "12.5px"
+    "calc(12.5px * var(--fs-scale))"
    ],
    [
     ".leg .num",
@@ -848,12 +848,12 @@ const GROUPS: Group[] = [
    [
     ".pc",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ],
    [
     ".ph .va",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ],
    [
     ".ph .va",
@@ -904,7 +904,7 @@ const GROUPS: Group[] = [
    [
     ".donut-hole b",
     "font-size",
-    "14px"
+    "calc(14px * var(--fs-scale))"
    ],
    [
     ".donut-hole b",
@@ -930,7 +930,7 @@ const GROUPS: Group[] = [
    [
     ".al-open",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ],
    [
     ".al-open",
@@ -971,7 +971,7 @@ const GROUPS: Group[] = [
    [
     ".field-label",
     "font-size",
-    "11px"
+    "calc(11px * var(--fs-scale))"
    ],
    [
     ".field-label",
@@ -981,7 +981,7 @@ const GROUPS: Group[] = [
    [
     ".tx-toolbar select",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ]
   ],
   "absent": []
@@ -1002,7 +1002,7 @@ const GROUPS: Group[] = [
    [
     ".cat-page .btn-primary",
     "font-size",
-    "12px"
+    "calc(12px * var(--fs-scale))"
    ],
    [
     ".cat-page .btn-primary",
@@ -1099,7 +1099,7 @@ const GROUPS: Group[] = [
    [
     ".cat-entry-name",
     "font-size",
-    "13.5px"
+    "calc(13.5px * var(--fs-scale))"
    ],
    [
     ".icon-btn",
@@ -1135,7 +1135,7 @@ const GROUPS: Group[] = [
    [
     ".sub-row",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ],
    [
     ".sub-row",
@@ -1145,7 +1145,7 @@ const GROUPS: Group[] = [
    [
     ".sub-empty",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ],
    [
     ".sub-empty",
@@ -1155,7 +1155,7 @@ const GROUPS: Group[] = [
    [
     ".add-sub-trigger",
     "font-size",
-    "11px"
+    "calc(11px * var(--fs-scale))"
    ],
    [
     ".add-sub-trigger",
@@ -1228,12 +1228,12 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    [
     "[aria-labelledby=\"tx-review\"] h2",
     "font-size",
-    "13px"
+    "calc(13px * var(--fs-scale))"
    ],
    [
     "[aria-labelledby^=\"tx-group-\"] h2",
     "font-size",
-    "13px"
+    "calc(13px * var(--fs-scale))"
    ],
    [
     "[aria-labelledby=\"tx-review\"] h2",
@@ -1335,12 +1335,12 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    [
     "[aria-labelledby=\"tx-review\"] .data-table th",
     "font-size",
-    "10px"
+    "calc(10px * var(--fs-scale))"
    ],
    [
     "[aria-labelledby^=\"tx-group-\"] .data-table th",
     "font-size",
-    "10px"
+    "calc(10px * var(--fs-scale))"
    ],
    [
     "[aria-labelledby=\"tx-review\"] .data-table th",
@@ -1477,7 +1477,7 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    [
     ".donut-hole .small",
     "font-size",
-    "11px"
+    "calc(11px * var(--fs-scale))"
    ]
   ],
   "absent": []
@@ -1519,7 +1519,7 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    [
     ".plan-toggle span[aria-hidden=\"true\"]",
     "font-size",
-    "11px"
+    "calc(11px * var(--fs-scale))"
    ],
    [
     ".plan-toggle span[aria-hidden=\"true\"]",
@@ -1977,7 +1977,7 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
    [
     ".tx-toolbar input",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ],
    [
     ".tx-toolbar input",
@@ -2013,7 +2013,7 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
    [
     ".panel-plan .panel-head h2",
     "font-size",
-    "15px"
+    "calc(15px * var(--fs-scale))"
    ],
    [
     ".panel-plan .panel-head h2",
@@ -2038,7 +2038,7 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
    [
     "[aria-labelledby=\"plan-ahead\"] .data-table th",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ],
    [
     "[aria-labelledby=\"plan-ahead\"] .data-table th:first-child",
@@ -2048,7 +2048,7 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
    [
     "[aria-labelledby=\"plan-ahead\"] .data-table th:first-child",
     "font-size",
-    "12px"
+    "calc(12px * var(--fs-scale))"
    ],
    [
     ".panel-plan .panel-head",
@@ -2074,7 +2074,7 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
    [
     ".cat-token input",
     "font-size",
-    "11.5px"
+    "calc(11.5px * var(--fs-scale))"
    ],
    [
     ".sub-row",

@@ -87,6 +87,19 @@ def test_number_gets_px():
     assert "--r-card: 9px;" in apply(CSS, sets(light={"radius.r-card": "9"}))
 
 
+def test_number_type_token_is_written_unitless():
+    css = CSS.replace("--r-card: 14px;", "--r-card: 14px;\n  --fs-scale: 1;\n  --donut-gap: 0;")
+    data = {"light": {"font-size": {"scale": {"$value": "1.15", "$type": "number"}},
+                      "number": {"donut-gap": {"$value": "4", "$type": "number"}},
+                      "radius": {"r-card": {"$value": "14", "$type": "dimension"}}},
+            "dark": {}}
+    data["dark"] = data["light"]
+    out = apply(css, load_sets(data))
+    assert "--fs-scale: 1.15;" in out
+    assert "--donut-gap: 4;" in out
+    assert "--r-card: 14px;" in out
+
+
 def test_nested_penpot_export_loads():
     data = {"light": {"color": {"ink": {"$value": "#171519", "$type": "color"}}},
             "dark": {"color": {"ink": {"$value": "#f7f6f7", "$type": "color"}}},
