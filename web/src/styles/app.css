@@ -704,7 +704,8 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* MF-31/T5: category editor laid out as the approved boards "MF-31 / Edit category" */
-.tx-edit-btn { opacity: 0; transition: opacity 150ms ease; }
+.tx-edit-btn { display: inline-flex; opacity: 0; transition: opacity 150ms ease; }
+.data-table td:has(> .tx-edit-btn) { white-space: nowrap; }
 .data-table tr:hover .tx-edit-btn, .data-table tr:focus-within .tx-edit-btn, .tx-edit-btn:focus-visible { opacity: 1; }
 .card-rows .data-table tr:has(+ tr.row-detail) td { border-top-color: var(--accent); border-bottom-color: var(--accent); }
 .card-rows .data-table tr:has(+ tr.row-detail) td:first-child { border-left-color: var(--accent); }
@@ -725,6 +726,6 @@ a { color: inherit; text-decoration: none; }
   .tx-history-line span:nth-child(3) { display: none; }
 }
 @media (max-width: 600px) {
-  .tx-edit-btn { opacity: 1; width: 18px; height: 18px; margin-right: 4px; }
-  .tx-edit-btn svg { width: 12px; height: 12px; }
+  /* touch widths: the row itself opens the editor; the pencil would widen the table */
+  .tx-edit-btn { display: none; }
 }
