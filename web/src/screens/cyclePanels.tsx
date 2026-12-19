@@ -240,15 +240,15 @@ function arcPoint(turns: number): string {
   return (CX + R * Math.sin(a)) + ' ' + (CX - R * Math.cos(a));
 }
 
-function slicePath(startPct: number, sharePct: number, trim: boolean): string {
+function slicePath(startPct: number, sharePct: number, gap: number): string {
   if (sharePct >= 100) {
     const s = arcPoint(startPct / 100);
     return 'M ' + s + ' A ' + R + ' ' + R + ' 0 1 1 ' + arcPoint(0.5) + ' A ' + R + ' ' + R + ' 0 1 1 ' + s;
   }
   let a0 = (startPct / 100) * 360;
   let a1 = ((startPct + sharePct) / 100) * 360;
-  if (trim) {
-    const t = Math.min(0.6, (a1 - a0) / 4);
+  if (gap > 0) {
+    const t = Math.min(gap / 2, (a1 - a0) / 4);
     a0 += t;
     a1 -= t;
   }
@@ -259,7 +259,8 @@ function slicePath(startPct: number, sharePct: number, trim: boolean): string {
 export function DonutPanel({ data, view }: Props) {
   const colourOf = useCategoryColour();
   const sliceVars = (label: string): CSSProperties => (label === 'Other' ? catVars(undefined) : colourOf(label));
-  const trim = data.pie.filter((s) => s.share_pct > 0).length >= 2;
+  const parsedGap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--donut-gap'));
+  const gap = data.pie.filter((s) => s.share_pct > 0).length >= 2 && Number.isFinite(parsedGap) ? parsedGap : 0;
   const starts = data.pie.map((_, i) => data.pie.slice(0, i).reduce((sum, s) => sum + s.share_pct, 0));
   return (
     <section className="panel p-salmon">
@@ -273,7 +274,7 @@ export function DonutPanel({ data, view }: Props) {
                 key={slice.label}
                 className="donut-slice"
                 style={sliceVars(slice.label)}
-                d={slicePath(starts[i] ?? 0, slice.share_pct, trim)}
+                d={slicePath(starts[i] ?? 0, slice.share_pct, gap)}
                 fill="none"
               />
             ) : null,
@@ -281,7 +282,14 @@ export function DonutPanel({ data, view }: Props) {
         </svg>
         <div className="donut-hole">
           <span>
-            <b className="num">{money(data.stats.spent, view)}</b>
+            <b
+              className="num donut-total"
+              role="img"
+              title={money(data.stats.spent, view)}
+              aria-label={money(data.stats.spent, view)}
+            >
+              {money(data.stats.spent, view, { whole: true })}
+            </b>
             <span className="muted small">spent</span>
           </span>
         </div>
