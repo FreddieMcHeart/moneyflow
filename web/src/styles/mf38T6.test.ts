@@ -99,11 +99,10 @@ describe('MF-38/T6 css: buttons', () => {
 });
 
 describe('MF-38/T6 css: focus', () => {
-  // TODO(PM): the focus colour is not decided (var(--accent) or a new --focus token); do not assert it here.
   it('C6: one global :focus-visible rule with outline 2px solid and outline-offset 2px', () => {
     const g = top(':focus-visible');
     expect(g.length).toBeGreaterThan(0);
-    expect(declIn(g, 'outline')).toMatch(/^2px solid\b/);
+    expect(declIn(g, 'outline')).toBe('2px solid var(--accent)');
     expect(declIn(g, 'outline-offset')).toBe('2px');
   });
 
