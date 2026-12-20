@@ -1,3 +1,9 @@
+## [0.19.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.18.0...v0.19.0) (2026-12-20)
+
+### Features
+
+* **MF-36/T3:** the Accounts page ([#130](https://github.com/FreddieMcHeart/moneyflow/issues/130)) ([e5c854b](https://github.com/FreddieMcHeart/moneyflow/commit/e5c854b2329a565a3398b29bbbb9f66ee9252de9))
+
 ## [0.18.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.17.0...v0.18.0) (2026-12-19)
 
 ### Features
