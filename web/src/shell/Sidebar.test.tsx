@@ -12,10 +12,11 @@ const EXPECTED = [
   { name: 'Transactions', href: '/transactions' },
   { name: 'Plan', href: '/plan' },
   { name: 'Categories', href: '/categories' },
+  { name: 'Accounts', href: '/accounts' },
 ];
 
 describe('Sidebar', () => {
-  it('is a navigation landmark with exactly 5 links to the 5 routes', () => {
+  it('is a navigation landmark with exactly 6 links to the 6 routes', () => {
     render(
       <MemoryRouter>
         <Sidebar />
@@ -24,7 +25,7 @@ describe('Sidebar', () => {
     const nav = screen.queryByRole('navigation');
     expect(nav).toBeInTheDocument();
     const links = within(nav!).getAllByRole('link');
-    expect(links).toHaveLength(5);
+    expect(links).toHaveLength(6);
     expect(links.map((l) => l.getAttribute('href'))).toEqual(EXPECTED.map((e) => e.href));
   });
 
@@ -125,7 +126,7 @@ describe('Sidebar collapse (MF-30/T1)', () => {
     expect(screen.queryAllByRole('button', { name: 'Expand sidebar' })).toHaveLength(1);
   });
 
-  it('collapsed: all 5 links keep their accessible names and "MoneyFlow" stays in the DOM, visually hidden', () => {
+  it('collapsed: all 6 links keep their accessible names and "MoneyFlow" stays in the DOM, visually hidden', () => {
     storeCollapsed();
     const { container } = renderIt();
     expect(aside(container)).toHaveAttribute('data-collapsed', 'true');

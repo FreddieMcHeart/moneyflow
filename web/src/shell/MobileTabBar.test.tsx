@@ -9,10 +9,11 @@ const EXPECTED = [
   { name: 'Transactions', href: '/transactions' },
   { name: 'Plan', href: '/plan' },
   { name: 'Categories', href: '/categories' },
+  { name: 'Accounts', href: '/accounts' },
 ];
 
 describe('MobileTabBar', () => {
-  it('is a navigation landmark with exactly 5 links to the 5 routes', () => {
+  it('is a navigation landmark with exactly 6 links to the 6 routes', () => {
     render(
       <MemoryRouter>
         <MobileTabBar />
@@ -21,7 +22,7 @@ describe('MobileTabBar', () => {
     const nav = screen.queryByRole('navigation');
     expect(nav).toBeInTheDocument();
     const links = within(nav!).getAllByRole('link');
-    expect(links).toHaveLength(5);
+    expect(links).toHaveLength(6);
     expect(links.map((l) => l.getAttribute('href'))).toEqual(EXPECTED.map((e) => e.href));
   });
 
