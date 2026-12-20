@@ -49,6 +49,11 @@ describe('App routes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Transactions' })).toBeInTheDocument();
   });
 
+  it('/accounts renders the Accounts screen (MF-36/T3)', async () => {
+    at('/accounts');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Accounts' })).toBeInTheDocument();
+  });
+
   it('/months renders the Months screen', async () => {
     at('/months');
     expect(await screen.findByRole('heading', { level: 1, name: 'Months' })).toBeInTheDocument();

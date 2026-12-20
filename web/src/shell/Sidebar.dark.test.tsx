@@ -66,4 +66,18 @@ describe('Sidebar dark markup (MF-25/T3)', () => {
     renderIt();
     expect(screen.queryAllByRole('button', { name: 'Collapse sidebar' })).toHaveLength(1);
   });
+
+  it('dark: the sixth link is "Accounts" to /accounts (MF-36/T3)', () => {
+    setTheme('dark');
+    renderIt();
+    expect(screen.getAllByRole('link')).toHaveLength(6);
+    expect(screen.getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/accounts');
+  });
+
+  it('light: the sixth link is "Accounts" to /accounts (MF-36/T3)', () => {
+    setTheme('light');
+    renderIt();
+    expect(screen.getAllByRole('link')).toHaveLength(6);
+    expect(screen.getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/accounts');
+  });
 });

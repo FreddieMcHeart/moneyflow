@@ -281,6 +281,58 @@ export async function removeSubcategory(category: string, subcategory: string, t
   return send(subPath(category, subcategory), 'DELETE', token)
 }
 
+export interface AccountOut {
+  id: string
+  name: string
+  currency: string
+  balance: Money
+}
+
+export interface AccountsScreen {
+  cash: AccountOut | null
+  debts: AccountOut[]
+}
+
+export interface TransferRow {
+  id: string
+  date: string
+  from_account: string
+  to_account: string
+  from_name: string
+  to_name: string
+  amount: Money
+  currency: string
+  note: string | null
+  created_at: string
+}
+
+export async function getAccounts(): Promise<AccountsScreen> {
+  if (isMock()) return (await import('./mocks/accounts.json')).default as unknown as AccountsScreen
+  return request<AccountsScreen>('/api/accounts', {})
+}
+
+export async function getTransfers(): Promise<TransferRow[]> {
+  if (isMock()) return (await import('./mocks/transfers.json')).default as unknown as TransferRow[]
+  return request<TransferRow[]>('/api/transfers', {})
+}
+
+// Mock only: a write is answered but not stored; the mock lists stay as the files hold them.
+export async function recordTransfer(
+  body: { date: string; from_account: string; to_account: string; amount: Money; note: string | null },
+  token: string,
+): Promise<TransferRow> {
+  if (isMock()) {
+    return { id: 'mock-transfer', ...body, from_name: '', to_name: '', currency: 'UAH', created_at: body.date + 'T00:00:00' }
+  }
+  return send<TransferRow>('/api/transfers', 'POST', token, body)
+}
+
+export async function undoTransfer(id: string, token: string): Promise<void> {
+  if (isMock()) return
+  const res = await fetch(`/api/transfers/${enc(id)}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } })
+  if (!res.ok) return throwApiError(res)
+}
+
 export async function getMeta(): Promise<Meta> {
   if (isMock()) {
     const base = (await import('./mocks/meta.json')).default as unknown as Meta

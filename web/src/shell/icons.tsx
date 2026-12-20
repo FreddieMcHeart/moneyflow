@@ -38,7 +38,7 @@ export function ChevronLeftIcon() {
   );
 }
 
-export type NavIconName = 'cycle' | 'months' | 'transactions' | 'plan' | 'categories';
+export type NavIconName = 'cycle' | 'months' | 'transactions' | 'plan' | 'categories' | 'accounts';
 
 // Paths copied from this-cycle.html (sidebar) and mobile-this-cycle.html (tab bar).
 // Plan and Categories take the Juice icons "window" and "tag" in both themes (MF-25/T3, shared in light by MF-27/T1).
@@ -48,6 +48,14 @@ export function NavIcon({ name }: { name: NavIconName }) {
       <Icon size={18} sw={1.8} dataIcon="window">
         <rect x="3" y="3" width="18" height="18" rx="2" />
         <path d="M3 9h18M9 21V9" />
+      </Icon>
+    );
+  }
+  if (name === 'accounts') {
+    return (
+      <Icon size={18} sw={1.8} dataIcon="wallet">
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <path d="M2 10h20M16 15h2" />
       </Icon>
     );
   }

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { ApiError, getMeta } from './api';
+import { AccountsScreen } from './screens/Accounts';
 import { CategoriesScreen } from './screens/Categories';
 import { MonthsScreen } from './screens/Months';
 import { PlanScreen } from './screens/Plan';
@@ -28,6 +29,7 @@ function Shell() {
           <Route path="/transactions" element={<TransactionsScreen />} />
           <Route path="/plan" element={<PlanScreen />} />
           <Route path="/categories" element={<CategoriesScreen />} />
+          <Route path="/accounts" element={<AccountsScreen />} />
         </Routes>
       </main>
       <MobileTabBar toReviewCount={toReviewCount} />

@@ -130,6 +130,6 @@ describe('MF-38/T6 render: chips, empty state, labels', () => {
   it('V26: the tab bar labels equal the sidebar labels', () => {
     wrap(<MobileTabBar />);
     const labels = screen.getAllByRole('link').map((a) => (a.textContent ?? '').trim());
-    expect(labels).toEqual(['This cycle', 'Months', 'Transactions', 'Plan', 'Categories']);
+    expect(labels).toEqual(['This cycle', 'Months', 'Transactions', 'Plan', 'Categories', 'Accounts']);
   });
 });

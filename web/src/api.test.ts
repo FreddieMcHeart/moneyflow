@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import accountsMock from './mocks/accounts.json'
+import transfersMock from './mocks/transfers.json'
+import { getAccounts, getTransfers } from './api'
 import { addCategory, addSubcategory, ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions, putCategoryColour, putPlanAmount, removeCategory, removeSubcategory, renameCategory, renameSubcategory, resetMockCategories, resetMockColours, resetMockPlan } from './api'
 import type { MonthsScreen, PlanScreen, TransactionsScreen } from './api'
 import mockCategories from './mocks/categories.json'
@@ -156,6 +159,23 @@ describe('getTransactions', () => {
     const err = await getTransactions({ month: '2000-01', currency: 'UAH' }).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ApiError)
     expect((err as ApiError).status).toBe(404)
+  })
+})
+
+describe('VITE_MOCK accounts and transfers (MF-36/T3)', () => {
+  it('getAccounts and getTransfers answer from the mock files without fetch', async () => {
+    vi.stubEnv('VITE_MOCK', '1')
+    const fetchMock = stubFetch(okResponse({}))
+    await expect(getAccounts()).resolves.toEqual(accountsMock)
+    await expect(getTransfers()).resolves.toEqual(transfersMock)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('the mock files hold invented people only (Alex, Bella, Chris), cash 1250.00', () => {
+    const a = accountsMock as unknown as { cash: { balance: string } | null; debts: { name: string; balance: string }[] }
+    expect(a.cash?.balance).toBe('1250.00')
+    expect(Object.fromEntries(a.debts.map((d) => [d.name, d.balance]))).toEqual({ Alex: '800.00', Bella: '2400.00', Chris: '0.00' })
+    expect((transfersMock as unknown[]).length).toBeGreaterThan(0)
   })
 })
 
