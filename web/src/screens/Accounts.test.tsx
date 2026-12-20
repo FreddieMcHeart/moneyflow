@@ -2,6 +2,8 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+// @ts-expect-error node typings are not installed in this project; vitest runs in node
+import { readFileSync } from 'node:fs';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountsScreen as AccountsData, TransferRow } from '../api';
@@ -134,7 +136,8 @@ describe('Accounts page: balances', () => {
 describe('Accounts page: record a transfer', () => {
   async function fill(person: string, amount: string, note?: string) {
     await screen.findByText('Record a transfer');
-    await userEvent.selectOptions(await screen.findByLabelText('Person'), person);
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Person' }));
+    await userEvent.click(await screen.findByRole('option', { name: person }));
     await userEvent.type(screen.getByLabelText('Amount UAH'), amount);
     if (note) await userEvent.type(screen.getByLabelText('Note'), note);
   }
@@ -281,5 +284,12 @@ describe('Accounts page: no write token', () => {
     expect(screen.queryAllByRole('button', { name: 'Undo' })).toHaveLength(0);
     expect(container.querySelector('form')).toBeNull();
     expect(calls.some((c) => c.method !== 'GET')).toBe(false);
+  });
+});
+
+describe('Accounts page: kit select', () => {
+  it('source uses no native <select', () => {
+    const src: string = readFileSync('src/screens/Accounts.tsx', 'utf8');
+    expect(src).not.toContain('<select');
   });
 });

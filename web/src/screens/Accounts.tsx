@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 import { ApiError, getAccounts, getTransfers, recordTransfer, undoTransfer } from '../api';
 import type { AccountOut, TransferRow } from '../api';
 import { uahExact } from '../format';
+import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { getWriteToken } from '../writeToken';
 
@@ -106,17 +107,10 @@ function TransferForm({ cash, debts, token }: { cash: AccountOut | null; debts: 
           </label>
         </div>
         <div className="acct-fields">
-          <label className="field-box">
+          <div className="field-box">
             <span className="stat-note">Person</span>
-            <select className="field" value={person} onChange={(e) => setPerson(e.target.value)}>
-              <option value="">Choose…</option>
-              {sorted.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            <Select label="Person" value={person} options={sorted.map((d) => ({ value: d.id, label: d.name }))} placeholder="Choose…" onChange={setPerson} />
+          </div>
           <div className="field-box">
             <label className="stat-note" htmlFor="acct-amount">
               Amount UAH
