@@ -33,6 +33,15 @@ export function uah(value: string): string {
   return render(value, 'uah', false)
 }
 
+// Exact amount: thousands grouped, always two decimals (account balances and transfers must not drop ".00").
+export function uahExact(value: string): string {
+  const negative = value.startsWith('-')
+  const [int = '0', frac = ''] = value.replace(/^[-+]/, '').split('.')
+  const body = group(int.replace(/^0+(?=\d)/, '') || '0') + '.' + (frac + '00').slice(0, 2)
+  const zero = /^[0.]*$/.test(body)
+  return (negative && !zero ? MINUS : '') + body + ' ' + String.fromCodePoint(0x20b4)
+}
+
 export function usd(value: string): string {
   return render(value, 'usd', false)
 }

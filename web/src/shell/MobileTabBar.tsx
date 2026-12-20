@@ -8,6 +8,7 @@ const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
   { name: 'Transactions', to: '/transactions', icon: 'transactions' },
   { name: 'Plan', to: '/plan', icon: 'plan' },
   { name: 'Categories', to: '/categories', icon: 'categories' },
+  { name: 'Accounts', to: '/accounts', icon: 'accounts' },
 ];
 
 export type MobileTabBarProps = { toReviewCount?: number };

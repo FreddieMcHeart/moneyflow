@@ -1,0 +1,28 @@
+{
+  "cash": {
+    "id": "acc-cash",
+    "name": "Cash",
+    "currency": "UAH",
+    "balance": "1250.00"
+  },
+  "debts": [
+    {
+      "id": "acc-alex",
+      "name": "Alex",
+      "currency": "UAH",
+      "balance": "800.00"
+    },
+    {
+      "id": "acc-bella",
+      "name": "Bella",
+      "currency": "UAH",
+      "balance": "2400.00"
+    },
+    {
+      "id": "acc-chris",
+      "name": "Chris",
+      "currency": "UAH",
+      "balance": "0.00"
+    }
+  ]
+}
