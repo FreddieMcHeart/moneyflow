@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { EmptyState } from './components/EmptyState';
+import { CheckCircleIcon } from './components/Icons';
 
 export type QueryStateProps<T> = {
   isPending: boolean;
@@ -30,6 +32,6 @@ export function QueryState<T>({
       </div>
     );
   }
-  if (data === undefined || isEmpty(data)) return <p>Nothing here yet</p>;
+  if (data === undefined || isEmpty(data)) return <EmptyState icon={<CheckCircleIcon />} title="Nothing here yet" />;
   return children(data);
 }

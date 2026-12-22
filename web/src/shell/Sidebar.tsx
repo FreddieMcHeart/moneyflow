@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { ChevronLeftIcon, NavIcon, PanelIcon, type NavIconName } from './icons';
 import { ThemeToggle } from './ThemeToggle';
@@ -14,9 +14,9 @@ const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
   { name: 'Accounts', to: '/accounts', icon: 'accounts' },
 ];
 
-export type SidebarProps = { toReviewCount?: number };
+export type SidebarProps = { toReviewCount?: number; balances?: ReactNode };
 
-export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
+export function Sidebar({ toReviewCount = 0, balances }: SidebarProps) {
   const query = useCurrencyQuery();
   const [{ collapsed: storedCollapsed, width: storedWidth }, { setCollapsed, setWidth }] = useSidebar();
   const [preview, setPreview] = useState<DragTarget | null>(null);
@@ -108,6 +108,7 @@ export function Sidebar({ toReviewCount = 0 }: SidebarProps) {
           );
         })}
       </nav>
+      {collapsed ? null : balances}
       <div className="sidebar-bottom">
         {collapsed ? <ThemeToggle /> : null}
         <div className="sidebar-divider" />

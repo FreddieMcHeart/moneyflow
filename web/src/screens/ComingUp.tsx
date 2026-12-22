@@ -1,6 +1,8 @@
 import type { ComingUp as ComingUpItem } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { approx, money, type View } from '../format';
+import { EmptyState } from '../components/EmptyState';
+import { CardIcon } from '../shell/icons';
 
 export type ComingUpProps = {
   items: ComingUpItem[];
@@ -9,7 +11,7 @@ export type ComingUpProps = {
 
 export function ComingUp({ items, view }: ComingUpProps) {
   const colourOf = useCategoryColour();
-  if (items.length === 0) return <p className="muted">Nothing due this cycle</p>;
+  if (items.length === 0) return <EmptyState icon={<CardIcon name="calendar" size={20} />} title="Nothing due this cycle" />;
   return (
     <ul className="coming-list">
       {items.map((item, i) => {

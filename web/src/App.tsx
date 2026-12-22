@@ -10,6 +10,7 @@ import { TransactionsScreen } from './screens/Transactions';
 import { ThisCycleScreen } from './screens/ThisCycle';
 import { MobileTabBar } from './shell/MobileTabBar';
 import { Sidebar } from './shell/Sidebar';
+import { SidebarBalances } from './shell/SidebarBalances';
 import { ThemeToggle } from './shell/ThemeToggle';
 
 function Shell() {
@@ -17,7 +18,7 @@ function Shell() {
   const toReviewCount = meta.data?.to_review_count ?? 0;
   return (
     <div className="app">
-      <Sidebar toReviewCount={toReviewCount} />
+      <Sidebar toReviewCount={toReviewCount} balances={<SidebarBalances />} />
       <main className="main">
         <header className="topbar">
           <div className="brand"><span className="logo" aria-hidden="true">MF</span>MoneyFlow</div>

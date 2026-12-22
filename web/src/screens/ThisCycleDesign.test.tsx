@@ -125,7 +125,7 @@ describe('This cycle edge cases', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /cycle$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /USD/ })).toBeInTheDocument();
   });
 

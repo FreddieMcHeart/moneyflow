@@ -1,3 +1,15 @@
+## [0.26.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.25.1...v0.26.0) (2026-12-22)
+
+### Features
+
+* **MF-41/T1:** show account balances in the sidebar ([#138](https://github.com/FreddieMcHeart/moneyflow/issues/138)) ([d232e58](https://github.com/FreddieMcHeart/moneyflow/commit/d232e58879d979bf375e2500ac333591eaa32aa0))
+
+## [0.25.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.25.0...v0.25.1) (2026-12-22)
+
+### Bug Fixes
+
+* display bugs on Plan, Transactions and This cycle ([#140](https://github.com/FreddieMcHeart/moneyflow/issues/140)) ([1073986](https://github.com/FreddieMcHeart/moneyflow/commit/1073986936de86dff0307979114318fc0dfc934d))
+
 ## [0.25.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.24.0...v0.25.0) (2026-12-22)
 
 ### Features

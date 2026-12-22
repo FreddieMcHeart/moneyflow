@@ -45,7 +45,7 @@ describe('catVars (MF-32/T1)', () => {
       '--cat-l': '#f7c3aa',
       '--cat-d': e.dBase,
       '--cat-over-l': e.lOver,
-      '--cat-over-d': e.dStrong,
+      '--cat-over-d': e.lOver,
       '--cat-tint-l': e.lTint,
       '--cat-tint-d': e.dTint,
       '--cat-ink-l': e.lStrong,

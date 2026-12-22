@@ -177,9 +177,9 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(v ?? '').toBe('3px solid var(--cat)');
   });
 
-  it('row 12: the donut track and slice stroke-width is 26 in light (MF-29/T6 pass 3: viewBox 160, was 19.3 in a 42 viewBox)', () => {
-    expect(last(pick({ end: '.donut-track' }), 'stroke-width')).toBe('26');
-    expect(last(pick({ end: '.donut-slice' }), 'stroke-width')).toBe('26');
+  it('row 12: the donut track and slice stroke-width is 22.5 in light (viewBox 160, board ring 20 of a 65 radius)', () => {
+    expect(last(pick({ end: '.donut-track' }), 'stroke-width')).toBe('22.5');
+    expect(last(pick({ end: '.donut-slice' }), 'stroke-width')).toBe('22.5');
   });
 
   it('row 12: the legend swatch is a round dot (50%) in light', () => {

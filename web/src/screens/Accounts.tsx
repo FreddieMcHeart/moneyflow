@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, getAccounts, getTransfers, recordTransfer, undoTransfer } from '../api';
 import type { AccountRow, AccountsTotal, TransferRow } from '../api';
-import { MONTHS, approx, balance, plain, uahExact } from '../format';
+import { MONTHS, approx, balance, isNegative, isZero, plain, uahExact } from '../format';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { getWriteToken } from '../writeToken';
@@ -26,8 +26,6 @@ function useRefresh() {
   const queryClient = useQueryClient();
   return () => Promise.all(INVALIDATE.map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
 }
-
-const isZero = (value: string): boolean => /^-?0+(\.0+)?$/.test(value);
 
 const day = (month: number, date: number): string => `${date} ${MONTHS[month]}`;
 
@@ -109,7 +107,7 @@ function BankRow({ row }: { row: AccountRow }) {
           </>
         ) : (
           <>
-            <span className={row.balance.startsWith('-') && !isZero(row.balance) ? 'num acct-over' : 'num'}>{balance(row.balance, row.currency)}</span>
+            <span className={isNegative(row.balance) ? 'num acct-over' : 'num'}>{balance(row.balance, row.currency)}</span>
             {row.currency === 'UAH' ? null : (
               <span className="stat-note">{row.balance_uah === null ? 'no rate, not in the total' : approx(uahExact(row.balance_uah))}</span>
             )}

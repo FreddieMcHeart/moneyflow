@@ -7,6 +7,7 @@ import { CardIcon, type CardIconName } from '../shell/icons';
 import { useCategoryColour } from '../categoryColour';
 import { catVars } from '../palette';
 import { ComingUp } from './ComingUp';
+import { EmptyState } from '../components/EmptyState';
 
 type Props = { data: CycleScreen; view: View };
 
@@ -83,13 +84,13 @@ export function StatCards({ data, view, mobile = false }: StatProps) {
   return (
     <div className="stats-grid" style={{ '--chars': chars } as CSSProperties}>
       <StatCard cls="stat-income" icon="income" label="Income" value={values[0]}>
-        {s.income_count + (mobile ? ' deposits' : ' deposits so far')}
+        {s.income_count + (s.income_count === 1 ? ' deposit' : ' deposits') + (mobile ? '' : ' so far')}
       </StatCard>
       <StatCard cls="stat-plan" icon="planned" label="Planned" value={values[1]}>
         {(mobile ? '' : 'across ') + s.plan_categories + ' categories'}
       </StatCard>
       <StatCard cls="stat-spent" icon="spent" label="Spent" value={values[2]}>
-        {s.spent_pct_of_plan !== null ? s.spent_pct_of_plan + '% of plan' : null}
+        {s.spent_pct_of_plan !== null ? s.spent_pct_of_plan + '% of plan' : <>&nbsp;</>}
       </StatCard>
       <StatCard cls="stat-left" icon="left" label="Left in plan" value={values[3]}>
         {daysLeft !== null ? daysLeft + ' days to go' : null}
@@ -201,6 +202,7 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
   return (
     <section className="panel p-sky">
       <PanelHead icon="planned" title="Plan vs actual" count={cats.length} right={mobile ? undefined : 'By category'} />
+      {cats.length === 0 ? <EmptyState icon={<CardIcon name="planned" size={20} />} title="No categories yet" /> : null}
       <ul className="row-list">
         {mobile
           ? shown.map((c) => <MobileCategoryRow key={c.category} c={c} view={view} colour={colourOf(c.category)} />)
@@ -232,7 +234,7 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
   );
 }
 
-const R = 60;
+const R = 61.75;
 const CX = 80;
 
 function arcPoint(turns: number): string {
@@ -265,45 +267,51 @@ export function DonutPanel({ data, view }: Props) {
   return (
     <section className="panel p-salmon">
       <PanelHead icon="pie" title="Where the money went" />
-      <div className="donut-box">
-        <svg className="donut" viewBox="0 0 160 160" role="img" aria-label="Spending share donut chart">
-          <circle className="donut-track" cx={CX} cy={CX} r={R} fill="none" />
-          {data.pie.map((slice, i) =>
-            slice.share_pct > 0 ? (
-              <path
-                key={slice.label}
-                className="donut-slice"
-                style={sliceVars(slice.label)}
-                d={slicePath(starts[i] ?? 0, slice.share_pct, gap)}
-                fill="none"
-              />
-            ) : null,
-          )}
-        </svg>
-        <div className="donut-hole">
-          <span>
-            <b
-              className="num donut-total"
-              role="img"
-              title={money(data.stats.spent, view)}
-              aria-label={money(data.stats.spent, view)}
-            >
-              {money(data.stats.spent, view, { whole: true })}
-            </b>
-            <span className="muted small">spent</span>
-          </span>
-        </div>
-      </div>
-      <ul className="legend">
-        {data.pie.map((slice) => (
-          <li key={slice.label} className="leg">
-            <span className="swatch" aria-hidden="true" style={sliceVars(slice.label)} />
-            <span>{slice.label}</span>
-            <span className="num">{money(slice.spent, view)}</span>
-            <span className="muted pc">{slice.share_pct}%</span>
-          </li>
-        ))}
-      </ul>
+      {data.pie.length === 0 ? (
+        <EmptyState icon={<CardIcon name="pie" size={20} />} title="Nothing spent yet" />
+      ) : (
+        <>
+          <div className="donut-box">
+            <svg className="donut" viewBox="0 0 160 160" role="img" aria-label="Spending share donut chart">
+              <circle className="donut-track" cx={CX} cy={CX} r={R} fill="none" />
+              {data.pie.map((slice, i) =>
+                slice.share_pct > 0 ? (
+                  <path
+                    key={slice.label}
+                    className="donut-slice"
+                    style={sliceVars(slice.label)}
+                    d={slicePath(starts[i] ?? 0, slice.share_pct, gap)}
+                    fill="none"
+                  />
+                ) : null,
+              )}
+            </svg>
+            <div className="donut-hole">
+              <span>
+                <b
+                  className="num donut-total"
+                  role="img"
+                  title={money(data.stats.spent, view)}
+                  aria-label={money(data.stats.spent, view)}
+                >
+                  {money(data.stats.spent, view, { whole: true })}
+                </b>
+                <span className="muted small">spent</span>
+              </span>
+            </div>
+          </div>
+          <ul className="legend">
+            {data.pie.map((slice) => (
+              <li key={slice.label} className="leg">
+                <span className="swatch" aria-hidden="true" style={sliceVars(slice.label)} />
+                <span>{slice.label}</span>
+                <span className="num">{money(slice.spent, view)}</span>
+                <span className="muted pc">{slice.share_pct}%</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }
@@ -327,13 +335,7 @@ export function ToReviewPanel({ data, view }: Props) {
         right={<Link className="panel-link" to="/transactions">View all</Link>}
       />
       {data.to_review.length === 0 ? (
-        <div className="empty-state">
-          <span className="empty-icon" aria-hidden="true">
-            <CheckCircleIcon />
-          </span>
-          <h3 className="empty-title">Nothing to review</h3>
-          <p className="empty-line">Every transaction this cycle has a category.</p>
-        </div>
+        <EmptyState icon={<CheckCircleIcon />} title="Nothing to review" line="Every transaction this cycle has a category." />
       ) : (
         <ul className="row-list">
           {data.to_review.map((t) => (
