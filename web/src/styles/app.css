@@ -211,6 +211,8 @@ a { color: inherit; text-decoration: none; }
 .panel { background: var(--t-sky); border: 1px solid var(--t-sky-b); border-radius: var(--r-card); padding: 18px; container: panel / inline-size; }
 .p-sky { background: var(--t-sky); border-color: var(--t-sky-b); }
 .p-salmon { background: var(--t-salmon); border-color: var(--t-salmon-b); }
+/* the donut card is as high as its content, not as the long column beside it */
+.cycle-cols > .p-salmon { align-self: start; }
 .p-butter { background: var(--t-butter); border-color: var(--t-butter-b); }
 .p-plain { background: var(--bg); border-color: var(--line); }
 .panel h2 { margin: 0 0 var(--s4); font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 500; letter-spacing: -0.01em; }
@@ -353,7 +355,13 @@ a { color: inherit; text-decoration: none; }
 .tx-editor { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 5px; border-radius: var(--r-card); background: var(--row-editing); border: 1px solid var(--row-editing-border); padding: var(--s3); }
 .tx-editor .plan-editor-token, .tx-editor .tx-history, .tx-editor .plan-editor-error { flex-basis: 100%; }
 .tx-edited { margin-left: var(--s2); }
-.tx-edit-btn { margin: -3px var(--s2) -3px 0; width: 22px; height: 22px; vertical-align: middle; }
+/* one row height: a fixed line in every cell, and nothing inside it may stretch that line */
+[aria-labelledby="tx-review"] .data-table tr:not(.row-detail) > td, [aria-labelledby^="tx-group-"] .data-table tr:not(.row-detail) > td { line-height: 16px; }
+[aria-labelledby="tx-review"] .data-table td .chip, [aria-labelledby="tx-review"] .data-table td .chip-mcc, [aria-labelledby^="tx-group-"] .data-table td .chip, [aria-labelledby^="tx-group-"] .data-table td .chip-mcc { vertical-align: top; }
+/* the MCC chip is a box with 2px padding: 12px of text keeps it inside the 16px line */
+[aria-labelledby="tx-review"] .data-table td .chip-mcc, [aria-labelledby^="tx-group-"] .data-table td .chip-mcc { line-height: 12px; }
+/* no var() in these margins: jsdom then reads them all as 0 and the row height test can't see them */
+.tx-edit-btn { margin: -3px 2px -3px 0; width: 22px; height: 22px; vertical-align: top; }
 .tx-edit-btn svg { width: 14px; height: 14px; }
 .tx-history { display: flex; flex-direction: column; gap: 2px; }
 .tx-history-title { margin: 0; font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 600; color: var(--ink); }
@@ -625,7 +633,7 @@ a { color: inherit; text-decoration: none; }
 .select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-chevron { flex: none; color: var(--ctl-ink-muted); }
 .select-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
-.select-list { position: fixed; z-index: 30; width: max-content; max-width: 80vw; max-height: 240px; overflow-y: auto; margin: 0; padding: var(--s1); list-style: none; background: var(--popover-bg); border: 1px solid var(--field-border); border-radius: var(--r-row); box-shadow: 0 10px 28px var(--shadow-popover); }
+.select-list { position: fixed; z-index: 45; width: max-content; max-width: 80vw; max-height: 240px; overflow-y: auto; margin: 0; padding: var(--s1); list-style: none; background: var(--popover-bg); border: 1px solid var(--field-border); border-radius: var(--r-row); box-shadow: 0 10px 28px var(--shadow-popover); }
 .select-option { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r-row); color: var(--ink); font-size: calc(var(--fs-body) * var(--fs-scale)); cursor: pointer; }
 .select-option.is-active { background: var(--nav-hover-bg); }
 .select-option[aria-selected="true"] { background: var(--chip-bg); font-weight: 500; }
