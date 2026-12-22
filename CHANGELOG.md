@@ -1,3 +1,10 @@
+## [0.29.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.28.0...v0.29.0) (2026-12-22)
+
+### Features
+
+* **MF-41/T2:** choose which accounts the sidebar shows ([#144](https://github.com/FreddieMcHeart/moneyflow/issues/144)) ([05fddd7](https://github.com/FreddieMcHeart/moneyflow/commit/05fddd74505da6f4e54bb5e2cb3bd4807e0c1aea))
+* **MF-42/T4:** close a plan line by hand in core and the API ([#143](https://github.com/FreddieMcHeart/moneyflow/issues/143)) ([027e9d7](https://github.com/FreddieMcHeart/moneyflow/commit/027e9d7dd7ec82dff3e5774e03d36783f773f569))
+
 ## [0.28.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.27.0...v0.28.0) (2026-12-22)
 
 ### Features
