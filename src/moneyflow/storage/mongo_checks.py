@@ -138,8 +138,8 @@ def _due_day_ok(line: _Document) -> bool:
 
 
 def _closed_ok(line: _Document) -> bool:
-    # STUB MF-42/T4
-    return True
+    """`closed` is missing, true or false."""
+    return isinstance(line.get("closed", False), bool)
 
 
 def _field(name: str, test: Callable[[object], bool]) -> Callable[[_Document], bool]:

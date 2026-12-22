@@ -192,7 +192,7 @@ _INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
     ),
     "plan_lines": (
         ("id", None), ("budget_month", None), ("category", None), ("subcategory", None), ("currency", None),
-        ("amount", "money"), ("source", None), ("handed_over", None), ("due_day", None),
+        ("amount", "money"), ("source", None), ("handed_over", None), ("due_day", None), ("closed", "flag"),
     ),
     "transfers": (
         ("id", None), ("date", "day"), ("time", "instant"), ("from_account", None), ("to_account", None),
@@ -201,8 +201,9 @@ _INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
 }
 _ENCODE = {
     "money": _money, "rate": _rate, "day": _day, "instant": _instant,
+    "flag": lambda v: v,  # stored as given, so the check sees a value that is not a bool
 }
-_DECODE = {"money": _decimal, "rate": _decimal, "day": _date, "instant": lambda v: v}
+_DECODE = {"money": _decimal, "rate": _decimal, "day": _date, "instant": lambda v: v, "flag": bool}
 
 
 def _primary_key(collection: str) -> str:
@@ -382,7 +383,7 @@ def _plan_line(doc: dict) -> PlanLine:
     r = _from_document("plan_lines", doc)
     return PlanLine(
         r["id"], r["budget_month"], r["category"], r["subcategory"], r["currency"], r["amount"], r["source"],
-        r["handed_over"], r["due_day"],
+        r["handed_over"], r["due_day"], r["closed"],
     )
 
 
@@ -537,7 +538,7 @@ _COMPARED = {
     "fx_rates": ("id", "date", "rate", "kind", "method"),
     "plan_lines": (
         "id", "budget_month", "category", "subcategory", "currency", "amount", "source", "handed_over",
-        "due_day",
+        "due_day", "closed",
     ),
 }
 _MONEY_COLUMNS = {
@@ -752,8 +753,10 @@ def set_due_day(
 
 
 def set_line_closed(store: MongoStore, month: str, category: str, subcategory: str, closed: bool) -> int:
-    # STUB MF-42/T4
-    return -1
+    """Mark the key's lines of month closed or open, every currency; returns how many lines matched."""
+    return store.db.plan_lines.update_many(
+        {"budget_month": month, "category": category, "subcategory": subcategory}, {"$set": {"closed": closed}}
+    ).matched_count
 
 
 def set_category_colour(store: MongoStore, name: str, colour: str) -> None:

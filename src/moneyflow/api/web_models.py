@@ -81,7 +81,7 @@ class SubLine(BaseModel):
     left: Money
     state: State
     count: int
-    closed: bool  # STUB MF-42/T4
+    closed: bool
 
 
 class CategoryLine(BaseModel):
@@ -218,7 +218,7 @@ class PlanDueDayOut(BaseModel):
     updated: int
 
 
-class PlanClosedOut(BaseModel):  # STUB MF-42/T4
+class PlanClosedOut(BaseModel):
     updated: int
 
 

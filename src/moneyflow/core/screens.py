@@ -84,7 +84,7 @@ class SubLine:
     left: Decimal
     state: State
     count: int
-    closed: bool = False  # STUB MF-42/T4
+    closed: bool = False
 
 @dataclass(frozen=True)
 class CategoryLine:
@@ -451,18 +451,29 @@ def _headline(s: MonthSummary) -> Headline:
                     days_total=s.days_total, days_left=s.days_left)
 
 
-def _sub_line(sub: str | None, c: _Cell) -> SubLine:
-    return SubLine(sub, c.plan, c.spent, c.plan - c.spent, state(c.plan, c.spent), c.count)
+def _closed_keys(data: Data, month: str) -> set[Key]:
+    """The keys closed by hand in the month: any of their lines is marked, in any currency, whatever the view."""
+    return {(l.category, l.subcategory or None) for l in data.plan_lines if l.budget_month == month and l.closed}
 
 
-def _category_line(category: str, subs: dict[str | None, _Cell]) -> CategoryLine:
+def _sub_line(sub: str | None, c: _Cell, closed: bool) -> SubLine:
+    """A closed line has no rest left to spend; what it is over its plan stays."""
+    left = c.plan - c.spent
+    if closed:
+        left = min(left, ZERO)
+    return SubLine(sub, c.plan, c.spent, left, state(c.plan, c.spent), c.count, closed)
+
+
+def _category_line(category: str, subs: dict[str | None, _Cell], closed: set[Key]) -> CategoryLine:
     c = _total(subs.values())
-    lines = sorted((_sub_line(sub, cell) for sub, cell in subs.items()), key=lambda l: (-l.spent, *_name_key(l.subcategory)))
-    return CategoryLine(category, c.plan, c.spent, c.plan - c.spent, state(c.plan, c.spent), c.count, tuple(lines))
+    lines = sorted((_sub_line(sub, cell, (category, sub) in closed) for sub, cell in subs.items()),
+                   key=lambda l: (-l.spent, *_name_key(l.subcategory)))
+    left = sum((l.left for l in lines), ZERO)
+    return CategoryLine(category, c.plan, c.spent, left, state(c.plan, c.spent), c.count, tuple(lines))
 
 
-def _category_lines(cells: dict[Key, _Cell]) -> tuple[CategoryLine, ...]:
-    lines = [_category_line(category, subs) for category, subs in _by_category(cells).items()]
+def _category_lines(cells: dict[Key, _Cell], closed: set[Key]) -> tuple[CategoryLine, ...]:
+    lines = [_category_line(category, subs, closed) for category, subs in _by_category(cells).items()]
     return tuple(sorted(lines, key=lambda l: (-l.spent, l.category)))
 
 
@@ -494,7 +505,7 @@ def _paid_keys(data: Data, s: MonthSummary, keys: Iterable[Key]) -> set[Key]:
 
 
 def _coming_up(
-    data: Data, s: MonthSummary, view: View, plan: dict[Key, Decimal], spent: dict[Key, _Cell]
+    data: Data, s: MonthSummary, view: View, plan: dict[Key, Decimal], spent: dict[Key, _Cell], closed: set[Key]
 ) -> tuple[ComingUp, ...]:
     if not s.cycle_open:
         return ()
@@ -503,13 +514,14 @@ def _coming_up(
     items = []
     for key, day in sorted(due.items(), key=lambda kv: (kv[1], kv[0][0], _name_key(kv[0][1]))):
         planned, done = plan.get(key, ZERO), spent.get(key, _EMPTY).spent
-        if planned > 0 and key not in paid:
+        if planned > 0 and key not in paid and key not in closed:
             items.append(ComingUp(*key, planned, done, planned - done, day, (day - data.today).days))
     return tuple(items)
 
 
-def _stats(s: MonthSummary, plan: Decimal, plan_categories: int, spent: Decimal, income: tuple[Decimal, int]) -> Stats:
-    left = plan - spent
+def _stats(
+    s: MonthSummary, plan: Decimal, plan_categories: int, spent: Decimal, left: Decimal, income: tuple[Decimal, int]
+) -> Stats:
     return Stats(income=income[0], income_count=income[1], plan=plan, plan_categories=plan_categories, spent=spent,
                  spent_pct_of_plan=percent(spent, plan), left=left, per_day_left=per_day_left(left, s.days_left))
 
@@ -518,10 +530,11 @@ def cycle_screen(data: Data, month: str, view: View) -> CycleScreen:
     month = resolve_month(data, month)
     s = _summary(data, month)
     plan, spent = _plan_of(data, s, view), _spent_cells(data, month, view)
-    lines = _category_lines(_merge(plan, spent))
+    closed = _closed_keys(data, month)
+    lines = _category_lines(_merge(plan, spent), closed)
     stats = _stats(s, sum(plan.values(), ZERO), len({category for category, _ in plan}),
-                   sum((c.spent for c in lines), ZERO), _income(data, month, view))
-    coming = _coming_up(data, s, view, plan, spent)
+                   sum((c.spent for c in lines), ZERO), sum((c.left for c in lines), ZERO), _income(data, month, view))
+    coming = _coming_up(data, s, view, plan, spent, closed)
     return CycleScreen(headline=_headline(s), stats=stats, categories=lines, pie=_pie(lines),
                        coming_up=coming, due_left=sum((c.left for c in coming), ZERO),
                        due_set=any(l.budget_month == month and l.due_day is not None for l in data.plan_lines),

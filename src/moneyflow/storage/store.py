@@ -86,7 +86,6 @@ def set_due_day(conn, month: str, category: str, subcategory: str, due_day: int 
 
 
 def set_line_closed(conn, month: str, category: str, subcategory: str, closed: bool) -> int:
-    # STUB MF-42/T4
     return mongo.set_line_closed(conn, month, category, subcategory, closed)
 
 
