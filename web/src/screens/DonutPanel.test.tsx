@@ -6,8 +6,8 @@ import cycleUah from '../mocks/cycle.json'
 import { money } from '../format'
 import { DonutPanel } from './cyclePanels'
 
-// R is not exported from cyclePanels.tsx; this is the value it uses (const R = 60 in a 160 viewBox, MF-29/T6 pass 3; was 15.915 in 42)
-const R = 60
+// R is not exported from cyclePanels.tsx; this is the value it uses (const R = 61.75 in a 160 viewBox, the board ring; was 60)
+const R = 61.75
 const C = 80
 const TOL = 0.01
 

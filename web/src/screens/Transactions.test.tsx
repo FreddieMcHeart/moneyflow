@@ -110,6 +110,14 @@ describe('TransactionsScreen currency toggle', () => {
 });
 
 describe('TransactionsScreen states', () => {
+  it('counts a single transaction in the singular', async () => {
+    const group = UAH.groups[0]!;
+    const one: TxData = { ...UAH, to_review: [], groups: [{ ...group, count: 1, rows: group.rows.slice(0, 1) }] };
+    stubFetch({ tx: () => json(one) });
+    renderScreen();
+    expect(await screen.findByText(/· 1 transaction/)).toHaveTextContent(/· 1 transaction$/);
+  });
+
   it('shows the empty state when meta has no months', async () => {
     stubFetch({ meta: () => json({ ...META, months: [], open_month: null }) });
     renderScreen();
@@ -372,7 +380,7 @@ const EXPECT_FOOD: Record<string, string> = {
   '--cat-l': FOOD,
   '--cat-d': FD.dBase as string,
   '--cat-over-l': FD.lOver as string,
-  '--cat-over-d': FD.dStrong as string,
+  '--cat-over-d': FD.lOver as string,
   '--cat-tint-l': FD.lTint as string,
   '--cat-tint-d': FD.dTint as string,
   '--cat-ink-l': FD.lStrong as string,

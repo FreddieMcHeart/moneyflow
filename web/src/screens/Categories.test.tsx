@@ -189,7 +189,7 @@ const EXPECT_FOOD: Record<string, string> = {
   '--cat-l': FOOD,
   '--cat-d': FD.dBase as string,
   '--cat-over-l': FD.lOver as string,
-  '--cat-over-d': FD.dStrong as string,
+  '--cat-over-d': FD.lOver as string,
   '--cat-tint-l': FD.lTint as string,
   '--cat-tint-d': FD.dTint as string,
   '--cat-ink-l': FD.lStrong as string,
