@@ -1,3 +1,9 @@
+## [0.22.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.21.0...v0.22.0) (2026-12-22)
+
+### Features
+
+* **MF-42/T1:** a plan line has a due day ([#133](https://github.com/FreddieMcHeart/moneyflow/issues/133)) ([be96888](https://github.com/FreddieMcHeart/moneyflow/commit/be968885e29fd5a4597f6431a8a192e1eb2bee54))
+
 ## [0.21.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.20.0...v0.21.0) (2026-12-22)
 
 ### Features

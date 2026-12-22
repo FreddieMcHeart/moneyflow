@@ -171,9 +171,13 @@ class TransactionsScreen(BaseModel):
     groups: list[TxGroup]
 
 
+class PlanSubCell(PlanCell):
+    due_day: int | None
+
+
 class PlanSub(BaseModel):
     subcategory: str | None
-    cells: list[PlanCell]
+    cells: list[PlanSubCell]
 
 
 class PlanCategory(BaseModel):
@@ -202,6 +206,10 @@ class CatEntry(BaseModel):
 
 class CategoriesScreen(BaseModel):
     categories: list[CatEntry]
+
+
+class PlanDueDayOut(BaseModel):
+    updated: int
 
 
 class PlanLineOut(BaseModel):

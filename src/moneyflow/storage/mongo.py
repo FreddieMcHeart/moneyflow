@@ -192,7 +192,7 @@ _INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
     ),
     "plan_lines": (
         ("id", None), ("budget_month", None), ("category", None), ("subcategory", None), ("currency", None),
-        ("amount", "money"), ("source", None), ("handed_over", None),
+        ("amount", "money"), ("source", None), ("handed_over", None), ("due_day", None),
     ),
     "transfers": (
         ("id", None), ("date", "day"), ("time", "instant"), ("from_account", None), ("to_account", None),
@@ -378,16 +378,17 @@ def load_category_names(store: MongoStore) -> frozenset[str]:
     return frozenset(d["_id"] for d in store.db.categories.find({}, {"_id": 1}))
 
 
+def _plan_line(doc: dict) -> PlanLine:
+    r = _from_document("plan_lines", doc)
+    return PlanLine(
+        r["id"], r["budget_month"], r["category"], r["subcategory"], r["currency"], r["amount"], r["source"],
+        r["handed_over"], r["due_day"],
+    )
+
+
 def load_plan_lines(store: MongoStore) -> tuple[PlanLine, ...]:
     """Every stored plan line, sorted by binary id (compared as bytes)."""
-    rows = _sorted_by((_from_document("plan_lines", d) for d in store.db.plan_lines.find()), "id")
-    return tuple(
-        PlanLine(
-            r["id"], r["budget_month"], r["category"], r["subcategory"], r["currency"], r["amount"], r["source"],
-            r["handed_over"],
-        )
-        for r in rows
-    )
+    return tuple(_plan_line(d) for d in sorted(store.db.plan_lines.find(), key=lambda d: d["id"]))
 
 
 def _sorted_by(rows: Iterable[dict], *keys: str) -> list[dict]:
@@ -536,6 +537,7 @@ _COMPARED = {
     "fx_rates": ("id", "date", "rate", "kind", "method"),
     "plan_lines": (
         "id", "budget_month", "category", "subcategory", "currency", "amount", "source", "handed_over",
+        "due_day",
     ),
 }
 _MONEY_COLUMNS = {
@@ -708,23 +710,45 @@ def find_transactions(
     return rows[:limit]
 
 
+def _inherited_due_day(store: MongoStore, month: str, category: str, subcategory: str) -> int | None:
+    """The day of the key's nearest line up to month that has one, else of the nearest later one; lowest first."""
+    for months, order in (({"$lte": month}, -1), ({"$gt": month}, 1)):
+        found = store.db.plan_lines.find_one(
+            {"category": category, "subcategory": subcategory, "budget_month": months, "due_day": {"$ne": None}},
+            sort=[("budget_month", order), ("due_day", 1)],
+        )
+        if found is not None:
+            return found["due_day"]
+    return None
+
+
 def set_plan_amount(
     store: MongoStore, month: str, category: str, subcategory: str, currency: str, amount: Decimal
 ) -> PlanLine:
-    """Upsert one plan line by its key; an existing line keeps its id and handed_over, and becomes source "app"."""
+    """Upsert one plan line by its key; an existing line keeps its id, handed_over and due_day, and becomes source
+    "app"; an inserted one takes the key's nearest due_day."""
     line_id = f"{month}|{category}|{subcategory}|{currency}"
     key = {"budget_month": month, "category": category, "subcategory": subcategory, "currency": currency}
     doc = store.db.plan_lines.find_one_and_update(
         key,
         {"$set": {"amount": _money(amount), "source": "app"},
-         "$setOnInsert": {"_id": line_id, "id": line_id, "handed_over": False}},
+         "$setOnInsert": {
+             "_id": line_id, "id": line_id, "handed_over": False,
+             "due_day": _inherited_due_day(store, month, category, subcategory),
+         }},
         upsert=True, return_document=ReturnDocument.AFTER,
     )
-    r = _from_document("plan_lines", doc)
-    return PlanLine(
-        r["id"], r["budget_month"], r["category"], r["subcategory"], r["currency"], r["amount"], r["source"],
-        r["handed_over"],
-    )
+    return _plan_line(doc)
+
+
+def set_due_day(
+    store: MongoStore, month: str, category: str, subcategory: str, due_day: int | None, forward: bool
+) -> int:
+    """Set the day on the key's existing lines of month (or month and later); returns how many lines matched."""
+    months = {"$gte": month} if forward else month
+    return store.db.plan_lines.update_many(
+        {"budget_month": months, "category": category, "subcategory": subcategory}, {"$set": {"due_day": due_day}}
+    ).matched_count
 
 
 def set_category_colour(store: MongoStore, name: str, colour: str) -> None:

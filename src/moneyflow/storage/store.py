@@ -81,6 +81,10 @@ def set_plan_amount(conn, month: str, category: str, subcategory: str, currency:
     return mongo.set_plan_amount(conn, month, category, subcategory, currency, amount)
 
 
+def set_due_day(conn, month: str, category: str, subcategory: str, due_day: int | None, forward: bool) -> int:
+    return mongo.set_due_day(conn, month, category, subcategory, due_day, forward)
+
+
 def load_plan_lines(conn) -> tuple[PlanLine, ...]:
     return mongo.load_plan_lines(conn)
 

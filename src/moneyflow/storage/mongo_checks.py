@@ -131,6 +131,12 @@ def _sign_ok(entry: _Document) -> bool:
     return entry["direction"] not in LEDGER_ENTRIES_SIGN_CHECK or amount >= 0
 
 
+def _due_day_ok(line: _Document) -> bool:
+    """`due_day` is missing, null, or an int from 1 to 31; a bool is not an int here."""
+    day = line.get("due_day")
+    return day is None or (isinstance(day, int) and not isinstance(day, bool) and 1 <= day <= 31)
+
+
 def _field(name: str, test: Callable[[object], bool]) -> Callable[[_Document], bool]:
     return lambda doc: test(doc[name])
 
@@ -191,6 +197,7 @@ _INPUT_RULES = {
     "plan_lines": (
         ("plan_lines_currency_check", _field("currency", _matches(CURRENCY_PATTERN))),
         ("plan_lines_budget_month_check", _field("budget_month", _matches(BUDGET_MONTH_PATTERN))),
+        ("plan_lines_due_day_check", _due_day_ok),
     ),
     "transfers": (
         ("transfers_amount_check", _field("amount", _positive)),

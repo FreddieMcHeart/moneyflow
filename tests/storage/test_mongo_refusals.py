@@ -115,6 +115,7 @@ _BAD = {
     "fx_rates_rate_check": ("fx_rates", {"rate": Decimal("0")}),
     "plan_lines_currency_check": ("plan_lines", {"currency": "uah"}),
     "plan_lines_budget_month_check": ("plan_lines", {"budget_month": "2026-13"}),
+    "plan_lines_due_day_check": ("plan_lines", {"due_day": 0}),
     "transfers_amount_check": ("transfers", {"amount": Decimal("0.00")}),
     "transfers_currency_check": ("transfers", {"currency": "USD"}),
     "transfers_created_by_check": ("transfers", {"created_by": "robot"}),
@@ -127,6 +128,21 @@ def test_check_constraint(constraint):
     docs = good()
     docs[collection][0].update(change)
     refused(docs, constraint)
+
+
+@pytest.mark.parametrize("day", [32, "5", 31.0, True])
+def test_plan_line_due_day_refused(day):
+    docs = good()
+    docs["plan_lines"][0]["due_day"] = day
+    refused(docs, "plan_lines_due_day_check")
+
+
+@pytest.mark.parametrize("change", [{"due_day": 1}, {"due_day": 31}, {"due_day": None}, {}],
+                         ids=["1", "31", "null", "missing"])
+def test_plan_line_due_day_taken(change):
+    docs = good()
+    docs["plan_lines"][0].update(change)
+    check_inputs(docs)
 
 
 def test_every_new_check_has_a_test():
@@ -244,6 +260,9 @@ def _incoming(**changes) -> dict:
 
 
 _END_TO_END = {
+    "plan_lines_due_day_check": {
+        "plan_lines": (PlanLine("l1", "2026-01", "food", "", "UAH", Decimal("1.00"), None, False, 32),)
+    },
     "owners_one_budget": {"owners": (owner("o1"), owner("o2"))},
     "accounts_owner_fkey": {"accounts": (replace(account(), owner="ghost"),)},
     "transactions_amount_check": {"transactions": (tx("t1", amount="-1.00"),)},
