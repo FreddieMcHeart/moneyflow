@@ -12,12 +12,13 @@ from decimal import Decimal
 import pytest
 
 from moneyflow.core.kinds import debt
+from moneyflow.core.kinds.investment import position
 from moneyflow.core.model import BuildRefused, Transfer
 from moneyflow.core.transfers import expand
 from moneyflow.services import queries, transfers
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
-from tests.core._builders import TODAY, account, attribute_ruling, debt_account, owner, tx
+from tests.core._builders import TODAY, account, attribute_ruling, debt_account, investment_account, owner, ruling, tx
 
 NOW = datetime(2026, 1, 20, 14, 30)
 D = Decimal
@@ -174,7 +175,7 @@ def test_a_repayment_above_the_balance_that_a_loan_first_raised_is_allowed_up_to
                                           ("cash", "acc1", "cash -> bank"), ("acc1", "cash", "bank -> cash"),
                                           ("alice", "bob", "debt -> debt")])
 def test_a_pair_other_than_cash_and_debt_is_refused_and_nothing_is_written(seeded, frm, to, kinds):
-    _refused_writes_nothing(seeded, f"only cash <-> debt is supported ({kinds})", frm, to, "10.00")
+    _refused_writes_nothing(seeded, f"only cash <-> debt and cash <-> investment are supported ({kinds})", frm, to, "10.00")
 
 
 def test_a_non_uah_cash_account_is_refused_and_nothing_is_written(store_conn):
@@ -193,3 +194,188 @@ def test_a_transfer_dated_before_the_cash_account_starts_is_refused_and_nothing_
             today=TODAY, now=NOW)
     assert "is before the cash account starts (2026-01-01)" in str(refusal.value)
     assert stored(seeded) == before
+
+
+# ---------------------------------------------------------------- MF-40/T2: cash <-> investment
+
+LOOK_ALIKE = "Fund already has this movement: 2 500.00 on 2026-01-15, Black card. Nothing was recorded"
+
+
+def bank(tid, amount, day, *, sub="Fund", category="Investments"):
+    """A bank row on the card; `category=None` leaves it unresolved."""
+    money = D(amount)
+    row = tx(tid, direction="expense" if money < 0 else "income", amount=str(abs(money)), day=day)
+    return row, category, sub
+
+
+def seed_inv(conn, *rows, opening="0.00"):
+    """The MF-36 seed's cash and salary, plus two investment accounts and bank rows on "Black card".
+
+    Callable again on the same store: that is "the bank row is imported after the transfer".
+    """
+    cash = dataclasses.replace(account("cash", kind="cash", cash_from=date(2026, 1, 1)), cash_opening=D("1000.00"))
+    salary = tx("salary", account_id="inc", direction="income", amount="500.00", day=5, hour=9)
+    ruled = [dataclasses.replace(ruling(f"override:{t.id}", t.id, category, sub), created_by="import")
+             for t, category, sub in rows if category is not None]
+    store.replace_imported(
+        conn, owners=(owner(),),
+        accounts=(dataclasses.replace(account("acc1"), name="Black card"), account("inc", role="income"), cash,
+                  investment_account("fund", "Fund", opening), investment_account("bonds", "Bonds"),
+                  debt_account("alice", "Alice", "500.00")),
+        transactions=(salary, *(t for t, _, _ in rows)), rules=(),
+        rulings=(dataclasses.replace(attribute_ruling("salary", "2026-01"), created_by="import"), *ruled),
+        categories=("Debts", "Food", "Investments"), fx_rates=(), category_colours={})
+    rebuild(conn, today=TODAY)
+
+
+def record_ok(conn, frm, to, amount, **kw):
+    try:
+        return record(conn, frm, to, amount, **kw)
+    except BuildRefused as exc:
+        raise AssertionError(f"refused: {exc}") from exc
+
+
+def inv_position(conn):
+    fund = next(a for a in store.load_inputs(conn, today=TODAY).accounts if a.id == "fund")
+    return position(fund, store.load_ledger(conn))
+
+
+def inv_numbers(conn):
+    """(cash in hand, the Investments / Fund line of the 2026-01 cycle, the Fund balance)."""
+    cash = queries.month_summary(conn, None, today=TODAY).cash_in_hand
+    line = sum((e.amount for e in store.load_ledger(conn)
+                if (e.category, e.subcategory, e.budget_month, e.status) == ("Investments", "Fund", "2026-01", "kept")),
+               D(0))
+    return cash, line, inv_position(conn).balance
+
+
+def chip(conn, transfer_id):
+    return next(r for r in transfers.listing(conn, today=TODAY) if r["id"] == transfer_id)["same_as_bank_row"]
+
+
+def _refused_with(conn, text, *args, **kw):
+    before, ledger = stored(conn), store.load_ledger(conn)
+    with pytest.raises(BuildRefused) as refusal:
+        record(conn, *args, **kw)
+    assert str(refusal.value) == text
+    assert (stored(conn), store.load_ledger(conn)) == (before, ledger)
+
+
+def test_t2_ac3_a_contribution_moves_cash_line_and_balance_and_undo_restores_them(store_conn):
+    seed_inv(store_conn)
+    before, ledger = inv_numbers(store_conn), store.load_ledger(store_conn)
+    assert before == (D("1000.00"), D(0), D(0))
+    t = record_ok(store_conn, "cash", "fund", "200.00")
+    assert inv_numbers(store_conn) == (D("800.00"), D("-200.00"), D("200.00"))
+    transfers.undo(store_conn, t.id, today=TODAY)
+    assert inv_numbers(store_conn) == before
+    assert store.load_ledger(store_conn) == ledger
+    assert stored(store_conn) == ()
+
+
+def test_t2_ac3_a_withdrawal_moves_the_three_numbers_the_other_way_and_undo_restores_them(store_conn):
+    seed_inv(store_conn, opening="300.00")
+    before = inv_numbers(store_conn)
+    t = record_ok(store_conn, "fund", "cash", "200.00")
+    assert inv_numbers(store_conn) == (D("1200.00"), D("200.00"), D("100.00"))
+    transfers.undo(store_conn, t.id, today=TODAY)
+    assert inv_numbers(store_conn) == before
+
+
+@pytest.mark.parametrize("frm,to,row_amount", [("cash", "fund", "-2500.00"), ("fund", "cash", "2500.00")])
+def test_t2_ac4_a_movement_already_on_record_is_refused_and_nothing_is_written(store_conn, frm, to, row_amount):
+    seed_inv(store_conn, bank("b1", row_amount, 15), opening="9000.00")
+    _refused_with(store_conn, LOOK_ALIKE, frm, to, "2500.00", day=15)
+
+
+@pytest.mark.parametrize("sub,category", [("Fund", None), ("Bonds", "Investments")])
+def test_t2_ac4_an_unresolved_or_elsewhere_booked_row_does_not_refuse(store_conn, sub, category):
+    seed_inv(store_conn, bank("b1", "-200.00", 15, sub=sub, category=category))
+    record_ok(store_conn, "cash", "fund", "200.00", day=15)
+    assert len(stored(store_conn)) == 1
+
+
+def test_t2_ac4_an_earlier_transfer_does_not_refuse_the_same_movement(store_conn):
+    seed_inv(store_conn)
+    record_ok(store_conn, "cash", "fund", "200.00", day=15)
+    record_ok(store_conn, "cash", "fund", "200.00", day=15)
+    assert inv_numbers(store_conn)[2] == D("400.00")
+
+
+@pytest.mark.parametrize("row_day,shown", [(15, date(2026, 1, 15)), (14, date(2026, 1, 14)), (16, date(2026, 1, 16))])
+def test_t2_ac4_a_bank_row_imported_later_within_a_day_sets_the_chip(store_conn, row_day, shown):
+    seed_inv(store_conn)
+    t = record_ok(store_conn, "cash", "fund", "200.00", day=15)
+    seed_inv(store_conn, bank("b1", "-200.00", row_day))
+    assert chip(store_conn, t.id) == shown
+
+
+@pytest.mark.parametrize("row_day", [13, 17])
+def test_t2_ac4_a_bank_row_two_days_away_sets_no_chip(store_conn, row_day):
+    seed_inv(store_conn)
+    t = record_ok(store_conn, "cash", "fund", "200.00", day=15)
+    seed_inv(store_conn, bank("b1", "-200.00", row_day))
+    assert chip(store_conn, t.id) is None
+
+
+def test_t2_ac4_a_transfer_accepted_with_a_near_date_has_the_chip_at_once(store_conn):
+    seed_inv(store_conn, bank("b1", "-200.00", 14))
+    t = record_ok(store_conn, "cash", "fund", "200.00", day=15)
+    assert chip(store_conn, t.id) == date(2026, 1, 14)
+
+
+def test_t2_ac4_the_same_day_is_shown_before_the_earlier_day(store_conn):
+    seed_inv(store_conn)
+    t = record_ok(store_conn, "cash", "fund", "200.00", day=15)
+    seed_inv(store_conn, bank("b0", "-200.00", 14), bank("b1", "-200.00", 15), bank("b2", "-200.00", 16))
+    assert chip(store_conn, t.id) == date(2026, 1, 15)
+
+
+def test_t2_ac4_the_earlier_day_is_shown_before_the_later_day(store_conn):
+    seed_inv(store_conn)
+    t = record_ok(store_conn, "cash", "fund", "200.00", day=15)
+    seed_inv(store_conn, bank("b2", "-200.00", 16), bank("b0", "-200.00", 14))
+    assert chip(store_conn, t.id) == date(2026, 1, 14)
+
+
+def test_t2_ac5_taking_out_more_than_the_balance_is_refused_and_nothing_is_written(store_conn):
+    seed_inv(store_conn, opening="1100.00")
+    _refused_with(store_conn, "Fund holds 1 100.00, can't take out 1 600.00. Nothing was recorded",
+                  "fund", "cash", "1600.00")
+
+
+def test_t2_ac5_one_cent_over_the_balance_is_refused(store_conn):
+    seed_inv(store_conn, opening="100.00")
+    _refused_with(store_conn, "Fund holds 100.00, can't take out 100.01. Nothing was recorded", "fund", "cash", "100.01")
+
+
+def test_t2_ac5_taking_out_exactly_the_balance_is_allowed(store_conn):
+    seed_inv(store_conn, bank("b1", "-200.00", 10), opening="100.00")
+    record_ok(store_conn, "fund", "cash", "300.00")
+    assert (inv_position(store_conn).balance, inv_position(store_conn).over_withdrawn) == (D(0), D(0))
+
+
+def test_t2_ac5_the_balance_is_over_the_whole_ledger_whatever_the_transfer_date(store_conn):
+    seed_inv(store_conn, bank("b1", "-200.00", 25))
+    record_ok(store_conn, "fund", "cash", "200.00", day=10)
+    assert inv_position(store_conn).balance == D(0)
+
+
+def test_t2_ac5_undoing_a_contribution_is_allowed_when_it_leaves_the_balance_below_zero(store_conn):
+    seed_inv(store_conn)
+    put_in = record_ok(store_conn, "cash", "fund", "200.00", day=10)
+    record_ok(store_conn, "fund", "cash", "200.00", day=20)
+    transfers.undo(store_conn, put_in.id, today=TODAY)
+    assert inv_position(store_conn).over_withdrawn == D("200.00")
+
+
+def test_t2_the_look_alike_text_wins_when_both_refusals_apply(store_conn):
+    seed_inv(store_conn, bank("b1", "2500.00", 15))
+    _refused_with(store_conn, LOOK_ALIKE, "fund", "cash", "2500.00", day=15)
+
+
+def test_t2_a_debt_transfer_has_no_chip(store_conn):
+    seed_inv(store_conn)
+    t = record_ok(store_conn, "alice", "cash", "200.00", day=15)
+    seed_inv(store_conn, bank("b1", "200.00", 15))
+    assert chip(store_conn, t.id) is None

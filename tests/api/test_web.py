@@ -1206,7 +1206,7 @@ def test_get_transfers_is_newest_first_with_names(tclient):
     rows = _get(tclient, TRANSFERS)
     assert [r["id"] for r in rows] == [second["id"], first["id"]]
     assert set(rows[0]) == {"id", "date", "from_account", "to_account", "from_name", "to_name", "amount", "currency",
-                            "note", "created_at"}
+                            "note", "created_at", "same_as_bank_row"}
     assert (rows[0]["from_name"], rows[0]["to_name"], rows[0]["amount"], rows[0]["note"]) == ("Alice", "cash", "200.00", "back")
     assert rows[1]["note"] is None
 
@@ -1236,7 +1236,7 @@ def test_post_over_the_balance_is_409_with_the_build_message_and_writes_nothing(
 def test_post_with_a_pair_other_than_cash_and_debt_is_409_and_writes_nothing(tclient, frm, to):
     response = _tpost(tclient, {**T_BODY, "from_account": frm, "to_account": to})
     assert response.status_code == 409
-    assert "only cash <-> debt is supported" in response.json()["detail"]
+    assert "only cash <-> debt and cash <-> investment are supported" in response.json()["detail"]
     assert _get(tclient, TRANSFERS) == []
 
 
@@ -1286,6 +1286,50 @@ def test_transfer_writes_are_401_without_the_right_bearer_token(tclient, headers
     for response in (_tpost(tclient, headers=headers), tclient.delete(f"{TRANSFERS}/x", headers=headers)):
         assert (response.status_code, response.json()) == unauthorised
     assert _get(tclient, TRANSFERS) == []
+
+
+# ---------------------------------------------------------------- MF-40/T2: investment transfers
+
+from tests.services.test_transfers import bank as _bank, seed_inv as _seed_inv  # noqa: E402
+
+PUT_IN = {"date": "2026-01-15", "from_account": "cash", "to_account": "fund", "amount": "2500.00", "note": None}
+
+
+def _inv_client(mongo_db_url, mongo_conn, monkeypatch, *rows, **kw):
+    _seed_inv(mongo_conn, *rows, **kw)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    return _client(mongo_db_url)
+
+
+def test_t2_post_of_a_contribution_is_201_and_get_returns_a_null_bank_row(mongo_db_url, mongo_conn, monkeypatch):
+    client = _inv_client(mongo_db_url, mongo_conn, monkeypatch)
+    response = _tpost(client, PUT_IN)
+    assert response.status_code == 201, response.text
+    rows = _get(client, TRANSFERS)
+    assert [(r["to_name"], r["same_as_bank_row"]) for r in rows] == [("Fund", None)]
+
+
+def test_t2_get_returns_the_date_of_a_near_bank_row(mongo_db_url, mongo_conn, monkeypatch):
+    client = _inv_client(mongo_db_url, mongo_conn, monkeypatch, _bank("b1", "-2500.00", 14))
+    response = _tpost(client, PUT_IN)
+    assert response.status_code == 201, response.text
+    assert [r["same_as_bank_row"] for r in _get(client, TRANSFERS)] == ["2026-01-14"]
+
+
+def test_t2_post_of_a_movement_already_on_record_is_409_and_writes_nothing(mongo_db_url, mongo_conn, monkeypatch):
+    client = _inv_client(mongo_db_url, mongo_conn, monkeypatch, _bank("b1", "-2500.00", 15))
+    response = _tpost(client, PUT_IN)
+    assert (response.status_code, response.json()) == (409, {
+        "detail": "Fund already has this movement: 2 500.00 on 2026-01-15, Black card. Nothing was recorded"})
+    assert _get(client, TRANSFERS) == []
+
+
+def test_t2_post_over_the_investment_balance_is_409_and_writes_nothing(mongo_db_url, mongo_conn, monkeypatch):
+    client = _inv_client(mongo_db_url, mongo_conn, monkeypatch, opening="1100.00")
+    response = _tpost(client, {**PUT_IN, "from_account": "fund", "to_account": "cash", "amount": "1600.00"})
+    assert (response.status_code, response.json()) == (409, {
+        "detail": "Fund holds 1 100.00, can't take out 1 600.00. Nothing was recorded"})
+    assert _get(client, TRANSFERS) == []
 
 
 # ---------------------------------------------------------------- the due day (MF-42/T1, spec 5 and 6)

@@ -253,3 +253,4 @@ class TransferOut(BaseModel):
     currency: str
     note: str | None
     created_at: datetime
+    same_as_bank_row: date | None = None

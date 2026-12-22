@@ -7,10 +7,12 @@ from decimal import Decimal
 import pytest
 
 from moneyflow.core.build import build
-from moneyflow.core.kinds import debt
+from moneyflow.core.kinds import debt, reimbursement
 from moneyflow.core.model import BuildRefused, Inputs, Transfer
 from moneyflow.core.transfers import expand
-from tests.core._builders import account, attribute_ruling, debt_account, inputs, owner, tx
+from tests.core._builders import (
+    account, attribute_ruling, debt_account, inputs, investment_account, owner, reimbursement_ruling, tx,
+)
 
 CATS = frozenset({"Debts", "Food"})
 CASH_FROM = date(2026, 1, 1)
@@ -82,11 +84,10 @@ def test_expand_keeps_the_rest_of_the_inputs_and_adds_one_transaction_and_one_ru
     ("alice", "bob", "debt -> debt"), ("cash", "cash", "cash -> cash"),
     ("acc1", "inc", "bank -> bank"),
     ("inv", "alice", "investment -> debt"), ("alice", "inv", "debt -> investment"),
-    ("inv", "cash", "investment -> cash"), ("cash", "inv", "cash -> investment"),
 ])
 def test_expand_refuses_every_pair_but_cash_and_debt(frm, to, kinds):
     message = refused(make(transfer("t1", frm, to)))
-    assert f"transfer t1: only cash <-> debt is supported ({kinds})" in message
+    assert f"transfer t1: only cash <-> debt and cash <-> investment are supported ({kinds})" in message
 
 
 def test_expand_refuses_a_non_uah_transfer():
@@ -160,7 +161,7 @@ def test_build_checks_bank_and_transfer_rows_together_in_time_order():
 
 
 def test_build_refuses_a_stored_bad_transfer_with_a_bank_account_on_a_side():
-    assert "only cash <-> debt is supported (bank -> debt)" in refused(make(transfer("t1", "acc1", "alice")), build)
+    assert "only cash <-> debt and cash <-> investment are supported (bank -> debt)" in refused(make(transfer("t1", "acc1", "alice")), build)
 
 
 def test_build_refuses_a_stored_non_uah_transfer():
@@ -170,3 +171,78 @@ def test_build_refuses_a_stored_non_uah_transfer():
 def test_build_refuses_a_transfer_dated_outside_every_cycle():
     # cash starts on 1 January, the first cycle on 5 January
     assert refused(make(transfer("t1", "alice", "cash", "10.00", day=2)), build)
+
+
+# ---------------------------------------------------------------- MF-40/T2: cash <-> investment
+
+PAIRS = "only cash <-> debt and cash <-> investment are supported"
+INV_CATS = frozenset({"Debts", "Food", "Investments"})
+
+
+def make_inv(*transfers, **kw) -> Inputs:
+    accounts = (
+        account("acc1"), account("inc", role="income"), cash(), investment_account("fund", "Fund"),
+        investment_account("bonds", "Bonds"), debt_account("alice", "Alice", "500.00"))
+    return dataclasses.replace(make(*transfers, accounts=accounts, **kw), categories=INV_CATS)
+
+
+def _accepted(ins: Inputs, fn=expand):
+    try:
+        return fn(ins)
+    except BuildRefused as exc:
+        raise AssertionError(f"refused: {exc}") from exc
+
+
+def test_t2_cash_to_investment_mints_an_expense_with_a_category_ruling():
+    out = _accepted(make_inv(transfer("t1", "cash", "fund", "200.00", note="in")))
+    minted = next(t for t in out.transactions if t.id == "transfer:t1")
+    assert (minted.account_id, minted.direction, minted.amount, minted.currency) == (
+        "cash", "expense", Decimal("200.00"), "UAH")
+    assert (minted.description, minted.comment, minted.source) == ("Fund", "in", "manual")
+    ruling = next(r for r in out.rulings if r.id == "transfer:t1")
+    assert (ruling.transaction_id, ruling.kind, ruling.created_by) == ("transfer:t1", "category", "operator")
+    assert (ruling.payload["category"], ruling.payload["subcategory"]) == ("Investments", "Fund")
+
+
+def test_t2_investment_to_cash_mints_an_income_with_a_reimbursement_ruling():
+    out = _accepted(make_inv(transfer("t2", "fund", "cash", "75.50", note=None)))
+    minted = next(t for t in out.transactions if t.id == "transfer:t2")
+    assert (minted.account_id, minted.direction, minted.amount) == ("cash", "income", Decimal("75.50"))
+    assert (minted.description, minted.comment, minted.source) == ("Fund", None, "manual")
+    ruling = next(r for r in out.rulings if r.id == "transfer:t2")
+    assert (ruling.transaction_id, ruling.kind, ruling.created_by) == ("transfer:t2", "reimbursement", "operator")
+    assert (ruling.payload["category"], ruling.payload["subcategory"]) == ("Investments", "Fund")
+
+
+def test_t2_build_books_a_contribution_under_investments():
+    e = _entry(_accepted(make_inv(transfer("t1", "cash", "fund", "200.00")), build), "transfer:t1")
+    assert (e.status, e.direction, e.category, e.subcategory) == ("kept", "expense", "Investments", "Fund")
+    assert (e.account_id, e.amount, e.budget_month) == ("cash", Decimal("-200.00"), "2026-01")
+
+
+def test_t2_build_books_a_withdrawal_under_investments_as_a_reimbursement():
+    e = _entry(_accepted(make_inv(transfer("t1", "fund", "cash", "200.00")), build), "transfer:t1")
+    assert (e.status, e.direction, e.category, e.subcategory) == ("kept", "reimbursement", "Investments", "Fund")
+    assert (e.account_id, e.amount) == ("cash", Decimal("200.00"))
+
+
+def test_t2_reimbursement_subcategory_is_read_from_the_payload():
+    ruled = reimbursement_ruling("x1", "Investments")
+    ruled = dataclasses.replace(ruled, payload={"category": "Investments", "subcategory": "Fund"})
+    assert reimbursement.subcategory(ruled) == "Fund"
+
+
+def test_t2_reimbursement_without_a_subcategory_has_none():
+    assert reimbursement.subcategory(reimbursement_ruling("x1", "Food")) is None
+
+
+@pytest.mark.parametrize("frm,to,kinds", [
+    ("fund", "bonds", "investment -> investment"),
+    ("acc1", "fund", "bank -> investment"), ("fund", "acc1", "investment -> bank"),
+])
+def test_t2_a_pair_with_an_investment_and_no_cash_is_refused_with_the_new_text(frm, to, kinds):
+    assert f"transfer t1: {PAIRS} ({kinds})" in refused(make_inv(transfer("t1", frm, to)))
+
+
+def test_t2_an_investment_transfer_is_uah_only():
+    assert "UAH only (USD)" in refused(make_inv(transfer("t1", "cash", "fund", currency="USD")))

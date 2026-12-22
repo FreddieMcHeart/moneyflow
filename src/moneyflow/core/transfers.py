@@ -1,51 +1,62 @@
-"""Transfers between the cash account and a debt account, minted into transactions and rulings (MF-36/T2).
+"""Transfers between the cash account and a debt or investment account, minted into transactions and rulings.
 
-A stored transfer is one input row; the build sees it as a manual transaction on the cash account plus a debt ruling,
-so the debt checks, the cycles and cash in hand all work on it as they do on a bank row.
+A stored transfer is one input row; the build sees it as a manual transaction on the cash account plus a ruling (debt;
+for an investment account category or reimbursement), so the checks, the cycles and cash in hand all work on it as they
+do on a bank row.
 """
 
 import dataclasses
 
+from moneyflow.core.kinds import investment
 from moneyflow.core.model import Account, BuildRefused, Inputs, Ruling, Transaction, Transfer
 
 
 def _sides(t: Transfer, accounts: dict[str, Account]) -> tuple[Account, Account]:
-    """(cash account, debt account) of a transfer, or a refusal for any other pair."""
+    """(cash account, debt or investment account) of a transfer, or a refusal for any other pair."""
     for account_id in (t.from_account, t.to_account):
         if account_id not in accounts:
             raise BuildRefused(f"transfer {t.id}: unknown account {account_id}", None)
     source, target = accounts[t.from_account], accounts[t.to_account]
-    if {source.kind, target.kind} != {"cash", "debt"}:
+    if {source.kind, target.kind} not in ({"cash", "debt"}, {"cash", "investment"}):
+        kinds = f"{source.kind} -> {target.kind}"
         raise BuildRefused(
-            f"transfer {t.id}: only cash <-> debt is supported ({source.kind} -> {target.kind})", None
+            f"transfer {t.id}: only cash <-> debt and cash <-> investment are supported ({kinds})", None
         )
     return (source, target) if source.kind == "cash" else (target, source)
 
 
 def _mint(t: Transfer, accounts: dict[str, Account]) -> tuple[Transaction, Ruling]:
-    cash, debt = _sides(t, accounts)
-    for currency in (t.currency, cash.currency, debt.currency):
+    cash, other = _sides(t, accounts)
+    for currency in (t.currency, cash.currency, other.currency):
         if currency != "UAH":
-            raise BuildRefused(f"transfer {t.id}: debts are UAH only ({currency})", None)
+            raise BuildRefused(f"transfer {t.id}: {other.kind}s are UAH only ({currency})", None)
     if cash.cash_from is not None and t.date < cash.cash_from:
         raise BuildRefused(f"transfer {t.id} is before the cash account starts ({cash.cash_from.isoformat()})", None)
-    repaid = t.from_account == debt.id
+    incoming = t.from_account == other.id
     minted_id = f"transfer:{t.id}"
     transaction = Transaction(
         id=minted_id, account_id=cash.id, date=t.date, time=t.time, amount=t.amount, currency=t.currency,
-        direction="income" if repaid else "expense", mcc=None, description=debt.name,
+        direction="income" if incoming else "expense", mcc=None, description=other.name,
         comment=t.note,  # type: ignore[arg-type]  # a missing note stays None, as the spec has it
         source="manual",
     )
-    ruling = Ruling(
-        id=minted_id, transaction_id=minted_id, kind="debt",
-        payload={"person": debt.id, "kind": "repaid" if repaid else "lent", "note": t.note}, created_by="operator",
+    return transaction, _ruling(t, minted_id, other, incoming)
+
+
+def _ruling(t: Transfer, minted_id: str, other: Account, incoming: bool) -> Ruling:
+    if other.kind == "debt":
+        kind, payload = "debt", {"person": other.id, "kind": "repaid" if incoming else "lent"}
+    else:
+        kind = "reimbursement" if incoming else "category"
+        payload = {"category": investment.CATEGORY, "subcategory": other.name}
+    return Ruling(
+        id=minted_id, transaction_id=minted_id, kind=kind,  # type: ignore[arg-type]
+        payload={**payload, "note": t.note}, created_by="operator",
     )
-    return transaction, ruling
 
 
 def expand(inputs: Inputs) -> Inputs:
-    """The inputs with one manual transaction and one debt ruling added per stored transfer."""
+    """The inputs with one manual transaction and one ruling added per stored transfer."""
     accounts = {a.id: a for a in inputs.accounts}
     taken = {t.id for t in inputs.transactions} | {r.id for r in inputs.rulings}
     transactions: list[Transaction] = []

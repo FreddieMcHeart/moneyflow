@@ -1,3 +1,9 @@
+## [0.21.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.20.0...v0.21.0) (2026-12-22)
+
+### Features
+
+* **MF-40/T2:** move money between cash and an investment account ([#132](https://github.com/FreddieMcHeart/moneyflow/issues/132)) ([87ab553](https://github.com/FreddieMcHeart/moneyflow/commit/87ab55358193fa30f08518c09b041cce3ff9d15c))
+
 ## [0.20.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.19.0...v0.20.0) (2026-12-22)
 
 ### Features
