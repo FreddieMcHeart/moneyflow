@@ -415,6 +415,11 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
     async def set_due_day(request: Request):
         return await _set_due_day(url, write_token, request, today)
 
+    @app.put("/api/plan/closed", response_model=m.PlanClosedOut)
+    async def set_line_closed(request: Request):
+        # STUB MF-42/T4
+        return {"updated": 0}
+
     @app.post("/api/categories")
     async def add_category(request: Request):
         return await _edit(url, write_token, request, _add_category, ok=201)

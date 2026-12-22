@@ -279,3 +279,10 @@ def test_a_chain_is_counted_per_change():
 def test_a_rename_keeps_the_due_day_of_a_plan_line(change):
     out = apply([change], plan_lines=[replace(line("2026-01", "Alpha", "cafe"), due_day=15)])
     assert [p.due_day for p in out.plan_lines] == [15]
+
+
+@pytest.mark.parametrize("change", [rename(1, "Alpha", "Groceries"), rename_sub(1, "Alpha", "cafe", "coffee")],
+                         ids=["category", "subcategory"])
+def test_a_rename_keeps_the_closed_mark_of_a_plan_line(change):
+    out = apply([change], plan_lines=[replace(line("2026-01", "Alpha", "cafe"), closed=True)])
+    assert [p.closed for p in out.plan_lines] == [True]

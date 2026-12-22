@@ -84,6 +84,7 @@ class SubLine:
     left: Decimal
     state: State
     count: int
+    closed: bool = False  # STUB MF-42/T4
 
 @dataclass(frozen=True)
 class CategoryLine:

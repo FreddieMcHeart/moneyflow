@@ -751,6 +751,11 @@ def set_due_day(
     ).matched_count
 
 
+def set_line_closed(store: MongoStore, month: str, category: str, subcategory: str, closed: bool) -> int:
+    # STUB MF-42/T4
+    return -1
+
+
 def set_category_colour(store: MongoStore, name: str, colour: str) -> None:
     """Set one category's colour; raises KeyError when no category has that name."""
     if store.db.categories.update_one({"_id": name}, {"$set": {"colour": colour}}).matched_count == 0:

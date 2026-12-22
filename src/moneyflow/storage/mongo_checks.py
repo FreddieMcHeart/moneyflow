@@ -137,6 +137,11 @@ def _due_day_ok(line: _Document) -> bool:
     return day is None or (isinstance(day, int) and not isinstance(day, bool) and 1 <= day <= 31)
 
 
+def _closed_ok(line: _Document) -> bool:
+    # STUB MF-42/T4
+    return True
+
+
 def _field(name: str, test: Callable[[object], bool]) -> Callable[[_Document], bool]:
     return lambda doc: test(doc[name])
 
@@ -198,6 +203,7 @@ _INPUT_RULES = {
         ("plan_lines_currency_check", _field("currency", _matches(CURRENCY_PATTERN))),
         ("plan_lines_budget_month_check", _field("budget_month", _matches(BUDGET_MONTH_PATTERN))),
         ("plan_lines_due_day_check", _due_day_ok),
+        ("plan_lines_closed_check", _closed_ok),
     ),
     "transfers": (
         ("transfers_amount_check", _field("amount", _positive)),
