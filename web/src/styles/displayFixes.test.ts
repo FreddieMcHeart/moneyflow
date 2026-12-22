@@ -67,6 +67,18 @@ describe('display fixes: the app matches the boards', () => {
     expect(z('select-list')).toBeGreaterThan(z('modal-backdrop'));
   });
 
+  it('Transactions: the detail row left empty by the dialog takes no space', () => {
+    const td = styleOf('<table class="data-table"><tbody><tr class="row-detail"><td></td></tr></tbody></table>', 'td');
+    expect(td.paddingTop).toBe('0px');
+    expect(td.paddingLeft).toBe('0px');
+  });
+
+  // jsdom doesn't apply media queries, so the phone rules are read from the stylesheet text.
+  it('Change category on a phone: the dialog is not pinned to the table and its fields keep their height', () => {
+    expect(css).toMatch(/\.modal\.tx-editor \{ position: static; width: min\(440px, 100%\); \}/);
+    expect(css).toMatch(/\.modal\.tx-editor \.field-box \{ flex: none; \}/);
+  });
+
   it('This cycle: the donut card is only as high as its content', () => {
     const html = '<div class="cycle" data-layout="desktop"><div class="cycle-cols"><section class="panel p-sky"></section><section class="panel p-salmon"></section></div></div>';
     const own = styleOf(html, '.p-salmon').alignSelf;
