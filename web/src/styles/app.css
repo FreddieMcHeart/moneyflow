@@ -544,7 +544,7 @@ a { color: inherit; text-decoration: none; }
 .al-wrap { margin-bottom: 12px; font-family: var(--f-ui); }
 .al-card { background: var(--bg); border: 1px solid var(--border-card-soft); border-radius: var(--r-row); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .al-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.al-select { appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23777777' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; height: 26px; padding: 0 24px 0 8px; border-radius: var(--r-sm); border: 1px solid var(--field-border); background-color: var(--field-bg); color: var(--field-ink); font-family: inherit; font-size: calc(var(--fs-body) * var(--fs-scale)); line-height: 16px; cursor: pointer; transition: border-color 150ms ease; }
+.al-select { appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23777777' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; height: 34px; padding: 0 24px 0 8px; border-radius: var(--r-sm); border: 1px solid var(--field-border); background-color: var(--field-bg); color: var(--field-ink); font-family: inherit; font-size: calc(var(--fs-body) * var(--fs-scale)); line-height: 16px; cursor: pointer; transition: border-color 150ms ease; }
 .al-select:focus { border-color: var(--ink); }
 .al-select.is-placeholder { color: var(--placeholder-ink); }
 .al-amount { display: inline-flex; align-items: center; gap: var(--s2); }
@@ -634,7 +634,7 @@ a { color: inherit; text-decoration: none; }
 .tx-toolbar .field-box .select-trigger, .tx-editor .field-box .select-trigger { border: 0; background: transparent; height: auto; padding: 0 var(--s3); font-size: calc(var(--fs-small) * var(--fs-scale)); font-weight: 500; color: var(--ink); }
 .tx-toolbar .field-box .select, .tx-editor .field-box .select { flex: 1; }
 .tx-toolbar .field-box .select-list, .tx-editor .field-box .select-list { left: calc(-1 * var(--s3)); }
-.select-trigger.al-select { height: 26px; padding: 0 var(--s2); border: 1px solid var(--field-border); background: var(--field-bg); font-size: calc(var(--fs-body) * var(--fs-scale)); }
+.select-trigger.al-select { height: 34px; padding: 0 var(--s3); border: 1px solid var(--field-border); background: var(--field-bg); font-size: calc(var(--fs-body) * var(--fs-scale)); }
 @media (max-width: 640px) { .select-list { max-width: calc(100vw - var(--s6)); } }
 
 /* MF-38/T8: the kit field, popover, empty state, search and colour swatch */
