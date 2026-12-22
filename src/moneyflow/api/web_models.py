@@ -258,6 +258,13 @@ class TotalOut(BaseModel):
     left_out: list[str]
 
 
+class InvestmentOut(BaseModel):
+    opening: Money
+    contributed: Money
+    withdrawn: Money
+    over_withdrawn: Money
+
+
 class AccountRowOut(BaseModel):
     id: str
     name: str
@@ -268,6 +275,7 @@ class AccountRowOut(BaseModel):
     balance_uah: Money | None
     read_at: datetime | None
     stale: bool
+    investment: InvestmentOut | None
 
 
 class AccountsOut(BaseModel):

@@ -1398,7 +1398,7 @@ def bclient(mongo_db_url, mongo_conn):
 
 def _api_row(id, name, kind, currency, balance, balance_uah, read_at=None):
     return {"id": id, "name": name, "kind": kind, "owner": "Sam", "currency": currency, "balance": balance,
-            "balance_uah": balance_uah, "read_at": read_at, "stale": False}
+            "balance_uah": balance_uah, "read_at": read_at, "stale": False, "investment": None}
 
 
 def test_accounts_answers_with_the_total_and_every_row(bclient):
@@ -1423,6 +1423,18 @@ def test_accounts_answers_with_the_total_and_every_row(bclient):
 
 def test_accounts_has_exactly_the_keys_total_and_accounts(bclient):
     assert sorted(_accounts(bclient)) == ["accounts", "total"]
+
+
+def test_t3_accounts_returns_the_investment_object_as_strings_and_null_on_the_others(
+        mongo_db_url, mongo_conn, monkeypatch):
+    client = _inv_client(
+        mongo_db_url, mongo_conn, monkeypatch, _bank("b1", "-25000.00", 10), _bank("b2", "12000.00", 12),
+        opening="5000.00")
+    rows = {r["id"]: r for r in _accounts(client)["accounts"]}
+    assert (rows["fund"]["balance"], rows["fund"].get("investment")) == ("18000.00", {
+        "opening": "5000.00", "contributed": "25000.00", "withdrawn": "12000.00", "over_withdrawn": "0.00"})
+    assert {k: r.get("investment", "no key") for k, r in rows.items() if r["kind"] != "investment"} == {
+        "acc1": None, "inc": None, "cash": None, "alice": None}
 
 
 # ---------------------------------------------------------------- the due day (MF-42/T1, spec 5 and 6)

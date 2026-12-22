@@ -889,15 +889,29 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .acct-over { color: var(--over); }
 .acct-muted { color: var(--ink-3); }
 .acct-avatar { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: var(--r-pill); background: var(--chip-bg); color: var(--ink-2); font-weight: 600; }
+.acct-section-note { margin-bottom: var(--s3); }
+.acct-invest-row { flex-direction: column; align-items: stretch; gap: var(--s1); }
+.acct-invest-head { display: flex; align-items: center; gap: var(--s3); }
+.acct-warning { display: flex; flex-direction: column; margin: var(--s2) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-row); font-size: calc(var(--fs-small) * var(--fs-scale)); }
 .acct-form { display: flex; flex-direction: column; gap: var(--s4); align-items: flex-start; }
-.acct-fields { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: flex-start; }
-.acct-note { min-width: 220px; }
-.acct-seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-row); overflow: hidden; }
-.acct-seg label { position: relative; padding: 6px 14px; cursor: pointer; color: var(--ink-2); white-space: nowrap; }
+.acct-segs { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.acct-fields { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: flex-start; align-self: stretch; }
+.acct-fields > .field-box { flex: 1 1 180px; min-width: 0; }
+.acct-fields > .acct-note { flex: 2 1 320px; }
+.acct-fields .stat-note { font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); font-weight: 600; text-transform: uppercase; }
+.acct-suffix { position: relative; display: flex; align-items: center; }
+.acct-suffix input { flex: 1; width: 100%; min-width: 0; padding-right: var(--s6); }
+.acct-suffix .field-suffix-unit { position: absolute; right: var(--s3); pointer-events: none; }
+.acct-fields input[aria-invalid="true"] { border-color: var(--field-error-border); }
+.acct-form .btn { align-self: flex-end; }
+.acct-seg { display: inline-flex; padding: var(--s1); background: var(--toggle-track); border-radius: var(--r-pill); }
+.acct-seg label { position: relative; padding: var(--s1) var(--s4); border-radius: var(--r-pill); cursor: pointer; color: var(--ink-2); white-space: nowrap; }
 .acct-seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.acct-seg label:has(input:checked) { background: var(--fill-strong); color: var(--on-fill-strong); }
+.acct-seg label:has(input:checked) { background: var(--fill-strong); color: var(--on-fill-strong); font-weight: 600; }
 .acct-seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .acct-error { margin: 0; color: var(--over); font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.acct-bank-chip { margin-right: var(--s2); white-space: nowrap; }
+.acct-bank-text { display: block; margin-top: var(--s1); }
 
 @media (max-width: 639px) {
   .acct-tiles { flex-basis: 100%; flex-direction: column; gap: var(--s1); }
@@ -911,5 +925,9 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
   [aria-labelledby="acct-transfers"] .data-table td { display: block; min-width: 0; padding: 0; background: none; border: 0; border-radius: 0; overflow-wrap: anywhere; }
   [aria-labelledby="acct-transfers"] .data-table td:nth-child(2), [aria-labelledby="acct-transfers"] .data-table td:nth-child(3), [aria-labelledby="acct-transfers"] .data-table td:nth-child(5) { white-space: normal; }
   [aria-labelledby="acct-transfers"] .data-table td.num { text-align: right; }
-  [aria-labelledby="acct-transfers"] .data-table td:has(> button) { justify-self: end; }
+  [aria-labelledby="acct-transfers"] .data-table td:has(> button) { grid-column: 2; justify-self: end; }
+  [aria-labelledby="acct-transfers"] .data-table td.acct-bank-note { grid-column: 1 / -1; }
+  .acct-fields > .field-box, .acct-fields > .acct-note { flex: 1 1 100%; }
+  .acct-fields > .field-box:nth-child(2), .acct-fields > .field-box:nth-child(3) { flex: 1 1 0; }
+  .acct-form .btn { align-self: stretch; }
 }

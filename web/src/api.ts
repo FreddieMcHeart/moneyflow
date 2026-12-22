@@ -296,6 +296,7 @@ export interface AccountRow {
   balance_uah: Money | null
   read_at: string | null
   stale: boolean
+  investment?: { opening: Money; contributed: Money; withdrawn: Money; over_withdrawn: Money } | null
 }
 
 export interface AccountsTotal {
@@ -322,6 +323,7 @@ export interface TransferRow {
   currency: string
   note: string | null
   created_at: string
+  same_as_bank_row?: string | null
 }
 
 export async function getAccounts(): Promise<AccountsScreen> {

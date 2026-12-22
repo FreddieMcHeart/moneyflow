@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 // @ts-expect-error node typings are not installed in this project; vitest runs in node
 import { readFileSync } from 'node:fs';
@@ -102,7 +102,7 @@ interface Call {
   auth: string | null;
 }
 
-function stubApi(opts: { post?: () => Response; accounts?: AccountsData; transfers?: TransferRow[] } = {}) {
+function stubApi(opts: { post?: () => Response | Promise<Response>; accounts?: AccountsData; transfers?: TransferRow[] } = {}) {
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
@@ -378,19 +378,21 @@ const leaves = (el: HTMLElement): string[] =>
 
 const tiles = (): string[] => screen.queryAllByTestId('total-tile').map((t) => t.textContent ?? '');
 
-function expectTiles(bankSum: string, cashSum: string, debtSum: string) {
+function expectTiles(bankSum: string, cashSum: string, investSum: string, debtSum: string) {
   const got = tiles();
-  expect(got).toHaveLength(3);
+  expect(got).toHaveLength(4);
   expect(got[0]).toContain('Bank accounts');
   expect(got[0]).toContain(bankSum);
   expect(got[1]).toContain('Cash');
   expect(got[1]).toContain(cashSum);
-  expect(got[2]).toContain('Owed to me');
-  expect(got[2]).toContain(debtSum);
+  expect(got[2]).toContain('Investments');
+  expect(got[2]).toContain(investSum);
+  expect(got[3]).toContain('Owed to me');
+  expect(got[3]).toContain(debtSum);
 }
 
 const noteText = () => byTestId('total-note').textContent;
-const TAIL = 'Budget accounts only. Investments are not in it yet.';
+const TAIL = 'Budget accounts only. Investments are counted at money put in, not at market value.';
 
 describe('Accounts page: header and sections', () => {
   it('has the new subtitle', async () => {
@@ -412,15 +414,15 @@ describe('Accounts page: total card', () => {
     expect(leaves(region('Total'))).toContain(uahText('60 575'));
   });
 
-  it('shows the three tiles from by_kind', async () => {
-    await show();
+  it('t3 total card: four tiles in order, from by_kind', async () => {
+    await show(data(ACCOUNTS.accounts, { by_kind: [...TOTAL.by_kind, { kind: 'investment', amount: '18000.00' }] }));
     region('Total');
-    expectTiles(uahText('56 125'), uahText('1 250'), uahText('3 200'));
+    expectTiles(uahText('56 125'), uahText('1 250'), uahText('18 000'), uahText('3 200'));
   });
 
   it('shows 0.00 in the tile of a kind that by_kind lacks', async () => {
     await show(data(ACCOUNTS.accounts, { by_kind: [{ kind: 'cash', amount: '1250.00' }] }));
-    expectTiles('0.00 ₴', uahText('1 250'), '0.00 ₴');
+    expectTiles('0.00 ₴', uahText('1 250'), '0.00 ₴', '0.00 ₴');
   });
 
   it('note: rate, the two fixed sentences and the names left out', async () => {
@@ -465,11 +467,12 @@ describe('Accounts page: sums come from the response', () => {
           { kind: 'bank', amount: '999999.00' },
           { kind: 'cash', amount: '777.00' },
           { kind: 'debt', amount: '555.00' },
+          { kind: 'investment', amount: '333.00' },
         ],
       }),
     );
     expect(leaves(region('Total'))).toContain('111.00 ₴');
-    expectTiles(uahText('999 999'), '777.00 ₴', '555.00 ₴');
+    expectTiles(uahText('999 999'), '777.00 ₴', '333.00 ₴', '555.00 ₴');
     expect(leaves(region('Bank accounts'))).toContain(uahText('999 999'));
     expect(leaves(region('Cash'))).toContain('777.00 ₴');
     expect(leaves(region('People who owe me'))).toContain('555.00 ₴');
@@ -546,11 +549,11 @@ describe('Accounts page: bank rows', () => {
     expect(bankRow('Main card').textContent).toContain('Sam · read 19 Dec, 13:05');
   });
 
-  it('investment rows are not drawn', async () => {
+  it('t3 investment rows are not bank rows, they have their own row', async () => {
     const fund = uahRow('i-fund', 'Fund', 'investment', '5000.00');
     await show(data([...ACCOUNTS.accounts, fund]));
     expect(screen.queryAllByTestId('bank-account')).toHaveLength(5);
-    expect(document.body.textContent).not.toContain('Fund');
+    expect(screen.queryAllByTestId('investment-account')).toHaveLength(1);
   });
 });
 
@@ -593,8 +596,287 @@ describe('Accounts mock', () => {
 
   it('total and by_kind are the sums of balance_uah, left_out are the rows without one', () => {
     expect(cents(mock.total.amount)).toBe(sum(mock.accounts));
-    expect(mock.total.by_kind.map((k) => k.kind)).toEqual(['bank', 'cash', 'debt']);
+    expect(mock.total.by_kind.map((k) => k.kind)).toEqual(['bank', 'cash', 'investment', 'debt']);
     for (const k of mock.total.by_kind) expect(cents(k.amount), k.kind).toBe(sum(mock.accounts.filter((r) => r.kind === k.kind)));
     expect(mock.total.left_out).toEqual(mock.accounts.filter((r) => r.balance_uah === null).map((r) => r.id));
+  });
+});
+
+// MF-40/T3 (red). Investment accounts: tile, section, rows, warning, form and list.
+const squeeze = (s: string | null | undefined) => (s ?? '').replace(/\s/g, '');
+
+const inv = (
+  id: string,
+  name: string,
+  value: string,
+  over: Partial<NonNullable<AccountRow['investment']>> = {},
+): AccountRow =>
+  uahRow(id, name, 'investment', value, {
+    investment: { opening: '5000.00', contributed: '25000.00', withdrawn: '12000.00', over_withdrawn: '0.00', ...over },
+  });
+
+// deliberately unsorted
+const INVESTMENTS = [inv('i-fund', 'Fund', '18000.00'), inv('i-bonds', 'Bonds', '700.00', { opening: '0.00' })];
+
+const withInvestments = (rows: AccountRow[] = INVESTMENTS): AccountsData =>
+  data([...ACCOUNTS.accounts, ...rows], { by_kind: [...TOTAL.by_kind, { kind: 'investment', amount: '18700.00' }] });
+
+const invTransfer = (id: string, date: string, over: Partial<TransferRow> = {}) =>
+  tr(id, date, { to_account: 'i-fund', to_name: 'Fund', amount: '2000.00', ...over });
+
+describe('Accounts page: t3 investments section', () => {
+  it('t3 section: between Cash and People, subtotal from by_kind, with its note', async () => {
+    await show(withInvestments());
+    const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(names).toEqual(['Total', 'Bank accounts', 'Cash', 'Investments', 'People who owe me', 'Transfers']);
+    const r = region('Investments');
+    expect(r.getAttribute('aria-labelledby')).toBe('acct-invest');
+    expect(leaves(r)).toContain(uahText('18 700'));
+    expect(leaves(r)).toContain('Money put in minus money taken out, not market value');
+  });
+
+  it('t3 section: the subtotal is the figure from by_kind, not a sum of the rows', async () => {
+    await show(data([...ACCOUNTS.accounts, ...INVESTMENTS], { by_kind: [...TOTAL.by_kind, { kind: 'investment', amount: '333.00' }] }));
+    expect(leaves(region('Investments'))).toContain(uahText('333'));
+  });
+
+  it('t3 section: not drawn with no investment account, the tile stays with 0.00', async () => {
+    await show();
+    expect(screen.queryByRole('region', { name: 'Investments' })).toBeNull();
+    expectTiles(uahText('56 125'), uahText('1 250'), '0.00 ₴', uahText('3 200'));
+  });
+
+  it('t3 rows: sorted by name, with balance, opening and put in / taken out', async () => {
+    await show(withInvestments());
+    const rows = screen.queryAllByTestId('investment-account');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('Bonds');
+    expect(rows[1].textContent).toContain('Fund');
+    expect(leaves(rows[1])).toContain(uahText('18 000'));
+    const fund = squeeze(rows[1].textContent);
+    expect(fund).toContain(squeeze('5 000.00 added by hand'));
+    expect(fund).toContain(squeeze('Put in 25 000.00 · taken out 12 000.00'));
+  });
+
+  it('t3 rows: no "added by hand" line when opening is 0', async () => {
+    await show(withInvestments());
+    const rows = screen.queryAllByTestId('investment-account');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).not.toContain('added by hand');
+  });
+
+  it('t3 warning: over_withdrawn above 0 shows a status with the text', async () => {
+    await show(withInvestments([inv('i-fund', 'Fund', '0.00', { withdrawn: '31250.00', over_withdrawn: '1250.00' })]));
+    const warning = screen.queryByRole('status');
+    expect(warning, 'warning').not.toBeNull();
+    expect(squeeze(warning!.textContent)).toBe(
+      squeeze(
+        "Taken out 1 250.00 ₴ more than you put in. If a whole row is profit, mark it as Income on Transactions. Part of a row can't be marked yet.",
+      ),
+    );
+  });
+
+  it('t3 warning: absent when over_withdrawn is 0', async () => {
+    await show(withInvestments());
+    expect(screen.queryAllByTestId('investment-account')).toHaveLength(2);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(document.body.textContent).not.toContain('more than you put in');
+  });
+});
+
+describe('Accounts page: t3 investment transfer form', () => {
+  const posts = (calls: Call[]) => calls.filter((c) => c.method === 'POST');
+  const group = (name: string) => screen.queryByRole('radiogroup', { name });
+
+  async function open(opts: Parameters<typeof stubApi>[0] = {}) {
+    localStorage.setItem(TOKEN_KEY, 'tok-1');
+    const calls = stubApi({ accounts: withInvestments(), ...opts });
+    renderScreen();
+    await screen.findAllByTestId('transfer-row');
+    return calls;
+  }
+
+  async function pickKind(name: 'Person' | 'Investment') {
+    const kinds = group('Kind');
+    expect(kinds, 'radiogroup Kind').not.toBeNull();
+    await userEvent.click(within(kinds!).getByRole('radio', { name }));
+  }
+
+  const select = () => {
+    const found = screen.queryByRole('combobox', { name: 'Investment' });
+    expect(found, 'select Investment').not.toBeNull();
+    return found!;
+  };
+
+  async function chooseFund() {
+    await userEvent.click(select());
+    await userEvent.click(await screen.findByRole('option', { name: 'Fund' }));
+  }
+
+  async function amountAndSubmit(amount: string) {
+    await userEvent.type(screen.getByLabelText('Amount UAH'), amount);
+    await userEvent.click(screen.getByRole('button', { name: 'Record transfer' }));
+  }
+
+  it('t3 form kind: Person first and checked, then Investment', async () => {
+    await open();
+    const kinds = group('Kind');
+    expect(kinds, 'radiogroup Kind').not.toBeNull();
+    const radios = within(kinds!).getAllByRole('radio');
+    expect(radios.map((r) => r.closest('label')?.textContent)).toEqual(['Person', 'Investment']);
+    expect(radios[0]).toBeChecked();
+  });
+
+  it('t3 form kind: not drawn with no investment account', async () => {
+    await open();
+    expect(group('Kind'), 'with an investment account').not.toBeNull();
+    cleanup();
+    await open({ accounts: ACCOUNTS });
+    expect(group('Kind'), 'with none').toBeNull();
+  });
+
+  it('t3 form direction: two options, put in checked, accounts listed by name', async () => {
+    await open();
+    await pickKind('Investment');
+    const directions = group('Direction');
+    expect(directions, 'radiogroup Direction').not.toBeNull();
+    const radios = within(directions!).getAllByRole('radio');
+    expect(radios.map((r) => r.closest('label')?.textContent)).toEqual(['Put in from cash', 'Taken out to cash']);
+    expect(radios[0]).toBeChecked();
+    await userEvent.click(select());
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Bonds', 'Fund']);
+  });
+
+  it('t3 form put in: posts cash to the account', async () => {
+    const calls = await open();
+    await pickKind('Investment');
+    await chooseFund();
+    await amountAndSubmit('300.00');
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    expect(posts(calls)[0].body).toEqual({ date: today(), from_account: 'cash-1', to_account: 'i-fund', amount: '300.00', note: null });
+  });
+
+  it('t3 form taken out: posts the account to cash', async () => {
+    const calls = await open();
+    await pickKind('Investment');
+    await userEvent.click(screen.getByRole('radio', { name: 'Taken out to cash' }));
+    await chooseFund();
+    await amountAndSubmit('300.00');
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    expect(posts(calls)[0].body).toMatchObject({ from_account: 'i-fund', to_account: 'cash-1', amount: '300.00' });
+  });
+
+  it('t3 form nothing chosen: "Choose an investment" and no POST', async () => {
+    const calls = await open();
+    await pickKind('Investment');
+    await amountAndSubmit('300.00');
+    expect(screen.queryByText('Choose an investment')).not.toBeNull();
+    expect(posts(calls)).toHaveLength(0);
+  });
+
+  it('t3 form switching the kind clears the chosen account', async () => {
+    const calls = await open();
+    await pickKind('Investment');
+    await chooseFund();
+    await pickKind('Person');
+    await pickKind('Investment');
+    expect(select().textContent).not.toContain('Fund');
+    await amountAndSubmit('300.00');
+    expect(screen.queryByText('Choose an investment')).not.toBeNull();
+    expect(posts(calls)).toHaveLength(0);
+  });
+
+  it('t3 form 409: shows the server text', async () => {
+    const msg = "Fund holds 18 000.00, can't take out 20 000.00. Nothing was recorded";
+    const calls = await open({ post: () => json({ detail: msg }, 409) });
+    await pickKind('Investment');
+    await userEvent.click(screen.getByRole('radio', { name: 'Taken out to cash' }));
+    await chooseFund();
+    await amountAndSubmit('20000.00');
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    expect(await screen.findByText(msg)).toBeInTheDocument();
+  });
+
+  it('t3 form while the POST runs: the kind cannot be switched', async () => {
+    let answer: (r: Response) => void = () => {};
+    const calls = await open({ post: () => new Promise<Response>((resolve) => { answer = resolve; }) });
+    await pickKind('Investment');
+    await chooseFund();
+    await amountAndSubmit('300.00');
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    const person = screen.getByRole('radio', { name: 'Person' });
+    await waitFor(() => expect(person).toBeDisabled());
+    answer(json({ detail: 'Nothing was recorded' }, 409));
+    await waitFor(() => expect(person).toBeEnabled());
+  });
+
+  it('t3 form after a 409: a later error in the form does not mark the amount', async () => {
+    const calls = await open({ post: () => json({ detail: 'Nothing was recorded' }, 409) });
+    await pickKind('Investment');
+    await chooseFund();
+    await amountAndSubmit('300.00');
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    const amount = screen.getByLabelText('Amount UAH');
+    await waitFor(() => expect(amount).toHaveAttribute('aria-invalid', 'true'));
+    await userEvent.clear(amount);
+    await userEvent.click(screen.getByRole('button', { name: 'Record transfer' }));
+    expect(screen.queryByText('Enter an amount')).not.toBeNull();
+    expect(amount).toHaveAttribute('aria-invalid', 'false');
+  });
+});
+
+describe('Accounts page: t3 transfers list', () => {
+  const LIST = [
+    invTransfer('t-in', '2099-01-09'),
+    invTransfer('t-out', '2099-01-05', { from_account: 'i-fund', from_name: 'Fund', to_account: 'cash-1', to_name: 'Cash', amount: '1500.00' }),
+    tr('t-debt', '2099-01-01', { amount: '111.00' }),
+  ];
+
+  async function list(transfers: TransferRow[] = LIST) {
+    localStorage.setItem(TOKEN_KEY, 'tok-1');
+    stubApi({ accounts: withInvestments(), transfers });
+    renderScreen();
+    return screen.findAllByTestId('transfer-row');
+  }
+
+  const chip = (row: HTMLElement, text: string) =>
+    Array.from(row.querySelectorAll('.chip')).find((c) => c.textContent === text);
+
+  it('t3 list header: "Person or investment"', async () => {
+    await list();
+    expect(screen.queryByRole('columnheader', { name: 'Person or investment' })).not.toBeNull();
+  });
+
+  it('t3 list put in: neutral chip, account name and Undo', async () => {
+    const rows = await list();
+    expect(chip(rows[0], 'Put in from cash')?.classList.contains('chip-mcc'), 'chip-mcc').toBe(true);
+    expect(within(rows[0]).queryByRole('cell', { name: 'Fund' })).not.toBeNull();
+    expect(within(rows[0]).queryByRole('button', { name: 'Undo' })).not.toBeNull();
+  });
+
+  it('t3 list taken out: chip-ok, account name; the debt row stays', async () => {
+    const rows = await list();
+    expect(chip(rows[1], 'Taken out to cash')?.classList.contains('chip-ok'), 'chip-ok').toBe(true);
+    expect(within(rows[1]).queryByRole('cell', { name: 'Fund' })).not.toBeNull();
+    expect(chip(rows[2], 'Lent in cash')?.classList.contains('chip-over')).toBe(true);
+    expect(within(rows[2]).queryByRole('cell', { name: 'Alex' })).not.toBeNull();
+  });
+
+  const BANK_TEXT = 'The bank has the same amount on 2026-12-19. If it is the same money, undo this transfer';
+
+  it('t3 list same_as_bank_row: chip "Bank row too" and the sentence', async () => {
+    const rows = await list([invTransfer('t-in', '2099-01-09', { same_as_bank_row: '2026-12-19' })]);
+    expect(chip(rows[0], 'Bank row too')?.classList.contains('chip-over'), 'chip-over').toBe(true);
+    expect(document.body.textContent).toContain(BANK_TEXT);
+  });
+
+  it('t3 list same_as_bank_row null: neither chip nor sentence', async () => {
+    const rows = await list([
+      invTransfer('t-in', '2099-01-09', { same_as_bank_row: '2026-12-19' }),
+      invTransfer('t-null', '2099-01-01', { same_as_bank_row: null }),
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(screen.queryAllByText('Bank row too')).toHaveLength(1);
+    expect((document.body.textContent ?? '').split('The bank has the same amount')).toHaveLength(2);
   });
 });
