@@ -69,6 +69,8 @@ function toRows(rows: TxRow[], view: View, open?: (r: TxRow) => void) {
   }));
 }
 
+const countText = (n: number) => n + (n === 1 ? ' transaction' : ' transactions');
+
 function groupName(g: TxGroup): string {
   const cat = g.category ?? 'Uncategorised';
   return g.subcategory === null ? cat : cat + ', ' + g.subcategory;
@@ -164,7 +166,7 @@ export function TransactionsScreen() {
           <h1>Transactions</h1>
           {tx.data ? (
             <p className="headline-sub">
-              {tx.data.month} · {tx.data.groups.reduce((n, g) => n + g.count, 0) + tx.data.to_review.length} transactions
+              {tx.data.month} · {countText(tx.data.groups.reduce((n, g) => n + g.count, 0) + tx.data.to_review.length)}
             </p>
           ) : null}
         </div>
