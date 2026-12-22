@@ -76,6 +76,21 @@ a { color: inherit; text-decoration: none; }
 .cnt-dot { position: absolute; top: 4px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sidebar-bottom { margin-top: auto; display: flex; flex-direction: column; }
+/* MF-41: the balances block. Only its lines shrink and scroll in a low window. */
+.sidebar > .brand, .sidebar > .nav-list, .sidebar > .sidebar-bottom { flex: none; }
+.side-bal { display: flex; flex-direction: column; min-height: 0; overflow: hidden; margin: var(--s5) 0 var(--s3); padding: var(--s3); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-row); font-size: calc(var(--fs-small) * var(--fs-scale)); line-height: 22px; }
+.side-bal-link { display: flex; flex-direction: column; min-height: 0; border-radius: var(--r-sm); }
+.side-bal-head { display: flex; justify-content: space-between; gap: var(--s2); color: var(--ink-3); font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); line-height: 14px; white-space: nowrap; }
+.side-bal-label { font-weight: 600; text-transform: uppercase; }
+.side-bal-total { margin-bottom: var(--s2); line-height: 20px; font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 600; color: var(--ink); white-space: nowrap; }
+.side-bal-lines { min-height: 0; overflow-y: auto; }
+.side-bal-line { display: flex; align-items: center; gap: var(--s1); height: 22px; white-space: nowrap; }
+.side-bal-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.side-bal-line .chip { flex: none; line-height: 14px; }
+.side-bal-amount { flex: none; font-weight: 500; color: var(--ink); }
+.side-bal-amount.acct-over { color: var(--over); }
+.side-bal-none { font-weight: 400; color: var(--ink-3); }
+.side-bal-last { flex: none; margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--line); line-height: 18px; color: var(--ink-3); }
 .sidebar-divider { height: 1px; background: var(--line); margin-bottom: 9px; }
 .sidebar[data-collapsed="true"] .sidebar-divider { width: 40px; align-self: center; }
 .sidebar[data-collapsed="true"] .sidebar-bottom .theme-toggle { margin: 0 auto 7px; }

@@ -116,7 +116,7 @@ function renderScreen() {
   );
   const invalidated = () =>
     new Set(invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]));
-  return { invalidated };
+  return { invalidated, reset: () => invalidate.mockClear() };
 }
 
 afterEach(() => {
@@ -150,7 +150,7 @@ async function openEditor(id: string): Promise<HTMLElement> {
 
 const flat = (el: HTMLElement) => (el.textContent ?? '').replace(/\s+/g, ' ');
 const optionTexts = (sel: HTMLElement) => listOptions(userEvent, sel);
-const FOUR = ['transactions', 'cycle', 'months', 'plan'];
+const FIVE = ['transactions', 'cycle', 'months', 'plan', 'accounts'];
 
 describe('MF-31/T5 Transactions category editor', () => {
   it('3: an editable row has an "Edit category" button; a non-editable row has none and opens nothing', async () => {
@@ -191,7 +191,7 @@ describe('MF-31/T5 Transactions category editor', () => {
     expect(within(editor).getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
-  it('6: Save sends PUT with the token, invalidates the four queries and closes the editor; a ruled row shows "Edited"', async () => {
+  it('6: Save sends PUT with the token, invalidates the five queries and closes the editor; a ruled row shows "Edited"', async () => {
     localStorage.setItem(TOKEN_KEY, 'tok-1');
     const calls = stubFetch();
     const { invalidated } = renderScreen();
@@ -206,14 +206,14 @@ describe('MF-31/T5 Transactions category editor', () => {
     expect(put.url).toBe('/api/transactions/tx-1/category');
     expect(put.headers.authorization).toBe('Bearer tok-1');
     expect(put.body).toEqual({ category: 'Fun', subcategory: 'Cinema' });
-    await waitFor(() => expect(invalidated()).toEqual(new Set(FOUR)));
+    await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
   });
 
-  it('7: after a save the toast shows Undo; Undo sends DELETE with the token and invalidates the four queries; history lines render old → new', async () => {
+  it('7: after a save the toast shows Undo; Undo sends DELETE with the token and invalidates the five queries; history lines render old → new', async () => {
     localStorage.setItem(TOKEN_KEY, 'tok-1');
     const calls = stubFetch({ history: HISTORY });
-    const { invalidated } = renderScreen();
+    const { invalidated, reset } = renderScreen();
     const editor = await openEditor('tx-2');
     await waitFor(() => expect(flat(editor)).toMatch(/2099-01-04\D+10:30\s+Eating out\s+Food\s+Groceries/));
     expect(flat(editor)).toMatch(/2099-01-03\D+09:15\s+Food\s+Groceries\s+Fun\s+Cinema/);
@@ -221,12 +221,15 @@ describe('MF-31/T5 Transactions category editor', () => {
     expect(within(editor).queryByRole('button', { name: 'Undo' })).toBeNull(); // T7c 6d: Undo lives in the toast
     await pickOption(userEvent, within(editor).getByLabelText('Category'), 'Fun');
     await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
-    await userEvent.click(within(await screen.findByRole('status')).getByRole('button', { name: 'Undo' }));
+    const undo = within(await screen.findByRole('status')).getByRole('button', { name: 'Undo' });
+    await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
+    reset(); // the Undo refresh is counted on its own
+    await userEvent.click(undo);
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
     const del = calls.find((c) => c.method === 'DELETE') as Call;
     expect(del.url).toBe('/api/transactions/tx-2/category');
     expect(del.headers.authorization).toBe('Bearer tok-1');
-    await waitFor(() => expect(invalidated()).toEqual(new Set(FOUR)));
+    await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
   });
 
   it('8a: a 401 from Save clears the write token and asks for it again through the token field', async () => {
