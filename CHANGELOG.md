@@ -1,3 +1,9 @@
+## [0.25.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.24.0...v0.25.0) (2026-12-22)
+
+### Features
+
+* **MF-39/T3:** the Accounts page shows every bank balance and the total in hryvnia ([#137](https://github.com/FreddieMcHeart/moneyflow/issues/137)) ([119640f](https://github.com/FreddieMcHeart/moneyflow/commit/119640fdf72145c6b8c80a0ff28846b9d3a319b5))
+
 ## [0.24.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.23.0...v0.24.0) (2026-12-22)
 
 ### Features
