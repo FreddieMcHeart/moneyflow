@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ApiError, getCategories, getPlan, putPlanAmount, type PlanLine, type PlanScreen as PlanData } from '../api';
+import { ApiError, getCategories, getPlan, putPlanAmount, putPlanDueDay, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { type View } from '../format';
 import { AnchoredPopover } from '../components/AnchoredPopover';
@@ -16,6 +16,9 @@ type Cell = { month: string; amount: string; currency?: string | null; native?: 
 type Target = { category: string; subcategory: string | null; openMonth: string };
 
 const NO_TOKEN = 'Enter the write token to save';
+
+// no line comes as currency "UAH" with native null; two lines have both null
+const hasLine = (c: Cell) => !(c.native === null && c.currency !== null);
 
 type Skipped = { month: string; currency: string | null };
 
@@ -33,11 +36,21 @@ export function forwardLines(
   if (scope === 'only') return { lines: [line(cell.month)], skipped };
   for (const m of months.filter((x) => x >= cell.month)) {
     const c = row.find((x) => x.month === m);
-    const noLine = !c || (c.native === null && c.currency !== null);
-    if (noLine || c.currency === cell.currency) lines.push(line(m));
+    if (!c || !hasLine(c) || c.currency === cell.currency) lines.push(line(m));
     else skipped.push({ month: m, currency: c.currency ?? null });
   }
   return { lines, skipped };
+}
+
+// only one editor open at a time, also when the next one is opened from the keyboard
+function useCloseOnOtherEditor(uid: string, setOpen: (open: boolean) => void) {
+  useEffect(() => {
+    const other = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== uid) setOpen(false);
+    };
+    window.addEventListener('mf-plan-editor-open', other);
+    return () => window.removeEventListener('mf-plan-editor-open', other);
+  }, [uid, setOpen]);
 }
 
 function EditableCell({ cell, target, view, months, row }: { cell: Cell & { currency: string }; target: Target; view: View; months: string[]; row: Cell[] }) {
@@ -60,14 +73,7 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
   }, [editing]);
 
   const uid = useId();
-  // only one editor open at a time, also when the next one is opened from the keyboard
-  useEffect(() => {
-    const other = (e: Event) => {
-      if ((e as CustomEvent<string>).detail !== uid) setEditing(false);
-    };
-    window.addEventListener('mf-plan-editor-open', other);
-    return () => window.removeEventListener('mf-plan-editor-open', other);
-  }, [uid]);
+  useCloseOnOtherEditor(uid, setEditing);
 
   const open = () => {
     window.dispatchEvent(new CustomEvent('mf-plan-editor-open', { detail: uid }));
@@ -234,6 +240,159 @@ function Cells({ months, cells, view, target }: { months: string[]; cells: Cell[
   );
 }
 
+type DueProps = { category: string; subcategory: string | null; cells: PlanSubCell[]; openMonth: string };
+
+const DAY_OPTIONS: Opt[] = [['', 'No day'], ...Array.from({ length: 31 }, (_, i): Opt => [String(i + 1), String(i + 1)])];
+
+// The button after a subcategory name and its popover. Separate from the amount editor, so a day never moves an amount.
+function DueDayButton({ category, subcategory, cells, openMonth }: DueProps) {
+  const [open, setOpen] = useState(false);
+  const uid = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const pending = useRef(false);
+  useCloseOnOtherEditor(uid, setOpen);
+  useEffect(() => {
+    if (!open && restoreFocus.current) {
+      restoreFocus.current = false;
+      buttonRef.current?.focus();
+    }
+  }, [open]);
+
+  const lines = cells.filter((c) => c.month >= openMonth && hasLine(c)).sort((a, b) => a.month.localeCompare(b.month));
+  const shown = lines[0];
+  if (!shown) return null;
+  const day = shown.due_day ?? null;
+  const name = subcategory ?? 'No subcategory';
+
+  const toggle = () => {
+    if (!open) window.dispatchEvent(new CustomEvent('mf-plan-editor-open', { detail: uid }));
+    setOpen(!open);
+  };
+  const close = () => {
+    restoreFocus.current = true;
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        className={day === null ? 'due-btn' : 'due-btn chip'}
+        ref={buttonRef}
+        aria-label={`Due day for ${name}: ${day === null ? 'not set' : `day ${day}`}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        {day === null ? <CalendarIcon /> : `day ${day}`}
+      </button>
+      {open ? (
+        <AnchoredPopover
+          anchor={buttonRef}
+          label={`Due day, ${category} · ${name}`}
+          onDismiss={(by) => {
+            if (pending.current) return;
+            if (by === 'key') close();
+            // a press on an option of an open Select list is outside the panel (the list is portalled to body)
+            else if (!panelRef.current?.querySelector('[aria-expanded="true"]')) setOpen(false);
+          }}
+        >
+          <div className="due-day" ref={panelRef}>
+            <DueDayForm
+              category={category}
+              subcategory={subcategory}
+              months={lines.map((c) => c.month)}
+              day={day}
+              pendingRef={pending}
+              onDone={close}
+            />
+          </div>
+        </AnchoredPopover>
+      ) : null}
+    </>
+  );
+}
+
+type DueFormProps = {
+  category: string;
+  subcategory: string | null;
+  months: string[];
+  day: number | null;
+  pendingRef: { current: boolean };
+  onDone: () => void;
+};
+
+function DueDayForm({ category, subcategory, months, day, pendingRef, onDone }: DueFormProps) {
+  const queryClient = useQueryClient();
+  const tokenState = useWriteTokenState();
+  const [picked, setPicked] = useState(day === null ? '' : String(day));
+  const [month, setMonth] = useState(months[0] ?? '');
+  const [scope, setScope] = useState<Scope>('every');
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const save = async () => {
+    if (!tokenState.token || pendingRef.current) return;
+    pendingRef.current = true; // a ref: it also holds a second click made before the next render
+    setPending(true);
+    setError(null);
+    try {
+      const due_day = picked === '' ? null : Number(picked);
+      await putPlanDueDay({ month, category, subcategory: subcategory ?? '', due_day, forward: scope === 'every' }, tokenState.token);
+      onDone();
+      void Promise.all(['plan', 'cycle'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) tokenState.drop();
+      setError(e instanceof Error ? e.message : 'Save failed');
+    } finally {
+      pendingRef.current = false;
+      setPending(false);
+    }
+  };
+
+  return (
+    <>
+      <div>
+        <h3 className="due-title">Due day</h3>
+        <div className="due-sub">
+          {category} · {subcategory ?? 'No subcategory'}
+        </div>
+      </div>
+      <div className="due-fields">
+        <div>
+          <span className="due-label">Day</span>
+          <Pick label="Day" value={picked} options={DAY_OPTIONS} autoFocus onChange={setPicked} />
+        </div>
+        <div>
+          <span className="due-label">From month</span>
+          <Pick label="From month" value={month} options={months.map((m): Opt => [m, m])} onChange={setMonth} />
+        </div>
+      </div>
+      <ScopeSwitch scope={scope} onChange={setScope} />
+      <div className="due-notes">
+        <div>Day 31 is the last day of a shorter month.</div>
+        <div>Plan amounts do not change.</div>
+      </div>
+      {!tokenState.token ? <TokenField state={tokenState} /> : null}
+      {error ? (
+        <div className="al-error" role="alert">
+          {error}
+        </div>
+      ) : null}
+      <div className="due-actions">
+        <button type="button" className="btn btn-secondary" disabled={pending} onClick={onDone}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn-primary" disabled={!tokenState.token || pending} onClick={() => void save()}>
+          Save
+        </button>
+      </div>
+    </>
+  );
+}
+
 function CategoryRows({ cat, months, view, openMonth }: { cat: PlanData['categories'][number]; months: string[]; view: View; openMonth: string | null }) {
   const [open, setOpen] = useState(false);
   const colour = useCategoryColour()(cat.category);
@@ -252,8 +411,11 @@ function CategoryRows({ cat, months, view, openMonth }: { cat: PlanData['categor
         ? cat.subcategories.map((s, i) => (
             <tr key={s.subcategory ?? 'none-' + i} className="plan-sub" style={colour}>
               <td title={s.subcategory ?? 'No subcategory'}>
-                <span className="cat-dot" aria-hidden="true" style={colour} />
-                {s.subcategory ?? 'No subcategory'}
+                <div className="due-name">
+                  <span className="cat-dot" aria-hidden="true" style={colour} />
+                  <span className="due-name-text">{s.subcategory ?? 'No subcategory'}</span>
+                  {openMonth ? <DueDayButton category={cat.category} subcategory={s.subcategory} cells={s.cells} openMonth={openMonth} /> : null}
+                </div>
               </td>
               <Cells
                 months={months}

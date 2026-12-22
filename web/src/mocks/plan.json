@@ -74,37 +74,43 @@
               "month": "2099-01",
               "amount": "9450.00",
               "currency": "UAH",
-              "native": "9450.00"
+              "native": "9450.00",
+              "due_day": 5
             },
             {
               "month": "2099-02",
               "amount": "9900.00",
               "currency": "UAH",
-              "native": "9900.00"
+              "native": "9900.00",
+              "due_day": 5
             },
             {
               "month": "2099-03",
               "amount": "9000.00",
               "currency": "UAH",
-              "native": "9000.00"
+              "native": "9000.00",
+              "due_day": 5
             },
             {
               "month": "2099-04",
               "amount": "9450.00",
               "currency": "UAH",
-              "native": "9450.00"
+              "native": "9450.00",
+              "due_day": 5
             },
             {
               "month": "2099-05",
               "amount": "9900.00",
               "currency": "UAH",
-              "native": "9900.00"
+              "native": "9900.00",
+              "due_day": 5
             },
             {
               "month": "2099-06",
               "amount": "9000.00",
               "currency": "UAH",
-              "native": "9000.00"
+              "native": "9000.00",
+              "due_day": 5
             }
           ]
         },
@@ -115,37 +121,43 @@
               "month": "2099-01",
               "amount": "2625.00",
               "currency": "USD",
-              "native": "63.25"
+              "native": "63.25",
+              "due_day": null
             },
             {
               "month": "2099-02",
               "amount": "2750.00",
               "currency": "USD",
-              "native": "66.27"
+              "native": "66.27",
+              "due_day": null
             },
             {
               "month": "2099-03",
               "amount": "2500.00",
               "currency": "USD",
-              "native": "60.24"
+              "native": "60.24",
+              "due_day": null
             },
             {
               "month": "2099-04",
               "amount": "2625.00",
               "currency": "USD",
-              "native": "63.25"
+              "native": "63.25",
+              "due_day": null
             },
             {
               "month": "2099-05",
               "amount": "2750.00",
               "currency": "USD",
-              "native": "66.27"
+              "native": "66.27",
+              "due_day": null
             },
             {
               "month": "2099-06",
               "amount": "2500.00",
               "currency": "USD",
-              "native": "60.24"
+              "native": "60.24",
+              "due_day": null
             }
           ]
         }
@@ -187,37 +199,43 @@
               "month": "2099-01",
               "amount": "770.00",
               "currency": "UAH",
-              "native": "770.00"
+              "native": "770.00",
+              "due_day": 20
             },
             {
               "month": "2099-02",
               "amount": "700.00",
               "currency": "UAH",
-              "native": "700.00"
+              "native": "700.00",
+              "due_day": 20
             },
             {
               "month": "2099-03",
               "amount": "735.00",
               "currency": "UAH",
-              "native": "735.00"
+              "native": "735.00",
+              "due_day": 20
             },
             {
               "month": "2099-04",
               "amount": "770.00",
               "currency": "UAH",
-              "native": "770.00"
+              "native": "770.00",
+              "due_day": 20
             },
             {
               "month": "2099-05",
               "amount": "700.00",
               "currency": null,
-              "native": null
+              "native": null,
+              "due_day": null
             },
             {
               "month": "2099-06",
               "amount": "735.00",
               "currency": "UAH",
-              "native": "735.00"
+              "native": "735.00",
+              "due_day": 20
             }
           ]
         },
@@ -228,37 +246,90 @@
               "month": "2099-01",
               "amount": "550.00",
               "currency": "UAH",
-              "native": "550.00"
+              "native": "550.00",
+              "due_day": null
             },
             {
               "month": "2099-02",
               "amount": "500.00",
               "currency": "UAH",
-              "native": "500.00"
+              "native": "500.00",
+              "due_day": null
             },
             {
               "month": "2099-03",
               "amount": "525.00",
               "currency": "UAH",
-              "native": "525.00"
+              "native": "525.00",
+              "due_day": null
             },
             {
               "month": "2099-04",
               "amount": "550.00",
               "currency": "UAH",
-              "native": "550.00"
+              "native": "550.00",
+              "due_day": null
             },
             {
               "month": "2099-05",
               "amount": "500.00",
               "currency": "UAH",
-              "native": "500.00"
+              "native": "500.00",
+              "due_day": null
             },
             {
               "month": "2099-06",
               "amount": "525.00",
               "currency": "UAH",
-              "native": "525.00"
+              "native": "525.00",
+              "due_day": null
+            }
+          ]
+        },
+        {
+          "subcategory": "Concerts",
+          "cells": [
+            {
+              "month": "2099-01",
+              "amount": "0.00",
+              "currency": "UAH",
+              "native": null,
+              "due_day": null
+            },
+            {
+              "month": "2099-02",
+              "amount": "0.00",
+              "currency": "UAH",
+              "native": null,
+              "due_day": null
+            },
+            {
+              "month": "2099-03",
+              "amount": "0.00",
+              "currency": "UAH",
+              "native": null,
+              "due_day": null
+            },
+            {
+              "month": "2099-04",
+              "amount": "0.00",
+              "currency": "UAH",
+              "native": "0.00",
+              "due_day": 10
+            },
+            {
+              "month": "2099-05",
+              "amount": "0.00",
+              "currency": "UAH",
+              "native": "0.00",
+              "due_day": 10
+            },
+            {
+              "month": "2099-06",
+              "amount": "0.00",
+              "currency": "UAH",
+              "native": "0.00",
+              "due_day": 10
             }
           ]
         }
@@ -300,37 +371,43 @@
               "month": "2099-01",
               "amount": "900.00",
               "currency": "UAH",
-              "native": "900.00"
+              "native": "900.00",
+              "due_day": null
             },
             {
               "month": "2099-02",
               "amount": "945.00",
               "currency": "UAH",
-              "native": "945.00"
+              "native": "945.00",
+              "due_day": null
             },
             {
               "month": "2099-03",
               "amount": "990.00",
               "currency": "UAH",
-              "native": "990.00"
+              "native": "990.00",
+              "due_day": null
             },
             {
               "month": "2099-04",
               "amount": "900.00",
               "currency": "UAH",
-              "native": "900.00"
+              "native": "900.00",
+              "due_day": null
             },
             {
               "month": "2099-05",
               "amount": "945.00",
               "currency": "UAH",
-              "native": "945.00"
+              "native": "945.00",
+              "due_day": null
             },
             {
               "month": "2099-06",
               "amount": "990.00",
               "currency": "UAH",
-              "native": "990.00"
+              "native": "990.00",
+              "due_day": null
             }
           ]
         },
@@ -341,37 +418,43 @@
               "month": "2099-01",
               "amount": "1800.00",
               "currency": "UAH",
-              "native": "1800.00"
+              "native": "1800.00",
+              "due_day": null
             },
             {
               "month": "2099-02",
               "amount": "1890.00",
               "currency": "UAH",
-              "native": "1890.00"
+              "native": "1890.00",
+              "due_day": null
             },
             {
               "month": "2099-03",
               "amount": "1980.00",
               "currency": "UAH",
-              "native": "1980.00"
+              "native": "1980.00",
+              "due_day": null
             },
             {
               "month": "2099-04",
               "amount": "1800.00",
               "currency": "UAH",
-              "native": "1800.00"
+              "native": "1800.00",
+              "due_day": null
             },
             {
               "month": "2099-05",
               "amount": "1890.00",
               "currency": "UAH",
-              "native": "1890.00"
+              "native": "1890.00",
+              "due_day": null
             },
             {
               "month": "2099-06",
               "amount": "1980.00",
               "currency": "UAH",
-              "native": "1980.00"
+              "native": "1980.00",
+              "due_day": null
             }
           ]
         }
@@ -503,37 +586,43 @@
               "month": "2099-01",
               "amount": "3150.00",
               "currency": "UAH",
-              "native": "3150.00"
+              "native": "3150.00",
+              "due_day": null
             },
             {
               "month": "2099-02",
               "amount": "3300.00",
               "currency": "UAH",
-              "native": "3300.00"
+              "native": "3300.00",
+              "due_day": null
             },
             {
               "month": "2099-03",
               "amount": "3000.00",
               "currency": "UAH",
-              "native": "3000.00"
+              "native": "3000.00",
+              "due_day": null
             },
             {
               "month": "2099-04",
               "amount": "3150.00",
               "currency": "UAH",
-              "native": "3150.00"
+              "native": "3150.00",
+              "due_day": null
             },
             {
               "month": "2099-05",
               "amount": "3300.00",
               "currency": "UAH",
-              "native": "3300.00"
+              "native": "3300.00",
+              "due_day": null
             },
             {
               "month": "2099-06",
               "amount": "3000.00",
               "currency": "UAH",
-              "native": "3000.00"
+              "native": "3000.00",
+              "due_day": null
             }
           ]
         },
@@ -544,37 +633,43 @@
               "month": "2099-01",
               "amount": "1260.00",
               "currency": "UAH",
-              "native": "1260.00"
+              "native": "1260.00",
+              "due_day": null
             },
             {
               "month": "2099-02",
               "amount": "1320.00",
               "currency": "UAH",
-              "native": "1320.00"
+              "native": "1320.00",
+              "due_day": null
             },
             {
               "month": "2099-03",
               "amount": "1200.00",
               "currency": "UAH",
-              "native": "1200.00"
+              "native": "1200.00",
+              "due_day": null
             },
             {
               "month": "2099-04",
               "amount": "1260.00",
               "currency": "UAH",
-              "native": "1260.00"
+              "native": "1260.00",
+              "due_day": null
             },
             {
               "month": "2099-05",
               "amount": "1320.00",
               "currency": "UAH",
-              "native": "1320.00"
+              "native": "1320.00",
+              "due_day": null
             },
             {
               "month": "2099-06",
               "amount": "1200.00",
               "currency": "UAH",
-              "native": "1200.00"
+              "native": "1200.00",
+              "due_day": null
             }
           ]
         },
@@ -585,37 +680,43 @@
               "month": "2099-01",
               "amount": "630.00",
               "currency": "UAH",
-              "native": "630.00"
+              "native": "630.00",
+              "due_day": null
             },
             {
               "month": "2099-02",
               "amount": "660.00",
               "currency": "UAH",
-              "native": "660.00"
+              "native": "660.00",
+              "due_day": null
             },
             {
               "month": "2099-03",
               "amount": "600.00",
               "currency": "UAH",
-              "native": "600.00"
+              "native": "600.00",
+              "due_day": null
             },
             {
               "month": "2099-04",
               "amount": "630.00",
               "currency": "UAH",
-              "native": "630.00"
+              "native": "630.00",
+              "due_day": null
             },
             {
               "month": "2099-05",
               "amount": "660.00",
               "currency": "UAH",
-              "native": "660.00"
+              "native": "660.00",
+              "due_day": null
             },
             {
               "month": "2099-06",
               "amount": "600.00",
               "currency": "UAH",
-              "native": "600.00"
+              "native": "600.00",
+              "due_day": null
             }
           ]
         }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import accountsMock from './mocks/accounts.json'
 import transfersMock from './mocks/transfers.json'
 import { getAccounts, getTransfers } from './api'
-import { addCategory, addSubcategory, ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions, putCategoryColour, putPlanAmount, removeCategory, removeSubcategory, renameCategory, renameSubcategory, resetMockCategories, resetMockColours, resetMockPlan } from './api'
+import { addCategory, addSubcategory, ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions, putCategoryColour, putPlanAmount, putPlanDueDay, removeCategory, removeSubcategory, renameCategory, renameSubcategory, resetMockCategories, resetMockColours, resetMockPlan } from './api'
 import type { MonthsScreen, PlanScreen, TransactionsScreen } from './api'
 import mockCategories from './mocks/categories.json'
 import cycleAll from './mocks/cycle.ALL.json'
@@ -319,6 +319,60 @@ describe('putCategoryColour', () => {
     resetMockColours()
     const m = await getMeta()
     expect(m.category_colours.Food).toBe(meta.category_colours.Food)
+  })
+})
+
+describe('putPlanDueDay', () => {
+  const BODY = { month: '2099-03', category: 'Subscriptions', subcategory: 'Music', due_day: 15, forward: true }
+  const answer = () => stubFetch({ ok: true, status: 200, json: async () => ({ updated: 4 }) })
+  const sent = async (fetchMock: ReturnType<typeof stubFetch>, body: Omit<typeof BODY, 'due_day'> & { due_day: number | null }) => {
+    await putPlanDueDay(body, 'tok-1').catch(() => undefined)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    return { url, init }
+  }
+
+  it('sends the PUT method to /api/plan/due-day', async () => {
+    const { url, init } = await sent(answer(), BODY)
+    expect(url).toBe('/api/plan/due-day')
+    expect(init.method).toBe('PUT')
+  })
+
+  it('sends the bearer token and the JSON content type', async () => {
+    const { init } = await sent(answer(), BODY)
+    const headers = init.headers as Record<string, string>
+    expect(headers.authorization).toBe('Bearer tok-1')
+    expect(headers['content-type']).toBe('application/json')
+  })
+
+  it('sends exactly the given body', async () => {
+    const { init } = await sent(answer(), BODY)
+    expect(JSON.parse(String(init.body))).toStrictEqual(BODY)
+  })
+
+  it('sends due_day null as null, not dropped', async () => {
+    const { init } = await sent(answer(), { ...BODY, due_day: null })
+    expect(String(init.body)).toContain('"due_day":null')
+  })
+
+  it('resolves with the number of updated lines', async () => {
+    answer()
+    await expect(putPlanDueDay(BODY, 'tok-1')).resolves.toEqual({ updated: 4 })
+  })
+
+  it.each([
+    [400, 'no plan line for this subcategory'],
+    [401, 'write token missing or wrong'],
+    [409, 'no open month'],
+  ])('passes an error answer %i through as an ApiError with its detail', async (status, detail) => {
+    stubFetch({ ok: false, status, statusText: 'x', json: async () => ({ detail }) })
+    const err = await putPlanDueDay(BODY, 't').then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).status).toBe(status)
+    expect((err as ApiError).detail).toBe(detail)
   })
 })
 
