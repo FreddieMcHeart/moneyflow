@@ -71,9 +71,9 @@ def usd(tid: str, amount: str, uah: str, **kw: object) -> LedgerEntry:
 
 
 def pl(pid: str, month: str, category: str, sub: str, amount: str, currency: str = "UAH", *,
-       due_day: int | None = None) -> PlanLine:
+       due_day: int | None = None, closed: bool = False) -> PlanLine:
     return PlanLine(id=pid, budget_month=month, category=category, subcategory=sub, currency=currency,
-                    amount=D(amount), source=None, handed_over=False, due_day=due_day)
+                    amount=D(amount), source=None, handed_over=False, due_day=due_day, closed=closed)
 
 
 def summary(month: str, start: date, end: date | None, open_: bool, total: int | None, left: int | None) -> MonthSummary:
@@ -892,6 +892,181 @@ def test_cycle_to_review_lists_unresolved_rows_of_every_currency_newest_first():
     assert rows[0] == TxRow(
         transaction_id="u2", part=0, date=date(2026, 1, 11), description="desc u2", account="Main card",
         category=None, subcategory=None, amount=D("-5.00"), currency="USD", amount_uah=D("-205.00"), mcc=None, editable=True, ruled=False)
+
+
+# ---------------------------------------------------------------- a plan line closed by hand (MF-42, spec 6a)
+# jan(): today 2026-01-21, 10 days left, rate 40.
+
+
+def rows(screen) -> dict[tuple[str, str | None], tuple[bool, D]]:
+    """(closed, left) of every subcategory row."""
+    return {(c.category, s.subcategory): (s.closed, s.left) for c in screen.categories for s in c.subcategories}
+
+
+def lefts(screen) -> dict[str, D]:
+    return {c.category: c.left for c in screen.categories}
+
+
+def totals(screen) -> tuple[D, D | None]:
+    return screen.stats.left, screen.stats.per_day_left
+
+
+def short_data(closed: bool = True, **kw) -> Data:
+    """Rent 700 short of its plan (closed or not), Net 150 short, School unspent."""
+    return due_data(
+        pl("a", "2026-01", "Home", "Rent", "1000", closed=closed), pl("b", "2026-01", "Home", "Net", "200"),
+        pl("c", "2026-01", "Kids", "School", "500"),
+        ledger=(entry("r", category="Home", subcategory="Rent", amount="-300"),
+                entry("n", category="Home", subcategory="Net", amount="-50")), **kw)
+
+
+def test_a_closed_line_short_of_its_plan_has_nothing_left():
+    assert rows(due_screen(short_data())) == {
+        ("Home", "Rent"): (True, D("0")), ("Home", "Net"): (False, D("150")), ("Kids", "School"): (False, D("500"))}
+
+
+def test_the_rest_of_a_closed_line_leaves_left_in_plan():
+    assert due_screen(short_data()).stats.left == D("650")
+
+
+def test_per_day_left_follows_left_in_plan_with_a_closed_line():
+    assert due_screen(short_data()).stats.per_day_left == D("65.00")
+
+
+def test_categories_still_add_up_to_left_in_plan_with_a_closed_line():
+    screen = due_screen(short_data())
+    assert lefts(screen) == {"Home": D("150"), "Kids": D("500")}
+    assert sum(lefts(screen).values()) == screen.stats.left
+
+
+def one_closed(spent: str, *ledger) -> Data:
+    """A closed line planned at 100 with the given spending, next to an open unspent line of 200."""
+    return due_data(
+        pl("a", "2026-01", "Home", "Bill", "100", closed=True), pl("b", "2026-01", "Home", "Net", "200"),
+        ledger=ledger or (entry("e", category="Home", subcategory="Bill", amount=f"-{spent}"),))
+
+
+def test_a_closed_line_over_its_plan_keeps_its_negative_left():
+    screen = due_screen(one_closed("130"))
+    assert rows(screen)[("Home", "Bill")] == (True, D("-30"))
+    assert (lefts(screen), totals(screen)) == ({"Home": D("170")}, (D("170"), D("17.00")))
+
+
+def test_a_closed_line_exactly_at_its_plan_has_nothing_left():
+    screen = due_screen(one_closed("100"))
+    assert rows(screen)[("Home", "Bill")] == (True, D("0"))
+    assert totals(screen) == (D("200"), D("20.00"))
+
+
+def test_a_closed_line_with_a_refund_has_nothing_left():
+    screen = due_screen(one_closed(
+        "0", entry("e", category="Home", subcategory="Bill", amount="-20"),
+        entry("r", category="Home", subcategory="Bill", amount="50")))
+    assert screen.stats.spent == D("-30")
+    assert rows(screen)[("Home", "Bill")] == (True, D("0"))
+    assert (lefts(screen), totals(screen)) == ({"Home": D("200")}, (D("200"), D("20.00")))
+
+
+def test_undoing_the_close_gives_the_rest_back():
+    assert totals(due_screen(short_data())) == (D("650"), D("65.00"))
+    undone = due_screen(short_data(closed=False))
+    assert rows(undone)[("Home", "Rent")] == (False, D("700"))
+    assert totals(undone) == (D("1350"), D("135.00"))
+
+
+def test_a_category_with_every_line_closed():
+    data = due_data(
+        pl("a", "2026-01", "Home", "Rent", "1000", closed=True), pl("b", "2026-01", "Home", "Net", "200", closed=True),
+        pl("c", "2026-01", "Kids", "School", "500"),
+        ledger=(entry("r", category="Home", subcategory="Rent", amount="-300"),
+                entry("n", category="Home", subcategory="Net", amount="-250")))
+    screen = due_screen(data)
+    assert rows(screen) == {
+        ("Home", "Rent"): (True, D("0")), ("Home", "Net"): (True, D("-50")), ("Kids", "School"): (False, D("500"))}
+    assert (lefts(screen), totals(screen)) == ({"Home": D("-50"), "Kids": D("500")}, (D("450"), D("45.00")))
+
+
+def two_currency_data(*marked: str) -> Data:
+    """Home/Rent planned and partly paid in both currencies, the marked documents closed; one open line per currency."""
+    return due_data(
+        pl("a", "2026-01", "Home", "Rent", "1000", due_day=5, closed="UAH" in marked),
+        pl("b", "2026-01", "Home", "Rent", "100", "USD", due_day=5, closed="USD" in marked),
+        pl("c", "2026-01", "Kids", "School", "500", due_day=8), pl("d", "2026-01", "Gym", "Pass", "10", "USD", due_day=9),
+        ledger=(entry("h", category="Home", subcategory="Rent", amount="-300"),
+                usd("u", "-25", "-1000", category="Home", subcategory="Rent")))
+
+
+VIEW_FIGURES = {"UAH": (D("500"), D("50.00")), "USD": (D("10"), D("1.00")), "ALL": (D("900"), D("90.00"))}
+
+
+@pytest.mark.parametrize("view", ["UAH", "USD", "ALL"])
+def test_a_closed_key_in_each_view(view):
+    screen = due_screen(two_currency_data("UAH", "USD"), view)
+    assert rows(screen)[("Home", "Rent")] == (True, D("0"))
+    assert totals(screen) == VIEW_FIGURES[view]
+
+
+@pytest.mark.parametrize("marked, view", [("USD", "UAH"), ("UAH", "USD"), ("UAH", "ALL"), ("USD", "ALL")])
+def test_one_marked_document_closes_the_key_in_every_view(marked, view):
+    screen = due_screen(two_currency_data(marked), view)
+    assert rows(screen)[("Home", "Rent")] == (True, D("0"))
+    assert totals(screen) == VIEW_FIGURES[view]
+
+
+@pytest.mark.parametrize("view, listed, total", [
+    ("UAH", [("Kids", "School")], D("500")),
+    ("USD", [("Gym", "Pass")], D("10")),
+    ("ALL", [("Kids", "School"), ("Gym", "Pass")], D("900")),
+])
+def test_coming_up_and_due_left_skip_a_closed_key(view, listed, total):
+    screen = due_screen(two_currency_data("USD"), view)
+    assert (names(screen), screen.due_left) == (listed, total)
+
+
+def test_due_set_stays_true_when_the_only_dated_line_is_closed():
+    screen = due_screen(due_data(pl("a", "2026-01", "Home", "Rent", "100", due_day=5, closed=True)))
+    assert (screen.coming_up, screen.due_set) == ((), True)
+
+
+def test_a_past_cycle_keeps_its_closed_marks():
+    screen = due_screen(short_data(summaries=(jan(open_=False),)))
+    assert rows(screen)[("Home", "Rent")] == (True, D("0"))
+    assert totals(screen) == (D("650"), None)
+
+
+def test_a_closed_line_without_a_subcategory_has_nothing_left_and_is_not_coming_up():
+    screen = due_screen(due_data(pl("a", "2026-01", "Home", "", "100", due_day=5, closed=True)))
+    assert (rows(screen), screen.coming_up) == ({("Home", None): (True, D("0"))}, ())
+
+
+def test_a_mark_in_another_month_closes_nothing():
+    summaries = (jan(), summary("2026-02", date(2026, 2, 1), None, False, 28, None))
+    data = due_data(pl("a", "2026-01", "Home", "Rent", "100"), pl("b", "2026-02", "Home", "Rent", "100", closed=True),
+                    summaries=summaries)
+    screen = due_screen(data)
+    assert (rows(screen), screen.stats.left) == ({("Home", "Rent"): (False, D("100"))}, D("100"))
+
+
+def test_without_a_closed_line_the_screen_is_as_before():
+    screen = due_screen(short_data(closed=False))
+    assert rows(screen) == {
+        ("Home", "Rent"): (False, D("700")), ("Home", "Net"): (False, D("150")), ("Kids", "School"): (False, D("500"))}
+    assert (lefts(screen), totals(screen)) == ({"Home": D("850"), "Kids": D("500")}, (D("1350"), D("135.00")))
+
+
+def test_closing_moves_no_plan_spending_state_or_pie():
+    def kept(screen):
+        stats = screen.stats
+        return (stats.plan, stats.spent, stats.spent_pct_of_plan, screen.pie,
+                [(c.category, c.plan, c.spent, c.state, [(s.subcategory, s.plan, s.spent, s.state) for s in c.subcategories])
+                 for c in screen.categories])
+
+    assert kept(due_screen(short_data())) == kept(due_screen(short_data(closed=False)))
+    assert kept(due_screen(short_data()))[:3] == (D("1700"), D("350"), 21)
+
+
+def test_closing_does_not_move_the_months_screen():
+    assert months_screen(short_data(), "UAH") == months_screen(short_data(closed=False), "UAH")
 
 
 # ---------------------------------------------------------------- plan rate = the cycle start of that month's summary

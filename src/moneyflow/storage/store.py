@@ -85,6 +85,10 @@ def set_due_day(conn, month: str, category: str, subcategory: str, due_day: int 
     return mongo.set_due_day(conn, month, category, subcategory, due_day, forward)
 
 
+def set_line_closed(conn, month: str, category: str, subcategory: str, closed: bool) -> int:
+    return mongo.set_line_closed(conn, month, category, subcategory, closed)
+
+
 def load_plan_lines(conn) -> tuple[PlanLine, ...]:
     return mongo.load_plan_lines(conn)
 

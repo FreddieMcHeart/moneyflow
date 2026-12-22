@@ -1,4 +1,4 @@
-"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, and `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`); the numbers come from `services.screens`."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day`, `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, and `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`); the numbers come from `services.screens`."""
 
 import hmac
 import os
@@ -133,21 +133,25 @@ async def _set_plan_amount(url: str, write_token: str, request: Request, today: 
     }
 
 
-def _due_day_body_shape(body: object) -> bool:
-    return (
+def _line_key_refusal(body: object, fields: tuple[str, ...], shape: str) -> str | None:
+    """The first 400 detail for a body that names a plan line key and must also carry `fields`, or None."""
+    if not (
         isinstance(body, dict) and all(isinstance(body.get(f), str) for f in ("month", "category", "subcategory"))
-        and "due_day" in body and "forward" in body
-    )
-
-
-def _due_day_body_refusal(body: object) -> str | None:
-    """The first 400 detail for a due day body that is malformed, or None; the open-month check comes later."""
-    if not _due_day_body_shape(body):
-        return "body must have month, category and subcategory as strings, due_day and forward"
+        and all(f in body for f in fields)
+    ):
+        return shape
     if not _MONTH.fullmatch(body["month"]):
         return "month must be YYYY-MM"
     if not body["category"].strip():
         return "category must not be empty"
+    return None
+
+
+def _due_day_body_refusal(body: object) -> str | None:
+    """The first 400 detail for a due day body that is malformed, or None; the open-month check comes later."""
+    shape = "body must have month, category and subcategory as strings, due_day and forward"
+    if detail := _line_key_refusal(body, ("due_day", "forward"), shape):
+        return detail
     day = body["due_day"]
     if not (day is None or (type(day) is int and 1 <= day <= 31)):
         return "due_day must be a whole number from 1 to 31 or null"
@@ -176,6 +180,39 @@ async def _set_due_day(url: str, write_token: str, request: Request, today: Call
         updated = store.set_due_day(
             conn, body["month"], body["category"], body["subcategory"], body["due_day"], body["forward"]
         )
+    if not updated:
+        return _refusal("no plan line for this subcategory")
+    return {"updated": updated}
+
+
+def _closed_body_refusal(body: object) -> str | None:
+    """The first 400 detail for a closed mark body that is malformed, or None; the open-month check comes later."""
+    shape = "body must have month, category and subcategory as strings and closed"
+    if detail := _line_key_refusal(body, ("closed",), shape):
+        return detail
+    if not isinstance(body["closed"], bool):
+        return "closed must be true or false"
+    return None
+
+
+async def _set_line_closed(url: str, write_token: str, request: Request, today: Callable[[], date]):
+    if (refused := _check_write(request, write_token)) is not None:
+        return refused
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    detail = _closed_body_refusal(body)
+    if detail:
+        return _refusal(detail)
+    # ponytail: synchronous store calls inside an async route, as in _set_colour.
+    with store.connect(url) as conn:
+        open_month = screens.meta(conn, today=today()).open_month
+        if open_month is None:
+            return _refusal("no open month", 409)
+        if body["month"] != open_month:
+            return _refusal("only the open month can be changed")
+        updated = store.set_line_closed(conn, body["month"], body["category"], body["subcategory"], body["closed"])
     if not updated:
         return _refusal("no plan line for this subcategory")
     return {"updated": updated}
@@ -414,6 +451,10 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
     @app.put("/api/plan/due-day", response_model=m.PlanDueDayOut)
     async def set_due_day(request: Request):
         return await _set_due_day(url, write_token, request, today)
+
+    @app.put("/api/plan/closed", response_model=m.PlanClosedOut)
+    async def set_line_closed(request: Request):
+        return await _set_line_closed(url, write_token, request, today)
 
     @app.post("/api/categories")
     async def add_category(request: Request):

@@ -116,6 +116,7 @@ _BAD = {
     "plan_lines_currency_check": ("plan_lines", {"currency": "uah"}),
     "plan_lines_budget_month_check": ("plan_lines", {"budget_month": "2026-13"}),
     "plan_lines_due_day_check": ("plan_lines", {"due_day": 0}),
+    "plan_lines_closed_check": ("plan_lines", {"closed": 1}),
     "transfers_amount_check": ("transfers", {"amount": Decimal("0.00")}),
     "transfers_currency_check": ("transfers", {"currency": "USD"}),
     "transfers_created_by_check": ("transfers", {"created_by": "robot"}),
@@ -140,6 +141,20 @@ def test_plan_line_due_day_refused(day):
 @pytest.mark.parametrize("change", [{"due_day": 1}, {"due_day": 31}, {"due_day": None}, {}],
                          ids=["1", "31", "null", "missing"])
 def test_plan_line_due_day_taken(change):
+    docs = good()
+    docs["plan_lines"][0].update(change)
+    check_inputs(docs)
+
+
+@pytest.mark.parametrize("mark", ["true", None], ids=["string", "null"])
+def test_plan_line_closed_refused(mark):
+    docs = good()
+    docs["plan_lines"][0]["closed"] = mark
+    refused(docs, "plan_lines_closed_check")
+
+
+@pytest.mark.parametrize("change", [{"closed": True}, {"closed": False}, {}], ids=["true", "false", "missing"])
+def test_plan_line_closed_taken(change):
     docs = good()
     docs["plan_lines"][0].update(change)
     check_inputs(docs)

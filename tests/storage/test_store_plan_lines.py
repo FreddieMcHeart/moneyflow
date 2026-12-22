@@ -228,3 +228,100 @@ def test_an_amount_edit_keeps_the_day(store_conn):
 def test_an_amount_edit_does_not_give_a_day_to_an_existing_line(store_conn):
     _seed_days(store_conn, (_line("2099-04"), 3), (_line("2099-05"), None))
     assert _inserted_day(store_conn) == (None, None)
+
+
+# ---------------------------------------------------------------- the closed mark (MF-42/T4, spec 6a)
+
+
+def _seed_marks(store_conn, *pairs):
+    """Seed (line, mark) pairs; the mark is written into the stored document directly, None leaves it out."""
+    _seed_plan(store_conn, *(line for line, _ in pairs))
+    for line, mark in pairs:
+        store_conn.db.plan_lines.update_one(
+            {"_id": line.id}, {"$unset": {"closed": ""}} if mark is None else {"$set": {"closed": mark}})
+
+
+def _stored_marks(store_conn):
+    """True only for a document that stores true; a missing field is open."""
+    return {d["_id"]: d.get("closed", False) for d in store_conn.db.plan_lines.find()}
+
+
+def test_load_plan_lines_returns_the_stored_mark(store_conn):
+    _seed_marks(store_conn, (_line("2099-01"), True))
+    assert [line.closed for line in store.load_plan_lines(store_conn)] == [True]
+
+
+def test_a_document_without_the_mark_reads_as_open(store_conn):
+    _seed_marks(store_conn, (_line("2099-01"), None))
+    assert [line.closed for line in store.load_plan_lines(store_conn)] == [False]
+
+
+def test_replace_imported_stores_the_mark_of_a_new_line(store_conn):
+    _seed_plan(store_conn, replace(_line("2099-01"), closed=True))
+    assert _stored_marks(store_conn) == {"2099-01|Food|Cafe|UAH": True}
+
+
+def test_replace_imported_writes_a_line_whose_mark_alone_changed(store_conn):
+    _seed_plan(store_conn, _line("2099-01"))
+    _seed_plan(store_conn, replace(_line("2099-01"), closed=True))
+    assert _stored_marks(store_conn) == {"2099-01|Food|Cafe|UAH": True}
+
+
+def test_set_line_closed_marks_one_month_only(store_conn):
+    _seed_marks(store_conn, (_line("2099-01"), None), (_line("2099-02"), None), (_line("2099-03"), None))
+    assert store.set_line_closed(store_conn, "2099-02", "Food", "Cafe", True) == 1
+    assert _stored_marks(store_conn) == {
+        "2099-01|Food|Cafe|UAH": False, "2099-02|Food|Cafe|UAH": True, "2099-03|Food|Cafe|UAH": False}
+
+
+def test_set_line_closed_takes_both_currencies_of_the_key_and_no_other_key(store_conn):
+    _seed_marks(
+        store_conn, (_line("2099-01"), None), (_line("2099-01", "USD"), None),
+        (_line("2099-01", subcategory="Bar"), None), (_line("2099-01", category="Rent"), None),
+    )
+    assert store.set_line_closed(store_conn, "2099-01", "Food", "Cafe", True) == 2
+    assert _stored_marks(store_conn) == {
+        "2099-01|Food|Cafe|UAH": True, "2099-01|Food|Cafe|USD": True,
+        "2099-01|Food|Bar|UAH": False, "2099-01|Rent|Cafe|UAH": False}
+
+
+def test_set_line_closed_false_undoes_the_mark(store_conn):
+    _seed_marks(store_conn, (_line("2099-01"), True))
+    assert store.set_line_closed(store_conn, "2099-01", "Food", "Cafe", False) == 1
+    assert _stored_marks(store_conn) == {"2099-01|Food|Cafe|UAH": False}
+
+
+def test_set_line_closed_that_matches_nothing_returns_0(store_conn):
+    _seed_marks(store_conn, (_line("2099-01"), None))
+    assert store.set_line_closed(store_conn, "2099-01", "Food", "Ghost", True) == 0
+
+
+def test_set_line_closed_never_inserts(store_conn):
+    _seed_marks(store_conn, (_line("2099-01"), None))
+    assert store.set_line_closed(store_conn, "2099-02", "Food", "Cafe", True) == 0
+    assert set(_stored_marks(store_conn)) == {"2099-01|Food|Cafe|UAH"}
+
+
+def test_set_line_closed_leaves_amount_source_and_day(store_conn):
+    _seed_days(store_conn, (_line("2099-01", amount="123.45"), 15))
+    before = _money_and_source(store_conn), _stored_days(store_conn)
+    assert store.set_line_closed(store_conn, "2099-01", "Food", "Cafe", True) == 1
+    assert (_money_and_source(store_conn), _stored_days(store_conn)) == before
+
+
+def test_an_amount_edit_keeps_the_mark(store_conn):
+    _seed_marks(store_conn, (_line("2099-01"), True))
+    store.set_plan_amount(store_conn, "2099-01", "Food", "Cafe", "UAH", Decimal("1.00"))
+    assert _stored_marks(store_conn) == {"2099-01|Food|Cafe|UAH": True}
+
+
+def test_an_inserted_line_is_open(store_conn):
+    _seed_marks(store_conn, (_line("2099-04"), True))
+    _insert(store_conn)
+    assert _stored_marks(store_conn) == {"2099-04|Food|Cafe|UAH": True, "2099-05|Food|Cafe|UAH": False}
+
+
+def test_an_inserted_line_is_open_when_the_other_line_of_the_key_is_closed(store_conn):
+    _seed_marks(store_conn, (_line("2099-05", "USD"), True))
+    _insert(store_conn)
+    assert _stored_marks(store_conn) == {"2099-05|Food|Cafe|USD": True, "2099-05|Food|Cafe|UAH": False}

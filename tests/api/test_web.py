@@ -124,8 +124,10 @@ def test_cycle_categories_by_spent_with_subcategories(client):
         ("Rent", "800.00", "800.00", "0.00", "near", 1), ("Food", "400.00", "250.25", "149.75", "ok", 2),
         ("Transport", "60.00", "0.00", "60.00", "ok", 0)]
     assert cats[1]["subcategories"] == [
-        {"subcategory": "Groceries", "plan": "300.00", "spent": "200.00", "left": "100.00", "state": "ok", "count": 1},
-        {"subcategory": "Cafe", "plan": "100.00", "spent": "50.25", "left": "49.75", "state": "ok", "count": 1}]
+        {"subcategory": "Groceries", "plan": "300.00", "spent": "200.00", "left": "100.00", "state": "ok", "count": 1,
+         "closed": False},
+        {"subcategory": "Cafe", "plan": "100.00", "spent": "50.25", "left": "49.75", "state": "ok", "count": 1,
+         "closed": False}]
 
 
 def test_cycle_pie_and_coming_up(client, mongo_conn):
@@ -373,6 +375,7 @@ def test_the_write_routes_are_the_category_edits(client):
     others = [r for r in api if r not in gets]
     assert sorted((r.path, sorted(r.methods)) for r in others) == sorted([
         ("/api/categories/{name}/colour", ["PUT"]), ("/api/plan", ["PUT"]), ("/api/plan/due-day", ["PUT"]),
+        ("/api/plan/closed", ["PUT"]),
         ("/api/categories", ["POST"]),
         ("/api/categories/{name}", ["PATCH"]), ("/api/categories/{name}", ["DELETE"]),
         ("/api/categories/{name}/subcategories", ["POST"]),
@@ -1597,3 +1600,137 @@ def test_plan_read_gives_the_lowest_day_of_two_currencies_whatever_the_view(clie
 def test_plan_read_shows_the_day_of_a_line_of_the_other_currency(client, mongo_conn):
     _set_raw_day(mongo_conn, "p7", 9)  # Food/Cafe 2026-02 has a UAH line (p4) and this USD one
     assert _sub_days(client, "Food", "Cafe", "UAH")[0] == 9
+
+
+# ---------------------------------------------------------------- closing a plan line (MF-42/T4, spec 6a)
+
+PUT_CLOSED = "/api/plan/closed"
+GOOD_CLOSED = {"month": "2026-02", "category": "Food", "subcategory": "Groceries", "closed": True}
+CLOSED_SHAPE = "body must have month, category and subcategory as strings and closed"
+CLOSED_BOOL = "closed must be true or false"
+ONLY_OPEN = "only the open month can be changed"
+
+
+def _closed_put(client, body=GOOD_CLOSED, headers=GOOD):
+    return client.put(PUT_CLOSED, json=body, headers=headers)
+
+
+def _closing(**changes):
+    return {**GOOD_CLOSED, **changes}
+
+
+def _marked(conn):
+    """The ids of the plan lines stored as closed."""
+    return sorted(d["_id"] for d in conn.db.plan_lines.find() if d.get("closed") is True)
+
+
+def _mark(conn, line_id):
+    assert conn.db.plan_lines.update_one({"_id": line_id}, {"$set": {"closed": True}}).matched_count == 1
+
+
+def _refused_closed(response, status, detail, conn):
+    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    assert _marked(conn) == []
+
+
+@pytest.mark.parametrize("field", ["month", "category", "subcategory", "closed"])
+def test_closed_put_is_400_when_a_field_is_missing(plan_writer, mongo_conn, field):
+    body = {k: v for k, v in GOOD_CLOSED.items() if k != field}
+    _refused_closed(_closed_put(plan_writer, body), 400, CLOSED_SHAPE, mongo_conn)
+
+
+@pytest.mark.parametrize("body", [
+    _closing(month=202602), _closing(category=None), _closing(subcategory=None), [], "text",
+], ids=["month-number", "category-null", "subcategory-null", "list", "string"])
+def test_closed_put_is_400_for_a_bad_shape(plan_writer, mongo_conn, body):
+    _refused_closed(_closed_put(plan_writer, body), 400, CLOSED_SHAPE, mongo_conn)
+
+
+def test_closed_put_is_400_for_a_body_that_is_not_json(plan_writer, mongo_conn):
+    response = plan_writer.put(PUT_CLOSED, content=b"not json", headers={**GOOD, "content-type": "application/json"})
+    _refused_closed(response, 400, CLOSED_SHAPE, mongo_conn)
+
+
+# each body also breaks every later rule that can be broken together with it, so the answer pins the order
+@pytest.mark.parametrize(("body", "detail"), [
+    ({"month": "bad", "category": "", "subcategory": "x"}, CLOSED_SHAPE),
+    (_closing(month="2026-13", category="", closed="yes"), "month must be YYYY-MM"),
+    (_closing(month="2026-01", category=" ", closed="yes"), "category must not be empty"),
+    (_closing(month="2026-01", category="Ghost", closed="yes"), CLOSED_BOOL),
+    (_closing(month="2026-01", category="Ghost"), ONLY_OPEN),
+    (_closing(category="Ghost"), NO_LINE),
+], ids=["1-shape", "2-month", "3-category", "4-closed", "6-not-open", "7-no-line"])
+def test_closed_put_refusals_come_in_order(plan_writer, mongo_conn, body, detail):
+    _refused_closed(_closed_put(plan_writer, body), 400, detail, mongo_conn)
+
+
+@pytest.mark.parametrize("closed", [1, 0, "true", None])
+def test_closed_put_refuses_a_mark_that_is_not_a_bool(plan_writer, mongo_conn, closed):
+    _refused_closed(_closed_put(plan_writer, _closing(closed=closed)), 400, CLOSED_BOOL, mongo_conn)
+
+
+@pytest.mark.parametrize("month", ["2026-01", "2026-03"], ids=["earlier", "later"])
+def test_closed_put_changes_the_open_month_only(plan_writer, mongo_conn, month):
+    _refused_closed(_closed_put(plan_writer, _closing(month=month)), 400, ONLY_OPEN, mongo_conn)
+
+
+@pytest.mark.parametrize(("closed", "status", "detail"), [
+    (True, 409, "no open month"), ("yes", 400, CLOSED_BOOL),
+], ids=["5-no-open-month", "4-before-5"])
+def test_closed_put_with_no_open_month(mongo_db_url, mongo_conn, monkeypatch, closed, status, detail):
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    response = _closed_put(_client(mongo_db_url), _closing(closed=closed))
+    assert (response.status_code, response.json()) == (status, {"detail": detail})
+
+
+@pytest.mark.parametrize("token", [None, ""])
+def test_closed_put_is_403_when_the_server_has_no_write_token(mongo_db_url, mongo_conn, monkeypatch, token):
+    seed(mongo_conn)
+    if token is None:
+        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
+    response = _closed_put(_client(mongo_db_url), {}, headers={"authorization": "Bearer "})
+    _refused_closed(response, 403, "writes are off: MF_WRITE_TOKEN is not set", mongo_conn)
+
+
+@pytest.mark.parametrize("headers", [{}, {"authorization": "Bearer wrong"}])
+def test_closed_put_is_401_without_the_right_bearer_token_even_for_a_bad_body(plan_writer, mongo_conn, headers):
+    _refused_closed(_closed_put(plan_writer, {}, headers=headers), 401, "write token missing or wrong", mongo_conn)
+
+
+def test_closed_put_marks_the_line_of_the_open_month(plan_writer, mongo_conn):
+    response = _closed_put(plan_writer)
+    assert (response.status_code, response.json()) == (200, {"updated": 1})
+    assert _marked(mongo_conn) == ["p3"]
+
+
+def test_closed_put_marks_both_currencies_and_counts_them(plan_writer, mongo_conn):
+    response = _closed_put(plan_writer, _closing(subcategory="Cafe"))
+    assert (response.status_code, response.json()) == (200, {"updated": 2})
+    assert _marked(mongo_conn) == ["p4", "p7"]
+
+
+def test_closed_put_false_undoes_the_mark(plan_writer, mongo_conn):
+    _mark(mongo_conn, "p3")
+    response = _closed_put(plan_writer, _closing(closed=False))
+    assert (response.status_code, response.json()) == (200, {"updated": 1})
+    assert _marked(mongo_conn) == []
+
+
+def _closed_rows(client, currency="UAH", month="2026-02"):
+    body = _get(client, "/api/cycle", currency=currency, month=month)
+    return {(c["category"], s["subcategory"]): s["closed"] for c in body["categories"] for s in c["subcategories"]}
+
+
+@pytest.mark.parametrize("currency", ["UAH", "USD", "ALL"])
+def test_cycle_read_marks_a_closed_subcategory_row_whatever_the_view(client, mongo_conn, currency):
+    _mark(mongo_conn, "p7")  # only the USD line of Food/Cafe
+    found = _closed_rows(client, currency)
+    assert found[("Food", "Cafe")] is True
+    assert [key for key, closed in found.items() if closed] == [("Food", "Cafe")]
+
+
+def test_cycle_read_of_a_past_month_shows_its_marks(client, mongo_conn):
+    _mark(mongo_conn, "p1")
+    assert _closed_rows(client, month="2026-01")[("Food", "Groceries")] is True

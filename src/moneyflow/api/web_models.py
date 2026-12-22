@@ -81,6 +81,7 @@ class SubLine(BaseModel):
     left: Money
     state: State
     count: int
+    closed: bool
 
 
 class CategoryLine(BaseModel):
@@ -214,6 +215,10 @@ class CategoriesScreen(BaseModel):
 
 
 class PlanDueDayOut(BaseModel):
+    updated: int
+
+
+class PlanClosedOut(BaseModel):
     updated: int
 
 
