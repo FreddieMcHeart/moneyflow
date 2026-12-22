@@ -35,6 +35,10 @@ export function uah(value: string): string {
   return render(value, 'uah', false)
 }
 
+export const isZero = (value: string): boolean => /^-?0+(\.0+)?$/.test(value)
+
+export const isNegative = (value: string): boolean => value.startsWith('-') && !isZero(value)
+
 // Exact amount: thousands grouped, always two decimals (account balances and transfers must not drop ".00").
 export function balance(value: string, currency: string): string {
   const negative = value.startsWith('-')

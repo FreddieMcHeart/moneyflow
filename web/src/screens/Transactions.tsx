@@ -115,7 +115,7 @@ export function TransactionsScreen() {
     setUndoFailed(false);
     try {
       await clearTransactionCategory(saved.id, token);
-      void Promise.all(['transactions', 'cycle', 'months', 'plan'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+      void Promise.all(['transactions', 'cycle', 'months', 'plan', 'accounts'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
       setSaved(null);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
