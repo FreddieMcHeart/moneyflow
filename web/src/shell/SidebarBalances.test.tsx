@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import App from '../App';
 import { balance } from '../format';
 import { AccountsScreen } from '../screens/Accounts';
 import { SIDEBAR_KEY } from '../sidebar';
+import { SIDEBAR_ACCOUNTS_KEY } from '../sidebarAccounts';
 import { SidebarBalances } from './SidebarBalances';
 
 const json = (body: unknown, status = 200) =>
@@ -95,6 +96,14 @@ const line = (root: HTMLElement, name: string) => {
 };
 const amount = (root: HTMLElement, name: string) => line(root, name).querySelector('.side-bal-amount') as HTMLElement;
 
+const choose = (entries: Record<string, boolean>) => localStorage.setItem(SIDEBAR_ACCOUNTS_KEY, JSON.stringify(entries));
+const CHOOSE = 'Choose accounts for the sidebar';
+function chooseButton(root: HTMLElement): HTMLElement {
+  const b = within(root).queryByRole('button', { name: CHOOSE });
+  expect(b, 'the "Choose" button').not.toBeNull();
+  return b as HTMLElement;
+}
+
 beforeEach(() => {
   localStorage.clear();
 });
@@ -117,14 +126,16 @@ describe('SidebarBalances (MF-41/T1)', () => {
     ]);
   });
 
-  it('counts a debt and an investment in "+N more" instead of listing them, and has no last row when N is 0', async () => {
+  it('counts a debt and an investment in "+N more" instead of listing them; with N 0 the last row has only "Choose"', async () => {
     const hidden = await show(data([MAIN, DEBT, CASH, INVESTMENT]));
     expect(names(hidden.root)).toEqual(['Main card', 'Cash in hand']);
     expect(text(hidden.root, '.side-bal-last .side-bal-more')).toBe('+2 more');
     hidden.unmount();
     const none = await show(data(SHOWN));
     expect(lines(none.root)).toHaveLength(4);
-    expect(none.root.querySelector('.side-bal-last')).toBeNull();
+    expect(none.root.querySelector('.side-bal-last')).not.toBeNull();
+    expect(none.root.querySelector('.side-bal-more')).toBeNull();
+    chooseButton(none.root);
   });
 
   it('says "+N more, 1 old" for a stale hidden account; a stale shown one has the "old" chip and is not in that count', async () => {
@@ -329,5 +340,131 @@ describe('the balances block in App (MF-41/T1)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
     await block(container);
     expect(calls()).toBe(1);
+  });
+});
+
+describe('choosing the accounts (MF-41/T2)', () => {
+  const BOTH = ['Main card', 'Everyday card', 'Dollar card', 'Cash in hand'];
+
+  it('a tick changes the list at once, the total does not move, and the choice survives a new mount', async () => {
+    const first = await show(data());
+    const total = text(first.root, '.side-bal-total');
+    await userEvent.click(chooseButton(first.root));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Bella' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Main card' }));
+    const after = ['Everyday card', 'Dollar card', 'Cash in hand', 'Bella'];
+    expect(names(first.root)).toEqual(after);
+    expect(text(first.root, '.side-bal-total')).toBe(total);
+    expect(text(first.root, '.side-bal-more')).toBe('+1 more');
+    first.unmount();
+    const second = await show(data());
+    expect(names(second.root)).toEqual(after);
+    expect(text(second.root, '.side-bal-total')).toBe(total);
+  });
+
+  it('with nothing chosen it is the total and the last row, with no line', async () => {
+    choose(Object.fromEntries(SHOWN.map((a) => [a.id, false])));
+    const { root } = await show(data());
+    expect(lines(root)).toHaveLength(0);
+    expect(text(root, '.side-bal-total')).toBe(balance('57275.00', 'UAH'));
+    expect(text(root, '.side-bal-more')).toBe('+5 more');
+    chooseButton(root);
+    expect(within(root).getByRole('link')).toHaveAccessibleName('Accounts, total ' + balance('57275.00', 'UAH'));
+  });
+
+  it('with everything chosen there is no "+N more" and "Choose" stays', async () => {
+    choose({ 'p-bella': true, 'i-1': true });
+    const { root } = await show(data([...SHOWN, DEBT, INVESTMENT]));
+    expect(names(root)).toEqual([...BOTH, 'Bella', 'Savings bond']);
+    expect(root.querySelector('.side-bal-more')).toBeNull();
+    chooseButton(root.querySelector('.side-bal-last') as HTMLElement);
+  });
+
+  it('counts the hidden old accounts by the choice, not by the kind', async () => {
+    choose({ 'b-main': false, 'p-bella': true });
+    const { root } = await show(data([{ ...MAIN, stale: true }, CASH, { ...DEBT, stale: true }]));
+    expect(names(root)).toEqual(['Cash in hand', 'Bella']);
+    expect(text(root, '.side-bal-more')).toBe('+1 more, 1 old');
+  });
+
+  it('prints a chosen person with the same amount string as the Accounts page', async () => {
+    choose({ 'p-bella': true });
+    stubFetch(() => json(data()));
+    const { container } = render(
+      <QueryClientProvider client={newClient()}>
+        <MemoryRouter initialEntries={['/accounts']}>
+          <SidebarBalances />
+          <AccountsScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const root = await block(container);
+    const person = await screen.findByTestId('debt-account');
+    expect(amount(root, 'Bella').textContent).toBe(text(person, '.acct-amount'));
+  });
+
+  it('a new bank account in a refetch shows, a new person does not', async () => {
+    choose({ 'b-main': false });
+    let response = data([MAIN, CASH]);
+    stubFetch(() => json(response));
+    const client = newClient();
+    const { container } = renderBlock('/', client);
+    const root = await block(container);
+    expect(names(root)).toEqual(['Cash in hand']);
+    response = data([MAIN, CASH, EVERYDAY, DEBT]);
+    await act(() => client.refetchQueries({ queryKey: ['accounts'] }));
+    await waitFor(() => expect(names(container)).toEqual(['Cash in hand', 'Everyday card']));
+    expect(text(container, '.side-bal-more')).toBe('+2 more');
+  });
+
+  it('has "Choose" once loaded, and none in the error state or with no accounts', async () => {
+    const loaded = await show(data());
+    chooseButton(loaded.root);
+    loaded.unmount();
+    const empty = await show(data([]));
+    expect(within(empty.root).queryByRole('button')).toBeNull();
+    expect(empty.root.querySelector('.side-bal-last')).toBeNull();
+    empty.unmount();
+    stubFetch(() => json({ detail: 'boom' }, 500));
+    const { container } = renderBlock();
+    const root = await block(container);
+    expect(root).toHaveTextContent("Balances didn't load");
+    expect(within(root).queryByRole('button')).toBeNull();
+  });
+
+  const renderApp = async () => {
+    stubFetch(() => json(data()));
+    const view = render(
+      <MemoryRouter initialEntries={['/categories']}>
+        <App />
+      </MemoryRouter>,
+    );
+    return { ...view, root: await block(view.container) };
+  };
+
+  it('collapsing the sidebar closes the panel', async () => {
+    const { root } = await renderApp();
+    await userEvent.click(chooseButton(root));
+    expect(screen.queryByRole('dialog', { name: 'Shown in the sidebar' })).not.toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('the panel goes away with the block even without an outside press', async () => {
+    const { root } = await renderApp();
+    await userEvent.click(chooseButton(root));
+    // click only: no mousedown, so the outside-press close can't be what closes it
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it("the tab order is the block's link, then \"Choose\", then Collapse", async () => {
+    const { root } = await renderApp();
+    const button = chooseButton(root);
+    act(() => within(root).getByRole('link').focus());
+    await userEvent.tab();
+    expect(button).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveFocus();
   });
 });

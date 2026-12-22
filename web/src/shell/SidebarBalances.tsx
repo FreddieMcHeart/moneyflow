@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { getAccounts, type AccountRow } from '../api';
 import { balance, isNegative } from '../format';
+import { isShown, useSidebarAccounts } from '../sidebarAccounts';
 import { useCurrencyQuery } from './nav';
-
-const shown = (a: AccountRow): boolean => a.kind === 'bank' || a.kind === 'cash';
+import { SidebarAccountPicker } from './SidebarAccountPicker';
 
 function Line({ row }: { row: AccountRow }) {
   return (
@@ -24,6 +25,8 @@ export function SidebarBalances() {
   const to = '/accounts' + useCurrencyQuery();
   // errorUpdateCount, not isError: a retry with no data goes back to pending and the link would blink out
   const { data, errorUpdateCount } = useQuery({ queryKey: ['accounts'], queryFn: getAccounts });
+  const [choice, setShown] = useSidebarAccounts();
+  const card = useRef<HTMLDivElement>(null);
   if (!data) {
     return errorUpdateCount > 0 ? (
       <div className="side-bal">
@@ -35,10 +38,10 @@ export function SidebarBalances() {
   }
   const total = balance(data.total.amount, data.total.currency);
   const out = data.total.left_out.length;
-  const hidden = data.accounts.filter((a) => !shown(a));
+  const hidden = data.accounts.filter((a) => !isShown(a, choice));
   const old = hidden.filter((a) => a.stale).length;
   return (
-    <div className="side-bal">
+    <div className="side-bal" ref={card}>
       <Link className="side-bal-link" to={to} aria-label={'Accounts, total ' + total + (out ? `, ${out} not counted` : '')}>
         <div className="side-bal-head">
           <span className="side-bal-label">Total</span>
@@ -47,16 +50,21 @@ export function SidebarBalances() {
         <div className="side-bal-total num">{total}</div>
         {/* tabIndex -1: a scrolling box must not become a tab stop of its own */}
         <div className="side-bal-lines" tabIndex={-1}>
-          {data.accounts.filter(shown).map((a) => (
-            <Line key={a.id} row={a} />
-          ))}
+          {data.accounts
+            .filter((a) => isShown(a, choice))
+            .map((a) => (
+              <Line key={a.id} row={a} />
+            ))}
         </div>
       </Link>
-      {hidden.length ? (
+      {data.accounts.length ? (
         <div className="side-bal-last">
-          <span className="side-bal-more">
-            +{hidden.length} more{old ? `, ${old} old` : ''}
-          </span>
+          {hidden.length ? (
+            <span className="side-bal-more">
+              +{hidden.length} more{old ? `, ${old} old` : ''}
+            </span>
+          ) : null}
+          <SidebarAccountPicker accounts={data.accounts} choice={choice} onChange={setShown} anchor={card} />
         </div>
       ) : null}
     </div>
