@@ -1,3 +1,9 @@
+## [0.27.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.26.0...v0.27.0) (2026-12-22)
+
+### Features
+
+* **MF-42/T3:** Coming up lists payments by due date ([#139](https://github.com/FreddieMcHeart/moneyflow/issues/139)) ([a3140c2](https://github.com/FreddieMcHeart/moneyflow/commit/a3140c2d58db298b8cb2b7915286020ab5103d46))
+
 ## [0.26.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.25.1...v0.26.0) (2026-12-22)
 
 ### Features
