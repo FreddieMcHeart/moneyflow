@@ -9,6 +9,7 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
+from moneyflow.core import balances as core_balances
 from moneyflow.core import build as core_build
 from moneyflow.core.kinds import debt, investment
 from moneyflow.core.model import Account, BuildRefused, Inputs, Ledger, Transfer
@@ -129,17 +130,24 @@ def undo(conn: store.Connection, transfer_id: str, *, today: dt.date) -> None:
 
 
 def accounts(conn: store.Connection, *, today: dt.date) -> dict:
-    """The cash account with cash in hand today and the debt accounts with their balances, by name; for the page."""
+    """Every account with its balance and the total in UAH, plus the cash and debt accounts; for the page."""
     inputs = store.load_inputs(conn, today=today)
     cash = next((a for a in inputs.accounts if a.kind == "cash"), None)
-    balances = debt.balances(expand(inputs))
+    computed = dict(debt.balances(expand(inputs)))
+    if cash is not None:
+        computed[cash.id] = queries.month_summary(conn, None, today=today).cash_in_hand
+    bank, rates = store.load_balances(conn)
+    total, rows = core_balances.overview(
+        inputs.accounts, owner_names={o.id: o.display for o in inputs.owners}, bank=bank, computed=computed, rates=rates,
+    )
     return {
+        "total": dataclasses.asdict(total) | {"by_kind": [{"kind": k, "amount": v} for k, v in total.by_kind]},
+        "accounts": [dataclasses.asdict(row) for row in rows],
         "cash": None if cash is None else {
-            "id": cash.id, "name": cash.name, "currency": cash.currency,
-            "balance": queries.month_summary(conn, None, today=today).cash_in_hand,
+            "id": cash.id, "name": cash.name, "currency": cash.currency, "balance": computed[cash.id],
         },
         "debts": [
-            {"id": a.id, "name": a.name, "currency": a.currency, "balance": balances[a.id]}
+            {"id": a.id, "name": a.name, "currency": a.currency, "balance": computed[a.id]}
             for a in sorted((a for a in inputs.accounts if a.kind == "debt"), key=lambda a: a.name)
         ],
     }

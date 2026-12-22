@@ -5,7 +5,8 @@ JSON: money as strings, dates as ISO strings. Mock data only.
 """
 
 import dataclasses
-from datetime import date
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -13,11 +14,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from moneyflow.api.web import create_app
-from moneyflow.core.model import BuildRefused
+from moneyflow.core.model import BalanceRate, BankBalance, BuildRefused
 from moneyflow.services import screens
+from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.core._builders import TODAY as BUILD_TODAY
-from tests.core._builders import fx_rate
+from tests.core._builders import account, attribute_ruling, debt_account, fx_rate, owner, tx
 from tests.storage.test_category_rulings import seed_rebuildable
 from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _rates, seed
 
@@ -1168,7 +1170,8 @@ def _tpost(client, body=None, headers=GOOD):
 
 
 def test_accounts_lists_cash_and_the_debt_accounts_by_name(tclient):
-    assert _accounts(tclient) == {
+    body = _accounts(tclient)
+    assert {k: body[k] for k in ("cash", "debts")} == {
         "cash": {"id": "cash", "name": "cash", "currency": "UAH", "balance": "1000.00"},
         "debts": [
             {"id": "alice", "name": "Alice", "currency": "UAH", "balance": "500.00"},
@@ -1176,7 +1179,9 @@ def test_accounts_lists_cash_and_the_debt_accounts_by_name(tclient):
 
 
 def test_accounts_has_a_null_cash_and_no_debts_on_an_empty_store(empty_client):
-    assert _accounts(empty_client) == {"cash": None, "debts": []}
+    assert _accounts(empty_client) == {
+        "cash": None, "debts": [], "accounts": [],
+        "total": {"amount": "0.00", "currency": "UAH", "rates": [], "by_kind": [], "left_out": []}}
 
 
 def test_transfers_is_empty_before_any_is_recorded(tclient):
@@ -1325,3 +1330,72 @@ def test_t2_post_over_the_investment_balance_is_409_and_writes_nothing(mongo_db_
     assert (response.status_code, response.json()) == (409, {
         "detail": "Fund holds 1 100.00, can't take out 1 600.00. Nothing was recorded"})
     assert _get(client, TRANSFERS) == []
+
+
+# ---------------------------------------------------------------- MF-39/T2: GET /api/accounts with balances
+
+
+def _seed_balances(conn):
+    """The accounts of spec section 7: two cards read at 18:05, one account never read, cash, a debt, a hidden card."""
+    def bank(id, name, currency="UAH", include=True, role="main"):
+        return replace(account(id, currency=currency, include=include, role=role), name=name)
+
+    cash = replace(account("acc-cash", kind="cash", cash_from=date(2026, 1, 1)), name="Cash", cash_opening=Decimal("1250.00"))
+    store.replace_imported(
+        conn, owners=(replace(owner(), display="Sam"),),
+        accounts=(bank("acc-card", "Main card", role="income"), bank("acc-usd", "Dollar card", "USD"),
+                  bank("acc-manual", "Other bank"), bank("acc-hidden", "Hidden card", include=False), cash,
+                  debt_account("acc-alex", "Alex", "2200.00")),
+        transactions=(tx("salary", account_id="acc-card", direction="income", amount="500.00", day=5, hour=9),),
+        rules=(), rulings=(replace(attribute_ruling("salary", "2026-01"), created_by="import"),),
+        categories=("Debts", "Food"), fx_rates=(), category_colours={})
+    rebuild(conn, today=TODAY)
+    read_at = datetime(2026, 12, 19, 18, 5, tzinfo=UTC)
+    store.save_balances(
+        conn,
+        (BankBalance("acc-card", Decimal("12500.00"), "UAH", read_at),
+         BankBalance("acc-usd", Decimal("985.00"), "USD", read_at)),
+        (BalanceRate("USD", Decimal("45.0000"), date(2026, 12, 19)),))
+
+
+@pytest.fixture
+def bclient(mongo_db_url, mongo_conn):
+    _seed_balances(mongo_conn)
+    return _client(mongo_db_url)
+
+
+def _api_row(id, name, kind, currency, balance, balance_uah, read_at=None):
+    return {"id": id, "name": name, "kind": kind, "owner": "Sam", "currency": currency, "balance": balance,
+            "balance_uah": balance_uah, "read_at": read_at, "stale": False}
+
+
+_CASH_AND_DEBTS = {
+    "cash": {"id": "acc-cash", "name": "Cash", "currency": "UAH", "balance": "1250.00"},
+    "debts": [{"id": "acc-alex", "name": "Alex", "currency": "UAH", "balance": "2200.00"}],
+}
+
+
+def test_accounts_answers_with_the_total_and_every_row(bclient):
+    at = "2026-12-19T18:05:00Z"
+    assert _accounts(bclient) == {
+        **_CASH_AND_DEBTS,
+        "total": {
+            "amount": "60275.00", "currency": "UAH",
+            "rates": [{"currency": "USD", "rate": "45.0000", "date": "2026-12-19"}],
+            "by_kind": [{"kind": "bank", "amount": "56825.00"}, {"kind": "cash", "amount": "1250.00"},
+                        {"kind": "debt", "amount": "2200.00"}],
+            "left_out": ["acc-manual"]},
+        # by name inside a kind: "Dollar card", "Main card", "Other bank"
+        "accounts": [
+            _api_row("acc-usd", "Dollar card", "bank", "USD", "985.00", "44325.00", at),
+            _api_row("acc-card", "Main card", "bank", "UAH", "12500.00", "12500.00", at),
+            _api_row("acc-manual", "Other bank", "bank", "UAH", None, None),
+            _api_row("acc-cash", "Cash", "cash", "UAH", "1250.00", "1250.00"),
+            _api_row("acc-alex", "Alex", "debt", "UAH", "2200.00", "2200.00"),
+        ],
+    }
+
+
+def test_accounts_keeps_cash_and_debts_as_they_were(bclient):
+    body = _accounts(bclient)
+    assert {k: body[k] for k in ("cash", "debts")} == _CASH_AND_DEBTS

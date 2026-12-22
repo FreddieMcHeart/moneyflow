@@ -278,6 +278,22 @@ def check_ruling_change(doc: _Document) -> None:
         raise StoreRefused("ruling_changes_source_check")
 
 
+REQUIRED_BALANCES = {
+    "balances": ("amount", "currency", "read_at"),
+    "balance_rates": ("rate", "date"),
+}
+
+
+def check_balances(balances: list[_Document], rates: list[_Document]) -> None:
+    """Raise StoreRefused for a balance or rate document the store must not hold: a missing field, a rate <= 0."""
+    for collection, docs in (("balances", balances), ("balance_rates", rates)):
+        for doc in docs:
+            for field in REQUIRED_BALANCES[collection]:
+                if doc.get(field) is None:
+                    raise StoreRefused(f"{collection}_{field}_not_null")
+    _refuse_failed((("balance_rates_rate_check", _field("rate", _positive)),), rates)
+
+
 def check_inputs(docs: Mapping[str, list[_Document]]) -> None:
     """Raise StoreRefused at the first refusal over the final state of the eight input collections.
 

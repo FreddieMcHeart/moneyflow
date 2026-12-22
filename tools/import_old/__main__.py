@@ -9,9 +9,11 @@ from pathlib import Path
 from moneyflow.core.model import Account, Ruling
 from moneyflow.core.names import apply_changes
 from moneyflow.storage import store
+from moneyflow.storage.mongo_checks import StoreRefused
 from tools.import_old.read import (
     read_accounts,
     read_attribute_rulings,
+    read_balances,
     read_cash,
     read_categories,
     read_category_colours,
@@ -58,6 +60,25 @@ def _debt_accounts(
         elif (stored_by_id[a.id].name, stored_by_id[a.id].opening_balance) != (a.name, a.opening_balance):
             print(f"debt_people {a.id}: differs from the stored debt account, not applied")
     return tuple(out.values())
+
+
+def _import_balances(path: Path, conn: store.Connection) -> None:
+    """The bank balances side file. A broken one is reported, not fatal: a non-zero exit would stop the rebuild."""
+    if not path.exists():
+        print("balances: no file")
+        return
+    try:
+        balances, rates = read_balances(path)
+    except ValueError as refused:
+        print(f"balances: REFUSED {refused}")
+        return
+    try:
+        skipped = store.save_balances(conn, balances, rates)
+    except StoreRefused as refused:
+        print(f"balances: REFUSED {refused}")
+        return
+    if skipped:
+        print(f"balances: skipped {', '.join(skipped)}")
 
 
 def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
@@ -148,6 +169,7 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
     for kind, group in groups[1:]:
         print(f"imported {kind}: {sum(1 for g in group if g.transaction_id in known)}")
     print(f"imported attribute rulings: {len(attribution)}")
+    _import_balances(data / "balances.json", conn)
     print("plan_lines: kept (the plan lives in the app)")
     return counts
 

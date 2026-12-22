@@ -4,7 +4,9 @@ from collections.abc import Iterable
 from datetime import date, datetime
 from decimal import Decimal
 
-from moneyflow.core.model import Account, Inputs, Ledger, PlanLine, RulingChange, Transfer
+from moneyflow.core.model import (
+    Account, BalanceRate, BankBalance, Inputs, Ledger, PlanLine, RulingChange, Transfer,
+)
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import mongo
@@ -42,6 +44,16 @@ def save_ledger(conn, ledger: Ledger, *, summaries: Iterable[MonthSummary], buil
 
 def load_ledger(conn) -> Ledger:
     return mongo.load_ledger(conn)
+
+
+def save_balances(conn, balances: Iterable[BankBalance], rates: Iterable[BalanceRate]) -> tuple[str, ...]:
+    """Upsert bank balances and rates; the ids of the skipped accounts."""
+    return mongo.save_balances(conn, balances, rates)
+
+
+def load_balances(conn) -> tuple[dict[str, BankBalance], dict[str, BalanceRate]]:
+    """Balances by account id and rates by currency."""
+    return mongo.load_balances(conn)
 
 
 def counts(conn) -> dict[str, int]:
