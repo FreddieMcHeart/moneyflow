@@ -84,7 +84,7 @@ export function StatCards({ data, view, mobile = false }: StatProps) {
   return (
     <div className="stats-grid" style={{ '--chars': chars } as CSSProperties}>
       <StatCard cls="stat-income" icon="income" label="Income" value={values[0]}>
-        {s.income_count + (mobile ? ' deposits' : ' deposits so far')}
+        {s.income_count + (s.income_count === 1 ? ' deposit' : ' deposits') + (mobile ? '' : ' so far')}
       </StatCard>
       <StatCard cls="stat-plan" icon="planned" label="Planned" value={values[1]}>
         {(mobile ? '' : 'across ') + s.plan_categories + ' categories'}
