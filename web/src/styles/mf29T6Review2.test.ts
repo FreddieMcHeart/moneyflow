@@ -46,10 +46,12 @@ describe('MF-29/T6 review 2: Months and Plan tables do not squeeze between 640px
     ['[aria-labelledby="plan-ahead"] .data-table', { 'table-layout': 'auto', width: 'max-content', 'min-width': '100%' }],
   ];
   for (const [sel, want] of cases) {
-    it(sel + ' takes auto layout in a media block covering 640-1023px, after its base fixed rule', () => {
+    // Plan is auto at every width since its amounts overlapped, so its base rule already applies at 640-1023px.
+    const everyWidth = sel.includes('plan-ahead');
+    it(sel + ' takes auto layout at 640-1023px, after any fixed rule', () => {
       const base = all.filter((r) => !r.media && has(r, sel) && declOf(r, 'table-layout') === 'fixed');
       const last = Math.max(-1, ...base.map((r) => r.i));
-      const mid = all.filter((r) => midRange(r) && has(r, sel) && r.i > last);
+      const mid = all.filter((r) => (midRange(r) || (everyWidth && !r.media)) && has(r, sel) && r.i > last);
       for (const [p, v] of Object.entries(want)) {
         expect(mid.map((r) => declOf(r, p)).filter(Boolean), sel + ' ' + p).toContain(v);
       }

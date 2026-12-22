@@ -174,12 +174,22 @@ describe('ThisCycleScreen (fetch through react-query, QueryState)', () => {
     expect(urls.some((u) => u.startsWith('/api/cycle') && u.includes('currency=ALL'))).toBe(true);
   });
 
-  it('shows QueryState empty copy for a cycle with no categories and no rows', async () => {
-    const empty: CycleScreen = { ...UAH, categories: [], pie: [], coming_up: [], to_review: [] };
-    stubFetch(() => json(empty));
-    renderScreen();
-    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
-  });
+  it.each([['desktop', false], ['mobile', true]] as const)(
+    'keeps the title and the stat cards for a cycle with income and no categories or rows (%s)',
+    async (_, mobile) => {
+      stubMatchMedia(mobile);
+      const bare: CycleScreen = { ...USD, stats: { ...USD.stats, income: '6000.00' }, categories: [], pie: [], coming_up: [], to_review: [] };
+      stubFetch(() => json(bare));
+      const { container } = renderScreen('?currency=USD');
+      expect(await screen.findByRole('heading', { level: 1, name: /cycle$/ })).toBeInTheDocument();
+      expect(container.querySelectorAll('.stat-card')).toHaveLength(4);
+      expect(screen.getAllByText(leafText(money('6000.00', 'USD'))).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByRole('group', { name: 'Currency' })).toHaveLength(1);
+      const panels = Array.from(container.querySelectorAll('.panel'));
+      expect(panels.length).toBeGreaterThanOrEqual(3);
+      for (const p of panels) expect(p.querySelector('.empty-state'), p.querySelector('h2')?.textContent ?? '').not.toBeNull();
+    },
+  );
 
   it('shows the error message and a Retry button when the fetch fails (AC5), and refetches on click', async () => {
     let calls = 0;

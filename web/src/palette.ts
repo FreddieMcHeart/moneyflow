@@ -103,7 +103,7 @@ export function catVars(hex: string | undefined): CSSProperties {
     '--cat-l': hex,
     '--cat-d': d.dBase,
     '--cat-over-l': d.lOver,
-    '--cat-over-d': d.dStrong,
+    '--cat-over-d': d.lOver,
     '--cat-tint-l': d.lTint,
     '--cat-tint-d': d.dTint,
     '--cat-ink-l': d.lStrong,

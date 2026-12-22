@@ -58,10 +58,6 @@ function parseView(raw: string | null): View {
 
 // Data wrapper: reads ?currency=, fetches /api/cycle through react-query, renders QueryState,
 // picks the mobile layout when (max-width: 639px) matches.
-function isEmptyCycle(d: CycleScreen): boolean {
-  return d.categories.length === 0 && d.pie.length === 0 && d.coming_up.length === 0 && d.to_review.length === 0;
-}
-
 export function ThisCycleScreen() {
   const [params] = useSearchParams();
   const view = parseView(params.get('currency'));
@@ -75,7 +71,7 @@ export function ThisCycleScreen() {
   const noOpenCycle = !month && query.error instanceof ApiError && query.error.status === 404;
   return (
     <>
-      {query.data && !isEmptyCycle(query.data) ? null : (
+      {query.data ? null : (
         <div className="cycle-toolbar">
           <CurrencyToggle />
         </div>
@@ -86,7 +82,8 @@ export function ThisCycleScreen() {
         error={query.error}
         data={query.data}
         refetch={query.refetch}
-        isEmpty={isEmptyCycle}
+        // a cycle with no rows still has a title and stats; each panel shows its own empty state
+        isEmpty={() => false}
       >
         {(d) =>
           mobile ? (
