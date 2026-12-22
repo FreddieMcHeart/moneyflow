@@ -1034,6 +1034,11 @@ def test_a_past_cycle_keeps_its_closed_marks():
     assert totals(screen) == (D("650"), None)
 
 
+def test_a_closed_line_without_a_subcategory_has_nothing_left_and_is_not_coming_up():
+    screen = due_screen(due_data(pl("a", "2026-01", "Home", "", "100", due_day=5, closed=True)))
+    assert (rows(screen), screen.coming_up) == ({("Home", None): (True, D("0"))}, ())
+
+
 def test_a_mark_in_another_month_closes_nothing():
     summaries = (jan(), summary("2026-02", date(2026, 2, 1), None, False, 28, None))
     data = due_data(pl("a", "2026-01", "Home", "Rent", "100"), pl("b", "2026-02", "Home", "Rent", "100", closed=True),
