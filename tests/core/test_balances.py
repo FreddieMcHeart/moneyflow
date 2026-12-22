@@ -117,6 +117,17 @@ def test_an_account_with_no_balance_has_nulls_and_is_left_out():
     assert total.amount == D("10.00")
 
 
+def test_a_balance_in_another_currency_than_the_account_is_not_shown():
+    # the account's currency was changed after the balance was stored
+    total, rows = view(
+        (bank_account("usd", currency="USD"), bank_account("a")),
+        bank=balances(("usd", "9000.00", "UAH"), ("a", "10.00", "UAH", EARLIER)), rates=(rate("USD", "45.0000"),))
+    r = row(rows, "usd")
+    assert (r.balance, r.balance_uah, r.read_at) == (None, None, None)
+    assert (total.amount, total.left_out) == (D("10.00"), ("usd",))
+    assert row(rows, "a").stale is False
+
+
 def test_a_row_with_no_rate_shows_the_balance_and_is_left_out():
     total, rows = view(
         (bank_account("a"), bank_account("usd", currency="USD")),

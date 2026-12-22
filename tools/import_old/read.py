@@ -7,7 +7,7 @@ import json
 import re
 from collections import Counter
 from datetime import UTC, date, datetime, time
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 
 import yaml
@@ -433,6 +433,8 @@ def read_balances(path: Path) -> tuple[tuple[BankBalance, ...], tuple[BalanceRat
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (ValueError, RecursionError):
         raise ValueError("not JSON") from None
+    except OSError:
+        raise ValueError("the file can't be read") from None
     if type(_field(data, "schema", "file")) is not int or data["schema"] != 1:
         raise ValueError("schema is not 1")
     accounts, rates = (_field(data, name, "file") for name in ("accounts", "rates"))
@@ -441,13 +443,13 @@ def read_balances(path: Path) -> tuple[tuple[BankBalance, ...], tuple[BalanceRat
     return (
         tuple(
             BankBalance(
-                account_id, _number(entry, "own", account_id), _string(entry, "currency", account_id),
+                account_id, _number(entry, "own", account_id, 2), _string(entry, "currency", account_id),
                 _read_at(entry, account_id),
             )
             for account_id, entry in accounts.items()
         ),
         tuple(
-            BalanceRate(currency, _number(entry, "rate", currency), _day_of(entry, currency))
+            BalanceRate(currency, _number(entry, "rate", currency, 4), _day_of(entry, currency))
             for currency, entry in rates.items()
         ),
     )
@@ -468,16 +470,12 @@ def _string(entry: object, name: str, where: str) -> str:
     return value
 
 
-def _number(entry: object, name: str, where: str) -> Decimal:
+def _number(entry: object, name: str, where: str, decimals: int) -> Decimal:
+    """A plain number the store can hold as it is: up to 12 integer digits and `decimals` more."""
     text = _string(entry, name, where)
-    try:
-        value = Decimal(text)
-    except InvalidOperation:
-        raise ValueError(f"{where}: {name} is not a number") from None
-    # the stored money columns hold 12 integer digits
-    if not value.is_finite() or abs(value) >= 10**12:
-        raise ValueError(f"{where}: {name} is out of range")
-    return value
+    if not re.fullmatch(rf"-?[0-9]{{1,12}}(\.[0-9]{{1,{decimals}}})?", text):
+        raise ValueError(f"{where}: {name} is not a number with up to {decimals} decimals")
+    return Decimal(text)
 
 
 def _read_at(entry: object, where: str) -> datetime:

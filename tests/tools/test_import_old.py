@@ -1066,6 +1066,14 @@ _BROKEN = {
     "bad_amount": _file(accounts={"cash-test": _entry(), "acc1": _entry(own="73190.2.5")}),
     "bad_rate": _file(rates={"USD": {"rate": "45,0", "date": "2026-12-19"}}),
     "no_rate_date": _file(rates={"USD": {"rate": "45.0000"}}),
+    "huge_amount": _file(accounts={"cash-test": _entry(), "acc1": _entry(own="1e1000000")}),
+    "nan_amount": _file(accounts={"cash-test": _entry(), "acc1": _entry(own="NaN")}),
+    "amount_with_three_decimals": _file(accounts={"cash-test": _entry(), "acc1": _entry(own="73190.255")}),
+    "zero_rate": _file(rates={"USD": {"rate": "0", "date": "2026-12-19"}}),
+    "rate_longer_than_a_stored_number": _file(rates={"USD": {"rate": "45." + "0" * 35 + "1", "date": "2026-12-19"}}),
+    "rate_with_five_decimals": _file(rates={"USD": {"rate": "0.00001", "date": "2026-12-19"}}),
+    "read_at_without_an_offset": _file(accounts={"cash-test": _entry(), "acc1": _entry(read_at="2026-12-19T18:05:00")}),
+    "a_directory": lambda repo: (repo / "data" / "balances.json").mkdir(),
 }
 
 

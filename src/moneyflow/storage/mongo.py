@@ -14,8 +14,8 @@ from pymongo.database import Database
 from pymongo.uri_parser import parse_uri
 
 from moneyflow.core.model import (
-    Account, BalanceRate, BankBalance, BuildRefused, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling, RulingChange,
-    Transaction, Transfer,
+    Account, BalanceRate, BankBalance, BuildRefused, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling,
+    RulingChange, Transaction, Transfer,
 )
 from moneyflow.core.kinds import debt, investment
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName

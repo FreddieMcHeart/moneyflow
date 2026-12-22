@@ -58,6 +58,13 @@ def test_a_newer_read_replaces_the_row_and_an_older_one_is_skipped(store_conn):
     assert stored(store_conn)[0] == {"acc1": (D("2.00"), "UAH", NEWER)}
 
 
+def test_the_same_read_and_rate_day_with_other_numbers_replace_the_stored_ones(store_conn):
+    seed(store_conn)
+    store.save_balances(store_conn, (bal(amount="1.00"),), (usd_rate("45.0000"),))
+    store.save_balances(store_conn, (bal(amount="2.00"),), (usd_rate("45.5000"),))
+    assert stored(store_conn) == ({"acc1": (D("2.00"), "UAH", READ)}, {"USD": (D("45.5000"), date(2026, 12, 19))})
+
+
 def test_an_older_row_does_not_stop_the_other_rows(store_conn):
     seed(store_conn)
     store.save_balances(store_conn, (bal(amount="1.00"),), ())

@@ -84,9 +84,14 @@ def overview(
     accounts: Sequence[Account], *, owner_names: Mapping[str, str], bank: Mapping[str, BankBalance],
     computed: Mapping[str, Decimal], rates: Mapping[str, BalanceRate],
 ) -> tuple[Total, tuple[AccountRow, ...]]:
-    """Every listed account and the total in UAH. A row is stale when an included bank account was read later."""
+    """Every listed account and the total in UAH. A row is stale when an included bank account was read later.
+
+    A balance stored in another currency than the account's now is no balance.
+    """
     listed = _listed(accounts)
-    reads = {a.id: bank[a.id] for a in listed if a.kind == "bank" and a.id in bank}
+    reads = {
+        a.id: bank[a.id] for a in listed if a.kind == "bank" and a.id in bank and bank[a.id].currency == a.currency
+    }
     newest = max((r.read_at for r in reads.values()), default=None)
     rows = tuple(_row(a, owner_names[a.owner], reads.get(a.id), newest, computed, rates) for a in listed)
     return _total(rows, rates), rows
