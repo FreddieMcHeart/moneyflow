@@ -1,3 +1,4 @@
+from dataclasses import replace
 from decimal import Decimal
 
 from moneyflow.core.model import PlanLine
@@ -81,3 +82,149 @@ def test_replace_imported_without_plan_lines_leaves_an_app_saved_line_unchanged_
         store_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Rent"), fx_rates=(), plan_lines=None, category_colours={},
     )
     assert store.load_plan_lines(store_conn) == (saved,)
+
+
+# ---------------------------------------------------------------- due day (MF-42/T1, spec 5)
+
+
+def _line(month, currency="UAH", *, category="Food", subcategory="Cafe", amount="100.00"):
+    line_id = f"{month}|{category}|{subcategory}|{currency}"
+    return PlanLine(line_id, month, category, subcategory, currency, Decimal(amount), "template", False)
+
+
+def _seed_days(store_conn, *pairs):
+    """Seed (line, day) pairs; the day is written into the stored document directly."""
+    _seed_plan(store_conn, *(line for line, _ in pairs))
+    for line, day in pairs:
+        if day is not None:
+            store_conn.db.plan_lines.update_one({"_id": line.id}, {"$set": {"due_day": day}})
+
+
+def _stored_days(store_conn):
+    return {d["_id"]: d.get("due_day") for d in store_conn.db.plan_lines.find()}
+
+
+def _money_and_source(store_conn):
+    return {d["_id"]: (str(d["amount"]), d["source"]) for d in store_conn.db.plan_lines.find()}
+
+
+def test_load_plan_lines_returns_the_stored_day(store_conn):
+    _seed_days(store_conn, (_line("2099-01"), 15))
+    assert [line.due_day for line in store.load_plan_lines(store_conn)] == [15]
+
+
+def test_replace_imported_stores_the_day_of_a_new_line(store_conn):
+    _seed_plan(store_conn, replace(_line("2099-01"), due_day=15))
+    assert _stored_days(store_conn) == {"2099-01|Food|Cafe|UAH": 15}
+
+
+def test_replace_imported_writes_a_line_whose_day_alone_changed(store_conn):
+    _seed_plan(store_conn, replace(_line("2099-01"), due_day=15))
+    _seed_plan(store_conn, replace(_line("2099-01"), due_day=20))
+    assert _stored_days(store_conn) == {"2099-01|Food|Cafe|UAH": 20}
+
+
+def test_a_document_without_the_day_reads_as_no_day(store_conn):
+    _seed_plan(store_conn, _line("2099-01"))
+    store_conn.db.plan_lines.update_one({}, {"$unset": {"due_day": ""}})
+    assert [line.due_day for line in store.load_plan_lines(store_conn)] == [None]
+
+
+def test_set_due_day_for_one_month_leaves_the_other_months(store_conn):
+    _seed_days(store_conn, (_line("2099-01"), 3), (_line("2099-02"), 3), (_line("2099-03"), 3))
+    assert store.set_due_day(store_conn, "2099-02", "Food", "Cafe", 15, False) == 1
+    assert _stored_days(store_conn) == {
+        "2099-01|Food|Cafe|UAH": 3, "2099-02|Food|Cafe|UAH": 15, "2099-03|Food|Cafe|UAH": 3}
+
+
+def test_set_due_day_forward_takes_the_month_and_later_only(store_conn):
+    _seed_days(store_conn, (_line("2099-01"), 3), (_line("2099-02"), 3), (_line("2099-03"), None))
+    assert store.set_due_day(store_conn, "2099-02", "Food", "Cafe", 15, True) == 2
+    assert _stored_days(store_conn) == {
+        "2099-01|Food|Cafe|UAH": 3, "2099-02|Food|Cafe|UAH": 15, "2099-03|Food|Cafe|UAH": 15}
+
+
+def test_set_due_day_none_clears_the_day(store_conn):
+    _seed_days(store_conn, (_line("2099-01"), 15))
+    assert store.set_due_day(store_conn, "2099-01", "Food", "Cafe", None, False) == 1
+    assert _stored_days(store_conn) == {"2099-01|Food|Cafe|UAH": None}
+
+
+def test_set_due_day_counts_a_line_that_already_has_that_day(store_conn):
+    _seed_days(store_conn, (_line("2099-01"), 15))
+    assert store.set_due_day(store_conn, "2099-01", "Food", "Cafe", 15, False) == 1
+
+
+def test_set_due_day_takes_both_currencies_of_the_key_and_no_other_key(store_conn):
+    _seed_days(
+        store_conn, (_line("2099-01"), None), (_line("2099-01", "USD"), None),
+        (_line("2099-01", subcategory="Bar"), None), (_line("2099-01", category="Rent"), None),
+    )
+    assert store.set_due_day(store_conn, "2099-01", "Food", "Cafe", 15, False) == 2
+    assert _stored_days(store_conn) == {
+        "2099-01|Food|Cafe|UAH": 15, "2099-01|Food|Cafe|USD": 15,
+        "2099-01|Food|Bar|UAH": None, "2099-01|Rent|Cafe|UAH": None}
+
+
+def test_set_due_day_that_matches_nothing_returns_0_and_never_inserts(store_conn):
+    _seed_days(store_conn, (_line("2099-01"), None))
+    assert store.set_due_day(store_conn, "2099-01", "Food", "Cafe", 15, False) == 1  # positive control
+    assert store.set_due_day(store_conn, "2099-02", "Food", "Cafe", 15, True) == 0
+    assert store.set_due_day(store_conn, "2099-01", "Food", "Ghost", 15, False) == 0
+    assert set(_stored_days(store_conn)) == {"2099-01|Food|Cafe|UAH"}
+
+
+def test_set_due_day_leaves_amount_and_source(store_conn):
+    _seed_days(store_conn, (_line("2099-01", amount="123.45"), None))
+    before = _money_and_source(store_conn)
+    assert store.set_due_day(store_conn, "2099-01", "Food", "Cafe", 15, False) == 1
+    assert _money_and_source(store_conn) == before
+
+
+# ---------------------------------------------------------------- the day of a line set_plan_amount inserts
+
+
+def _insert(store_conn, month="2099-05"):
+    return store.set_plan_amount(store_conn, month, "Food", "Cafe", "UAH", Decimal("1.00"))
+
+
+def _inserted_day(store_conn, month="2099-05"):
+    returned = _insert(store_conn, month)
+    return returned.due_day, _stored_days(store_conn)[f"{month}|Food|Cafe|UAH"]
+
+
+def test_an_inserted_line_takes_the_day_of_the_nearest_earlier_line(store_conn):
+    _seed_days(store_conn, (_line("2099-03"), 3), (_line("2099-04"), 10), (_line("2099-06"), 20))
+    assert _inserted_day(store_conn) == (10, 10)
+
+
+def test_an_inserted_line_skips_earlier_lines_without_a_day(store_conn):
+    _seed_days(store_conn, (_line("2099-03"), 3), (_line("2099-04"), None))
+    assert _inserted_day(store_conn) == (3, 3)
+
+
+def test_an_inserted_line_with_no_earlier_day_takes_the_nearest_later_one(store_conn):
+    _seed_days(store_conn, (_line("2099-04"), None), (_line("2099-06"), None), (_line("2099-07"), 20),
+               (_line("2099-08"), 25))
+    assert _inserted_day(store_conn) == (20, 20)
+
+
+def test_an_inserted_line_takes_the_lowest_day_of_two_currencies_in_one_month(store_conn):
+    _seed_days(store_conn, (_line("2099-04", "UAH"), 20), (_line("2099-04", "USD"), 7))
+    assert _inserted_day(store_conn) == (7, 7)
+
+
+def test_an_inserted_line_with_no_day_anywhere_on_its_key_has_none(store_conn):
+    _seed_days(store_conn, (_line("2099-04"), None), (_line("2099-04", subcategory="Bar"), 3),
+               (_line("2099-04", category="Rent"), 4))
+    assert _inserted_day(store_conn) == (None, None)
+
+
+def test_an_amount_edit_keeps_the_day(store_conn):
+    _seed_days(store_conn, (_line("2099-05"), 15))
+    assert _inserted_day(store_conn) == (15, 15)
+
+
+def test_an_amount_edit_does_not_give_a_day_to_an_existing_line(store_conn):
+    _seed_days(store_conn, (_line("2099-04"), 3), (_line("2099-05"), None))
+    assert _inserted_day(store_conn) == (None, None)

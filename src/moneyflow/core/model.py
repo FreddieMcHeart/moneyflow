@@ -50,6 +50,7 @@ class PlanLine:
     amount: Decimal
     source: str | None
     handed_over: bool
+    due_day: int | None = None  # 1..31, the day of the month the payment is due; None: no fixed day
 
 
 @dataclass(frozen=True)

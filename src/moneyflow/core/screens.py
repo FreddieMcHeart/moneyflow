@@ -178,6 +178,7 @@ class PlanCell:
     amount: Decimal
     currency: str | None = None
     native: Decimal | None = None
+    due_day: int | None = None  # set on subcategory cells only
 
 @dataclass(frozen=True)
 class PlanSub:
@@ -594,13 +595,15 @@ def _plan_cells_of(keys: list[Key], months: tuple[str, ...], per_month: dict[str
 def _plan_sub_cells(
     data: Data, key: Key, months: tuple[str, ...], per_month: dict[str, dict[Key, Decimal]]
 ) -> tuple[PlanCell, ...]:
-    """A subcategory's cells, each carrying the currency and native amount of its one stored line (see spec 6)."""
+    """A subcategory's cells, each carrying the currency and native amount of its one stored line (see spec 6)
+    and the lowest due day of its lines, whatever the view."""
     cells = []
     for cell in _plan_cells_of([key], months, per_month):
         lines = [
             l for l in data.plan_lines
             if l.budget_month == cell.month and (l.category, l.subcategory or None) == key
         ]
+        cell = replace(cell, due_day=min((l.due_day for l in lines if l.due_day is not None), default=None))
         if len(lines) == 1:
             cell = replace(cell, currency=lines[0].currency, native=lines[0].amount)
         elif not lines:

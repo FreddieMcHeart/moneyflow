@@ -217,6 +217,10 @@ def _plan_cell(month, amount, currency=None, native=None):
     return {"month": month, "amount": amount, "currency": currency, "native": native}
 
 
+def _sub_cell(month, amount, currency=None, native=None, due_day=None):
+    return {**_plan_cell(month, amount, currency, native), "due_day": due_day}
+
+
 def test_plan_ahead(client):
     body = _get(client, "/api/plan", currency="UAH")
     assert body["months"] == ["2026-02", "2026-03"]
@@ -227,7 +231,7 @@ def test_plan_ahead(client):
     assert food["cells"] == [_plan_cell("2026-02", "400.00"), _plan_cell("2026-03", "310.00")]
     groceries = next(s for s in food["subcategories"] if s["subcategory"] == "Groceries")
     # one UAH line in 2026-02; a UAH and a USD line in 2026-03, so that cell is not editable
-    assert groceries["cells"] == [_plan_cell("2026-02", "300.00", "UAH", "300.00"), _plan_cell("2026-03", "310.00")]
+    assert groceries["cells"] == [_sub_cell("2026-02", "300.00", "UAH", "300.00"), _sub_cell("2026-03", "310.00")]
 
 
 def test_plan_ahead_all_view(client):
@@ -342,7 +346,7 @@ def test_the_write_routes_are_the_category_edits(client):
     assert all(set(r.methods) <= {"GET", "HEAD"} for r in gets)
     others = [r for r in api if r not in gets]
     assert sorted((r.path, sorted(r.methods)) for r in others) == sorted([
-        ("/api/categories/{name}/colour", ["PUT"]), ("/api/plan", ["PUT"]),
+        ("/api/categories/{name}/colour", ["PUT"]), ("/api/plan", ["PUT"]), ("/api/plan/due-day", ["PUT"]),
         ("/api/categories", ["POST"]),
         ("/api/categories/{name}", ["PATCH"]), ("/api/categories/{name}", ["DELETE"]),
         ("/api/categories/{name}/subcategories", ["POST"]),
@@ -548,7 +552,8 @@ def test_plan_put_writes_the_amount_and_plan_cycle_and_months_carry_it(plan_writ
     after = _screens(plan_writer)
     months, subs = _groceries_cells(plan_writer)
     assert months[0] == "2026-02"
-    assert subs["Groceries"][0] == {"month": "2026-02", "amount": "350.50", "currency": "UAH", "native": "350.50"}
+    assert subs["Groceries"][0] == {
+        "month": "2026-02", "amount": "350.50", "currency": "UAH", "native": "350.50", "due_day": None}
     assert after["/api/cycle"]["stats"]["plan"] == "1310.50" != before["/api/cycle"]["stats"]["plan"]
     assert after["/api/months"]["overview"][0]["plan"] == "1310.50"
 
@@ -560,7 +565,7 @@ def test_plan_put_creates_a_line_for_a_month_ahead_and_a_new_currency(plan_write
     plan = _get(plan_writer, "/api/plan", currency="USD")
     transport = next(c for c in plan["categories"] if c["category"] == "Transport")
     assert [(s["subcategory"], s["cells"][-1]) for s in transport["subcategories"]] == [
-        ("Bus", {"month": "2026-04", "amount": "7.50", "currency": "USD", "native": "7.50"})]
+        ("Bus", {"month": "2026-04", "amount": "7.50", "currency": "USD", "native": "7.50", "due_day": None})]
 
 
 def test_plan_put_accepts_an_empty_subcategory_and_zero(plan_writer):
@@ -1325,3 +1330,165 @@ def test_t2_post_over_the_investment_balance_is_409_and_writes_nothing(mongo_db_
     assert (response.status_code, response.json()) == (409, {
         "detail": "Fund holds 1 100.00, can't take out 1 600.00. Nothing was recorded"})
     assert _get(client, TRANSFERS) == []
+
+
+# ---------------------------------------------------------------- the due day (MF-42/T1, spec 5 and 6)
+
+PUT_DUE = "/api/plan/due-day"
+GOOD_DUE = {"month": "2026-02", "category": "Food", "subcategory": "Groceries", "due_day": 15, "forward": False}
+DUE_SHAPE = "body must have month, category and subcategory as strings, due_day and forward"
+DUE_DAY = "due_day must be a whole number from 1 to 31 or null"
+DUE_FORWARD = "forward must be true or false"
+NO_LINE = "no plan line for this subcategory"
+
+
+def _due_put(client, body=GOOD_DUE, headers=GOOD):
+    return client.put(PUT_DUE, json=body, headers=headers)
+
+
+def _due(**changes):
+    return {**GOOD_DUE, **changes}
+
+
+def _days(conn):
+    """The stored day of every plan line that has one."""
+    return {d["_id"]: d["due_day"] for d in conn.db.plan_lines.find() if d.get("due_day") is not None}
+
+
+def _set_raw_day(conn, line_id, day):
+    assert conn.db.plan_lines.update_one({"_id": line_id}, {"$set": {"due_day": day}}).matched_count == 1
+
+
+def _refused_due(response, status, detail, conn):
+    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    assert _days(conn) == {"p3": 7}
+
+
+@pytest.fixture
+def due_writer(plan_writer, mongo_conn):
+    _set_raw_day(mongo_conn, "p3", 7)  # Food/Groceries, the open month
+    return plan_writer
+
+
+@pytest.mark.parametrize("field", ["month", "category", "subcategory", "due_day", "forward"])
+def test_due_day_put_is_400_when_a_field_is_missing(due_writer, mongo_conn, field):
+    body = {k: v for k, v in GOOD_DUE.items() if k != field}
+    _refused_due(_due_put(due_writer, body), 400, DUE_SHAPE, mongo_conn)
+
+
+@pytest.mark.parametrize("body", [
+    _due(month=202602), _due(category=None), _due(subcategory=None), [], "text",
+], ids=["month-number", "category-null", "subcategory-null", "list", "string"])
+def test_due_day_put_is_400_for_a_bad_shape(due_writer, mongo_conn, body):
+    _refused_due(_due_put(due_writer, body), 400, DUE_SHAPE, mongo_conn)
+
+
+def test_due_day_put_is_400_for_a_body_that_is_not_json(due_writer, mongo_conn):
+    response = due_writer.put(PUT_DUE, content=b"not json", headers={**GOOD, "content-type": "application/json"})
+    _refused_due(response, 400, DUE_SHAPE, mongo_conn)
+
+
+# each body also breaks every later rule that can be broken together with it, so the answer pins the order
+@pytest.mark.parametrize(("body", "detail"), [
+    ({"month": "bad", "category": "", "subcategory": "x", "due_day": 0}, DUE_SHAPE),
+    (_due(month="2026-13", category="", due_day=0, forward="yes"), "month must be YYYY-MM"),
+    (_due(month="2026-01", category=" ", due_day=0, forward="yes"), "category must not be empty"),
+    (_due(month="2026-01", category="Ghost", due_day=0, forward="yes"), DUE_DAY),
+    (_due(month="2026-01", category="Ghost", forward="yes"), DUE_FORWARD),
+    (_due(month="2026-01", category="Ghost"), "only the open month and later can be changed"),
+    (_due(category="Ghost"), NO_LINE),
+], ids=["1-shape", "2-month", "3-category", "4-due-day", "5-forward", "7-too-early", "8-no-line"])
+def test_due_day_put_refusals_come_in_order(due_writer, mongo_conn, body, detail):
+    _refused_due(_due_put(due_writer, body), 400, detail, mongo_conn)
+
+
+@pytest.mark.parametrize("day", [0, 32, -1, 15.0, 15.5, "15", True, False])
+def test_due_day_put_refuses_a_day_that_is_not_1_to_31_or_null(due_writer, mongo_conn, day):
+    _refused_due(_due_put(due_writer, _due(due_day=day)), 400, DUE_DAY, mongo_conn)
+
+
+@pytest.mark.parametrize("forward", [1, 0, "true", None])
+def test_due_day_put_refuses_a_forward_that_is_not_a_bool(due_writer, mongo_conn, forward):
+    _refused_due(_due_put(due_writer, _due(forward=forward)), 400, DUE_FORWARD, mongo_conn)
+
+
+def test_due_day_put_is_409_with_no_open_month(mongo_db_url, mongo_conn, monkeypatch):
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    response = _due_put(_client(mongo_db_url), _due(month="2000-01"))
+    assert (response.status_code, response.json()) == (409, {"detail": "no open month"})
+
+
+def test_due_day_put_is_400_for_a_month_ahead_with_no_line(due_writer, mongo_conn):
+    _refused_due(_due_put(due_writer, _due(month="2026-04", forward=True)), 400, NO_LINE, mongo_conn)
+
+
+@pytest.mark.parametrize("token", [None, ""])
+def test_due_day_put_is_403_when_the_server_has_no_write_token(mongo_db_url, mongo_conn, monkeypatch, token):
+    seed(mongo_conn)
+    if token is None:
+        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
+    response = _due_put(_client(mongo_db_url), {}, headers={"authorization": "Bearer "})
+    assert (response.status_code, response.json()) == (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
+    assert _days(mongo_conn) == {}
+
+
+@pytest.mark.parametrize("headers", [{}, {"authorization": "Bearer wrong"}])
+def test_due_day_put_is_401_without_the_right_bearer_token_even_for_a_bad_body(due_writer, mongo_conn, headers):
+    _refused_due(_due_put(due_writer, {}, headers=headers), 401, "write token missing or wrong", mongo_conn)
+
+
+def test_due_day_put_sets_the_day_of_one_month(due_writer, mongo_conn):
+    response = _due_put(due_writer)
+    assert (response.status_code, response.json()) == (200, {"updated": 1})
+    assert _days(mongo_conn) == {"p3": 15}
+
+
+@pytest.mark.parametrize("day", [1, 31])
+def test_due_day_put_accepts_the_edge_days_for_this_month_and_later(due_writer, mongo_conn, day):
+    response = _due_put(due_writer, _due(due_day=day, forward=True))
+    assert (response.status_code, response.json()) == (200, {"updated": 3})  # p3, and p8 and p9 in 2026-03
+    assert _days(mongo_conn) == {"p3": day, "p8": day, "p9": day}
+
+
+def test_due_day_put_null_clears_the_day(due_writer, mongo_conn):
+    response = _due_put(due_writer, _due(due_day=None))
+    assert (response.status_code, response.json()) == (200, {"updated": 1})
+    assert _days(mongo_conn) == {}
+
+
+def test_due_day_put_ignores_an_extra_key(due_writer, mongo_conn):
+    response = _due_put(due_writer, _due(amount="1", note="x"))
+    assert (response.status_code, response.json()) == (200, {"updated": 1})
+    assert _days(mongo_conn) == {"p3": 15}
+
+
+def _plan_of(client, category, currency="UAH"):
+    plan = _get(client, "/api/plan", currency=currency)
+    return next(c for c in plan["categories"] if c["category"] == category), plan["total"]
+
+
+def _sub_days(client, category, subcategory, currency="UAH"):
+    found, _ = _plan_of(client, category, currency)
+    cells = next(s for s in found["subcategories"] if s["subcategory"] == subcategory)["cells"]
+    return [cell.get("due_day", "absent") for cell in cells]
+
+
+def test_plan_read_carries_the_day_on_subcategory_cells_only(client, mongo_conn):
+    _set_raw_day(mongo_conn, "p3", 7)
+    assert _sub_days(client, "Food", "Groceries") == [7, None]
+    food, total = _plan_of(client, "Food")
+    assert [c for c in (*food["cells"], *total) if "due_day" in c] == []
+
+
+@pytest.mark.parametrize("currency", ["UAH", "USD", "ALL"])
+def test_plan_read_gives_the_lowest_day_of_two_currencies_whatever_the_view(client, mongo_conn, currency):
+    _set_raw_day(mongo_conn, "p8", 20)  # 2026-03 UAH
+    _set_raw_day(mongo_conn, "p9", 7)  # 2026-03 USD
+    assert _sub_days(client, "Food", "Groceries", currency)[-1] == 7
+
+
+def test_plan_read_shows_the_day_of_a_line_of_the_other_currency(client, mongo_conn):
+    _set_raw_day(mongo_conn, "p7", 9)  # Food/Cafe 2026-02 has a UAH line (p4) and this USD one
+    assert _sub_days(client, "Food", "Cafe", "UAH")[0] == 9
