@@ -281,16 +281,29 @@ export async function removeSubcategory(category: string, subcategory: string, t
   return send(subPath(category, subcategory), 'DELETE', token)
 }
 
-export interface AccountOut {
+export interface AccountRow {
   id: string
   name: string
+  kind: 'bank' | 'cash' | 'investment' | 'debt'
+  owner: string
   currency: string
-  balance: Money
+  balance: Money | null
+  balance_uah: Money | null
+  read_at: string | null
+  stale: boolean
+}
+
+export interface AccountsTotal {
+  amount: Money
+  currency: string
+  rates: { currency: string; rate: string; date: string }[]
+  by_kind: { kind: string; amount: Money }[]
+  left_out: string[]
 }
 
 export interface AccountsScreen {
-  cash: AccountOut | null
-  debts: AccountOut[]
+  total: AccountsTotal
+  accounts: AccountRow[]
 }
 
 export interface TransferRow {
@@ -523,9 +536,14 @@ export interface PlanCell {
   native?: string | null
 }
 
+// Only subcategory cells carry a due day; category and total cells don't have the key.
+export interface PlanSubCell extends PlanCell {
+  due_day?: number | null
+}
+
 export interface PlanSub {
   subcategory: string | null
-  cells: PlanCell[]
+  cells: PlanSubCell[]
 }
 
 export interface PlanCategory {
@@ -645,4 +663,23 @@ export async function putPlanAmount(line: PlanLine, token: string): Promise<Plan
   })
   if (!res.ok) return throwApiError(res)
   return (await res.json()) as PlanLine
+}
+
+export interface PlanDueDay {
+  month: string
+  category: string
+  subcategory: string
+  due_day: number | null
+  forward: boolean
+}
+
+export async function putPlanDueDay(body: PlanDueDay, token: string): Promise<{ updated: number }> {
+  if (isMock()) return { updated: 1 }
+  const res = await fetch('/api/plan/due-day', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) return throwApiError(res)
+  return (await res.json()) as { updated: number }
 }

@@ -1321,3 +1321,401 @@ describe('MF-26 every month from this one', () => {
     expect(puts.map((p) => p.body.month)).toEqual(['2099-04', '2099-05']);
   });
 });
+
+// --- MF-42/T2: the due day of a subcategory's plan line ---
+type DueCell = ReturnType<typeof lc> & { due_day: number | null };
+// The API's three shapes: one line (currency and native), no line (UAH, native null), two lines (both null).
+const due = (month: string, day: number | null): DueCell => ({ ...lc(month, '100.00', 'UAH', '100.00'), due_day: day });
+const none = (month: string): DueCell => ({ ...lc(month, '0.00', 'UAH', null), due_day: null });
+const two = (month: string, day: number | null): DueCell => ({ ...lc(month, '150.00', null, null), due_day: day });
+
+const M1 = '2099-01';
+const M2 = '2099-02';
+const M3 = '2099-03';
+const M4 = '2099-04';
+const totals = [M1, M2, M3, M4].map((m) => cell(m, '1000.00'));
+
+// open_month 2099-02: 2099-01 is closed.
+const DUE: PlanData = {
+  months: [M1, M2, M3, M4],
+  open_month: M2,
+  categories: [
+    {
+      category: 'Subscriptions',
+      cells: totals,
+      subcategories: [
+        { subcategory: 'Music', cells: [due(M1, 3), due(M2, 15), due(M3, 20), due(M4, 20)] },
+        { subcategory: 'Video', cells: [due(M1, null), due(M2, null), due(M3, null), due(M4, null)] },
+        { subcategory: 'Cloud', cells: [due(M1, 8), none(M2), due(M3, 20), due(M4, 25)] },
+        { subcategory: 'News', cells: [due(M1, null), due(M2, null), due(M3, 9), due(M4, 9)] },
+        { subcategory: 'Ended', cells: [due(M1, 4), none(M2), none(M3), none(M4)] },
+        { subcategory: 'Gaps', cells: [none(M1), due(M2, 6), none(M3), due(M4, 6)] },
+        { subcategory: 'Split', cells: [none(M1), two(M2, 7), none(M3), none(M4)] },
+        { subcategory: null, cells: [none(M1), due(M2, 11), none(M3), none(M4)] },
+      ],
+    },
+  ],
+  total: totals,
+};
+
+type DuePut = { url: string; init: RequestInit; body: unknown };
+
+function renderDue(opts: { token?: null; put?: () => Response | Promise<Response> } = {}) {
+  if (opts.token !== null) localStorage.setItem(TOKEN_KEY, 'tok-1');
+  const puts: DuePut[] = [];
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (init?.method === 'PUT') {
+      puts.push({ url, init, body: JSON.parse(String(init.body)) as unknown });
+      return Promise.resolve((opts.put ?? (() => json({ updated: 1 })))());
+    }
+    return Promise.resolve(url.startsWith('/api/plan') ? json(DUE) : json({}, 404));
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidate = vi.spyOn(client, 'invalidateQueries');
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/plan?currency=UAH']}>
+        <PlanScreen />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { puts, invalidate };
+}
+
+const openRows = async () => {
+  const g = await grid();
+  await userEvent.click(within(g).getByRole('button', { name: /Subscriptions/ }));
+  return g;
+};
+const nameCell = (g: HTMLElement, sub: string) => within(g).getByText(sub).closest('td') as HTMLElement;
+const dueButton = (g: HTMLElement, sub: string) => within(nameCell(g, sub)).getByRole('button', { name: new RegExp(`^Due day for ${sub}: `) });
+const dueDialogName = (sub: string) => `Due day, Subscriptions · ${sub}`;
+const openDue = async (sub: string) => {
+  const g = await openRows();
+  await userEvent.click(dueButton(g, sub));
+  return screen.findByRole('dialog', { name: dueDialogName(sub) });
+};
+const dayBox = (d: HTMLElement) => within(d).getByRole('combobox', { name: 'Day' });
+const fromBox = (d: HTMLElement) => within(d).getByRole('combobox', { name: 'From month' });
+const saveButton = (d: HTMLElement) => within(d).getByRole('button', { name: 'Save' });
+// The switch may be pressed buttons or radios.
+const chosen = (d: HTMLElement, name: string) => {
+  const el = within(d).getByText(name).closest('button') as HTMLElement;
+  return el.getAttribute('aria-pressed') ?? el.getAttribute('aria-checked');
+};
+const invalidated = (spy: { mock: { calls: unknown[][] } }) =>
+  spy.mock.calls.map((c) => (c[0] as { queryKey: string[] }).queryKey[0]);
+const dialogNames = () => screen.getAllByRole('dialog').map((d) => d.getAttribute('aria-label'));
+
+describe('PlanScreen due day button (MF-42/T2)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('shows the chip "day 15", the open month day, when a day is set', async () => {
+    renderDue();
+    const g = await openRows();
+    expect(dueButton(g, 'Music').textContent?.trim()).toBe('day 15');
+  });
+
+  it('shows a calendar icon and no text when no day is set', async () => {
+    renderDue();
+    const g = await openRows();
+    const button = dueButton(g, 'Video');
+    expect(button.textContent?.trim()).toBe('');
+    expect(button.querySelector('svg')).not.toBeNull();
+  });
+
+  it('shows the first later month day when the open month has no line', async () => {
+    renderDue();
+    const g = await openRows();
+    expect(dueButton(g, 'Cloud').textContent?.trim()).toBe('day 20');
+  });
+
+  it('shows "not set" when the open month has a line without a day, though a later month has one', async () => {
+    renderDue();
+    const g = await openRows();
+    expect(dueButton(g, 'News')).toHaveAccessibleName('Due day for News: not set');
+  });
+
+  it('counts a month with lines in two currencies as having a line', async () => {
+    renderDue();
+    const g = await openRows();
+    expect(dueButton(g, 'Split').textContent?.trim()).toBe('day 7');
+  });
+
+  it('has no button on a row with no line in the open month or later', async () => {
+    renderDue();
+    const g = await openRows();
+    expect(dueButton(g, 'Music')).toBeInTheDocument();
+    expect(within(nameCell(g, 'Ended')).queryByRole('button')).toBeNull();
+  });
+
+  it('has no due day button on a category row', async () => {
+    renderDue();
+    const g = await openRows();
+    expect(dueButton(g, 'Music')).toBeInTheDocument();
+    expect(within(rowWith(g, 'Subscriptions')).getAllByRole('button')).toHaveLength(1); // the toggle
+  });
+
+  it('has no due day button on the Total row', async () => {
+    renderDue();
+    const g = await openRows();
+    expect(dueButton(g, 'Music')).toBeInTheDocument();
+    expect(within(rowWith(g, 'Total')).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('names a set button "Due day for Music: day 15"', async () => {
+    renderDue();
+    const g = await openRows();
+    expect(within(g).getByRole('button', { name: 'Due day for Music: day 15' })).toBeInTheDocument();
+  });
+
+  it('names an unset button "Due day for Video: not set"', async () => {
+    renderDue();
+    const g = await openRows();
+    expect(within(g).getByRole('button', { name: 'Due day for Video: not set' })).toBeInTheDocument();
+  });
+});
+
+describe('PlanScreen due day popover (MF-42/T2)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('is named "Due day, <Category> · <Subcategory>"', async () => {
+    renderDue();
+    const g = await openRows();
+    await userEvent.click(dueButton(g, 'Video'));
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Due day, Subscriptions · Video');
+  });
+
+  it('opens with Day = the shown day', async () => {
+    renderDue();
+    expect(dayBox(await openDue('Music'))).toHaveTextContent(/^15$/);
+  });
+
+  it('opens with Day = "No day" when none is set', async () => {
+    renderDue();
+    expect(dayBox(await openDue('Video'))).toHaveTextContent(/^No day$/);
+  });
+
+  it('opens with From month = the open month', async () => {
+    renderDue();
+    expect(fromBox(await openDue('Music'))).toHaveTextContent(M2);
+  });
+
+  it('opens with From month = the first later month with a line, and its day', async () => {
+    renderDue();
+    const d = await openDue('Cloud');
+    expect(fromBox(d)).toHaveTextContent(M3);
+    expect(dayBox(d)).toHaveTextContent(/^20$/);
+  });
+
+  it('opens with "Every month from this one" chosen', async () => {
+    renderDue();
+    const d = await openDue('Music');
+    expect(chosen(d, 'Every month from this one')).toBe('true');
+    expect(chosen(d, 'Only this month')).toBe('false');
+  });
+
+  it('lists "No day" and 1 to 31 under Day', async () => {
+    renderDue();
+    const d = await openDue('Music');
+    const options = await listOptions(userEvent.setup(), dayBox(d));
+    expect(options).toEqual(['No day', ...Array.from({ length: 31 }, (_, i) => String(i + 1))]);
+  });
+
+  it('lists no closed month under From month', async () => {
+    renderDue();
+    const d = await openDue('Music');
+    expect(await listOptions(userEvent.setup(), fromBox(d))).toEqual([M2, M3, M4]);
+  });
+
+  it('lists only the months in which this row has a line under From month', async () => {
+    renderDue();
+    const d = await openDue('Gaps');
+    expect(await listOptions(userEvent.setup(), fromBox(d))).toEqual([M2, M4]);
+  });
+
+  it('notes that day 31 is the last day of a shorter month', async () => {
+    renderDue();
+    expect(within(await openDue('Music')).getByText('Day 31 is the last day of a shorter month.')).toBeInTheDocument();
+  });
+
+  it('notes that plan amounts do not change', async () => {
+    renderDue();
+    expect(within(await openDue('Music')).getByText('Plan amounts do not change.')).toBeInTheDocument();
+  });
+});
+
+describe('PlanScreen due day saving (MF-42/T2)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  const body = (subcategory: string, due_day: number | null, forward = true) => ({
+    month: M2,
+    category: 'Subscriptions',
+    subcategory,
+    due_day,
+    forward,
+  });
+
+  it('Save sends one PUT /api/plan/due-day with the picked day', async () => {
+    const { puts } = renderDue();
+    const d = await openDue('Video');
+    await pickOption(userEvent.setup(), dayBox(d), '12');
+    await userEvent.click(saveButton(d));
+    expect(puts.map((p) => [p.url, p.body])).toStrictEqual([['/api/plan/due-day', body('Video', 12)]]);
+  });
+
+  it('"No day" is sent as due_day null', async () => {
+    const { puts } = renderDue();
+    const d = await openDue('Music');
+    await pickOption(userEvent.setup(), dayBox(d), 'No day');
+    await userEvent.click(saveButton(d));
+    expect(puts.map((p) => p.body)).toStrictEqual([body('Music', null)]);
+  });
+
+  it('"Only this month" is sent as forward false', async () => {
+    const { puts } = renderDue();
+    const d = await openDue('Music');
+    await userEvent.click(within(d).getByText('Only this month'));
+    await userEvent.click(saveButton(d));
+    expect(puts.map((p) => p.body)).toStrictEqual([body('Music', 15, false)]);
+  });
+
+  it('sends the month picked under From month', async () => {
+    const { puts } = renderDue();
+    const d = await openDue('Music');
+    await pickOption(userEvent.setup(), fromBox(d), M3);
+    await userEvent.click(saveButton(d));
+    expect(puts.map((p) => (p.body as { month: string }).month)).toEqual([M3]);
+  });
+
+  it('a double click on Save sends once', async () => {
+    const { puts } = renderDue({ put: () => new Promise<Response>(() => undefined) });
+    const d = await openDue('Music');
+    await userEvent.dblClick(saveButton(d));
+    expect(puts).toHaveLength(1);
+  });
+
+  it('a successful save closes the popover', async () => {
+    renderDue();
+    const d = await openDue('Music');
+    await userEvent.click(saveButton(d));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('a successful save refetches plan and cycle', async () => {
+    const { invalidate } = renderDue();
+    const d = await openDue('Music');
+    await userEvent.click(saveButton(d));
+    await waitFor(() => expect(invalidated(invalidate)).toEqual(expect.arrayContaining(['plan', 'cycle'])));
+  });
+
+  it('a failed save keeps the popover open with the error text', async () => {
+    renderDue({ put: () => json({ detail: 'no plan line for this subcategory' }, 400) });
+    const d = await openDue('Music');
+    await userEvent.click(saveButton(d));
+    expect(await within(d).findByRole('alert')).toHaveTextContent('no plan line for this subcategory');
+    expect(screen.getByRole('dialog', { name: dueDialogName('Music') })).toBeInTheDocument();
+  });
+
+  it('with no token stored it asks for the token and Save is disabled', async () => {
+    renderDue({ token: null });
+    const d = await openDue('Music');
+    expect(within(d).getByLabelText('Write token')).toBeInTheDocument();
+    expect(within(d).getByText(NO_TOKEN_MSG)).toBeInTheDocument();
+    expect(saveButton(d)).toBeDisabled();
+  });
+
+  it('after Keep token, Save sends with that token', async () => {
+    const { puts } = renderDue({ token: null });
+    const d = await openDue('Music');
+    await userEvent.type(within(d).getByLabelText('Write token'), 'tok-9');
+    await userEvent.click(within(d).getByRole('button', { name: 'Keep token' }));
+    await userEvent.click(saveButton(d));
+    expect(puts.map((p) => (p.init.headers as Record<string, string>).authorization)).toEqual(['Bearer tok-9']);
+  });
+
+  it('a 401 answer drops the stored token and asks for it again', async () => {
+    renderDue({ put: () => json({ detail: 'write token missing or wrong' }, 401) });
+    const d = await openDue('Music');
+    await userEvent.click(saveButton(d));
+    expect(await within(d).findByLabelText('Write token')).toBeInTheDocument();
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
+  // Keyboard only: a mouse press outside would dismiss the first popover by itself.
+  const pressEnter = async (el: HTMLElement) => {
+    el.focus();
+    await userEvent.keyboard('{Enter}');
+  };
+
+  it('opening it closes an open amount editor', async () => {
+    renderDue();
+    const g = await openRows();
+    await userEvent.click(within(g).getByRole('button', { name: `Edit Video, ${M2}` }));
+    await pressEnter(dueButton(g, 'Music'));
+    expect(dialogNames()).toEqual([dueDialogName('Music')]);
+  });
+
+  it('opening an amount editor closes it', async () => {
+    renderDue();
+    const g = await openRows();
+    await userEvent.click(dueButton(g, 'Music'));
+    await pressEnter(within(g).getByRole('button', { name: `Edit Video, ${M2}` }));
+    expect(dialogNames()).toEqual([`Plan amount for Video, ${M2}`]);
+  });
+
+  const saveThenOpenAmountEditor = async () => {
+    let answer: (r: Response) => void = () => undefined;
+    renderDue({ put: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    const g = await openRows();
+    await userEvent.click(dueButton(g, 'Music'));
+    await userEvent.click(saveButton(screen.getByRole('dialog', { name: dueDialogName('Music') })));
+    await pressEnter(within(g).getByRole('button', { name: `Edit Video, ${M2}` }));
+    return { answer: (r: Response) => answer(r), amount: screen.getByRole('dialog', { name: `Plan amount for Video, ${M2}` }) };
+  };
+
+  it('another editor does not close it while the save is pending, and a failure is shown', async () => {
+    const { answer } = await saveThenOpenAmountEditor();
+    const d = screen.getByRole('dialog', { name: dueDialogName('Music') });
+    answer(json({ detail: 'no plan line for this subcategory' }, 400));
+    expect(await within(d).findByRole('alert')).toHaveTextContent('no plan line for this subcategory');
+  });
+
+  it('a success after another editor opened closes it and leaves focus in that editor', async () => {
+    const { answer, amount } = await saveThenOpenAmountEditor();
+    expect(screen.getByRole('dialog', { name: dueDialogName('Music') })).toBeInTheDocument();
+    expect(amount).toContainElement(document.activeElement as HTMLElement);
+    answer(json({ updated: 1 }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: dueDialogName('Music') })).toBeNull());
+    expect(amount).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('a line with no subcategory is sent as an empty string', async () => {
+    const { puts } = renderDue();
+    await userEvent.click(saveButton(await openDue('No subcategory')));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body).toEqual({ month: M2, category: 'Subscriptions', subcategory: '', due_day: 11, forward: true });
+  });
+
+  it('a press on its own button does not close it while the save is pending', async () => {
+    renderDue({ put: () => new Promise<Response>(() => undefined) });
+    const g = await openRows();
+    await userEvent.click(dueButton(g, 'Music'));
+    await userEvent.click(saveButton(screen.getByRole('dialog', { name: dueDialogName('Music') })));
+    await userEvent.click(dueButton(g, 'Music'));
+    expect(screen.getByRole('dialog', { name: dueDialogName('Music') })).toBeInTheDocument();
+  });
+
+  it('Cancel closes the popover and sends nothing', async () => {
+    const { puts } = renderDue();
+    const d = await openDue('Video');
+    await pickOption(userEvent.setup(), dayBox(d), '12');
+    await userEvent.click(within(d).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(puts).toHaveLength(0);
+  });
+});

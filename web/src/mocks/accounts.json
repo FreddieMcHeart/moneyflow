@@ -1,28 +1,153 @@
 {
-  "cash": {
-    "id": "acc-cash",
-    "name": "Cash",
+  "total": {
+    "amount": "122575.00",
     "currency": "UAH",
-    "balance": "1250.00"
+    "rates": [
+      {
+        "currency": "USD",
+        "rate": "45.0000",
+        "date": "2026-12-19"
+      }
+    ],
+    "by_kind": [
+      {
+        "kind": "bank",
+        "amount": "118125.00"
+      },
+      {
+        "kind": "cash",
+        "amount": "1250.00"
+      },
+      {
+        "kind": "debt",
+        "amount": "3200.00"
+      }
+    ],
+    "left_out": [
+      "acc-manual"
+    ]
   },
-  "debts": [
+  "accounts": [
+    {
+      "id": "acc-card",
+      "name": "Main card",
+      "kind": "bank",
+      "owner": "Sam",
+      "currency": "UAH",
+      "balance": "12500.00",
+      "balance_uah": "12500.00",
+      "read_at": "2026-12-19T18:05:00Z",
+      "stale": false
+    },
+    {
+      "id": "acc-everyday",
+      "name": "Everyday card",
+      "kind": "bank",
+      "owner": "Sam",
+      "currency": "UAH",
+      "balance": "-3200.00",
+      "balance_uah": "-3200.00",
+      "read_at": "2026-12-19T18:05:00Z",
+      "stale": false
+    },
+    {
+      "id": "acc-usd",
+      "name": "Dollar card",
+      "kind": "bank",
+      "owner": "Sam",
+      "currency": "USD",
+      "balance": "985.00",
+      "balance_uah": "44325.00",
+      "read_at": "2026-12-19T18:05:00Z",
+      "stale": false
+    },
+    {
+      "id": "acc-business-uah",
+      "name": "Business UAH",
+      "kind": "bank",
+      "owner": "Sam",
+      "currency": "UAH",
+      "balance": "8400.00",
+      "balance_uah": "8400.00",
+      "read_at": "2026-12-19T18:05:00Z",
+      "stale": false
+    },
+    {
+      "id": "acc-business-usd",
+      "name": "Business USD",
+      "kind": "bank",
+      "owner": "Sam",
+      "currency": "USD",
+      "balance": "1200.00",
+      "balance_uah": "54000.00",
+      "read_at": "2026-12-19T18:05:00Z",
+      "stale": false
+    },
+    {
+      "id": "acc-kate",
+      "name": "Kate's card",
+      "kind": "bank",
+      "owner": "Kate",
+      "currency": "UAH",
+      "balance": "2100.00",
+      "balance_uah": "2100.00",
+      "read_at": "2026-12-12T07:10:00Z",
+      "stale": true
+    },
+    {
+      "id": "acc-manual",
+      "name": "Other bank",
+      "kind": "bank",
+      "owner": "Sam",
+      "currency": "UAH",
+      "balance": null,
+      "balance_uah": null,
+      "read_at": null,
+      "stale": false
+    },
+    {
+      "id": "acc-cash",
+      "name": "Cash",
+      "kind": "cash",
+      "owner": "Sam",
+      "currency": "UAH",
+      "balance": "1250.00",
+      "balance_uah": "1250.00",
+      "read_at": null,
+      "stale": false
+    },
     {
       "id": "acc-alex",
       "name": "Alex",
+      "kind": "debt",
+      "owner": "Sam",
       "currency": "UAH",
-      "balance": "800.00"
+      "balance": "800.00",
+      "balance_uah": "800.00",
+      "read_at": null,
+      "stale": false
     },
     {
       "id": "acc-bella",
       "name": "Bella",
+      "kind": "debt",
+      "owner": "Sam",
       "currency": "UAH",
-      "balance": "2400.00"
+      "balance": "2400.00",
+      "balance_uah": "2400.00",
+      "read_at": null,
+      "stale": false
     },
     {
       "id": "acc-chris",
       "name": "Chris",
+      "kind": "debt",
+      "owner": "Sam",
       "currency": "UAH",
-      "balance": "0.00"
+      "balance": "0.00",
+      "balance_uah": "0.00",
+      "read_at": null,
+      "stale": false
     }
   ]
 }

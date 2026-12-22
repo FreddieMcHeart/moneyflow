@@ -1933,7 +1933,7 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
   // Lead ruling 2026-12-12 ("Plan rows as in the anchor"): Plan rows, legend, Months column widths, Categories card heights
   const GROUPS3B: Group[] = [
  {
-  "name": "Plan: rows as in the anchor: auto layout, category column 141px, six equal month columns, 37px row box",
+  "name": "Plan: rows as in the anchor: auto layout, category column 200px, six equal month columns, 37px row box",
   "checks": [
    [
     "[aria-labelledby=\"plan-ahead\"] .data-table",
@@ -1943,7 +1943,7 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
    [
     "[aria-labelledby=\"plan-ahead\"] .data-table th:first-child",
     "width",
-    "141px"
+    "200px"
    ],
    [
     "[aria-labelledby=\"plan-ahead\"] .data-table tr:not(:has(.plan-editor)) td:first-child",
