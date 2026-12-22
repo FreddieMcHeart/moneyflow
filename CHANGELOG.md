@@ -1,3 +1,9 @@
+## [0.23.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.22.0...v0.23.0) (2026-12-22)
+
+### Features
+
+* **MF-39/T2:** bank balances in the database and in /api/accounts ([#134](https://github.com/FreddieMcHeart/moneyflow/issues/134)) ([7e65635](https://github.com/FreddieMcHeart/moneyflow/commit/7e65635453eec6d89696161d7015c211e3835d42))
+
 ## [0.22.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.21.0...v0.22.0) (2026-12-22)
 
 ### Features
