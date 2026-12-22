@@ -1,3 +1,9 @@
+## [0.28.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.27.0...v0.28.0) (2026-12-22)
+
+### Features
+
+* **MF-40/T3:** the Accounts page shows investments and records their transfers ([#141](https://github.com/FreddieMcHeart/moneyflow/issues/141)) ([e74338a](https://github.com/FreddieMcHeart/moneyflow/commit/e74338a12d3af98b5083f765939ff5cde36d2cdd))
+
 ## [0.27.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.26.0...v0.27.0) (2026-12-22)
 
 ### Features
