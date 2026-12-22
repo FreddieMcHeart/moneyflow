@@ -1,3 +1,9 @@
+## [0.20.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.19.0...v0.20.0) (2026-12-22)
+
+### Features
+
+* **MF-40/T1:** investment accounts exist, with a balance read from the ledger ([#131](https://github.com/FreddieMcHeart/moneyflow/issues/131)) ([6fdfa76](https://github.com/FreddieMcHeart/moneyflow/commit/6fdfa7621a9da9e68786b191ce7a1aa45a52d4ed))
+
 ## [0.19.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.18.0...v0.19.0) (2026-12-20)
 
 ### Features
