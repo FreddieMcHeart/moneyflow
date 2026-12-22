@@ -576,6 +576,7 @@ a { color: inherit; text-decoration: none; }
 /* MF-25/T2: theme switch, fixed top-right, on every screen */
 .theme-toggle { flex: none; margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: var(--r-row); background: transparent; color: var(--ink-3); cursor: pointer; }
 .theme-toggle:hover { color: var(--ink); }
+.theme-seg .theme-toggle { padding: 0; }
 .theme-seg { padding: 0; background: transparent; margin-left: auto; flex: none; }
 .sidebar[data-collapsed="true"] .sidebar-bottom .theme-seg { margin: 0 auto 7px; }
 .panel-link { color: var(--accent-ink); }
