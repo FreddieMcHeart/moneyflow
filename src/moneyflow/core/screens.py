@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, cast
 
+from moneyflow.core.due import due_date
 from moneyflow.core.fx import latest_official_day, official_rate_for, to_uah
 from moneyflow.core.model import BuildRefused, FxRate, Ledger, LedgerEntry, PlanLine, Transaction
 from moneyflow.core.reports import MonthSummary
@@ -22,7 +23,7 @@ _CENTS = Decimal("0.01")
 _NEAR = Decimal("0.9")
 _AVERAGE_CYCLES = 6
 _PIE_SLICES = 5
-_COMING_UP = 5
+_PAID_SHORT = Decimal(2)  # less than this short of the plan still counts as paid, as the "paid" chip does
 
 @dataclass(frozen=True)
 class Data:
@@ -107,6 +108,8 @@ class ComingUp:
     plan: Decimal
     spent: Decimal
     left: Decimal
+    due: date
+    days: int
 
 @dataclass(frozen=True)
 class CycleScreen:
@@ -115,6 +118,9 @@ class CycleScreen:
     categories: tuple[CategoryLine, ...]
     pie: tuple[PieSlice, ...]
     coming_up: tuple[ComingUp, ...]
+    due_left: Decimal
+    due_set: bool
+    bank_to: date | None
     to_review: tuple[TxRow, ...]
 
 @dataclass(frozen=True)
@@ -467,14 +473,38 @@ def _pie(lines: Iterable[CategoryLine]) -> tuple[PieSlice, ...]:
     return tuple(PieSlice(label, spent, cast(int, percent(spent, total))) for label, spent in slices)
 
 
-def _coming_up(plan: dict[Key, Decimal], spent: dict[Key, _Cell]) -> tuple[ComingUp, ...]:
-    items = [
-        ComingUp(category, sub, amount, spent.get((category, sub), _EMPTY).spent,
-                 amount - spent.get((category, sub), _EMPTY).spent)
-        for (category, sub), amount in plan.items()
-    ]
-    ahead = sorted((c for c in items if c.left > 0), key=lambda c: (-c.left, c.category, _name_key(c.subcategory)))
-    return tuple(ahead[:_COMING_UP])
+def _due_dates(data: Data, s: MonthSummary, view: View) -> dict[Key, date]:
+    """The keys with a dated plan line counted in the view, each with its earliest due date in this cycle."""
+    due: dict[Key, date] = {}
+    for line in data.plan_lines:
+        if line.budget_month == s.budget_month and line.due_day is not None and view in ("ALL", line.currency):
+            key = (line.category, line.subcategory or None)
+            due[key] = min(due_date(s.cycle_start, line.due_day), due.get(key, date.max))
+    return due
+
+
+def _paid_keys(data: Data, s: MonthSummary, keys: Iterable[Key]) -> set[Key]:
+    """Paid is decided on the ALL figures. Only these keys are converted, so an undated USD line never needs a rate."""
+    wanted = set(keys)
+    only = replace(data, plan_lines=tuple(l for l in data.plan_lines if (l.category, l.subcategory or None) in wanted),
+                   ledger=tuple(e for e in data.ledger if (e.category, e.subcategory) in wanted))
+    plan, spent = _plan_of(only, s, "ALL"), _spent_cells(only, s.budget_month, "ALL")
+    return {k for k, c in spent.items() if c.spent > 0 and plan[k] - c.spent < _PAID_SHORT}
+
+
+def _coming_up(
+    data: Data, s: MonthSummary, view: View, plan: dict[Key, Decimal], spent: dict[Key, _Cell]
+) -> tuple[ComingUp, ...]:
+    if not s.cycle_open:
+        return ()
+    due = _due_dates(data, s, view)
+    paid = _paid_keys(data, s, due)
+    items = []
+    for key, day in sorted(due.items(), key=lambda kv: (kv[1], kv[0][0], _name_key(kv[0][1]))):
+        planned, done = plan.get(key, ZERO), spent.get(key, _EMPTY).spent
+        if planned > 0 and key not in paid:
+            items.append(ComingUp(*key, planned, done, planned - done, day, (day - data.today).days))
+    return tuple(items)
 
 
 def _stats(s: MonthSummary, plan: Decimal, plan_categories: int, spent: Decimal, income: tuple[Decimal, int]) -> Stats:
@@ -490,8 +520,12 @@ def cycle_screen(data: Data, month: str, view: View) -> CycleScreen:
     lines = _category_lines(_merge(plan, spent))
     stats = _stats(s, sum(plan.values(), ZERO), len({category for category, _ in plan}),
                    sum((c.spent for c in lines), ZERO), _income(data, month, view))
+    coming = _coming_up(data, s, view, plan, spent)
     return CycleScreen(headline=_headline(s), stats=stats, categories=lines, pie=_pie(lines),
-                       coming_up=_coming_up(plan, spent), to_review=_to_review(data, month))
+                       coming_up=coming, due_left=sum((c.left for c in coming), ZERO),
+                       due_set=any(l.budget_month == month and l.due_day is not None for l in data.plan_lines),
+                       bank_to=max((t.date for t in data.transactions.values() if t.source == "bank"), default=None),
+                       to_review=_to_review(data, month))
 
 
 # ---------------------------------------------------------------- Months

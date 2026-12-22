@@ -2,6 +2,8 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+// @ts-expect-error node typings are not installed in this project; vitest runs in node
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CycleScreen } from '../api';
 import { money } from '../format';
@@ -70,6 +72,22 @@ describe('This cycle matches the MF-7 design (desktop, mock data)', () => {
     const rows = panel('Coming up').querySelectorAll('li');
     expect(rows).toHaveLength(UAH.coming_up.length);
     for (const li of Array.from(rows)) expect(li).toHaveClass('row');
+    for (const li of Array.from(rows)) expect(li.querySelector('.chip')).not.toBeNull();
+  });
+
+  it('marks the To review / Coming up columns, and only them, as cycle-lists (MF-42)', () => {
+    const { container } = renderDesktop();
+    const cols = Array.from(container.querySelectorAll('.cycle-cols'));
+    expect(cols.map((c) => c.className)).toEqual(['cycle-cols', 'cycle-cols cycle-lists']);
+  });
+
+  it('keeps each list panel at its own height by CSS, only in cycle-lists (MF-42)', () => {
+    const css: string = readFileSync('src/styles/app.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const aligned = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => /\.cycle-(cols|lists)/.test(m[1] ?? '') && /(^|;|\s)align-items\s*:\s*start\b/.test(m[2] ?? ''))
+      .flatMap((m) => (m[1] ?? '').split(',').map((s) => s.trim()));
+    expect(aligned.length, 'no align-items: start rule for .cycle-lists').toBeGreaterThan(0);
+    for (const sel of aligned) expect(sel).toContain('.cycle-lists');
   });
 
   it('puts the bar of every Plan vs actual row after the chip, so it can span the full row', () => {

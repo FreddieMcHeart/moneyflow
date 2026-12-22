@@ -279,7 +279,17 @@ a { color: inherit; text-decoration: none; }
 .review-row { grid-template-columns: 56px minmax(0, 1fr) auto; }
 .review-row .num { font-size: calc(var(--fs-body) * var(--fs-scale)); text-align: right; white-space: nowrap; font-weight: 600; }
 .tname { font-weight: 500; font-size: calc(var(--fs-body) * var(--fs-scale)); }
-.coming-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
+.cycle-lists { align-items: start; }
+.coming-row { display: flex; align-items: center; gap: var(--s3); }
+.coming-date { flex: 0 0 48px; white-space: nowrap; }
+.coming-main { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.coming-name { display: flex; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
+.coming-name .cat-dot { flex: none; }
+.coming-row .chip { flex: none; white-space: nowrap; }
+.coming-row .num { flex: none; margin-left: auto; }
+.coming-note { margin: var(--s3) 0 0; }
+.coming-empty { display: flex; flex-direction: column; align-items: center; }
+.coming-empty .btn { text-decoration: none; }
 .coming-row .num { font-size: calc(var(--fs-body) * var(--fs-scale)); text-align: right; white-space: nowrap; font-weight: 500; }
 .coming-name { font-weight: 500; font-size: calc(var(--fs-body) * var(--fs-scale)); }
 .more { margin: 0; text-align: center; color: var(--ink-2); font-size: calc(var(--fs-small) * var(--fs-scale)); padding-top: var(--s1); }

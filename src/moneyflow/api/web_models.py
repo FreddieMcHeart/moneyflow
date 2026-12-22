@@ -105,6 +105,8 @@ class ComingUp(BaseModel):
     plan: Money
     spent: Money
     left: Money
+    due: date
+    days: int
 
 
 class CycleScreen(BaseModel):
@@ -113,6 +115,9 @@ class CycleScreen(BaseModel):
     categories: list[CategoryLine]
     pie: list[PieSlice]
     coming_up: list[ComingUp]
+    due_left: Money
+    due_set: bool
+    bank_to: date | None
     to_review: list[TxRow]
 
 

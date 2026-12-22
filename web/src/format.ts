@@ -84,3 +84,15 @@ export function money(value: string, view: View, opts?: { whole?: boolean }): st
 export function approx(text: string): string {
   return String.fromCodePoint(0x2248) + ' ' + text
 }
+
+// ISO date "YYYY-MM-DD" -> "10 Nov", read from the string so no timezone applies.
+export function dayMonth(iso: string): string {
+  const [, m = '1', d = '1'] = iso.split('-');
+  return Number(d) + ' ' + (MONTHS[Number(m) - 1] ?? '');
+}
+
+// A planned sum: the All view converts, so it reads as approximate.
+export function planText(value: string, view: View): string {
+  const text = money(value, view);
+  return view === 'ALL' ? approx(text) : text;
+}

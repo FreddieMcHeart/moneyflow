@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
-import { MONTHS, approx, money, signed, type View } from '../format';
+import { dayMonth, money, planText, signed, type View } from '../format';
 import { CheckCircleIcon } from '../components/Icons';
 import { CardIcon, type CardIconName } from '../shell/icons';
 import { useCategoryColour } from '../categoryColour';
@@ -26,22 +26,13 @@ const MONTH_NAMES = [
   'December',
 ];
 
-// ISO date "YYYY-MM-DD" -> "10 Nov", read from the string so no timezone applies.
-function dayMonth(iso: string): string {
-  const [, m = '1', d = '1'] = iso.split('-');
-  return Number(d) + ' ' + (MONTHS[Number(m) - 1] ?? '');
-}
-
 // "YYYY-MM" (headline.month) -> "November"
 function monthName(iso: string): string {
   const [, m = '1'] = iso.split('-');
   return MONTH_NAMES[Number(m) - 1] ?? iso;
 }
 
-export function planText(value: string, view: View): string {
-  const text = money(value, view);
-  return view === 'ALL' ? approx(text) : text;
-}
+export { planText };
 
 type HeadlineProps = Props & { aside?: ReactNode };
 
@@ -319,8 +310,13 @@ export function DonutPanel({ data, view }: Props) {
 export function ComingUpPanel({ data, view }: Props) {
   return (
     <section className="panel p-plain">
-      <PanelHead icon="calendar" title="Coming up" count={data.coming_up.length} />
-      <ComingUp items={data.coming_up} view={view} />
+      <PanelHead
+        icon="calendar"
+        title="Coming up"
+        count={data.coming_up.length || undefined}
+        right={data.coming_up.length ? planText(data.due_left, view) + ' to pay' : undefined}
+      />
+      <ComingUp data={data} view={view} />
     </section>
   );
 }

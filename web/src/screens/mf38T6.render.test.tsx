@@ -122,9 +122,9 @@ describe('MF-38/T6 render: chips, empty state, labels', () => {
     expect(chip.getAttribute('style') ?? '').not.toMatch(/--cat-(tint|ink)/);
   });
 
-  it('V21: Coming up with 0 items shows one empty line "Nothing due this cycle"', () => {
-    wrap(<ComingUp items={[]} view="UAH" />);
-    expect(screen.getByText('Nothing due this cycle')).toBeInTheDocument();
+  it('V21: Coming up with 0 items shows one empty line (MF-42: everything made or closed)', () => {
+    wrap(<ComingUp data={{ ...CYCLE, coming_up: [], due_set: true }} view="ALL" />);
+    expect(screen.getByText('Every payment with a due day is made or closed.')).toBeInTheDocument();
   });
 
   it('V26: the tab bar labels equal the sidebar labels', () => {
