@@ -9,11 +9,11 @@ from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import mongo
 from moneyflow.storage.mongo import (
-    Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
+    AccountRefused, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
 )
 
 __all__ = [
-    "Connection", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
+    "AccountRefused", "Connection", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
 ]
 
 Connection = mongo.MongoStore
@@ -133,6 +133,13 @@ def ledger_entry_docs(conn) -> list[dict]:
 def stored_accounts(conn) -> tuple[Account, ...]:
     """The stored accounts, sorted by id."""
     return mongo.stored_accounts(conn)
+
+
+def set_investment_account(
+    conn, *, id: str, name: str, opening: Decimal, note: str | None,
+) -> tuple[Account | None, Account]:
+    """(before, after); see `mongo.set_investment_account`."""
+    return mongo.set_investment_account(conn, id=id, name=name, opening=opening, note=note)
 
 
 def month_summary_docs(conn) -> list[dict]:

@@ -27,8 +27,8 @@ class Account:
     fx_income_floor_step: Decimal  # floor step for a USD income row on this account (5 unless the FOP account)
     cash_opening: Decimal | None  # opening cash balance; set only on the account whose cash_from is set
     kind: Literal["bank", "cash", "debt", "investment"]
-    opening_balance: Decimal | None = None  # set only on debt accounts
-    note: str | None = None  # a debt account's note, from the person it replaced
+    opening_balance: Decimal | None = None  # set only on debt and investment accounts
+    note: str | None = None  # a debt or investment account's note
 
 
 @dataclass(frozen=True)

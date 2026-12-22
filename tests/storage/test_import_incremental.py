@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from moneyflow.core.model import FxRate, PlanLine
 from moneyflow.storage import store
+from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import account, owner, rule, ruling, tx
 from tests.store_rows import insert_row, read_rows
 
@@ -242,3 +243,25 @@ def test_an_import_run_leaves_transfers_and_debt_accounts_in_place(store_conn):
     assert {a.id for a in store.load_inputs(store_conn, today=TODAY).accounts if a.kind == "debt"} == {"alice", "bob"}
     transfers.undo(store_conn, first.id, today=TODAY)
     assert [t.id for t in svc.stored(store_conn)] == [second.id]
+
+
+# MF-40/T1: an import given the stored accounts leaves an investment account as it is
+
+
+def test_t1_replace_imported_with_the_stored_accounts_leaves_the_investment_account_unchanged(store_conn):
+    _write(store_conn)
+    insert_row(store_conn, "accounts", {
+        "id": "fund", "name": "Fund", "currency": "UAH", "owner": "o", "role": "investment", "include": False,
+        "cash_from": None, "fx_income_floor_step": Decimal("1.00"), "cash_opening": None, "kind": "investment",
+        "opening_balance": Decimal("5.00"), "note": "kept",
+    })
+    planted = store_conn.db.accounts.find_one({"_id": "fund"})
+    stored = tuple(a for a in store.stored_accounts(store_conn) if a.kind == "investment")
+    refused = None
+    try:
+        counts = _write(store_conn, accounts=(account(), *stored))
+    except StoreRefused as refusal:
+        refused = refusal.constraint
+    assert refused is None
+    assert _iud(counts, "accounts") == _ZERO
+    assert store_conn.db.accounts.find_one({"_id": "fund"}) == planted

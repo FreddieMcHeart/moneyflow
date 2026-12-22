@@ -48,15 +48,24 @@ def _refused(docs: dict, constraint: str) -> None:
     assert refusal.value.constraint == constraint
 
 
+def _constraint(docs: dict) -> str | None:
+    """The constraint that refuses the documents, or None when they are accepted."""
+    try:
+        check_inputs(docs)
+    except StoreRefused as refusal:
+        return refusal.constraint
+    return None
+
+
 def test_t1_accounts_kind_check_names_the_four_values():
     for kind in ("savings", ""):
         docs = _docs()
         docs["accounts"][0]["kind"] = kind
         _refused(docs, "accounts_kind_check")
     docs = _docs()
-    docs["accounts"][0]["kind"] = "investment"
-    check_inputs(docs)
-    docs["accounts"][0] |= {"kind": "cash", "cash_from": date(2026, 1, 1)}
+    docs["accounts"][0] |= {"kind": "investment", "opening_balance": Decimal("0.00")}
+    assert _constraint(docs) is None
+    docs["accounts"][0] |= {"kind": "cash", "cash_from": date(2026, 1, 1), "opening_balance": None}
     check_inputs(docs)
 
 
@@ -85,6 +94,20 @@ def test_t1_a_debt_account_with_a_zero_opening_balance_is_accepted():
     docs["accounts"][0] |= {"kind": "debt", "opening_balance": Decimal("0.00")}
     check_inputs(docs)
     assert mongo_checks.REQUIRED_INPUTS["accounts"].count("kind") == 1
+
+
+@pytest.mark.parametrize("opening", [None, Decimal("-0.01")])
+def test_t1_an_investment_account_needs_an_opening_balance_that_is_not_negative(opening):
+    docs = _docs()
+    docs["accounts"][0] |= {"kind": "investment", "opening_balance": opening}
+    _refused(docs, "accounts_opening_balance_check")
+
+
+@pytest.mark.parametrize("opening", [Decimal("0.00"), Decimal("12.50")])
+def test_t1_an_investment_account_with_an_opening_balance_is_accepted(opening):
+    docs = _docs()
+    docs["accounts"][0] |= {"kind": "investment", "opening_balance": opening}
+    assert _constraint(docs) is None
 
 
 def test_t1_people_collection_is_gone_from_the_store_constants():

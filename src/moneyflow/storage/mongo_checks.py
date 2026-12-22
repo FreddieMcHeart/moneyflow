@@ -141,9 +141,9 @@ def _cash_from_ok(doc: _Document) -> bool:
 
 
 def _opening_balance_ok(doc: _Document) -> bool:
-    """`opening_balance` is set if and only if the account is a debt account, and is not negative."""
+    """`opening_balance` is set if and only if the account is a debt or investment account, and is not negative."""
     opening = doc.get("opening_balance")
-    return (opening is not None) == (doc.get("kind") == "debt") and _non_negative(opening)
+    return (opening is not None) == (doc.get("kind") in ("debt", "investment")) and _non_negative(opening)
 
 
 _LEDGER_RULES = (

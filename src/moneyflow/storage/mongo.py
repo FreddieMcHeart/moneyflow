@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import NamedTuple
@@ -17,7 +17,7 @@ from moneyflow.core.model import (
     Account, BuildRefused, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling, RulingChange,
     Transaction, Transfer,
 )
-from moneyflow.core.kinds import debt
+from moneyflow.core.kinds import debt, investment
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.reports import MonthSummary
 from moneyflow.core.screens import category_flags
@@ -686,6 +686,57 @@ def set_category_colour(store: MongoStore, name: str, colour: str) -> None:
         raise KeyError(name)
 
 
+class AccountRefused(ValueError):
+    """An account write the store refuses; the message is the reason."""
+
+
+def _insert_investment_account(
+    db: Database, session: ClientSession, accounts: Iterable[Account], id: str, name: str, opening: Decimal,
+    note: str | None,
+) -> Account:
+    """A new investment account of the budget owner, and its subcategory when nothing has it yet."""
+    if any(a.kind == "investment" and a.name == name for a in accounts):
+        raise AccountRefused(f"another investment account is named {name}")
+    budget = [o["_id"] for o in db.owners.find({"budget": True}, session=session)]
+    if len(budget) != 1:
+        raise AccountRefused(f"expected exactly one budget owner, found {len(budget)}")
+    account = Account(id, name, "UAH", budget[0], "investment", False, None, Decimal(1), None, "investment", opening, note)
+    db.accounts.insert_one(_to_document("accounts", asdict(account)), session=session)
+    key = f"{investment.CATEGORY}|{name}"
+    pair = {"category": investment.CATEGORY, "subcategory": name}
+    if not (_count(db, session, "subcategories", {"_id": key}) or _count(db, session, "ledger_entries", pair)):
+        db.subcategories.insert_one(
+            {"_id": key, "category": investment.CATEGORY, "name": name, "created_at": _now()}, session=session
+        )
+    return account
+
+
+def set_investment_account(
+    store: MongoStore, *, id: str, name: str, opening: Decimal, note: str | None,
+) -> tuple[Account | None, Account]:
+    """Create the investment account and its subcategory, or set a stored one's opening balance and note.
+
+    (before, after), in one transaction; `note` None keeps the stored note. Raises AccountRefused or StoreRefused.
+    """
+    db = store.db
+    with store.client.start_session() as session, session.start_transaction():
+        accounts = {a.id: a for a in _accounts(store, session)}
+        before = accounts.get(id)
+        if before is None:
+            after = _insert_investment_account(db, session, accounts.values(), id, name, opening, note)
+        else:
+            if before.kind != "investment":
+                raise AccountRefused(f"{id} is a stored {before.kind} account")
+            if before.name != name:
+                raise AccountRefused(f"the stored account {id} is named {before.name}")
+            after = replace(before, opening_balance=opening, note=before.note if note is None else note)
+            db.accounts.update_one(
+                {"_id": id}, {"$set": {"opening_balance": _money(opening), "note": after.note}}, session=session
+            )
+        check_stored_inputs(store, session)
+    return before, after
+
+
 _DEBT_PEOPLE = "a debt subcategory is a debt account: add people in manual.yaml debt_people"
 
 
@@ -774,6 +825,15 @@ def _move_name_rows(
         db.plan_lines.delete_one({"_id": old["_id"]}, session=session)
 
 
+def _is_investment_name(db: Database, session: ClientSession, category: str, name: str) -> bool:
+    return category == investment.CATEGORY and _count(db, session, "accounts", {"kind": "investment", "name": name}) > 0
+
+
+def _refuse_investment_name(db: Database, session: ClientSession, category: str, name: str) -> None:
+    if _is_investment_name(db, session, category, name):
+        raise NamedInCode(f"{name} is an investment account, its name can't change here")
+
+
 def add_category(store: MongoStore, name: str) -> None:
     with store.client.start_session() as session, session.start_transaction():
         if _count(store.db, session, "categories", {"_id": name}):
@@ -837,7 +897,8 @@ def rename_subcategory(store: MongoStore, category: str, old: str, new: str) -> 
             raise NoSuchName("subcategory")
         if category == debt.CATEGORY:
             raise NamedInCode(_DEBT_PEOPLE)
-        if _pair_exists(db, session, category, new):
+        _refuse_investment_name(db, session, category, old)
+        if _pair_exists(db, session, category, new) or _is_investment_name(db, session, category, new):
             raise NameTaken("already exists")
         declared = db.subcategories.find_one({"_id": f"{category}|{old}"}, session=session)
         if declared is not None:
@@ -855,6 +916,7 @@ def remove_subcategory(store: MongoStore, category: str, name: str) -> None:
             raise NoSuchName("subcategory")
         if category == debt.CATEGORY:
             raise NamedInCode(_DEBT_PEOPLE)
+        _refuse_investment_name(db, session, category, name)
         _refuse_if_used(_uses(db, session, category, name))
         db.subcategories.delete_one({"_id": f"{category}|{name}"}, session=session)
 
@@ -899,7 +961,11 @@ def ledger_entry_docs(store: MongoStore) -> list[dict]:
 def stored_accounts(store: MongoStore) -> tuple[Account, ...]:
     """The stored accounts, sorted by id, read in one transaction."""
     with store.client.start_session() as session, session.start_transaction():
-        rows = _read_rows(store, "accounts", session)
+        return _accounts(store, session)
+
+
+def _accounts(store: MongoStore, session: ClientSession) -> tuple[Account, ...]:
+    rows = _read_rows(store, "accounts", session)
     return tuple(
         Account(
             r["id"], r["name"], r["currency"], r["owner"], r["role"], r["include"], r["cash_from"],

@@ -12,6 +12,7 @@ import yaml
 
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import mongo, store
+from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import TODAY
 from tests.store_rows import insert_row, read_rows
 from tools.adopt_overrides.__main__ import run as adopt
@@ -938,3 +939,57 @@ def test_t1_import_refuses_a_debt_person_with_the_id_of_a_bank_or_cash_account(s
 def test_t1_debt_people_import_keeps_the_note_of_a_new_person(store_conn, tmp_path):
     run(_manual_repo(tmp_path, manual={"debt_people": {"alice": {"opening_balance": "10.00", "note": "start"}}}), store_conn)
     assert _accounts(store_conn)["alice"].note == "start"
+
+
+# MF-40/T1: the import keeps investment accounts
+
+def _plant_investment_account(conn, id: str) -> dict:
+    """A stored investment account written around the store API."""
+    from bson.decimal128 import Decimal128
+
+    doc = {
+        "_id": id, "id": id, "name": "Fund", "currency": "UAH", "owner": "o", "role": "investment", "include": False,
+        "cash_from": None, "fx_income_floor_step": Decimal128("1.00"), "cash_opening": None, "kind": "investment",
+        "opening_balance": Decimal128("5.00"), "note": "kept",
+    }
+    conn.db.accounts.insert_one(doc)
+    return doc
+
+
+def test_t1_a_stored_investment_account_survives_an_import_run(store_conn, tmp_path):
+    planted = _plant_investment_account(store_conn, "fund")
+    refused = None
+    try:
+        run(_manual_repo(tmp_path), store_conn)
+    except StoreRefused as refusal:
+        refused = refusal.constraint
+    assert refused is None
+    assert store_conn.db.accounts.find_one({"_id": "fund"}) == planted
+    run(_manual_repo(tmp_path / "again"), store_conn)
+    assert store_conn.db.accounts.find_one({"_id": "fund"}) == planted
+
+
+def test_t1_import_refuses_an_account_with_the_id_of_a_stored_investment_account(store_conn, tmp_path):
+    planted = _plant_investment_account(store_conn, "acc1")
+    with pytest.raises(SystemExit) as refusal:
+        run(_manual_repo(tmp_path), store_conn)
+    assert refusal.value.code == 2
+    assert store_conn.db.accounts.find_one({"_id": "acc1"}) == planted
+
+
+def test_t1_import_refuses_an_account_with_the_id_of_a_stored_debt_account(store_conn, tmp_path):
+    planted = _plant_investment_account(store_conn, "acc1") | {"kind": "debt"}
+    store_conn.db.accounts.replace_one({"_id": "acc1"}, planted)
+    with pytest.raises(SystemExit) as refusal:
+        run(_manual_repo(tmp_path), store_conn)
+    assert refusal.value.code == 2
+    assert store_conn.db.accounts.find_one({"_id": "acc1"}) == planted
+
+
+def test_t1_import_refuses_a_debt_person_with_the_id_of_a_stored_investment_account(store_conn, tmp_path):
+    planted = _plant_investment_account(store_conn, "fund")
+    repo = _manual_repo(tmp_path, manual={"debt_people": {"fund": {"opening_balance": "1.00"}}})
+    with pytest.raises(SystemExit) as refusal:
+        run(repo, store_conn)
+    assert refusal.value.code == 2
+    assert store_conn.db.accounts.find_one({"_id": "fund"}) == planted

@@ -14,6 +14,7 @@ from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import INPUT_COLLECTIONS, StoreRefused
 from tests.core._builders import account, owner, rule, ruling, tx
+from tests.store_rows import insert_row
 
 TODAY = date(2026, 1, 31)
 REFUSED = StoreRefused
@@ -671,6 +672,54 @@ def test_remove_subcategory_under_debts_is_refused(names_conn):
     with pytest.raises(NamedInCode):
         mongo.remove_subcategory(names_conn, "Debts", "Bob")
     assert names_conn.db.subcategories.count_documents({}) == 1
+
+
+# MF-40/T1: the subcategory that is an investment account's name is fixed
+
+_FUND_FIXED = "Fund is an investment account, its name can't change here"
+
+
+def _seed_investment(connection) -> None:
+    seed_names(connection)
+    for name in ("Investments", "Food"):
+        connection.db.categories.insert_one({"_id": name, "name": name, "created_by": "import"})
+    insert_row(connection, "accounts", {
+        "id": "fund", "name": "Fund", "currency": "UAH", "owner": "o", "role": "investment", "include": False,
+        "cash_from": None, "fx_income_floor_step": Decimal("1.00"), "cash_opening": None, "kind": "investment",
+        "opening_balance": Decimal("0.00"), "note": None,
+    })
+    for category, name in (("Investments", "Fund"), ("Investments", "Other"), ("Food", "Fund")):
+        declare(connection, category, name)
+
+
+@pytest.mark.parametrize("edit", ["rename", "remove"])
+def test_t1_the_subcategory_of_an_investment_account_is_named_in_code(names_conn, edit):
+    _seed_investment(names_conn)
+    before = snapshot(names_conn)
+    with pytest.raises(NamedInCode) as refusal:
+        if edit == "rename":
+            mongo.rename_subcategory(names_conn, "Investments", "Fund", "Bonds")
+        else:
+            mongo.remove_subcategory(names_conn, "Investments", "Fund")
+    assert refusal.value.detail == _FUND_FIXED
+    assert snapshot(names_conn) == before
+
+
+def test_t1_another_subcategory_cannot_take_the_name_of_an_investment_account(names_conn):
+    _seed_investment(names_conn)
+    names_conn.db.subcategories.delete_one({"_id": "Investments|Fund"})  # the account's own pair is not declared
+    before = snapshot(names_conn)
+    with pytest.raises(NameTaken):
+        mongo.rename_subcategory(names_conn, "Investments", "Other", "Fund")
+    assert snapshot(names_conn) == before
+
+
+@pytest.mark.parametrize("category, old", [("Investments", "Other"), ("Food", "Fund")])
+def test_t1_other_subcategories_still_rename_next_to_an_investment_account(names_conn, category, old):
+    _seed_investment(names_conn)
+    mongo.rename_subcategory(names_conn, category, old, "Bonds")
+    assert names_conn.db.subcategories.find_one({"_id": f"{category}|Bonds"}) is not None
+    assert names_conn.db.subcategories.find_one({"_id": f"{category}|{old}"}) is None
 
 
 # R10: one transaction per write
