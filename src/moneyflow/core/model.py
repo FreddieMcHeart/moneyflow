@@ -86,7 +86,7 @@ class Ruling:
     id: str
     transaction_id: str
     kind: Literal["category", "exclude", "white_card", "split", "reimbursement", "debt", "attribute"]
-    payload: Mapping[str, str | None]  # category: category, subcategory, note; exclude: reason, note; white_card: empty
+    payload: Mapping[str, str | None]  # category: category, subcategory, note; reimbursement: subcategory optional; exclude: reason, note; white_card: empty
     created_by: str
 
 

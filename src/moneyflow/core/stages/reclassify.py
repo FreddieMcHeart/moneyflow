@@ -90,10 +90,10 @@ def _booked(entry: LedgerEntry, ruling: Ruling, category: str, subcategory: str 
 
 
 def _reimbursements(entries: list[LedgerEntry], inputs: Inputs) -> list[LedgerEntry]:
-    """A18: the ruling names the category the money came back against."""
+    """A18: the ruling names the category, and maybe the subcategory, the money came back against."""
 
     def change(entry: LedgerEntry, ruling: Ruling) -> LedgerEntry:
-        return _booked(entry, ruling, reimbursement.category(ruling), None, "reimbursement", inputs)
+        return _booked(entry, ruling, reimbursement.category(ruling), reimbursement.subcategory(ruling), "reimbursement", inputs)
 
     return _by_ruling(entries, _rulings(inputs, "reimbursement"), change)
 
