@@ -172,9 +172,10 @@ describe('VITE_MOCK accounts and transfers (MF-36/T3)', () => {
   })
 
   it('the mock files hold invented people only (Alex, Bella, Chris), cash 1250.00', () => {
-    const a = accountsMock as unknown as { cash: { balance: string } | null; debts: { name: string; balance: string }[] }
-    expect(a.cash?.balance).toBe('1250.00')
-    expect(Object.fromEntries(a.debts.map((d) => [d.name, d.balance]))).toEqual({ Alex: '800.00', Bella: '2400.00', Chris: '0.00' })
+    const a = accountsMock as unknown as { accounts: { kind: string; name: string; balance: string }[] }
+    expect(a.accounts.filter((r) => r.kind === 'cash').map((r) => r.balance)).toEqual(['1250.00'])
+    const debts = a.accounts.filter((r) => r.kind === 'debt')
+    expect(Object.fromEntries(debts.map((d) => [d.name, d.balance]))).toEqual({ Alex: '800.00', Bella: '2400.00', Chris: '0.00' })
     expect((transfersMock as unknown[]).length).toBeGreaterThan(0)
   })
 })

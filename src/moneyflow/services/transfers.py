@@ -130,7 +130,7 @@ def undo(conn: store.Connection, transfer_id: str, *, today: dt.date) -> None:
 
 
 def accounts(conn: store.Connection, *, today: dt.date) -> dict:
-    """Every account with its balance and the total in UAH, plus the cash and debt accounts; for the page."""
+    """Every account with its balance and the total in UAH; for the page."""
     inputs = store.load_inputs(conn, today=today)
     cash = next((a for a in inputs.accounts if a.kind == "cash"), None)
     computed = dict(debt.balances(expand(inputs)))
@@ -143,13 +143,6 @@ def accounts(conn: store.Connection, *, today: dt.date) -> dict:
     return {
         "total": dataclasses.asdict(total) | {"by_kind": [{"kind": k, "amount": v} for k, v in total.by_kind]},
         "accounts": [dataclasses.asdict(row) for row in rows],
-        "cash": None if cash is None else {
-            "id": cash.id, "name": cash.name, "currency": cash.currency, "balance": computed[cash.id],
-        },
-        "debts": [
-            {"id": a.id, "name": a.name, "currency": a.currency, "balance": computed[a.id]}
-            for a in sorted((a for a in inputs.accounts if a.kind == "debt"), key=lambda a: a.name)
-        ],
     }
 
 

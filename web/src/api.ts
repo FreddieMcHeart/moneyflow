@@ -281,16 +281,29 @@ export async function removeSubcategory(category: string, subcategory: string, t
   return send(subPath(category, subcategory), 'DELETE', token)
 }
 
-export interface AccountOut {
+export interface AccountRow {
   id: string
   name: string
+  kind: 'bank' | 'cash' | 'investment' | 'debt'
+  owner: string
   currency: string
-  balance: Money
+  balance: Money | null
+  balance_uah: Money | null
+  read_at: string | null
+  stale: boolean
+}
+
+export interface AccountsTotal {
+  amount: Money
+  currency: string
+  rates: { currency: string; rate: string; date: string }[]
+  by_kind: { kind: string; amount: Money }[]
+  left_out: string[]
 }
 
 export interface AccountsScreen {
-  cash: AccountOut | null
-  debts: AccountOut[]
+  total: AccountsTotal
+  accounts: AccountRow[]
 }
 
 export interface TransferRow {
