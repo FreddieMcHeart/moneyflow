@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approx, money, signed, uah, usd } from './format'
+import { approx, balance, money, signed, uah, usd } from './format'
 
 const NNBSP = '\u202F'
 const MINUS = '\u2212'
@@ -66,5 +66,32 @@ describe('money', () => {
 describe('approx', () => {
   it('prefixes with ≈ and a space', () => {
     expect(approx('46' + NNBSP + '830 ₴')).toBe('≈ 46' + NNBSP + '830 ₴')
+  })
+})
+
+describe('balance (MF-39/T3)', () => {
+  it('UAH: groups with U+202F, always two decimals, plain space before the sign', () => {
+    expect(balance('12500.00', 'UAH')).toBe('12' + NNBSP + '500.00 ₴')
+    expect(balance('5', 'UAH')).toBe('5.00 ₴')
+    expect(balance('120.5', 'UAH')).toBe('120.50 ₴')
+  })
+  it('UAH: a negative value has U+2212', () => {
+    expect(balance('-3200.00', 'UAH')).toBe(MINUS + '3' + NNBSP + '200.00 ₴')
+  })
+  it('USD: $ first, always two decimals', () => {
+    expect(balance('985.00', 'USD')).toBe('$985.00')
+    expect(balance('1200', 'USD')).toBe('$1' + NNBSP + '200.00')
+  })
+  it('USD: U+2212 goes before the $', () => {
+    expect(balance('-985.00', 'USD')).toBe(MINUS + '$985.00')
+  })
+  it('another currency: the code after the number', () => {
+    expect(balance('12500', 'EUR')).toBe('12' + NNBSP + '500.00 EUR')
+    expect(balance('-12500.00', 'EUR')).toBe(MINUS + '12' + NNBSP + '500.00 EUR')
+  })
+  it('zero never has a minus', () => {
+    expect(balance('-0.00', 'UAH')).toBe('0.00 ₴')
+    expect(balance('-0.00', 'USD')).toBe('$0.00')
+    expect(balance('-0', 'EUR')).toBe('0.00 EUR')
   })
 })

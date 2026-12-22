@@ -1174,18 +1174,21 @@ def _tpost(client, body=None, headers=GOOD):
     return client.post(TRANSFERS, json=T_BODY if body is None else body, headers=headers)
 
 
+def _of_kind(body, kind):
+    return [{k: r[k] for k in ("id", "name", "currency", "balance")} for r in body["accounts"] if r["kind"] == kind]
+
+
 def test_accounts_lists_cash_and_the_debt_accounts_by_name(tclient):
     body = _accounts(tclient)
-    assert {k: body[k] for k in ("cash", "debts")} == {
-        "cash": {"id": "cash", "name": "cash", "currency": "UAH", "balance": "1000.00"},
-        "debts": [
-            {"id": "alice", "name": "Alice", "currency": "UAH", "balance": "500.00"},
-            {"id": "bob", "name": "Bob", "currency": "UAH", "balance": "0.00"}]}
+    assert _of_kind(body, "cash") == [{"id": "cash", "name": "cash", "currency": "UAH", "balance": "1000.00"}]
+    assert _of_kind(body, "debt") == [
+        {"id": "alice", "name": "Alice", "currency": "UAH", "balance": "500.00"},
+        {"id": "bob", "name": "Bob", "currency": "UAH", "balance": "0.00"}]
 
 
-def test_accounts_has_a_null_cash_and_no_debts_on_an_empty_store(empty_client):
+def test_accounts_has_no_rows_on_an_empty_store(empty_client):
     assert _accounts(empty_client) == {
-        "cash": None, "debts": [], "accounts": [],
+        "accounts": [],
         "total": {"amount": "0.00", "currency": "UAH", "rates": [], "by_kind": [], "left_out": []}}
 
 
@@ -1201,8 +1204,8 @@ def test_post_is_201_with_the_transfer_and_the_three_numbers_move(tclient):
         "2026-01-20", "alice", "cash", "200.00", "UAH", "back")
     assert len(body["id"]) == 32
     accounts = _accounts(tclient)
-    assert accounts["cash"]["balance"] == "1200.00"
-    assert [d["balance"] for d in accounts["debts"]] == ["300.00", "0.00"]
+    assert [r["balance"] for r in _of_kind(accounts, "cash")] == ["1200.00"]
+    assert [r["balance"] for r in _of_kind(accounts, "debt")] == ["300.00", "0.00"]
 
 
 def test_get_transfers_is_newest_first_with_names(tclient):
@@ -1269,7 +1272,7 @@ def test_post_with_a_bad_request_is_400_and_writes_nothing(tclient, override):
     assert response.status_code == 400, response.text
     assert response.json()["detail"]
     assert _get(tclient, TRANSFERS) == []
-    assert _accounts(tclient)["cash"]["balance"] == "1000.00"
+    assert [r["balance"] for r in _of_kind(_accounts(tclient), "cash")] == ["1000.00"]
 
 
 @pytest.mark.parametrize("token", [None, ""])
@@ -1374,16 +1377,9 @@ def _api_row(id, name, kind, currency, balance, balance_uah, read_at=None):
             "balance_uah": balance_uah, "read_at": read_at, "stale": False}
 
 
-_CASH_AND_DEBTS = {
-    "cash": {"id": "acc-cash", "name": "Cash", "currency": "UAH", "balance": "1250.00"},
-    "debts": [{"id": "acc-alex", "name": "Alex", "currency": "UAH", "balance": "2200.00"}],
-}
-
-
 def test_accounts_answers_with_the_total_and_every_row(bclient):
     at = "2026-12-19T18:05:00Z"
     assert _accounts(bclient) == {
-        **_CASH_AND_DEBTS,
         "total": {
             "amount": "60275.00", "currency": "UAH",
             "rates": [{"currency": "USD", "rate": "45.0000", "date": "2026-12-19"}],
@@ -1401,9 +1397,8 @@ def test_accounts_answers_with_the_total_and_every_row(bclient):
     }
 
 
-def test_accounts_keeps_cash_and_debts_as_they_were(bclient):
-    body = _accounts(bclient)
-    assert {k: body[k] for k in ("cash", "debts")} == _CASH_AND_DEBTS
+def test_accounts_has_exactly_the_keys_total_and_accounts(bclient):
+    assert sorted(_accounts(bclient)) == ["accounts", "total"]
 
 
 # ---------------------------------------------------------------- the due day (MF-42/T1, spec 5 and 6)

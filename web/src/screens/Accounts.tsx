@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, getAccounts, getTransfers, recordTransfer, undoTransfer } from '../api';
-import type { AccountOut, TransferRow } from '../api';
-import { uahExact } from '../format';
+import type { AccountRow, AccountsTotal, TransferRow } from '../api';
+import { MONTHS, approx, balance, uahExact } from '../format';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { getWriteToken } from '../writeToken';
@@ -25,41 +25,147 @@ function useRefresh() {
   return () => Promise.all(INVALIDATE.map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
 }
 
-function Balances({ cash, debts }: { cash: AccountOut | null; debts: AccountOut[] }) {
-  const sorted = [...debts].sort((a, b) => a.name.localeCompare(b.name));
-  const total = debts.reduce((sum, d) => sum + Math.round(Number(d.balance) * 100), 0);
+const isZero = (value: string): boolean => /^-?0+(\.0+)?$/.test(value);
+
+const day = (month: number, date: number): string => `${date} ${MONTHS[month]}`;
+
+// The rate date is a calendar day: going through Date would move it west of UTC.
+const rateDay = (iso: string): string => {
+  const [, month, date] = iso.split('-').map(Number);
+  return day(month - 1, date);
+};
+
+const readAt = (iso: string): string => {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${day(d.getMonth(), d.getDate())}, ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+const kindSum = (total: AccountsTotal, kind: AccountRow['kind']): string =>
+  balance(total.by_kind.find((k) => k.kind === kind)?.amount ?? '0', total.currency);
+
+function SectionHead({ id, title, count, sum }: { id: string; title: string; count?: number; sum: string }) {
   return (
-    <div className="acct-balances">
-      <section className="panel panel-plain" aria-labelledby="acct-cash">
-        <div className="panel-head">
-          <h2 id="acct-cash">Cash in hand</h2>
-        </div>
-        <p className="acct-cash-name">{cash?.name ?? '—'}</p>
-        <p className="num acct-big">{cash ? uahExact(cash.balance) : '—'}</p>
-      </section>
-      <section className="panel panel-plain" aria-labelledby="acct-debts">
-        <div className="panel-head">
-          <h2 id="acct-debts">People who owe me</h2>
-          <span className="chip chip-count">{debts.length}</span>
-          <span className="num panel-head-end">{uahExact((total / 100).toFixed(2))}</span>
-        </div>
-        <ul className="acct-list">
-          {sorted.map((d) => (
-            <li key={d.id} className="acct-row" data-testid="debt-account">
-              <span className="acct-avatar" aria-hidden="true">
-                {d.name.charAt(0).toUpperCase()}
-              </span>
-              <span className="acct-name">{d.name}</span>
-              <span className="num">{uahExact(d.balance)}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+    <div className="panel-head">
+      <h2 id={id}>{title}</h2>
+      {count === undefined ? null : <span className="chip chip-count">{count}</span>}
+      <span className="num panel-head-end acct-sum">{sum}</span>
     </div>
   );
 }
 
-function TransferForm({ cash, debts, token }: { cash: AccountOut | null; debts: AccountOut[]; token: string }) {
+function TotalCard({ total, accounts }: { total: AccountsTotal; accounts: AccountRow[] }) {
+  const names = new Map(accounts.map((a) => [a.id, a.name]));
+  const note = [
+    ...total.rates.map((r) => `${r.currency} at ${r.rate}, NBU rate of ${rateDay(r.date)}.`),
+    'Budget accounts only.',
+    'Investments are not in it yet.',
+    ...(total.left_out.length ? [`Not counted: ${total.left_out.map((id) => names.get(id) ?? id).join(', ')}.`] : []),
+  ].join(' ');
+  const tiles = [
+    ['Bank accounts', 'bank'],
+    ['Cash', 'cash'],
+    ['Owed to me', 'debt'],
+  ] as const;
+  return (
+    <section className="panel panel-plain acct-total" aria-labelledby="acct-total">
+      <div>
+        <h2 id="acct-total">Total</h2>
+        <p className="num acct-big">{balance(total.amount, total.currency)}</p>
+      </div>
+      <div className="acct-tiles">
+        {tiles.map(([label, kind]) => (
+          <div key={kind} className="acct-tile" data-testid="total-tile">
+            <span className="stat-note">{label}</span>
+            <span className="num acct-sum">{kindSum(total, kind)}</span>
+          </div>
+        ))}
+      </div>
+      <p className="stat-note acct-total-note" data-testid="total-note">
+        {note}
+      </p>
+    </section>
+  );
+}
+
+function BankRow({ row }: { row: AccountRow }) {
+  const known = row.balance !== null;
+  return (
+    <li className="acct-row" data-testid="bank-account">
+      <div className="acct-name">
+        <div className="acct-title">
+          <span className="acct-label">{row.name}</span>
+          {row.stale ? <span className="chip chip-over">old</span> : null}
+        </div>
+        <span className="stat-note">{known && row.read_at !== null ? `${row.owner} · read ${readAt(row.read_at)}` : row.owner}</span>
+      </div>
+      <div className="acct-amount">
+        {row.balance === null ? (
+          <>
+            <span className="acct-muted">No balance</span>
+            <span className="stat-note">not in the total</span>
+          </>
+        ) : (
+          <>
+            <span className={row.balance.startsWith('-') && !isZero(row.balance) ? 'num acct-over' : 'num'}>{balance(row.balance, row.currency)}</span>
+            {row.currency === 'UAH' ? null : (
+              <span className="stat-note">{row.balance_uah === null ? 'no rate, not in the total' : approx(uahExact(row.balance_uah))}</span>
+            )}
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function Balances({ total, accounts, cash, debts }: { total: AccountsTotal; accounts: AccountRow[]; cash: AccountRow | null; debts: AccountRow[] }) {
+  const banks = accounts.filter((a) => a.kind === 'bank');
+  const sorted = [...debts].sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <>
+      <TotalCard total={total} accounts={accounts} />
+      <div className="acct-grid">
+        <section className="panel panel-plain" aria-labelledby="acct-bank">
+          <SectionHead id="acct-bank" title="Bank accounts" count={banks.length} sum={kindSum(total, 'bank')} />
+          <ul className="acct-list">
+            {banks.map((b) => (
+              <BankRow key={b.id} row={b} />
+            ))}
+          </ul>
+        </section>
+        <div className="acct-side">
+          <section className="panel panel-plain" aria-labelledby="acct-cash">
+            <SectionHead id="acct-cash" title="Cash" sum={kindSum(total, 'cash')} />
+            <ul className="acct-list">
+              <li className="acct-row" data-testid="cash-account">
+                <span className="acct-name acct-label">Cash in hand</span>
+                <span className="num acct-amount">{cash?.balance != null ? balance(cash.balance, cash.currency) : '—'}</span>
+              </li>
+            </ul>
+          </section>
+          <section className="panel panel-plain" aria-labelledby="acct-debts">
+            <SectionHead id="acct-debts" title="People who owe me" count={debts.length} sum={kindSum(total, 'debt')} />
+            <ul className="acct-list">
+              {sorted.map((d) => (
+                <li key={d.id} className="acct-row" data-testid="debt-account">
+                  <span className="acct-avatar" aria-hidden="true">
+                    {d.name.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="acct-name acct-label">{d.name}</span>
+                  <span className={d.balance === null || isZero(d.balance) ? 'num acct-amount acct-muted' : 'num acct-amount'}>
+                    {d.balance === null ? '—' : balance(d.balance, d.currency)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function TransferForm({ cash, debts, token }: { cash: AccountRow | null; debts: AccountRow[]; token: string }) {
   const refresh = useRefresh();
   const [direction, setDirection] = useState<'lent' | 'paid'>('lent');
   const [person, setPerson] = useState('');
@@ -186,7 +292,7 @@ function UndoDialog({ row, token, onClose }: { row: TransferRow; token: string; 
   );
 }
 
-function Transfers({ rows, cash, token }: { rows: TransferRow[]; cash: AccountOut | null; token: string | null }) {
+function Transfers({ rows, cash, token }: { rows: TransferRow[]; cash: AccountRow | null; token: string | null }) {
   const [undoing, setUndoing] = useState<TransferRow | null>(null);
   const sorted = [...rows].sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   return (
@@ -249,19 +355,23 @@ export function AccountsScreen() {
       <header className="headline page-head">
         <div>
           <h1>Accounts</h1>
-          <p className="headline-sub">Cash in hand and what people owe me</p>
+          <p className="headline-sub">What I have and what people owe me</p>
         </div>
       </header>
       <QueryState isPending={accounts.isPending} isError={accounts.isError} error={accounts.error} data={accounts.data} refetch={accounts.refetch} isEmpty={() => false}>
-        {(a) => (
-          <>
-            <Balances cash={a.cash} debts={a.debts} />
-            {token ? <TransferForm cash={a.cash} debts={a.debts} token={token} /> : null}
-            <QueryState isPending={transfers.isPending} isError={transfers.isError} error={transfers.error} data={transfers.data} refetch={transfers.refetch} isEmpty={() => false}>
-              {(rows) => <Transfers rows={rows} cash={a.cash} token={token} />}
-            </QueryState>
-          </>
-        )}
+        {(screen) => {
+          const cash = screen.accounts.find((r) => r.kind === 'cash') ?? null;
+          const debts = screen.accounts.filter((r) => r.kind === 'debt');
+          return (
+            <>
+              <Balances total={screen.total} accounts={screen.accounts} cash={cash} debts={debts} />
+              {token ? <TransferForm cash={cash} debts={debts} token={token} /> : null}
+              <QueryState isPending={transfers.isPending} isError={transfers.isError} error={transfers.error} data={transfers.data} refetch={transfers.refetch} isEmpty={() => false}>
+                {(rows) => <Transfers rows={rows} cash={cash} token={token} />}
+              </QueryState>
+            </>
+          );
+        }}
       </QueryState>
     </div>
   );

@@ -3,6 +3,8 @@ export type View = 'UAH' | 'USD' | 'ALL'
 const NNBSP = String.fromCodePoint(0x202f)
 const MINUS = String.fromCodePoint(0x2212)
 
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
 interface Parts {
   negative: boolean
   body: string
@@ -34,12 +36,17 @@ export function uah(value: string): string {
 }
 
 // Exact amount: thousands grouped, always two decimals (account balances and transfers must not drop ".00").
-export function uahExact(value: string): string {
+export function balance(value: string, currency: string): string {
   const negative = value.startsWith('-')
   const [int = '0', frac = ''] = value.replace(/^[-+]/, '').split('.')
   const body = group(int.replace(/^0+(?=\d)/, '') || '0') + '.' + (frac + '00').slice(0, 2)
-  const zero = /^[0.]*$/.test(body)
-  return (negative && !zero ? MINUS : '') + body + ' ' + String.fromCodePoint(0x20b4)
+  const sign = negative && !/^[0.]*$/.test(body) ? MINUS : ''
+  if (currency === 'USD') return sign + '$' + body
+  return sign + body + ' ' + (currency === 'UAH' ? String.fromCodePoint(0x20b4) : currency)
+}
+
+export function uahExact(value: string): string {
+  return balance(value, 'UAH')
 }
 
 export function usd(value: string): string {

@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
-import { approx, money, signed, type View } from '../format';
+import { MONTHS, approx, money, signed, type View } from '../format';
 import { CheckCircleIcon } from '../components/Icons';
 import { CardIcon, type CardIconName } from '../shell/icons';
 import { useCategoryColour } from '../categoryColour';
@@ -10,7 +10,6 @@ import { ComingUp } from './ComingUp';
 
 type Props = { data: CycleScreen; view: View };
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_NAMES = [
   'January',
   'February',

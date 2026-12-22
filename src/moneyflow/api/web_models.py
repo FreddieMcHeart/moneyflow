@@ -234,13 +234,6 @@ class ColourOut(BaseModel):
     colour: str
 
 
-class AccountOut(BaseModel):
-    id: str
-    name: str
-    currency: str
-    balance: Money
-
-
 class RateOut(BaseModel):
     currency: str
     rate: ExchangeRate
@@ -275,8 +268,6 @@ class AccountRowOut(BaseModel):
 class AccountsOut(BaseModel):
     total: TotalOut
     accounts: list[AccountRowOut]
-    cash: AccountOut | None
-    debts: list[AccountOut]
 
 
 class TransferOut(BaseModel):
