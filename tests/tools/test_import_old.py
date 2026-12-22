@@ -1,5 +1,6 @@
 """Synthetic old-repo trees built in tmp_path; no real data."""
 
+import json
 import re
 import textwrap
 from collections import Counter
@@ -993,3 +994,100 @@ def test_t1_import_refuses_a_debt_person_with_the_id_of_a_stored_investment_acco
         run(repo, store_conn)
     assert refusal.value.code == 2
     assert store_conn.db.accounts.find_one({"_id": "fund"}) == planted
+
+
+# ---------------------------------------------------------------- MF-39/T2: data/balances.json
+
+_READ_AT = "2026-12-19T18:05:00+00:00"
+_AMOUNTS = ("73190", "985")  # must never reach the output
+
+
+def _entry(own="73190.25", currency="UAH", read_at=_READ_AT):
+    return {"own": own, "currency": currency, "read_at": read_at, "raw_balance": 7319025, "raw_credit_limit": 0}
+
+
+def _balances_file(repo, accounts=None, rates=None, schema=1) -> None:
+    (repo / "data" / "balances.json").write_text(json.dumps({
+        "schema": schema, "accounts": {"acc1": _entry()} if accounts is None else accounts,
+        "rates": {"USD": {"rate": "45.0000", "date": "2026-12-19"}} if rates is None else rates}))
+
+
+def _stored_amounts(conn):
+    balances, rates = store.load_balances(conn)
+    return {k: v.amount for k, v in balances.items()}, {k: v.rate for k, v in rates.items()}
+
+
+def _run_output(repo, conn, capsys):
+    capsys.readouterr()
+    counts = run(repo, conn)
+    assert "transactions" in counts  # run() returned as usual
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert not [a for a in _AMOUNTS if a in text]
+    return text.splitlines()
+
+
+def test_balances_of_an_account_new_in_the_same_run_are_saved_with_the_rate(store_conn, tmp_path, capsys):
+    repo = _db_repo(tmp_path)
+    _balances_file(repo)
+    _run_output(repo, store_conn, capsys)
+    assert _stored_amounts(store_conn) == ({"acc1": Decimal("73190.25")}, {"USD": Decimal("45.0000")})
+    read_at = store.load_balances(store_conn)[0]["acc1"].read_at
+    assert read_at.replace(tzinfo=None) == datetime(2026, 12, 19, 18, 5)
+
+
+def test_no_balances_file_is_said_and_the_stored_rows_stay(store_conn, tmp_path, capsys):
+    repo = _db_repo(tmp_path)
+    _balances_file(repo)
+    run(repo, store_conn)
+    (repo / "data" / "balances.json").unlink()
+    assert "balances: no file" in _run_output(repo, store_conn, capsys)
+    assert _stored_amounts(store_conn) == ({"acc1": Decimal("73190.25")}, {"USD": Decimal("45.0000")})
+
+
+def _text(body):
+    return lambda repo: (repo / "data" / "balances.json").write_text(body)
+
+
+def _file(**kw):
+    return lambda repo: _balances_file(repo, **kw)
+
+
+def _without(field):
+    return _file(accounts={"cash-test": _entry(), "acc1": {k: v for k, v in _entry().items() if k != field}})
+
+
+_BROKEN = {
+    "not_json": _text('{"schema": 1, "accounts": {"acc1": {"own": "73190.25"'),
+    "schema_2": _file(schema=2),
+    "no_own": _without("own"),
+    "no_currency": _without("currency"),
+    "no_read_at": _without("read_at"),
+    "bad_amount": _file(accounts={"cash-test": _entry(), "acc1": _entry(own="73190.2.5")}),
+    "bad_rate": _file(rates={"USD": {"rate": "45,0", "date": "2026-12-19"}}),
+    "no_rate_date": _file(rates={"USD": {"rate": "45.0000"}}),
+    "huge_amount": _file(accounts={"cash-test": _entry(), "acc1": _entry(own="1e1000000")}),
+    "nan_amount": _file(accounts={"cash-test": _entry(), "acc1": _entry(own="NaN")}),
+    "amount_with_three_decimals": _file(accounts={"cash-test": _entry(), "acc1": _entry(own="73190.255")}),
+    "zero_rate": _file(rates={"USD": {"rate": "0", "date": "2026-12-19"}}),
+    "rate_longer_than_a_stored_number": _file(rates={"USD": {"rate": "45." + "0" * 35 + "1", "date": "2026-12-19"}}),
+    "rate_with_five_decimals": _file(rates={"USD": {"rate": "0.00001", "date": "2026-12-19"}}),
+    "read_at_without_an_offset": _file(accounts={"cash-test": _entry(), "acc1": _entry(read_at="2026-12-19T18:05:00")}),
+    "a_directory": lambda repo: (repo / "data" / "balances.json").mkdir(),
+}
+
+
+@pytest.mark.parametrize("breaking", _BROKEN.values(), ids=_BROKEN.keys())
+def test_a_broken_balances_file_is_refused_and_nothing_is_saved(store_conn, tmp_path, capsys, breaking):
+    repo = _db_repo(tmp_path)
+    breaking(repo)
+    lines = _run_output(repo, store_conn, capsys)
+    assert [line for line in lines if line.startswith("balances: REFUSED ")]
+    assert _stored_amounts(store_conn) == ({}, {})
+
+
+def test_a_skipped_balance_is_named_and_the_others_are_saved(store_conn, tmp_path, capsys):
+    repo = _db_repo(tmp_path)
+    _balances_file(repo, accounts={"acc1": _entry(), "acc-ghost": _entry(own="985.00")})
+    assert "balances: skipped acc-ghost" in _run_output(repo, store_conn, capsys)
+    assert _stored_amounts(store_conn)[0] == {"acc1": Decimal("73190.25")}

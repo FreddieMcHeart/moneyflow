@@ -126,6 +126,23 @@ class Transfer:
 
 
 @dataclass(frozen=True)
+class BankBalance:
+    """What the bank said an account holds at `read_at`; not part of the build's inputs."""
+
+    account_id: str
+    amount: Decimal
+    currency: str
+    read_at: datetime
+
+
+@dataclass(frozen=True)
+class BalanceRate:
+    currency: str
+    rate: Decimal
+    date: date
+
+
+@dataclass(frozen=True)
 class Inputs:
     owners: tuple[Owner, ...]
     accounts: tuple[Account, ...]

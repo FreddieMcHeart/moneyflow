@@ -14,6 +14,10 @@ def _money(amount: Decimal) -> str:
 
 
 Money = Annotated[Decimal, PlainSerializer(_money, return_type=str)]
+# an exchange rate keeps four decimals
+ExchangeRate = Annotated[
+    Decimal, PlainSerializer(lambda rate: str(rate.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)), return_type=str)
+]
 State = Literal["unplanned", "over", "near", "ok"]
 
 
@@ -237,7 +241,40 @@ class AccountOut(BaseModel):
     balance: Money
 
 
+class RateOut(BaseModel):
+    currency: str
+    rate: ExchangeRate
+    date: date
+
+
+class KindTotal(BaseModel):
+    kind: str
+    amount: Money
+
+
+class TotalOut(BaseModel):
+    amount: Money
+    currency: str
+    rates: list[RateOut]
+    by_kind: list[KindTotal]
+    left_out: list[str]
+
+
+class AccountRowOut(BaseModel):
+    id: str
+    name: str
+    kind: str
+    owner: str
+    currency: str
+    balance: Money | None
+    balance_uah: Money | None
+    read_at: datetime | None
+    stale: bool
+
+
 class AccountsOut(BaseModel):
+    total: TotalOut
+    accounts: list[AccountRowOut]
     cash: AccountOut | None
     debts: list[AccountOut]
 

@@ -13,7 +13,7 @@ import pytest
 
 from moneyflow.core.kinds import debt
 from moneyflow.core.kinds.investment import position
-from moneyflow.core.model import BuildRefused, Transfer
+from moneyflow.core.model import BalanceRate, BankBalance, BuildRefused, Transfer
 from moneyflow.core.transfers import expand
 from moneyflow.services import queries, transfers
 from moneyflow.services.rebuild import rebuild
@@ -379,3 +379,54 @@ def test_t2_a_debt_transfer_has_no_chip(store_conn):
     t = record_ok(store_conn, "alice", "cash", "200.00", day=15)
     seed_inv(store_conn, bank("b1", "200.00", 15))
     assert chip(store_conn, t.id) is None
+
+
+# ---------------------------------------------------------------- MF-39/T2: balances and the total
+
+
+_READ = datetime(2026, 1, 30, 18, 5)
+
+
+def _balance_seed(conn):
+    cash = dataclasses.replace(
+        account("cash", kind="cash", cash_from=date(2026, 1, 1)), cash_opening=D("1250.00"))
+    store.replace_imported(
+        conn, owners=(dataclasses.replace(owner(), display="Sam"),),
+        accounts=(account("card", role="income"), account("usd", currency="USD"), cash,
+                  debt_account("alex", "Alex", "2200.00")),
+        transactions=(tx("salary", account_id="card", direction="income", amount="500.00", day=5, hour=9),), rules=(),
+        rulings=(dataclasses.replace(attribute_ruling("salary", "2026-01"), created_by="import"),),
+        categories=("Debts", "Food"), fx_rates=(), category_colours={})
+    rebuild(conn, today=TODAY)
+    store.save_balances(
+        conn, (BankBalance("card", D("12500.00"), "UAH", _READ), BankBalance("usd", D("985.00"), "USD", _READ)),
+        (BalanceRate("USD", D("45.0000"), date(2026, 1, 30)),))
+
+
+def _moved(conn):
+    result = transfers.accounts(conn, today=TODAY)
+    rows = {r["id"]: r["balance"] for r in result.get("accounts", ())}
+    return rows, result.get("total", {}).get("amount")
+
+
+def test_accounts_returns_every_row_and_the_total(store_conn):
+    _balance_seed(store_conn)
+    result = transfers.accounts(store_conn, today=TODAY)
+    assert [(r["id"], r["kind"], r["owner"], r["balance"], r["balance_uah"], r["stale"])
+            for r in result.get("accounts", ())] == [
+        ("card", "bank", "Sam", D("12500.00"), D("12500.00"), False),
+        ("usd", "bank", "Sam", D("985.00"), D("44325.00"), False),
+        ("cash", "cash", "Sam", D("1250.00"), D("1250.00"), False),
+        ("alex", "debt", "Sam", D("2200.00"), D("2200.00"), False),
+    ]
+    assert result.get("total", {}).get("amount") == D("60275.00")
+
+
+def test_a_cash_to_person_transfer_moves_two_rows_and_leaves_the_total(store_conn):
+    _balance_seed(store_conn)
+    before_rows, before_total = _moved(store_conn)
+    record(store_conn, "cash", "alex", "100.00")
+    rows, total = _moved(store_conn)
+    assert before_total == total == D("60275.00")
+    assert {k: (before_rows.get(k), v) for k, v in rows.items() if before_rows.get(k) != v} == {
+        "cash": (D("1250.00"), D("1150.00")), "alex": (D("2200.00"), D("2300.00"))}

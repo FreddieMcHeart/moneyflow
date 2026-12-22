@@ -3,6 +3,7 @@
 import ast
 import csv
 import itertools
+import json
 import re
 from collections import Counter
 from datetime import UTC, date, datetime, time
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from moneyflow.core.model import Account, FxRate, Owner, Rule, Ruling, Transaction
+from moneyflow.core.model import Account, BalanceRate, BankBalance, FxRate, Owner, Rule, Ruling, Transaction
 
 _DIRECTIONS = ("income", "expense")
 _AMOUNT_KEYS = ("amount_lt", "amount_gte")
@@ -424,3 +425,73 @@ def read_reclassify_rules(source: Path) -> tuple[Rule, ...]:
     returns = _literal(source / "person_returns.py", "PERSON_RETURNS")
     rules += [_person_return_rule(d, t, i) for i, (d, t) in enumerate(returns.items())]  # type: ignore[attr-defined]
     return tuple(rules)
+
+
+def read_balances(path: Path) -> tuple[tuple[BankBalance, ...], tuple[BalanceRate, ...]]:
+    """The bank balances and rates of `data/balances.json`; a ValueError reason never carries an amount."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (ValueError, RecursionError):
+        raise ValueError("not JSON") from None
+    except OSError:
+        raise ValueError("the file can't be read") from None
+    if type(_field(data, "schema", "file")) is not int or data["schema"] != 1:
+        raise ValueError("schema is not 1")
+    accounts, rates = (_field(data, name, "file") for name in ("accounts", "rates"))
+    if not isinstance(accounts, dict) or not isinstance(rates, dict):
+        raise ValueError("accounts and rates must be objects")
+    return (
+        tuple(
+            BankBalance(
+                account_id, _number(entry, "own", account_id, 2), _string(entry, "currency", account_id),
+                _read_at(entry, account_id),
+            )
+            for account_id, entry in accounts.items()
+        ),
+        tuple(
+            BalanceRate(currency, _number(entry, "rate", currency, 4), _day_of(entry, currency))
+            for currency, entry in rates.items()
+        ),
+    )
+
+
+def _field(entry: object, name: str, where: str) -> object:
+    if not isinstance(entry, dict):
+        raise ValueError(f"{where}: not an object")
+    if name not in entry:
+        raise ValueError(f"{where}: no {name}")
+    return entry[name]
+
+
+def _string(entry: object, name: str, where: str) -> str:
+    value = _field(entry, name, where)
+    if not isinstance(value, str):
+        raise ValueError(f"{where}: {name} is not a string")
+    return value
+
+
+def _number(entry: object, name: str, where: str, decimals: int) -> Decimal:
+    """A plain number the store can hold as it is: up to 12 integer digits and `decimals` more."""
+    text = _string(entry, name, where)
+    if not re.fullmatch(rf"-?[0-9]{{1,12}}(\.[0-9]{{1,{decimals}}})?", text):
+        raise ValueError(f"{where}: {name} is not a number with up to {decimals} decimals")
+    return Decimal(text)
+
+
+def _read_at(entry: object, where: str) -> datetime:
+    text = _string(entry, "read_at", where)
+    try:
+        value = datetime.fromisoformat(text)
+        if value.tzinfo is not None:
+            return value.astimezone(UTC)
+    except (ValueError, OverflowError):
+        pass
+    raise ValueError(f"{where}: read_at is not a time with an offset")
+
+
+def _day_of(entry: object, where: str) -> date:
+    text = _string(entry, "date", where)
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise ValueError(f"{where}: date is not a date") from None

@@ -14,20 +14,21 @@ from pymongo.database import Database
 from pymongo.uri_parser import parse_uri
 
 from moneyflow.core.model import (
-    Account, BuildRefused, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling, RulingChange,
-    Transaction, Transfer,
+    Account, BalanceRate, BankBalance, BuildRefused, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling,
+    RulingChange, Transaction, Transfer,
 )
 from moneyflow.core.kinds import debt, investment
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.reports import MonthSummary
 from moneyflow.core.screens import category_flags
 from moneyflow.storage.mongo_checks import (
-    INPUT_COLLECTIONS, StoreRefused, check_inputs, check_ledger, check_ruling_change,
+    INPUT_COLLECTIONS, StoreRefused, check_balances, check_inputs, check_ledger, check_ruling_change,
 )
 
 COLLECTIONS = (
     "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories",
     "transactions", "accounts", "owners", "subcategories", "name_changes", "ruling_changes", "transfers",
+    "balances", "balance_rates",
 )
 _INDEXES = (
     ("plan_lines", ("budget_month", "category", "subcategory", "currency"), "plan_lines_key", True),
@@ -305,6 +306,52 @@ def _entry(d: dict) -> LedgerEntry:
         _decimal(d["amount"]), d["currency"], d["status"], d["reason"], d["decided_by"], d["direction"], d["via"],
         d["budget_month"], _decimal(d["amount_uah"]), _decimal(d["rate"]), d["rate_kind"],
     )
+
+
+def save_balances(
+    store: MongoStore, balances: Iterable[BankBalance], rates: Iterable[BalanceRate]
+) -> tuple[str, ...]:
+    """Upsert balances by account id and rates by currency in one transaction; nothing is deleted.
+
+    A balance for an account that is not stored, or in another currency than the account's, is skipped and its id
+    returned. A row older than the stored one is skipped and not returned.
+    """
+    balance_docs = [
+        {"_id": b.account_id, "amount": _cents(b.amount), "currency": b.currency, "read_at": _instant(b.read_at)}
+        for b in balances
+    ]
+    rate_docs = [{"_id": r.currency, "rate": r.rate, "date": _day(r.date)} for r in rates]
+    check_balances(balance_docs, rate_docs)
+    skipped: list[str] = []
+    db = store.db
+    with store.client.start_session() as session, session.start_transaction():
+        currencies = {d["_id"]: d["currency"] for d in db.accounts.find({}, {"currency": 1}, session=session)}
+        for doc in balance_docs:
+            if currencies.get(doc["_id"]) != doc["currency"]:
+                skipped.append(doc["_id"])
+                continue
+            old = db.balances.find_one({"_id": doc["_id"]}, session=session)
+            if old is None or doc["read_at"] >= old["read_at"]:
+                db.balances.replace_one(
+                    {"_id": doc["_id"]}, doc | {"amount": Decimal128(doc["amount"])}, upsert=True, session=session
+                )
+        for doc in rate_docs:
+            old = db.balance_rates.find_one({"_id": doc["_id"]}, session=session)
+            if old is None or doc["date"] >= old["date"]:
+                db.balance_rates.replace_one(
+                    {"_id": doc["_id"]}, doc | {"rate": _rate(doc["rate"])}, upsert=True, session=session
+                )
+    return tuple(skipped)
+
+
+def load_balances(store: MongoStore) -> tuple[dict[str, BankBalance], dict[str, BalanceRate]]:
+    """Balances by account id and rates by currency; `read_at` comes back as aware UTC."""
+    balances = {
+        d["_id"]: BankBalance(d["_id"], _decimal(d["amount"]), d["currency"], d["read_at"].replace(tzinfo=UTC))
+        for d in store.db.balances.find()
+    }
+    rates = {d["_id"]: BalanceRate(d["_id"], _decimal(d["rate"]), _date(d["date"])) for d in store.db.balance_rates.find()}
+    return balances, rates
 
 
 def load_ledger(store: MongoStore) -> Ledger:
