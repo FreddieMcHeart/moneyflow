@@ -1,7 +1,7 @@
-"""Record and undo a transfer between cash and a debt account: check in memory, write, rebuild (MF-36/T2).
+"""Record and undo a transfer between cash and a debt or investment account: check in memory, write, rebuild.
 
 The check is the build itself over the inputs with the transfer added (or removed), so a refusal aborts before any
-write. Like `category_edit`, the build is called through the module so a test can patch it.
+write; an investment account's two refusals read the ledger that build returns. Like `category_edit`, the build is called through the module so a test can patch it.
 """
 
 import dataclasses
@@ -10,8 +10,8 @@ import uuid
 from decimal import Decimal
 
 from moneyflow.core import build as core_build
-from moneyflow.core.kinds import debt
-from moneyflow.core.model import BuildRefused, Inputs, Transfer
+from moneyflow.core.kinds import debt, investment
+from moneyflow.core.model import Account, BuildRefused, Inputs, Ledger, Transfer
 from moneyflow.core.transfers import expand
 from moneyflow.services import queries, rebuild
 from moneyflow.storage import store
@@ -41,14 +41,61 @@ def _check_request(inputs: Inputs, date: dt.date, from_account: str, to_account:
     return known
 
 
-def _build(inputs: Inputs) -> None:
+def _build(inputs: Inputs) -> Ledger:
     """The check: the build over the inputs. A refusal on a minted row is worded without its internal id."""
     try:
-        core_build.build(inputs)
+        return core_build.build(inputs)
     except BuildRefused as exc:
         if exc.transaction_id is not None and exc.transaction_id.startswith("transfer:"):
             raise BuildRefused(exc.reason, None) from exc
         raise
+
+
+def _investment_side(t: Transfer, accounts: dict[str, Account]) -> tuple[Account, Decimal] | None:
+    """The investment account of a transfer with the signed amount of its cash row: money taken out is positive."""
+    for account_id, signed in ((t.from_account, t.amount), (t.to_account, -t.amount)):
+        if accounts[account_id].kind == "investment":
+            return accounts[account_id], signed
+    return None
+
+
+def _money(amount: Decimal) -> str:
+    return f"{amount:,.2f}".replace(",", " ")
+
+
+def _check_investment(t: Transfer, accounts: dict[str, Account], ledger: Ledger) -> None:
+    """Refuse a movement a bank row already has, then taking out more than the account holds.
+
+    `ledger` is the build with `t` in it, so what the account held before is its net plus the amount taken out.
+    """
+    side = _investment_side(t, accounts)
+    if side is None:
+        return
+    account, signed = side
+    row = investment.same_movement(account, ledger, t.date, signed)
+    if row is not None:
+        raise BuildRefused(
+            f"{account.name} already has this movement: {_money(t.amount)} on {t.date.isoformat()}, "
+            f"{accounts[row.account_id].name}. Nothing was recorded", None
+        )
+    after = investment.position(account, ledger)
+    if signed > 0 and after.over_withdrawn:
+        held = max(t.amount - after.over_withdrawn, Decimal(0))
+        raise BuildRefused(
+            f"{account.name} holds {_money(held)}, can't take out {_money(t.amount)}. Nothing was recorded", None
+        )
+
+
+def _bank_row_date(t: Transfer, accounts: dict[str, Account], ledger: Ledger) -> dt.date | None:
+    """The date of a bank row with the same movement: the day itself, then the day before, then the day after."""
+    side = _investment_side(t, accounts)
+    if side is None:
+        return None
+    for days in (0, -1, 1):
+        row = investment.same_movement(side[0], ledger, t.date + dt.timedelta(days=days), side[1])
+        if row is not None:
+            return row.date
+    return None
 
 
 def record(
@@ -65,7 +112,8 @@ def record(
         id=uuid.uuid4().hex, date=date, time=dt.datetime.combine(date, now.time()), from_account=from_account,
         to_account=to_account, amount=amount, currency=currency, note=note, created_at=now,
     )
-    _build(dataclasses.replace(inputs, transfers=(*inputs.transfers, transfer)))
+    ledger = _build(dataclasses.replace(inputs, transfers=(*inputs.transfers, transfer)))
+    _check_investment(transfer, known, ledger)
     store.insert_transfer(conn, transfer)
     rebuild.rebuild(conn, today=today)
     return transfer
@@ -100,12 +148,14 @@ def accounts(conn: store.Connection, *, today: dt.date) -> dict:
 def listing(conn: store.Connection, *, today: dt.date) -> list[dict]:
     """Every stored transfer with account names, the most recently recorded first."""
     inputs = store.load_inputs(conn, today=today)
-    names = {a.id: a.name for a in inputs.accounts}
+    known = {a.id: a for a in inputs.accounts}
+    ledger = store.load_ledger(conn)
     return [
         {
             "id": t.id, "date": t.date, "from_account": t.from_account, "to_account": t.to_account,
-            "from_name": names[t.from_account], "to_name": names[t.to_account], "amount": t.amount,
+            "from_name": known[t.from_account].name, "to_name": known[t.to_account].name, "amount": t.amount,
             "currency": t.currency, "note": t.note, "created_at": t.created_at,
+            "same_as_bank_row": _bank_row_date(t, known, ledger),
         }
         for t in sorted(inputs.transfers, key=lambda t: (t.created_at, t.id), reverse=True)
     ]

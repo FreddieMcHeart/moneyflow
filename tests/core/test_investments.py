@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from moneyflow.core.build import build
-from moneyflow.core.kinds.investment import Position, position
+from moneyflow.core.kinds.investment import Position, position, same_movement
 from moneyflow.core.model import BuildRefused, LedgerEntry
 from tests.core._builders import account, inputs, investment_account, ruling, tx
 
@@ -81,3 +81,56 @@ def test_t1_build_gives_the_same_ledger_with_the_investment_account():
     without = built()
     assert [(e.category, e.subcategory) for e in without] == [("Investments", "Fund")]
     assert built(investment_account("fund", "Fund", "5.00")) == without
+
+
+# ---------------------------------------------------------------- MF-40/T2: the same money twice
+
+DAY = date(2026, 1, 15)
+PUT_IN = Decimal("-100.00")
+
+
+def _found(*ledger, day=DAY, amount=PUT_IN):
+    return same_movement(FUND, ledger, day, amount)
+
+
+@pytest.mark.parametrize("status", ["kept", "outside_cycle"])
+def test_t2_a_counted_row_of_the_same_day_and_amount_is_found(status):
+    row = _entry("t1", "-100.00", date=DAY, status=status)
+    assert _found(row) == row
+
+
+def test_t2_a_withdrawal_of_the_same_day_and_amount_is_found():
+    row = _entry("t1", "100.00", date=DAY)
+    assert _found(row, amount=Decimal("100.00")) == row
+
+
+@pytest.mark.parametrize("day", [date(2026, 1, 14), date(2026, 1, 16)])
+def test_t2_a_row_of_another_day_is_not_found(day):
+    assert _found(_entry("t1", "-100.00", date=day)) is None
+
+
+def test_t2_a_row_of_another_amount_is_not_found():
+    assert _found(_entry("t1", "-100.01", date=DAY)) is None
+
+
+def test_t2_a_row_of_the_other_sign_is_not_found():
+    assert _found(_entry("t1", "100.00", date=DAY)) is None
+
+
+@pytest.mark.parametrize("status", ["excluded", "unresolved"])
+def test_t2_an_excluded_or_unresolved_row_is_not_found(status):
+    assert _found(_entry("t1", "-100.00", date=DAY, status=status)) is None
+
+
+@pytest.mark.parametrize("category, subcategory", [("Investments", "Bonds"), ("Food", "Fund")])
+def test_t2_a_row_booked_elsewhere_is_not_found(category, subcategory):
+    assert _found(_entry("t1", "-100.00", date=DAY, category=category, subcategory=subcategory)) is None
+
+
+def test_t2_a_transfers_own_row_is_not_found():
+    assert _found(_entry("transfer:t1", "-100.00", date=DAY)) is None
+
+
+def test_t2_a_bank_row_is_found_past_a_transfers_own_row():
+    row = _entry("t1", "-100.00", date=DAY)
+    assert _found(_entry("transfer:t0", "-100.00", date=DAY), row) == row
