@@ -778,3 +778,14 @@ def test_t1_debts_subcategory_guard_names_debt_accounts(names_conn):
     with pytest.raises(NamedInCode) as refusal:
         mongo.add_subcategory(names_conn, "Debts", "Bob")
     assert refusal.value.detail == "a debt subcategory is a debt account: add people in manual.yaml debt_people"
+
+
+@pytest.mark.parametrize(("rename", "args", "moved_id"), [
+    ("rename_category", ("Groceries", "Food"), "2026-01|Food|Cafe|UAH"),
+    ("rename_subcategory", ("Groceries", "Cafe", "Coffee"), "2026-01|Groceries|Coffee|UAH"),
+], ids=["category", "subcategory"])
+def test_a_rename_keeps_the_due_day_of_a_plan_line(names_conn, rename, args, moved_id):
+    seed_names(names_conn)
+    names_conn.db.plan_lines.update_one({"_id": "2026-01|Groceries|Cafe|UAH"}, {"$set": {"due_day": 15}})
+    getattr(mongo, rename)(names_conn, *args)
+    assert names_conn.db.plan_lines.find_one({"_id": moved_id}).get("due_day") == 15

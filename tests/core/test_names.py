@@ -1,5 +1,7 @@
 """Name changes (MF-18): the name check, and how an import applies the operator's renames and removes."""
 
+from dataclasses import replace
+
 import pytest
 
 from moneyflow.core.model import PlanLine
@@ -270,3 +272,10 @@ def test_a_chain_is_counted_per_change():
     one, two = rename(1, "Alpha", "Beta2"), rename(2, "Beta2", "Gamma")
     out = apply([one, two], categories=("Alpha",), rulings=(ruling("g1", "t1", "Alpha"),))
     assert out.applied == ((one, 2), (two, 2))
+
+
+@pytest.mark.parametrize("change", [rename(1, "Alpha", "Groceries"), rename_sub(1, "Alpha", "cafe", "coffee")],
+                         ids=["category", "subcategory"])
+def test_a_rename_keeps_the_due_day_of_a_plan_line(change):
+    out = apply([change], plan_lines=[replace(line("2026-01", "Alpha", "cafe"), due_day=15)])
+    assert [p.due_day for p in out.plan_lines] == [15]
