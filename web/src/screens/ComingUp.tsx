@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import type { CycleScreen } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { dayMonth, planText, type View } from '../format';
+import { EmptyState } from '../components/EmptyState';
+import { CardIcon } from '../shell/icons';
 
 export type ComingUpProps = {
   data: CycleScreen;
@@ -27,7 +29,7 @@ function EmptyComingUp({ data, view }: ComingUpProps) {
         : 'Every payment with a due day is made or closed.';
   return (
     <div className="coming-empty">
-      <p className="empty-line">{text}</p>
+      <EmptyState icon={<CardIcon name="calendar" size={20} />} title={text} />
       {noDays ? (
         <Link className="btn btn-ghost" to="/plan">
           Set due days on Plan

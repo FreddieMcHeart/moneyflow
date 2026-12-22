@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import {
@@ -153,7 +154,8 @@ export function TransactionEditor({
       () => onSaved?.(row),
     );
 
-  return (
+  // In document.body: inside the table wrap (isolated on a phone) the table paints over the dialog.
+  return createPortal(
     <div className="modal-backdrop" onClick={(e) => { e.stopPropagation(); if (!pending) onClose(); }}>
     <div ref={dialogRef} className="modal plan-editor tx-editor" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={0} onKeyDown={trap} onClick={(e) => e.stopPropagation()}>
     <h2 id={titleId} className="modal-title">Change category</h2>
@@ -220,6 +222,7 @@ export function TransactionEditor({
       </button>
     </div>
     </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -40,6 +40,11 @@ describe('QueryState', () => {
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
+  it('shows the empty message as the kit empty state', () => {
+    setup({ data: [] });
+    expect(screen.getByText('Nothing here yet').closest('.empty-state')).not.toBeNull();
+  });
+
   it('shows the error message and a Retry button on error', () => {
     setup({ isError: true, error: new Error('Network down'), data: undefined });
     expect(screen.getByText(/network down/i)).toBeInTheDocument();

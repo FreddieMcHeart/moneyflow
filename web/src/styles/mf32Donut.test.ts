@@ -12,15 +12,15 @@ function rule(selector: string): string {
 }
 
 describe('MF-32/T3 donut and swatch rules', () => {
-  it('.donut-slice strokes with the category colour, 26 wide', () => {
+  it('.donut-slice strokes with the category colour, 22.5 wide', () => {
     const body = rule('.donut-slice');
     expect(body).toContain('stroke: var(--cat, var(--cat-none));');
-    expect(body).toMatch(/stroke-width: 26;/);
+    expect(body).toMatch(/stroke-width: 22\.5;/);
   });
 
-  it('.donut-track is 26 wide and keeps --track-bg', () => {
+  it('.donut-track is 22.5 wide and keeps --track-bg', () => {
     const body = rule('.donut-track');
-    expect(body).toMatch(/stroke-width: 26;/);
+    expect(body).toMatch(/stroke-width: 22\.5;/);
     expect(body).toContain('stroke: var(--track-bg);');
   });
 
