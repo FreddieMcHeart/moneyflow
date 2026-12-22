@@ -571,6 +571,21 @@ describe('Accounts page: cash', () => {
   });
 });
 
+describe('Accounts page: zero amounts', () => {
+  it('a debt of 0.00 is muted, an open debt is not', async () => {
+    await show();
+    const amounts = screen.getAllByTestId('debt-account').map((r) => r.querySelector('.acct-amount'));
+    expect(amounts.map((a) => a?.classList.contains('acct-muted'))).toEqual([false, false, true]); // Alex, Bella, Chris
+  });
+
+  it('a bank balance of -0.00 is not drawn as overdrawn', async () => {
+    await show(data([bank('b-zero', 'Zero card', '-0.00'), CASH, ...DEBTS]));
+    const found = screen.getByTestId('bank-account');
+    expect(found.textContent).toContain(uahText('0'));
+    expect(found.querySelector('.acct-over')).toBeNull();
+  });
+});
+
 describe('Accounts mock', () => {
   const mock = accountsMock as unknown as AccountsData;
   const cents = (v: string) => Math.round(Number(v) * 100);
