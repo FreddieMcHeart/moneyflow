@@ -18,3 +18,11 @@ test.each([
   render(<StatCards data={withDeposits(count)} view="UAH" mobile={mobile} />);
   expect(screen.getByText(text)).toBeInTheDocument();
 });
+
+test('spent card keeps its caption line when there is no plan', () => {
+  const data = withDeposits(1);
+  const { container } = render(
+    <StatCards data={{ ...data, stats: { ...data.stats, spent_pct_of_plan: null } }} view="USD" />,
+  );
+  expect(container.querySelector('.stat-spent .scard-cap')).not.toBeNull();
+});

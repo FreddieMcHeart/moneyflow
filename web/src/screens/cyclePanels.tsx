@@ -90,7 +90,7 @@ export function StatCards({ data, view, mobile = false }: StatProps) {
         {(mobile ? '' : 'across ') + s.plan_categories + ' categories'}
       </StatCard>
       <StatCard cls="stat-spent" icon="spent" label="Spent" value={values[2]}>
-        {s.spent_pct_of_plan !== null ? s.spent_pct_of_plan + '% of plan' : null}
+        {s.spent_pct_of_plan !== null ? s.spent_pct_of_plan + '% of plan' : <>&nbsp;</>}
       </StatCard>
       <StatCard cls="stat-left" icon="left" label="Left in plan" value={values[3]}>
         {daysLeft !== null ? daysLeft + ' days to go' : null}
