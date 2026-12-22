@@ -45,6 +45,12 @@ export function balance(value: string, currency: string): string {
   return sign + body + ' ' + (currency === 'UAH' ? String.fromCodePoint(0x20b4) : currency)
 }
 
+// MF-40/T3 stub.
+export function plain(value: string): string {
+  void value
+  return ''
+}
+
 export function uahExact(value: string): string {
   return balance(value, 'UAH')
 }

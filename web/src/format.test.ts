@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approx, balance, money, signed, uah, usd } from './format'
+import { approx, balance, money, plain, signed, uah, usd } from './format'
 
 const NNBSP = '\u202F'
 const MINUS = '\u2212'
@@ -93,5 +93,11 @@ describe('balance (MF-39/T3)', () => {
     expect(balance('-0.00', 'UAH')).toBe('0.00 ₴')
     expect(balance('-0.00', 'USD')).toBe('$0.00')
     expect(balance('-0', 'EUR')).toBe('0.00 EUR')
+  })
+})
+
+describe('plain', () => {
+  it('t3: the exact amount with no currency sign, U+202F between thousands', () => {
+    expect(plain('25000.00')).toBe('25' + NNBSP + '000.00')
   })
 })
