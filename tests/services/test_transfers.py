@@ -430,3 +430,52 @@ def test_a_cash_to_person_transfer_moves_two_rows_and_leaves_the_total(store_con
     assert before_total == total == D("60275.00")
     assert {k: (before_rows.get(k), v) for k, v in rows.items() if before_rows.get(k) != v} == {
         "cash": (D("1250.00"), D("1150.00")), "alex": (D("2200.00"), D("2300.00"))}
+
+
+# ---------------------------------------------------------------- MF-40/T3: investment rows on the Accounts page
+
+
+def _rows(conn):
+    result = transfers.accounts(conn, today=TODAY)
+    return {r["id"]: r for r in result["accounts"]}, result["total"]
+
+
+def _inv(opening, contributed, withdrawn, over_withdrawn):
+    return {"opening": D(opening), "contributed": D(contributed), "withdrawn": D(withdrawn),
+            "over_withdrawn": D(over_withdrawn)}
+
+
+def test_t3_an_investment_row_has_its_balance_and_parts_and_counts_in_the_total(store_conn):
+    seed_inv(store_conn, bank("b1", "-25000.00", 10), bank("b2", "12000.00", 12), opening="5000.00")
+    rows, total = _rows(store_conn)
+    fund = rows["fund"]
+    assert (fund["balance"], fund["balance_uah"], fund.get("investment")) == (
+        D("18000.00"), D("18000.00"), _inv("5000.00", "25000.00", "12000.00", "0.00"))
+    assert {k["kind"]: k["amount"] for k in total["by_kind"]}.get("investment") == D("18000.00")
+    assert "fund" not in total["left_out"]
+    # cash 1000.00, Alice 500.00, Fund 18000.00, Bonds 0.00
+    assert total["amount"] == D("19500.00")
+
+
+def test_t3_taking_out_more_than_put_in_shows_zero_and_the_difference(store_conn):
+    seed_inv(store_conn, bank("b1", "-1000.00", 10), bank("b2", "2250.00", 12))
+    fund = _rows(store_conn)[0]["fund"]
+    assert (fund["balance"], fund.get("investment")) == (D(0), _inv("0", "1000.00", "2250.00", "1250.00"))
+
+
+def test_t3_cash_to_investment_moves_the_two_rows_and_leaves_the_total(store_conn):
+    seed_inv(store_conn, opening="100.00")
+    before_rows, before_total = _rows(store_conn)
+    record_ok(store_conn, "cash", "fund", "200.00")
+    rows, total = _rows(store_conn)
+    assert {k: (before_rows[k]["balance"], r["balance"]) for k, r in rows.items()
+            if before_rows[k]["balance"] != r["balance"]} == {
+        "cash": (D("1000.00"), D("800.00")), "fund": (D("100.00"), D("300.00"))}
+    assert total["amount"] == before_total["amount"]
+
+
+def test_t3_bank_cash_and_debt_rows_have_a_null_investment(store_conn):
+    seed_inv(store_conn)
+    rows = _rows(store_conn)[0]
+    assert {k: r.get("investment", "no key") for k, r in rows.items() if r["kind"] != "investment"} == {
+        "acc1": None, "inc": None, "cash": None, "alice": None}
