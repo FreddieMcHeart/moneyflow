@@ -2,10 +2,10 @@
 
 from dataclasses import replace
 
+from moneyflow.core.kinds.investment import CATEGORY
 from moneyflow.core.model import Inputs, LedgerEntry
 from moneyflow.core.owners import is_budget_owner_account
 
-CATEGORY = "Investments"
 REASON = "other-owner-investment"
 
 

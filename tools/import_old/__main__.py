@@ -45,13 +45,13 @@ def _debt_accounts(
     incoming: tuple[Account, ...], stored: tuple[Account, ...], imported: tuple[Account, ...]
 ) -> tuple[Account, ...]:
     """Fork 2 A: debt accounts to hand the store. A stored one goes back as it is, so it is never updated or deleted;
-    an entry whose id is a stored or imported bank or cash account is refused (exit 2)."""
+    an entry whose id is a stored or imported account of another kind is refused (exit 2)."""
     stored_by_id = {a.id: a for a in stored}
     taken = {a.id for a in imported} | {a.id for a in stored if a.kind != "debt"}
     out = {a.id: a for a in stored if a.kind == "debt"}
     for a in incoming:
         if a.id in taken:
-            print(f"debt_people {a.id}: the id is a bank or cash account", file=sys.stderr)
+            print(f"debt_people {a.id}: the id is an account of another kind", file=sys.stderr)
             raise SystemExit(2)
         if a.id not in stored_by_id:
             out[a.id] = a
@@ -84,7 +84,13 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
     manual = data / "manual.yaml"
     owners = read_owners(data / "accounts.yaml")
     budget_owner = next(o.id for o in owners if o.budget)
-    debts = _debt_accounts(read_debt_accounts(manual, budget_owner), store.stored_accounts(conn), accounts)
+    stored = store.stored_accounts(conn)
+    imported_ids = {a.id for a in accounts}
+    for a in stored:
+        if a.kind in ("debt", "investment") and a.id in imported_ids:
+            print(f"accounts.yaml {a.id}: the id is a stored {a.kind} account", file=sys.stderr)
+            raise SystemExit(2)
+    debts = _debt_accounts(read_debt_accounts(manual, budget_owner), stored, accounts)
     manual_transactions, manual_rulings = read_manual_transactions(manual, accounts)
     transactions = read_raw(data / "monobank_import", accounts) + manual_transactions
     known = {t.id for t in transactions}

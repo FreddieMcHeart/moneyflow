@@ -23,6 +23,13 @@ def debt_account(id: str = "alice", name: str = "Alice", opening_balance: str = 
                    opening_balance=Decimal(opening_balance))
 
 
+def investment_account(id: str = "fund", name: str = "Fund", opening_balance: str = "0") -> Account:
+    """An investment account with the values of MF-40 spec 3.7."""
+    return Account(id=id, name=name, currency="UAH", owner="o", role="investment", include=False, cash_from=None,
+                   fx_income_floor_step=Decimal("1"), cash_opening=None, kind="investment",
+                   opening_balance=Decimal(opening_balance))
+
+
 def owner(id: str = "o", budget: bool = True, counterparty_strings: tuple[str, ...] = ()) -> Owner:
     return Owner(id=id, display=id, counterparty_strings=counterparty_strings, budget=budget)
 
