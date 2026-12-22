@@ -36,19 +36,23 @@ export function uah(value: string): string {
 }
 
 // Exact amount: thousands grouped, always two decimals (account balances and transfers must not drop ".00").
-export function balance(value: string, currency: string): string {
+function exact(value: string): { sign: string; body: string } {
   const negative = value.startsWith('-')
   const [int = '0', frac = ''] = value.replace(/^[-+]/, '').split('.')
   const body = group(int.replace(/^0+(?=\d)/, '') || '0') + '.' + (frac + '00').slice(0, 2)
-  const sign = negative && !/^[0.]*$/.test(body) ? MINUS : ''
-  if (currency === 'USD') return sign + '$' + body
-  return sign + body + ' ' + (currency === 'UAH' ? String.fromCodePoint(0x20b4) : currency)
+  return { sign: negative && !/^[0.]*$/.test(body) ? MINUS : '', body }
 }
 
-// MF-40/T3 stub.
+// The exact amount with no currency sign.
 export function plain(value: string): string {
-  void value
-  return ''
+  const { sign, body } = exact(value)
+  return sign + body
+}
+
+export function balance(value: string, currency: string): string {
+  const { sign, body } = exact(value)
+  if (currency === 'USD') return sign + '$' + body
+  return sign + body + ' ' + (currency === 'UAH' ? String.fromCodePoint(0x20b4) : currency)
 }
 
 export function uahExact(value: string): string {

@@ -1,6 +1,6 @@
 {
   "total": {
-    "amount": "122575.00",
+    "amount": "140575.00",
     "currency": "UAH",
     "rates": [
       {
@@ -17,6 +17,10 @@
       {
         "kind": "cash",
         "amount": "1250.00"
+      },
+      {
+        "kind": "investment",
+        "amount": "18000.00"
       },
       {
         "kind": "debt",
@@ -115,6 +119,23 @@
       "balance_uah": "1250.00",
       "read_at": null,
       "stale": false
+    },
+    {
+      "id": "acc-fund",
+      "name": "Fund",
+      "kind": "investment",
+      "owner": "Sam",
+      "currency": "UAH",
+      "balance": "18000.00",
+      "balance_uah": "18000.00",
+      "read_at": null,
+      "stale": false,
+      "investment": {
+        "opening": "5000.00",
+        "contributed": "25000.00",
+        "withdrawn": "12000.00",
+        "over_withdrawn": "0.00"
+      }
     },
     {
       "id": "acc-alex",

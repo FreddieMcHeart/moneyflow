@@ -102,7 +102,7 @@ interface Call {
   auth: string | null;
 }
 
-function stubApi(opts: { post?: () => Response; accounts?: AccountsData; transfers?: TransferRow[] } = {}) {
+function stubApi(opts: { post?: () => Response | Promise<Response>; accounts?: AccountsData; transfers?: TransferRow[] } = {}) {
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
@@ -635,6 +635,11 @@ describe('Accounts page: t3 investments section', () => {
     expect(leaves(r)).toContain('Money put in minus money taken out, not market value');
   });
 
+  it('t3 section: the subtotal is the figure from by_kind, not a sum of the rows', async () => {
+    await show(data([...ACCOUNTS.accounts, ...INVESTMENTS], { by_kind: [...TOTAL.by_kind, { kind: 'investment', amount: '333.00' }] }));
+    expect(leaves(region('Investments'))).toContain(uahText('333'));
+  });
+
   it('t3 section: not drawn with no investment account, the tile stays with 0.00', async () => {
     await show();
     expect(screen.queryByRole('region', { name: 'Investments' })).toBeNull();
@@ -790,6 +795,33 @@ describe('Accounts page: t3 investment transfer form', () => {
     await amountAndSubmit('20000.00');
     await waitFor(() => expect(posts(calls)).toHaveLength(1));
     expect(await screen.findByText(msg)).toBeInTheDocument();
+  });
+
+  it('t3 form while the POST runs: the kind cannot be switched', async () => {
+    let answer: (r: Response) => void = () => {};
+    const calls = await open({ post: () => new Promise<Response>((resolve) => { answer = resolve; }) });
+    await pickKind('Investment');
+    await chooseFund();
+    await amountAndSubmit('300.00');
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    const person = screen.getByRole('radio', { name: 'Person' });
+    await waitFor(() => expect(person).toBeDisabled());
+    answer(json({ detail: 'Nothing was recorded' }, 409));
+    await waitFor(() => expect(person).toBeEnabled());
+  });
+
+  it('t3 form after a 409: a later error in the form does not mark the amount', async () => {
+    const calls = await open({ post: () => json({ detail: 'Nothing was recorded' }, 409) });
+    await pickKind('Investment');
+    await chooseFund();
+    await amountAndSubmit('300.00');
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    const amount = screen.getByLabelText('Amount UAH');
+    await waitFor(() => expect(amount).toHaveAttribute('aria-invalid', 'true'));
+    await userEvent.clear(amount);
+    await userEvent.click(screen.getByRole('button', { name: 'Record transfer' }));
+    expect(screen.queryByText('Enter an amount')).not.toBeNull();
+    expect(amount).toHaveAttribute('aria-invalid', 'false');
   });
 });
 
