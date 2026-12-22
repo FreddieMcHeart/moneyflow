@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, getAccounts, getTransfers, recordTransfer, undoTransfer } from '../api';
 import type { AccountRow, AccountsTotal, TransferRow } from '../api';
-import { MONTHS, approx, balance, isNegative, isZero, uahExact } from '../format';
+import { MONTHS, approx, balance, isNegative, isZero, plain, uahExact } from '../format';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { getWriteToken } from '../writeToken';
@@ -11,6 +11,8 @@ import { getWriteToken } from '../writeToken';
 const INVALIDATE = ['accounts', 'transfers', 'cycle', 'months', 'transactions'];
 const LENT = 'Lent in cash';
 const PAID = 'Paid back in cash';
+const PUT_IN = 'Put in from cash';
+const TAKEN_OUT = 'Taken out to cash';
 
 const errorText = (e: unknown): string => (e instanceof ApiError ? e.detail : e instanceof Error ? e.message : String(e));
 
@@ -56,13 +58,13 @@ function TotalCard({ total, accounts }: { total: AccountsTotal; accounts: Accoun
   const names = new Map(accounts.map((a) => [a.id, a.name]));
   const note = [
     ...total.rates.map((r) => `${r.currency} at ${r.rate}, NBU rate of ${rateDay(r.date)}.`),
-    'Budget accounts only.',
-    'Investments are not in it yet.',
+    'Budget accounts only. Investments are counted at money put in, not at market value.',
     ...(total.left_out.length ? [`Not counted: ${total.left_out.map((id) => names.get(id) ?? id).join(', ')}.`] : []),
   ].join(' ');
   const tiles = [
     ['Bank accounts', 'bank'],
     ['Cash', 'cash'],
+    ['Investments', 'investment'],
     ['Owed to me', 'debt'],
   ] as const;
   return (
@@ -116,9 +118,37 @@ function BankRow({ row }: { row: AccountRow }) {
   );
 }
 
+function InvestmentRow({ row }: { row: AccountRow }) {
+  const inv = row.investment;
+  return (
+    <li data-testid="investment-account">
+      <div className="acct-row acct-invest-row">
+        <div className="acct-invest-head">
+          <span className="acct-name acct-label">{row.name}</span>
+          <span className="num acct-amount">{row.balance === null ? '—' : balance(row.balance, row.currency)}</span>
+        </div>
+        {inv && !isZero(inv.opening) ? <span className="stat-note">{plain(inv.opening)} added by hand</span> : null}
+        {inv ? (
+          <span className="stat-note">
+            Put in {plain(inv.contributed)} · taken out {plain(inv.withdrawn)}
+          </span>
+        ) : null}
+      </div>
+      {inv && !isZero(inv.over_withdrawn) ? (
+        <p role="status" className="panel panel-review acct-warning">
+          <span>Taken out {uahExact(inv.over_withdrawn)} more than you put in.</span>{' '}
+          <span>If a whole row is profit, mark it as Income on Transactions.</span>{' '}
+          <span>Part of a row can't be marked yet.</span>
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
 function Balances({ total, accounts, cash, debts }: { total: AccountsTotal; accounts: AccountRow[]; cash: AccountRow | null; debts: AccountRow[] }) {
   const banks = accounts.filter((a) => a.kind === 'bank');
   const sorted = [...debts].sort((a, b) => a.name.localeCompare(b.name));
+  const investments = accounts.filter((a) => a.kind === 'investment').sort((a, b) => a.name.localeCompare(b.name));
   return (
     <>
       <TotalCard total={total} accounts={accounts} />
@@ -141,6 +171,17 @@ function Balances({ total, accounts, cash, debts }: { total: AccountsTotal; acco
               </li>
             </ul>
           </section>
+          {investments.length === 0 ? null : (
+            <section className="panel panel-plain" aria-labelledby="acct-invest">
+              <SectionHead id="acct-invest" title="Investments" sum={kindSum(total, 'investment')} />
+              <p className="stat-note acct-section-note">Money put in minus money taken out, not market value</p>
+              <ul className="acct-list">
+                {investments.map((i) => (
+                  <InvestmentRow key={i.id} row={i} />
+                ))}
+              </ul>
+            </section>
+          )}
           <section className="panel panel-plain" aria-labelledby="acct-debts">
             <SectionHead id="acct-debts" title="People who owe me" count={debts.length} sum={kindSum(total, 'debt')} />
             <ul className="acct-list">
@@ -163,19 +204,35 @@ function Balances({ total, accounts, cash, debts }: { total: AccountsTotal; acco
   );
 }
 
-function TransferForm({ cash, debts, token }: { cash: AccountRow | null; debts: AccountRow[]; token: string }) {
+function Segmented<T extends string>({ label, name, value, options, disabled = false, onChange }: { label: string; name: string; value: T; options: [T, string][]; disabled?: boolean; onChange: (value: T) => void }) {
+  return (
+    <div className="acct-seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <label key={v}>
+          <input type="radio" name={name} checked={value === v} disabled={disabled} onChange={() => onChange(v)} />
+          <span>{text}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function TransferForm({ cash, debts, investments, token }: { cash: AccountRow | null; debts: AccountRow[]; investments: AccountRow[]; token: string }) {
   const refresh = useRefresh();
-  const [direction, setDirection] = useState<'lent' | 'paid'>('lent');
-  const [person, setPerson] = useState('');
+  const [kind, setKind] = useState<'person' | 'investment'>('person');
+  // out: money leaves cash (lent, or put in)
+  const [direction, setDirection] = useState<'out' | 'back'>('out');
+  const [account, setAccount] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today());
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const sorted = [...debts].sort((a, b) => a.name.localeCompare(b.name));
+  const invest = kind === 'investment';
+  const sorted = [...(invest ? investments : debts)].sort((a, b) => a.name.localeCompare(b.name));
   const mutation = useMutation({
     mutationFn: () => {
       const cashId = cash?.id ?? '';
-      const [from, to] = direction === 'lent' ? [cashId, person] : [person, cashId];
+      const [from, to] = direction === 'out' ? [cashId, account] : [account, cashId];
       return recordTransfer({ date, from_account: from, to_account: to, amount: amount.trim().replace(',', '.'), note: note.trim() === '' ? null : note.trim() }, token);
     },
     onSuccess: async () => {
@@ -188,43 +245,57 @@ function TransferForm({ cash, debts, token }: { cash: AccountRow | null; debts: 
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    mutation.reset();
     if (!cash) return setError('No cash account yet');
-    if (person === '') return setError('Choose a person');
+    if (account === '') return setError(invest ? 'Choose an investment' : 'Choose a person');
     if (amount.trim() === '') return setError('Enter an amount');
     setError(null);
     mutation.mutate();
   };
+  const changeKind = (next: 'person' | 'investment') => {
+    setKind(next);
+    setAccount('');
+    setDirection('out');
+    setError(null);
+    mutation.reset();
+  };
+  const fieldLabel = invest ? 'Investment' : 'Person';
   return (
     <section className="panel panel-plain" aria-labelledby="acct-record">
       <div className="panel-head">
         <h2 id="acct-record">Record a transfer</h2>
       </div>
       <form className="acct-form" onSubmit={submit}>
-        <div className="acct-seg" role="radiogroup" aria-label="Direction">
-          <label>
-            <input type="radio" name="direction" checked={direction === 'lent'} onChange={() => setDirection('lent')} />
-            <span>{LENT}</span>
-          </label>
-          <label>
-            <input type="radio" name="direction" checked={direction === 'paid'} onChange={() => setDirection('paid')} />
-            <span>{PAID}</span>
-          </label>
+        <div className="acct-segs">
+          {investments.length === 0 ? null : (
+            <Segmented label="Kind" name="transfer-kind" value={kind} options={[['person', 'Person'], ['investment', 'Investment']]} disabled={mutation.isPending} onChange={changeKind} />
+          )}
+          <Segmented
+            label="Direction"
+            name="transfer-direction"
+            value={direction}
+            options={[
+              ['out', invest ? PUT_IN : LENT],
+              ['back', invest ? TAKEN_OUT : PAID],
+            ]}
+            onChange={setDirection}
+          />
         </div>
         <div className="acct-fields">
           <div className="field-box">
-            <span className="stat-note">Person</span>
-            <Select label="Person" value={person} options={sorted.map((d) => ({ value: d.id, label: d.name }))} placeholder="Choose…" onChange={setPerson} />
+            <span className="stat-note">{fieldLabel}</span>
+            <Select key={kind} label={fieldLabel} value={account} options={sorted.map((d) => ({ value: d.id, label: d.name }))} placeholder="Choose…" onChange={setAccount} />
           </div>
           <div className="field-box">
             <label className="stat-note" htmlFor="acct-amount">
               Amount UAH
             </label>
-            <input id="acct-amount" className="field num" type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            {error ? (
-              <p role="alert" className="acct-error">
-                {error}
-              </p>
-            ) : null}
+            <span className="acct-suffix">
+              <input id="acct-amount" className="field num" type="text" inputMode="decimal" aria-invalid={mutation.isError && error !== null} value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <span className="field-suffix-unit" aria-hidden="true">
+                ₴
+              </span>
+            </span>
           </div>
           <label className="field-box">
             <span className="stat-note">Date</span>
@@ -232,9 +303,14 @@ function TransferForm({ cash, debts, token }: { cash: AccountRow | null; debts: 
           </label>
           <label className="field-box acct-note">
             <span className="stat-note">Note</span>
-            <input className="field" type="text" value={note} onChange={(e) => setNote(e.target.value)} />
+            <input className="field" type="text" placeholder="optional note" value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
         </div>
+        {error ? (
+          <p role="alert" className="acct-error">
+            {error}
+          </p>
+        ) : null}
         <button type="submit" className="btn btn-primary" disabled={mutation.isPending}>
           Record transfer
         </button>
@@ -290,7 +366,8 @@ function UndoDialog({ row, token, onClose }: { row: TransferRow; token: string; 
   );
 }
 
-function Transfers({ rows, cash, token }: { rows: TransferRow[]; cash: AccountRow | null; token: string | null }) {
+function Transfers({ rows, cash, investments, token }: { rows: TransferRow[]; cash: AccountRow | null; investments: AccountRow[]; token: string | null }) {
+  const investmentIds = new Set(investments.map((a) => a.id));
   const [undoing, setUndoing] = useState<TransferRow | null>(null);
   const sorted = [...rows].sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   return (
@@ -307,7 +384,7 @@ function Transfers({ rows, cash, token }: { rows: TransferRow[]; cash: AccountRo
               <tr>
                 <th>Date</th>
                 <th>Direction</th>
-                <th>Person</th>
+                <th>Person or investment</th>
                 <th className="num">Amount</th>
                 <th>Note</th>
                 {token ? <th aria-label="Actions" /> : null}
@@ -316,15 +393,24 @@ function Transfers({ rows, cash, token }: { rows: TransferRow[]; cash: AccountRo
             <tbody>
               {sorted.map((r) => {
                 const lent = r.from_account === cash?.id;
+                const invest = investmentIds.has(lent ? r.to_account : r.from_account);
+                const tone = invest ? (lent ? 'chip-mcc' : 'chip-ok') : lent ? 'chip-over' : 'chip-ok';
+                const label = invest ? (lent ? PUT_IN : TAKEN_OUT) : lent ? LENT : PAID;
                 return (
                   <tr key={r.id} data-testid="transfer-row">
                     <td className="col-date">{r.date}</td>
                     <td>
-                      <span className={lent ? 'chip chip-over' : 'chip chip-ok'}>{lent ? LENT : PAID}</span>
+                      <span className={`chip ${tone}`}>{label}</span>
                     </td>
                     <td>{lent ? r.to_name : r.from_name}</td>
                     <td className="num">{uahExact(r.amount)}</td>
-                    <td>{r.note ?? ''}</td>
+                    <td className={r.same_as_bank_row ? 'acct-bank-note' : undefined}>
+                      {r.same_as_bank_row ? <span className="chip chip-over acct-bank-chip">Bank row too</span> : null}
+                      {r.note ?? ''}
+                      {r.same_as_bank_row ? (
+                        <span className="stat-note acct-bank-text">The bank has the same amount on {r.same_as_bank_row}. If it is the same money, undo this transfer</span>
+                      ) : null}
+                    </td>
                     {token ? (
                       <td>
                         <button type="button" className="btn btn-ghost" onClick={() => setUndoing(r)}>
@@ -360,12 +446,13 @@ export function AccountsScreen() {
         {(screen) => {
           const cash = screen.accounts.find((r) => r.kind === 'cash') ?? null;
           const debts = screen.accounts.filter((r) => r.kind === 'debt');
+          const investments = screen.accounts.filter((r) => r.kind === 'investment');
           return (
             <>
               <Balances total={screen.total} accounts={screen.accounts} cash={cash} debts={debts} />
-              {token ? <TransferForm cash={cash} debts={debts} token={token} /> : null}
+              {token ? <TransferForm cash={cash} debts={debts} investments={investments} token={token} /> : null}
               <QueryState isPending={transfers.isPending} isError={transfers.isError} error={transfers.error} data={transfers.data} refetch={transfers.refetch} isEmpty={() => false}>
-                {(rows) => <Transfers rows={rows} cash={cash} token={token} />}
+                {(rows) => <Transfers rows={rows} cash={cash} investments={investments} token={token} />}
               </QueryState>
             </>
           );

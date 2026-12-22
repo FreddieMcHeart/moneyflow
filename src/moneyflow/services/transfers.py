@@ -129,6 +129,13 @@ def undo(conn: store.Connection, transfer_id: str, *, today: dt.date) -> None:
     rebuild.rebuild(conn, today=today)
 
 
+def _parts(position: investment.Position | None) -> dict | None:
+    """What an investment row's balance is made of; None for every other kind."""
+    if position is None:
+        return None
+    return {key: getattr(position, key) for key in ("opening", "contributed", "withdrawn", "over_withdrawn")}
+
+
 def accounts(conn: store.Connection, *, today: dt.date) -> dict:
     """Every account with its balance and the total in UAH; for the page."""
     inputs = store.load_inputs(conn, today=today)
@@ -136,13 +143,16 @@ def accounts(conn: store.Connection, *, today: dt.date) -> dict:
     computed = dict(debt.balances(expand(inputs)))
     if cash is not None:
         computed[cash.id] = queries.month_summary(conn, None, today=today).cash_in_hand
+    ledger = store.load_ledger(conn)
+    positions = {a.id: investment.position(a, ledger) for a in inputs.accounts if a.kind == "investment"}
+    computed |= {account_id: p.balance for account_id, p in positions.items()}
     bank, rates = store.load_balances(conn)
     total, rows = core_balances.overview(
         inputs.accounts, owner_names={o.id: o.display for o in inputs.owners}, bank=bank, computed=computed, rates=rates,
     )
     return {
         "total": dataclasses.asdict(total) | {"by_kind": [{"kind": k, "amount": v} for k, v in total.by_kind]},
-        "accounts": [dataclasses.asdict(row) for row in rows],
+        "accounts": [dataclasses.asdict(row) | {"investment": _parts(positions.get(row.id))} for row in rows],
     }
 
 
