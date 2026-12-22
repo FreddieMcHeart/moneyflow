@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, useCallback, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, getCategories, getPlan, putPlanAmount, putPlanDueDay, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
@@ -252,7 +252,11 @@ function DueDayButton({ category, subcategory, cells, openMonth }: DueProps) {
   const restoreFocus = useRef(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const pending = useRef(false);
-  useCloseOnOtherEditor(uid, setOpen);
+  // a save in flight keeps its popover, or a failure would never be seen
+  const closeForOther = useCallback((next: boolean) => {
+    if (!pending.current) setOpen(next);
+  }, []);
+  useCloseOnOtherEditor(uid, closeForOther);
   useEffect(() => {
     if (!open && restoreFocus.current) {
       restoreFocus.current = false;
@@ -267,11 +271,18 @@ function DueDayButton({ category, subcategory, cells, openMonth }: DueProps) {
   const name = subcategory ?? 'No subcategory';
 
   const toggle = () => {
+    if (pending.current) return;
     if (!open) window.dispatchEvent(new CustomEvent('mf-plan-editor-open', { detail: uid }));
     setOpen(!open);
   };
   const close = () => {
     restoreFocus.current = true;
+    setOpen(false);
+  };
+  // after a save or Cancel: focus goes back to the button unless it has moved to something else meanwhile
+  const done = () => {
+    const focused = document.activeElement;
+    restoreFocus.current = focused === document.body || !!panelRef.current?.contains(focused);
     setOpen(false);
   };
 
@@ -306,7 +317,7 @@ function DueDayButton({ category, subcategory, cells, openMonth }: DueProps) {
               months={lines.map((c) => c.month)}
               day={day}
               pendingRef={pending}
-              onDone={close}
+              onDone={done}
             />
           </div>
         </AnchoredPopover>

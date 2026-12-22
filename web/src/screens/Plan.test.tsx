@@ -1351,6 +1351,7 @@ const DUE: PlanData = {
         { subcategory: 'Ended', cells: [due(M1, 4), none(M2), none(M3), none(M4)] },
         { subcategory: 'Gaps', cells: [none(M1), due(M2, 6), none(M3), due(M4, 6)] },
         { subcategory: 'Split', cells: [none(M1), two(M2, 7), none(M3), none(M4)] },
+        { subcategory: null, cells: [none(M1), due(M2, 11), none(M3), none(M4)] },
       ],
     },
   ],
@@ -1665,6 +1666,48 @@ describe('PlanScreen due day saving (MF-42/T2)', () => {
     await userEvent.click(dueButton(g, 'Music'));
     await pressEnter(within(g).getByRole('button', { name: `Edit Video, ${M2}` }));
     expect(dialogNames()).toEqual([`Plan amount for Video, ${M2}`]);
+  });
+
+  const saveThenOpenAmountEditor = async () => {
+    let answer: (r: Response) => void = () => undefined;
+    renderDue({ put: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    const g = await openRows();
+    await userEvent.click(dueButton(g, 'Music'));
+    await userEvent.click(saveButton(screen.getByRole('dialog', { name: dueDialogName('Music') })));
+    await pressEnter(within(g).getByRole('button', { name: `Edit Video, ${M2}` }));
+    return { answer: (r: Response) => answer(r), amount: screen.getByRole('dialog', { name: `Plan amount for Video, ${M2}` }) };
+  };
+
+  it('another editor does not close it while the save is pending, and a failure is shown', async () => {
+    const { answer } = await saveThenOpenAmountEditor();
+    const d = screen.getByRole('dialog', { name: dueDialogName('Music') });
+    answer(json({ detail: 'no plan line for this subcategory' }, 400));
+    expect(await within(d).findByRole('alert')).toHaveTextContent('no plan line for this subcategory');
+  });
+
+  it('a success after another editor opened closes it and leaves focus in that editor', async () => {
+    const { answer, amount } = await saveThenOpenAmountEditor();
+    expect(screen.getByRole('dialog', { name: dueDialogName('Music') })).toBeInTheDocument();
+    expect(amount).toContainElement(document.activeElement as HTMLElement);
+    answer(json({ updated: 1 }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: dueDialogName('Music') })).toBeNull());
+    expect(amount).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('a line with no subcategory is sent as an empty string', async () => {
+    const { puts } = renderDue();
+    await userEvent.click(saveButton(await openDue('No subcategory')));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body).toEqual({ month: M2, category: 'Subscriptions', subcategory: '', due_day: 11, forward: true });
+  });
+
+  it('a press on its own button does not close it while the save is pending', async () => {
+    renderDue({ put: () => new Promise<Response>(() => undefined) });
+    const g = await openRows();
+    await userEvent.click(dueButton(g, 'Music'));
+    await userEvent.click(saveButton(screen.getByRole('dialog', { name: dueDialogName('Music') })));
+    await userEvent.click(dueButton(g, 'Music'));
+    expect(screen.getByRole('dialog', { name: dueDialogName('Music') })).toBeInTheDocument();
   });
 
   it('Cancel closes the popover and sends nothing', async () => {
