@@ -55,6 +55,7 @@ export interface SubLine {
   left: Money
   state: State
   count: number
+  closed: boolean
 }
 
 export interface CategoryLine {
@@ -689,4 +690,18 @@ export async function putPlanDueDay(body: PlanDueDay, token: string): Promise<{ 
   })
   if (!res.ok) return throwApiError(res)
   return (await res.json()) as { updated: number }
+}
+
+export interface PlanClosed {
+  month: string
+  category: string
+  subcategory: string
+  closed: boolean
+}
+
+// MF-42/T5 stub: sends nothing yet.
+export async function putPlanClosed(body: PlanClosed, token: string): Promise<{ updated: number }> {
+  void body
+  void token
+  return { updated: 0 }
 }

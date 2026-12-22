@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import accountsMock from './mocks/accounts.json'
 import transfersMock from './mocks/transfers.json'
 import { getAccounts, getTransfers } from './api'
-import { addCategory, addSubcategory, ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions, putCategoryColour, putPlanAmount, putPlanDueDay, removeCategory, removeSubcategory, renameCategory, renameSubcategory, resetMockCategories, resetMockColours, resetMockPlan } from './api'
+import { addCategory, addSubcategory, ApiError, getCategories, getCycle, getMeta, getMonths, getPlan, getTransactions, putCategoryColour, putPlanAmount, putPlanDueDay, putPlanClosed, removeCategory, removeSubcategory, renameCategory, renameSubcategory, resetMockCategories, resetMockColours, resetMockPlan } from './api'
 import type { MonthsScreen, PlanScreen, TransactionsScreen } from './api'
 import mockCategories from './mocks/categories.json'
 import cycleAll from './mocks/cycle.ALL.json'
@@ -625,5 +625,37 @@ describe('category edits in mock mode', () => {
     const second = await getCategories()
     expect(first).not.toBe(second)
     expect(first.categories[0]).not.toBe(second.categories[0])
+  })
+})
+
+describe('putPlanClosed (MF-42/T5)', () => {
+  const body = { month: '2099-01', category: 'Food', subcategory: 'Groceries', closed: true }
+
+  it('sends PUT /api/plan/closed with the body and the write token', async () => {
+    const fetchMock = stubFetch(okResponse({ updated: 2 }))
+    await putPlanClosed(body, 'tok-1')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/plan/closed')
+    expect(init.method).toBe('PUT')
+    expect(init.headers).toEqual({ 'content-type': 'application/json', authorization: 'Bearer tok-1' })
+    expect(JSON.parse(String(init.body))).toEqual(body)
+  })
+
+  it('sends closed false and an empty subcategory as they are', async () => {
+    const fetchMock = stubFetch(okResponse({ updated: 1 }))
+    await putPlanClosed({ ...body, subcategory: '', closed: false }, 'tok-1')
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit] | undefined)?.[1]
+    expect(JSON.parse(String(init?.body ?? 'null'))).toEqual({ month: '2099-01', category: 'Food', subcategory: '', closed: false })
+  })
+
+  it('returns the number of updated lines', async () => {
+    stubFetch(okResponse({ updated: 2 }))
+    await expect(putPlanClosed(body, 'tok-1')).resolves.toEqual({ updated: 2 })
+  })
+
+  it('rejects with the server detail on a refusal', async () => {
+    stubFetch({ ok: false, status: 409, statusText: 'Conflict', json: async () => ({ detail: 'no open month' }) })
+    await expect(putPlanClosed(body, 'tok-1')).rejects.toEqual(new ApiError(409, 'no open month'))
   })
 })
