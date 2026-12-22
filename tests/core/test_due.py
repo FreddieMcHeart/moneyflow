@@ -28,3 +28,7 @@ def test_day_30_from_a_31_january_start_is_the_last_day_of_february():
 
 def test_29_february_exists_in_a_leap_year():
     assert due_date(date(2028, 2, 1), 29) == date(2028, 2, 29)
+
+
+def test_a_cycle_that_starts_in_december_can_be_due_in_january_of_the_next_year():
+    assert due_date(date(2026, 12, 31), 5) == date(2027, 1, 5)
