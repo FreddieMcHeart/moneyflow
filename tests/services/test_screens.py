@@ -224,12 +224,21 @@ def test_cycle_pie_has_a_slice_per_category_that_spent(store_conn):
     assert _cycle(store_conn).pie == (core.PieSlice("Rent", D("800.00"), 76), core.PieSlice("Food", D("250.25"), 24))
 
 
-def test_cycle_coming_up_is_plan_left_largest_first(store_conn):
+def seed_days(store_conn, month="2026-02"):
+    """The seed has no due days: set them on top of it, so other users of seed() see no change."""
+    for category, subcategory, day in (("Food", "Groceries", 20), ("Food", "Cafe", 10), ("Transport", "Bus", 5)):
+        store.set_due_day(store_conn, month, category, subcategory, day, False)
+
+
+def test_cycle_coming_up_is_the_dated_lines_by_due_date(store_conn):
     seed(store_conn)
-    assert [(c.category, c.subcategory, c.plan, c.spent, c.left) for c in _cycle(store_conn).coming_up] == [
-        ("Food", "Groceries", D("300.00"), D("200.00"), D("100.00")),
-        ("Transport", "Bus", D("60.00"), D("0"), D("60.00")),
-        ("Food", "Cafe", D("100.00"), D("50.25"), D("49.75"))]
+    seed_days(store_conn)
+    screen = _cycle(store_conn)
+    assert [(c.category, c.subcategory, c.plan, c.spent, c.left, c.due, c.days) for c in screen.coming_up] == [
+        ("Transport", "Bus", D("60.00"), D("0"), D("60.00"), date(2026, 2, 5), -5),
+        ("Food", "Cafe", D("100.00"), D("50.25"), D("49.75"), date(2026, 2, 10), 0),
+        ("Food", "Groceries", D("300.00"), D("200.00"), D("100.00"), date(2026, 2, 20), 10)]
+    assert (screen.due_left, screen.due_set, screen.bank_to) == (D("209.75"), True, date(2026, 2, 9))
 
 
 def test_cycle_to_review_lists_unresolved_rows_of_every_currency_newest_first(store_conn):

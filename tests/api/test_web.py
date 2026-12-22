@@ -21,7 +21,7 @@ from moneyflow.storage import store
 from tests.core._builders import TODAY as BUILD_TODAY
 from tests.core._builders import account, attribute_ruling, debt_account, fx_rate, owner, tx
 from tests.storage.test_category_rulings import seed_rebuildable
-from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _rates, seed
+from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _rates, seed, seed_days
 
 MONTH_ROUTES = ("/api/cycle", "/api/transactions")
 CURRENCY_ROUTES = ("/api/cycle", "/api/months", "/api/transactions", "/api/plan")
@@ -106,7 +106,8 @@ def test_cycle_defaults_to_the_open_month(client):
                                 "days_total": 31, "days_left": 21}
     assert body["stats"] == {"income": "2000.00", "income_count": 1, "plan": "1260.00", "plan_categories": 3,
                              "spent": "1050.25", "spent_pct_of_plan": 83, "left": "209.75", "per_day_left": "9.99"}
-    assert set(body) == {"headline", "stats", "categories", "pie", "coming_up", "to_review"}
+    assert set(body) == {"headline", "stats", "categories", "pie", "coming_up", "to_review",
+                         "due_left", "due_set", "bank_to"}
 
 
 def test_cycle_named_closed_month(client):
@@ -127,14 +128,37 @@ def test_cycle_categories_by_spent_with_subcategories(client):
         {"subcategory": "Cafe", "plan": "100.00", "spent": "50.25", "left": "49.75", "state": "ok", "count": 1}]
 
 
-def test_cycle_pie_and_coming_up(client):
+def test_cycle_pie_and_coming_up(client, mongo_conn):
+    seed_days(mongo_conn)
     body = _get(client, "/api/cycle", currency="UAH")
     assert body["pie"] == [{"label": "Rent", "spent": "800.00", "share_pct": 76},
                            {"label": "Food", "spent": "250.25", "share_pct": 24}]
     assert body["coming_up"] == [
-        {"category": "Food", "subcategory": "Groceries", "plan": "300.00", "spent": "200.00", "left": "100.00"},
-        {"category": "Transport", "subcategory": "Bus", "plan": "60.00", "spent": "0.00", "left": "60.00"},
-        {"category": "Food", "subcategory": "Cafe", "plan": "100.00", "spent": "50.25", "left": "49.75"}]
+        {"category": "Transport", "subcategory": "Bus", "plan": "60.00", "spent": "0.00", "left": "60.00",
+         "due": "2026-02-05", "days": -5},
+        {"category": "Food", "subcategory": "Cafe", "plan": "100.00", "spent": "50.25", "left": "49.75",
+         "due": "2026-02-10", "days": 0},
+        {"category": "Food", "subcategory": "Groceries", "plan": "300.00", "spent": "200.00", "left": "100.00",
+         "due": "2026-02-20", "days": 10}]
+    assert (body["due_left"], body["due_set"], body["bank_to"]) == ("209.75", True, "2026-02-09")
+
+
+def test_cycle_shows_a_row_after_its_due_day_is_stored(client, mongo_conn):
+    before = _get(client, "/api/cycle", currency="UAH")
+    assert (before["coming_up"], before["due_set"]) == ([], False)
+    assert store.set_due_day(mongo_conn, "2026-02", "Transport", "Bus", 15, False) == 1
+    after = _get(client, "/api/cycle", currency="UAH")
+    assert [(r["category"], r["subcategory"], r["due"], r["days"]) for r in after["coming_up"]] == [
+        ("Transport", "Bus", "2026-02-15", 5)]
+    assert (after["due_left"], after["due_set"]) == ("60.00", True)
+
+
+def test_cycle_coming_up_of_a_closed_month_is_empty(client, mongo_conn):
+    seed_days(mongo_conn)
+    assert store.set_due_day(mongo_conn, "2026-01", "Food", "Groceries", 20, False) == 2
+    assert len(_get(client, "/api/cycle", currency="UAH")["coming_up"]) == 3
+    closed = _get(client, "/api/cycle", month="2026-01", currency="UAH")
+    assert (closed["coming_up"], closed["due_left"]) == ([], "0.00")
 
 
 def test_cycle_to_review_rows(client):

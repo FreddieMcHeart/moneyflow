@@ -70,9 +70,10 @@ def usd(tid: str, amount: str, uah: str, **kw: object) -> LedgerEntry:
     return entry(tid, amount=amount, currency="USD", amount_uah=D(uah), **kw)  # type: ignore[arg-type]
 
 
-def pl(pid: str, month: str, category: str, sub: str, amount: str, currency: str = "UAH") -> PlanLine:
+def pl(pid: str, month: str, category: str, sub: str, amount: str, currency: str = "UAH", *,
+       due_day: int | None = None) -> PlanLine:
     return PlanLine(id=pid, budget_month=month, category=category, subcategory=sub, currency=currency,
-                    amount=D(amount), source=None, handed_over=False)
+                    amount=D(amount), source=None, handed_over=False, due_day=due_day)
 
 
 def summary(month: str, start: date, end: date | None, open_: bool, total: int | None, left: int | None) -> MonthSummary:
@@ -657,49 +658,232 @@ def test_pie_zero_and_negative_categories_count_neither_in_the_total_nor_in_othe
     ]
 
 
-def coming_up_data(spent_and_plan: dict[tuple[str, str], tuple[str, str]]) -> Data:
-    plan = tuple(pl(f"p{i}", "2026-01", c, s, p) for i, ((c, s), (_, p)) in enumerate(spent_and_plan.items()))
-    ledger = tuple(
-        entry(f"e{i}", category=c, subcategory=s, amount=f"-{a}")
-        for i, ((c, s), (a, _)) in enumerate(spent_and_plan.items()) if D(a) > 0
+# ---------------------------------------------------------------- Coming up: dated payments not yet made (MF-42)
+# jan() starts 2026-01-01 and today is 2026-01-21 unless a test says otherwise.
+
+
+def due_screen(data: Data, view: str = "UAH", month: str = "2026-01"):
+    return cycle_screen(data, month, view)  # type: ignore[arg-type]
+
+
+def names(screen) -> list[tuple[str, str | None]]:
+    return [(c.category, c.subcategory) for c in screen.coming_up]
+
+
+def figures(screen) -> list[tuple[str, str | None, D, D, D]]:
+    return [(c.category, c.subcategory, c.plan, c.spent, c.left) for c in screen.coming_up]
+
+
+def due_data(*plan: PlanLine, ledger=(), summaries=None, **kw) -> Data:
+    return make_data(ledger=ledger, plan=plan, summaries=summaries or (jan(),), fx=kw.pop("fx", (fx_rate(1, "40"),)), **kw)
+
+
+def test_coming_up_lists_only_lines_with_a_due_day():
+    data = due_data(pl("a", "2026-01", "Fun", "Cinema", "5000"), pl("b", "2026-01", "Gym", "Pass", "50", due_day=25))
+    assert names(due_screen(data)) == [("Gym", "Pass")]
+
+
+def test_coming_up_is_ordered_by_due_date_then_category_then_subcategory():
+    data = due_data(
+        pl("a", "2026-01", "Food", "Snacks", "500", due_day=10), pl("b", "2026-01", "Food", "Groceries", "400", due_day=10),
+        pl("c", "2026-01", "Food", "", "300", due_day=10), pl("d", "2026-01", "Auto", "Fuel", "200", due_day=10),
+        pl("e", "2026-01", "Zoo", "Tickets", "100", due_day=2),
     )
-    return make_data(ledger=ledger, plan=plan, summaries=(jan(),))
+    assert names(due_screen(data)) == [
+        ("Zoo", "Tickets"), ("Auto", "Fuel"), ("Food", None), ("Food", "Groceries"), ("Food", "Snacks")]
 
 
-def coming(data: Data) -> list[tuple[str, str | None, D, D, D]]:
-    return [(c.category, c.subcategory, c.plan, c.spent, c.left) for c in cycle_screen(data, "2026-01", "UAH").coming_up]
+def test_coming_up_has_no_cap():
+    data = due_data(*(pl(f"p{i}", "2026-01", "Home", f"Bill {i}", "100", due_day=i) for i in range(1, 8)))
+    assert names(due_screen(data)) == [("Home", f"Bill {i}") for i in range(1, 8)]
 
 
-def test_coming_up_is_the_top_five_plan_lines_by_left_then_category_then_subcategory():
-    data = coming_up_data({
-        ("Food", "Snacks"): ("40", "100"), ("Food", "Groceries"): ("40", "100"), ("Auto", "Fuel"): ("0", "60"),
-        ("Fun", "Cinema"): ("0", "200"), ("Pets", "Food"): ("0", "10"), ("Zoo", "Tickets"): ("0", "5"),
-    })
-    assert coming(data) == [
-        ("Fun", "Cinema", D("200"), D("0"), D("200")),
-        ("Auto", "Fuel", D("60"), D("0"), D("60")),
-        ("Food", "Groceries", D("100"), D("40"), D("60")),
-        ("Food", "Snacks", D("100"), D("40"), D("60")),
-        ("Pets", "Food", D("10"), D("0"), D("10")),
-    ]
+def test_coming_up_days_are_counted_from_today():
+    data = due_data(
+        pl("a", "2026-01", "Home", "Late", "100", due_day=20), pl("b", "2026-01", "Home", "Now", "100", due_day=21),
+        pl("c", "2026-01", "Home", "Next", "100", due_day=22),
+    )
+    assert [(c.subcategory, c.due, c.days) for c in due_screen(data).coming_up] == [
+        ("Late", date(2026, 1, 20), -1), ("Now", date(2026, 1, 21), 0), ("Next", date(2026, 1, 22), 1)]
 
 
-def test_coming_up_needs_left_above_zero_and_keeps_a_fraction():
-    data = coming_up_data({
-        ("Home", "Repair"): ("50", "50"), ("Misc", "Other"): ("100", "70"), ("Gym", "Pass"): ("49.50", "50"),
-        ("Auto", "Fuel"): ("0", "60"),
-    })
-    assert coming(data) == [
-        ("Auto", "Fuel", D("60"), D("0"), D("60")),
-        ("Gym", "Pass", D("50"), D("49.50"), D("0.50")),
-    ]
+def test_coming_up_due_date_is_the_first_such_day_from_the_cycle_start():
+    data = due_data(
+        pl("a", "2026-05", "Home", "Five", "100", due_day=5), pl("b", "2026-05", "Home", "Last", "100", due_day=31),
+        summaries=(summary("2026-05", date(2026, 4, 29), None, True, 31, 10),), today=date(2026, 5, 1),
+    )
+    assert [(c.subcategory, c.due, c.days) for c in due_screen(data, month="2026-05").coming_up] == [
+        ("Last", date(2026, 4, 30), -1), ("Five", date(2026, 5, 5), 4)]
 
 
-def test_coming_up_in_the_all_view_shows_the_converted_plan():
-    data = make_data(plan=(pl("p", "2026-01", "Travel", "Trains", "100", "USD"),), fx=(fx_rate(1, "41.2345", "official"),),
-                     summaries=(jan(),))
-    line = cycle_screen(data, "2026-01", "ALL").coming_up
-    assert [(c.category, c.plan, c.left) for c in line] == [("Travel", D("4123.45"), D("4123.45"))]
+@pytest.mark.parametrize("plan, paid, listed", [
+    ("100", "98.00", True),
+    ("100", "98.01", False),
+    ("100", "100", False),
+    ("100", "130", False),
+    ("1.50", "0", True),
+    ("1.50", "0.50", False),
+    ("1", "0", True),
+    ("0", "0", False),
+], ids=["2.00-short", "1.99-short", "exactly-the-plan", "over-the-plan", "small-plan-nothing-spent",
+        "small-plan-partly-spent", "plan-1", "plan-0"])
+def test_coming_up_leaves_out_a_paid_line_and_a_line_without_a_plan(plan, paid, listed):
+    ledger = (entry("e", category="Home", subcategory="Bill", amount=f"-{paid}"),) if D(paid) > 0 else ()
+    data = due_data(
+        pl("a", "2026-01", "Home", "Bill", plan, due_day=5), pl("z", "2026-01", "Zoo", "Control", "10", due_day=28),
+        ledger=ledger,
+    )
+    assert names(due_screen(data)) == ([("Home", "Bill")] if listed else []) + [("Zoo", "Control")]
+
+
+def test_coming_up_lists_a_small_line_whose_spending_was_refunded():
+    ledger = (entry("e", category="Home", subcategory="Bill", amount="-5"),
+              entry("r", category="Home", subcategory="Bill", amount="5"))
+    data = due_data(pl("a", "2026-01", "Home", "Bill", "1.50", due_day=5), ledger=ledger)
+    assert figures(due_screen(data)) == [("Home", "Bill", D("1.50"), D("0"), D("1.50"))]
+
+
+def test_coming_up_leaves_out_a_paid_line_without_a_subcategory():
+    line = pl("a", "2026-01", "Home", "", "100", due_day=5)
+    assert names(due_screen(due_data(line))) == [("Home", None)]
+    paid = (entry("e", category="Home", subcategory=None, amount="-100"),)
+    assert names(due_screen(due_data(line, ledger=paid))) == []
+
+
+def test_coming_up_ignores_the_day_of_the_same_line_in_another_month():
+    summaries = (jan(), summary("2026-02", date(2026, 2, 1), None, False, 28, None))
+    data = due_data(pl("a", "2026-01", "Home", "Rent", "100"), pl("b", "2026-02", "Home", "Rent", "100", due_day=5),
+                    pl("c", "2026-01", "Zoo", "Control", "10", due_day=28), summaries=summaries)
+    assert names(due_screen(data)) == [("Zoo", "Control")]
+
+
+def partly_paid_data() -> Data:
+    """One key planned in both currencies and partly paid in both; a second dated line, a paid one and an undated one."""
+    return due_data(
+        pl("a", "2026-01", "Home", "Rent", "1000", due_day=5), pl("b", "2026-01", "Home", "Rent", "100", "USD", due_day=5),
+        pl("c", "2026-01", "Kids", "School", "50", due_day=8), pl("d", "2026-01", "Gym", "Pass", "70", due_day=9),
+        pl("e", "2026-01", "Fun", "Cinema", "999"),
+        ledger=(
+            entry("h", category="Home", subcategory="Rent", amount="-300"),
+            usd("u", "-25", "-1000", category="Home", subcategory="Rent"),
+            entry("g", category="Gym", subcategory="Pass", amount="-70"),
+        ),
+    )
+
+
+@pytest.mark.parametrize("view, row", [
+    ("UAH", ("Home", "Rent", D("1000"), D("300"), D("700"))),
+    ("USD", ("Home", "Rent", D("100"), D("25"), D("75"))),
+    ("ALL", ("Home", "Rent", D("5000"), D("1300"), D("3700"))),
+])
+def test_coming_up_shows_a_partly_paid_line_in_the_figures_of_the_view(view, row):
+    assert figures(due_screen(partly_paid_data(), view))[:1] == [row]
+
+
+def test_coming_up_usd_view_decides_paid_on_all_figures():
+    data = due_data(
+        pl("a", "2026-01", "Home", "Paid", "10", "USD", due_day=5), pl("b", "2026-01", "Home", "Partly", "10", "USD", due_day=6),
+        ledger=(
+            entry("x", category="Home", subcategory="Paid", amount="-400"),
+            entry("y", category="Home", subcategory="Partly", amount="-100"),
+        ),
+    )
+    assert figures(due_screen(data, "USD")) == [("Home", "Partly", D("10"), D("0"), D("10"))]
+
+
+def test_coming_up_uah_view_decides_paid_on_all_figures():
+    data = due_data(
+        pl("a", "2026-01", "Home", "Paid", "400", due_day=5), pl("b", "2026-01", "Home", "Partly", "400", due_day=6),
+        ledger=(
+            usd("x", "-10", "-400", category="Home", subcategory="Paid"),
+            usd("y", "-1", "-40", category="Home", subcategory="Partly"),
+        ),
+    )
+    assert figures(due_screen(data, "UAH")) == [("Home", "Partly", D("400"), D("0"), D("400"))]
+
+
+@pytest.mark.parametrize("view, due, days", [
+    ("ALL", date(2026, 1, 30), -2),
+    ("UAH", date(2026, 1, 30), -2),
+    ("USD", date(2026, 2, 5), 4),
+])
+def test_coming_up_takes_the_earliest_due_date_of_the_lines_counted_in_the_view(view, due, days):
+    data = due_data(
+        pl("a", "2026-02", "Home", "Rent", "1000", due_day=30), pl("b", "2026-02", "Home", "Rent", "100", "USD", due_day=5),
+        summaries=(summary("2026-02", date(2026, 1, 30), None, True, 30, 10),), today=date(2026, 2, 1),
+        fx=(fx_rate(30, "40"),),
+    )
+    assert [(c.due, c.days) for c in due_screen(data, view, "2026-02").coming_up] == [(due, days)]
+
+
+def test_coming_up_ignores_the_day_of_a_line_in_the_other_currency():
+    data = due_data(
+        pl("a", "2026-01", "Home", "Rent", "1000", due_day=5), pl("b", "2026-01", "Home", "Rent", "100", "USD"),
+        pl("c", "2026-01", "Zoo", "Control", "10", "USD", due_day=28),
+    )
+    assert names(due_screen(data, "USD")) == [("Zoo", "Control")]
+
+
+def test_coming_up_of_a_closed_cycle_is_empty():
+    line = pl("a", "2026-01", "Home", "Rent", "100", due_day=5)
+    assert names(due_screen(due_data(line))) == [("Home", "Rent")]
+    closed = due_screen(due_data(line, summaries=(jan(open_=False),)))
+    assert (closed.coming_up, closed.due_left) == ((), D("0"))
+
+
+@pytest.mark.parametrize("view, total", [("UAH", D("750")), ("USD", D("75")), ("ALL", D("3750"))])
+def test_due_left_is_the_sum_of_the_listed_left_in_the_view(view, total):
+    assert due_screen(partly_paid_data(), view).due_left == total
+
+
+@pytest.mark.parametrize("currency", ["UAH", "USD"])
+def test_due_set_is_true_in_every_view_when_any_line_of_the_month_has_a_day(currency):
+    data = due_data(pl("a", "2026-01", "Home", "Rent", "100", currency, due_day=5))
+    assert [due_screen(data, view).due_set for view in ("UAH", "USD", "ALL")] == [True, True, True]
+
+
+def test_due_set_is_true_when_the_dated_line_is_paid():
+    data = due_data(
+        pl("a", "2026-01", "Home", "Rent", "100", due_day=5),
+        ledger=(entry("h", category="Home", subcategory="Rent", amount="-100"),),
+    )
+    screen = due_screen(data)
+    assert (screen.coming_up, screen.due_set) == ((), True)
+
+
+def test_due_set_looks_at_the_lines_of_this_month_only():
+    summaries = (jan(), summary("2026-02", date(2026, 2, 1), None, False, 28, None))
+    here = pl("a", "2026-01", "Home", "Rent", "100", due_day=5)
+    assert due_screen(due_data(here, summaries=summaries)).due_set is True
+    other = (pl("a", "2026-01", "Home", "Rent", "100"), pl("b", "2026-02", "Home", "Rent", "100", due_day=5))
+    assert due_screen(due_data(*other, summaries=summaries)).due_set is False
+
+
+def sourced(tid: str, day: int, source: str):
+    return dataclasses.replace(tx(id=tid), date=date(2026, 1, day), source=source)
+
+
+def test_bank_to_is_the_latest_date_of_a_bank_transaction():
+    rows = {t.id: t for t in (sourced("a", 9, "bank"), sourced("b", 15, "bank"), sourced("c", 20, "manual"))}
+    assert due_screen(due_data(transactions=rows)).bank_to == date(2026, 1, 15)
+
+
+def test_bank_to_is_none_without_bank_rows():
+    assert due_screen(due_data(transactions={"a": sourced("a", 9, "bank")})).bank_to == date(2026, 1, 9)
+    assert due_screen(due_data(transactions={"c": sourced("c", 20, "manual")})).bank_to is None
+
+
+def test_coming_up_uah_view_needs_no_rate_for_an_undated_dollar_line():
+    data = due_data(
+        pl("a", "2026-01", "Home", "Rent", "100", due_day=5), pl("b", "2026-01", "Travel", "Trains", "100", "USD"), fx=())
+    assert figures(due_screen(data, "UAH")) == [("Home", "Rent", D("100"), D("0"), D("100"))]
+
+
+def test_coming_up_uah_view_is_refused_for_a_dated_dollar_line_without_a_rate():
+    data = due_data(
+        pl("a", "2026-01", "Home", "Rent", "100", due_day=5), pl("b", "2026-01", "Home", "Rent", "100", "USD", due_day=5), fx=())
+    with pytest.raises(BuildRefused):
+        due_screen(data, "UAH")
 
 
 def test_cycle_to_review_lists_unresolved_rows_of_every_currency_newest_first():

@@ -31,7 +31,7 @@ export function ThisCycle({ data, view, toolbar }: ThisCycleProps) {
         <CategoriesPanel data={data} view={view} />
         <DonutPanel data={data} view={view} />
       </div>
-      <div className="cycle-cols">
+      <div className="cycle-cols cycle-lists">
         <ToReviewPanel data={data} view={view} />
         <ComingUpPanel data={data} view={view} />
       </div>
