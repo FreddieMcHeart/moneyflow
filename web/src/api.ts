@@ -536,9 +536,14 @@ export interface PlanCell {
   native?: string | null
 }
 
+// Only subcategory cells carry a due day; category and total cells don't have the key.
+export interface PlanSubCell extends PlanCell {
+  due_day?: number | null
+}
+
 export interface PlanSub {
   subcategory: string | null
-  cells: PlanCell[]
+  cells: PlanSubCell[]
 }
 
 export interface PlanCategory {
@@ -658,4 +663,23 @@ export async function putPlanAmount(line: PlanLine, token: string): Promise<Plan
   })
   if (!res.ok) return throwApiError(res)
   return (await res.json()) as PlanLine
+}
+
+export interface PlanDueDay {
+  month: string
+  category: string
+  subcategory: string
+  due_day: number | null
+  forward: boolean
+}
+
+export async function putPlanDueDay(body: PlanDueDay, token: string): Promise<{ updated: number }> {
+  if (isMock()) return { updated: 1 }
+  const res = await fetch('/api/plan/due-day', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) return throwApiError(res)
+  return (await res.json()) as { updated: number }
 }

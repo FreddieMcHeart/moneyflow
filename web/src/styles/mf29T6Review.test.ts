@@ -50,15 +50,15 @@ const phone = (r: R) => /max-width:\s*639px/.test(r.media);
 const desktopOnly = (r: R) => /min-width:\s*640px/.test(r.media);
 
 describe('MF-29/T6 review: phone rules are not overridden by later equal-specificity base rules', () => {
-  it('Important 1: Plan category column 164px on phones (base 141px rule scoped to min-width 640px, or phone rule later in source)', () => {
-    const base = all.filter((r) => r.sel.split(',').map((s) => s.trim()).includes(PLAN_TH) && declOf(r, 'width') === '141px');
+  it('Important 1: Plan category column 164px on phones (base 200px rule scoped to min-width 640px, or phone rule later in source)', () => {
+    const base = all.filter((r) => r.sel.split(',').map((s) => s.trim()).includes(PLAN_TH) && declOf(r, 'width') === '200px');
     const mobile = all.filter((r) => phone(r) && r.sel.includes('plan-ahead') && declOf(r, 'width') === '164px');
-    expect(base.length, 'base 141px rule not found').toBeGreaterThan(0);
+    expect(base.length, 'base 200px rule not found').toBeGreaterThan(0);
     expect(mobile.length, 'phone 164px rule not found').toBeGreaterThan(0);
     for (const b of base) {
       const scoped = desktopOnly(b);
       const beaten = mobile.every((m) => m.i > b.i);
-      expect(scoped || beaten, 'base 141px rule at #' + b.i + ' applies on phones and comes after the 164px rule').toBe(true);
+      expect(scoped || beaten, 'base 200px rule at #' + b.i + ' applies on phones and comes after the 164px rule').toBe(true);
     }
   });
 
