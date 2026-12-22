@@ -1,3 +1,21 @@
+## [0.28.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.27.0...v0.28.0) (2026-12-22)
+
+### Features
+
+* **MF-40/T3:** the Accounts page shows investments and records their transfers ([#141](https://github.com/FreddieMcHeart/moneyflow/issues/141)) ([e74338a](https://github.com/FreddieMcHeart/moneyflow/commit/e74338a12d3af98b5083f765939ff5cde36d2cdd))
+
+## [0.27.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.26.0...v0.27.0) (2026-12-22)
+
+### Features
+
+* **MF-42/T3:** Coming up lists payments by due date ([#139](https://github.com/FreddieMcHeart/moneyflow/issues/139)) ([a3140c2](https://github.com/FreddieMcHeart/moneyflow/commit/a3140c2d58db298b8cb2b7915286020ab5103d46))
+
+## [0.26.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.25.1...v0.26.0) (2026-12-22)
+
+### Features
+
+* **MF-41/T1:** show account balances in the sidebar ([#138](https://github.com/FreddieMcHeart/moneyflow/issues/138)) ([d232e58](https://github.com/FreddieMcHeart/moneyflow/commit/d232e58879d979bf375e2500ac333591eaa32aa0))
+
 ## [0.25.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.25.0...v0.25.1) (2026-12-22)
 
 ### Bug Fixes

@@ -16,7 +16,7 @@ import { useWriteTokenState } from "./Plan";
 
 const NONE = "";
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"]):not([role="dialog"])';
-const INVALIDATE = ["transactions", "cycle", "months", "plan"];
+const INVALIDATE = ["transactions", "cycle", "months", "plan", "accounts"];
 
 function snap(s: RulingSnapshot | null): ReactNode {
   if (s === null) return "—";
