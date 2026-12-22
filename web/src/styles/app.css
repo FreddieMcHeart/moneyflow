@@ -247,12 +247,12 @@ a { color: inherit; text-decoration: none; }
 .chip-over { background: var(--over-bg); color: var(--over); }
 .donut-box { position: relative; width: 152px; height: 152px; margin: 6px auto 18px; }
 .donut { position: absolute; top: 0; left: 0; width: 152px; height: 152px; }
-.donut-track { stroke: var(--track-bg); stroke-width: 26; }
-.donut-slice { stroke: var(--cat, var(--cat-none)); stroke-width: 26; }
-.donut-hole { position: absolute; inset: 32.3px; border-radius: 50%; background: var(--t-salmon); display: grid; place-items: center; text-align: center; }
-.donut-hole b { font-weight: 600; font-size: calc(var(--fs-h2) * var(--fs-scale)); display: block; letter-spacing: -0.02em; }
+.donut-track { stroke: var(--track-bg); stroke-width: 22.5; }
+.donut-slice { stroke: var(--cat, var(--cat-none)); stroke-width: 22.5; }
+.donut-hole { position: absolute; inset: 29px; border-radius: 50%; background: var(--t-salmon); display: grid; place-items: center; text-align: center; }
+.donut-hole b { font-weight: 600; font-size: calc(var(--fs-body) * var(--fs-scale)); display: block; letter-spacing: -0.02em; }
 .donut-total { white-space: nowrap; }
-.donut-hole .small { font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.donut-hole .small { font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); }
 .legend { display: flex; flex-direction: column; gap: 8px; }
 .leg { display: grid; grid-template-columns: 7px 1fr auto auto; column-gap: 8px; align-items: center; padding: 10px 12px; border-radius: var(--r-row); background: var(--inner-bg); border: 1px solid var(--row-border); font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 500; }
 .leg .num { white-space: nowrap; font-size: calc(var(--fs-body) * var(--fs-scale)); text-align: right; font-weight: 600; }

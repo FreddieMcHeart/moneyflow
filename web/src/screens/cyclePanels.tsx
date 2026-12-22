@@ -233,7 +233,7 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
   );
 }
 
-const R = 60;
+const R = 61.75;
 const CX = 80;
 
 function arcPoint(turns: number): string {
