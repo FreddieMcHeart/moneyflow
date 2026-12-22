@@ -66,7 +66,7 @@ describe('MF-38/T6 css: buttons', () => {
     expect(declIn(base, 'font-weight')).toBe('500');
   });
 
-  it('C9: the four variants exist: primary is accent-filled, secondary has a 1px border on transparent, ghost has no border, icon is a 34px square', () => {
+  it('C9: the four variants exist: primary has the strong fill of the Kit board, secondary has a 1px border on transparent, ghost has no border, icon is a 34px square', () => {
     const primary = top('.btn-primary');
     const secondary = top('.btn-secondary');
     const ghost = top('.btn-ghost');
@@ -76,7 +76,10 @@ describe('MF-38/T6 css: buttons', () => {
     expect(secondary.length).toBeGreaterThan(0);
     expect(ghost.length).toBeGreaterThan(0);
     expect(icon.length).toBeGreaterThan(0);
-    expect(declIn(primary, 'background')).toMatch(/var\(--accent\)/);
+    expect(declIn(primary, 'background')).toBe('var(--fill-strong)');
+    const primaryHover = rules.filter((r) => r.media !== null && sels(r).some((s) => s.startsWith('.btn-primary:hover')));
+    expect(primaryHover.length).toBe(1);
+    expect(declIn(primaryHover, 'background')).toBe('var(--fill-strong)');
     expect(declIn(secondary, 'border')).toMatch(/^1px solid/);
     expect(declIn(secondary, 'background')).toBe('transparent');
     expect(declIn(ghost, 'border')).toMatch(/^(0|none)\b/);

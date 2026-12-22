@@ -20,14 +20,14 @@ a { color: inherit; text-decoration: none; }
 
 /* MF-38/T6: one button family. Hover only where a pointer can hover. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: var(--r-row); background: transparent; color: inherit; font-family: inherit; font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 500; white-space: nowrap; cursor: pointer; }
-.btn-primary { background: var(--accent); color: var(--on-fill-strong); }
+.btn-primary { background: var(--fill-strong); color: var(--on-fill-strong); }
 .btn-secondary { border: 1px solid var(--line); background: transparent; color: var(--ink); }
 .btn-ghost { border: 0; background: var(--btn-ghost-bg); color: var(--j-soft); transition: background-color 150ms ease, color 150ms ease; }
 .btn-icon { width: 34px; padding: 0; }
 .btn:disabled { background: var(--btn-save-disabled-bg); color: var(--btn-disabled-ink); cursor: not-allowed; }
 @media (hover: hover) {
   .btn:hover:where(:not(:disabled)) { background: var(--btn-ghost-hover-bg); }
-  .btn-primary:hover:where(:not(:disabled)) { background: var(--accent); filter: brightness(0.94); }
+  .btn-primary:hover:where(:not(:disabled)) { background: var(--fill-strong); filter: brightness(0.94); }
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
