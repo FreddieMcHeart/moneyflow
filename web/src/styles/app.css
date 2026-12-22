@@ -170,6 +170,7 @@ a { color: inherit; text-decoration: none; }
 
 @media (max-width: 639px) {
   .sidebar { display: none; }
+  .popover-panel:has(> .side-pick) { display: none; }
   .main { padding: var(--s5) var(--s4) 88px; }
   .tabbar {
     display: flex;
