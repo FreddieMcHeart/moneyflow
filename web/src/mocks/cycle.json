@@ -164,23 +164,32 @@
       "subcategory": null,
       "plan": "9500.00",
       "spent": "0.00",
-      "left": "9500.00"
+      "left": "9500.00",
+      "due": "2099-11-25",
+      "days": -3
     },
     {
       "category": "Kids",
       "subcategory": "Kindergarten",
       "plan": "4200.00",
       "spent": "0.00",
-      "left": "4200.00"
+      "left": "4200.00",
+      "due": "2099-11-28",
+      "days": 0
     },
     {
       "category": "Home & utilities",
       "subcategory": "Phone + internet",
       "plan": "650.00",
       "spent": "0.00",
-      "left": "650.00"
+      "left": "650.00",
+      "due": "2099-12-03",
+      "days": 5
     }
   ],
+  "due_left": "14350.00",
+  "due_set": true,
+  "bank_to": "2099-11-27",
   "to_review": [
     {
       "transaction_id": "tx-1",

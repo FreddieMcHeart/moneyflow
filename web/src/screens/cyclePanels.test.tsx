@@ -140,8 +140,8 @@ const COLOUR_DATA: CycleScreen = {
   ...BASE,
   categories: [lineOf('Food', ['Groceries']), lineOf('Kids', [])],
   coming_up: [
-    { category: 'Food', subcategory: null, plan: '10.00', spent: '0.00', left: '10.00' },
-    { category: 'Kids', subcategory: null, plan: '20.00', spent: '0.00', left: '20.00' },
+    { category: 'Food', subcategory: null, plan: '10.00', spent: '0.00', left: '10.00', due: '2099-01-12', days: 2 },
+    { category: 'Kids', subcategory: null, plan: '20.00', spent: '0.00', left: '20.00', due: '2099-01-12', days: 2 },
   ],
   pie: [
     { label: 'Food', spent: '50.00', share_pct: 50 },

@@ -79,6 +79,8 @@ export interface ComingUp {
   plan: Money
   spent: Money
   left: Money
+  due: string
+  days: number
 }
 
 export interface CycleScreen {
@@ -87,6 +89,9 @@ export interface CycleScreen {
   categories: CategoryLine[]
   pie: PieSlice[]
   coming_up: ComingUp[]
+  due_left: Money
+  due_set: boolean
+  bank_to: string | null
   to_review: TxRow[]
 }
 
