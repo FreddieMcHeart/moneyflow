@@ -206,6 +206,23 @@ describe('SidebarBalances (MF-41/T1)', () => {
     expect(root.children).toHaveLength(1);
   });
 
+  it("keeps saying \"Balances didn't load\" while a failed first request is sent again", async () => {
+    const again = deferred();
+    let calls = 0;
+    const asked = stubFetch(() => (calls++ === 0 ? json({ detail: 'down' }, 500) : again.promise));
+    const client = newClient();
+    const { container } = renderBlock('/', client);
+    expect(await block(container)).toHaveTextContent("Balances didn't load");
+    act(() => {
+      void client.refetchQueries({ queryKey: ['accounts'] });
+    });
+    await waitFor(() => expect(asked()).toBe(2));
+    await waitFor(() => expect(client.isFetching()).toBe(1));
+    expect(container.querySelector('.side-bal')).toHaveTextContent("Balances didn't load");
+    await act(async () => again.resolve(json(data())));
+    await waitFor(() => expect(container.querySelector('.side-bal-total')).not.toBeNull());
+  });
+
   it('keeps the old numbers when a refresh fails', async () => {
     let fail = false;
     const calls = stubFetch(() => (fail ? json({ detail: 'boom' }, 500) : json(data())));

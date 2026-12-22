@@ -22,9 +22,10 @@ function Line({ row }: { row: AccountRow }) {
 
 export function SidebarBalances() {
   const to = '/accounts' + useCurrencyQuery();
-  const { data, isError } = useQuery({ queryKey: ['accounts'], queryFn: getAccounts });
+  // errorUpdateCount, not isError: a retry with no data goes back to pending and the link would blink out
+  const { data, errorUpdateCount } = useQuery({ queryKey: ['accounts'], queryFn: getAccounts });
   if (!data) {
-    return isError ? (
+    return errorUpdateCount > 0 ? (
       <div className="side-bal">
         <Link className="side-bal-link" to={to} aria-label="Accounts, balances didn't load">
           Balances didn't load
