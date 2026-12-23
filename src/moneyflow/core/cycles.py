@@ -1,7 +1,8 @@
 """Budget cycles (A23, A24): income attributed to a month by hand decides where each cycle starts.
 
 A cycle starts on the earliest anchor of its attributed month and ends the day before the next cycle starts;
-the last cycle has no end. Derived from the entries on every call, never stored.
+the last cycle has no end. A row, or one split part, goes by its counted day: the `counted_on` ruling's date,
+else its own. Derived from the entries on every call, never stored.
 """
 
 import re
@@ -11,27 +12,64 @@ from datetime import date, timedelta
 from moneyflow.core.model import BuildRefused, Inputs, LedgerEntry, Ruling
 
 _MONTH = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+_PART = re.compile(r"[1-9]\d*")
 
 
 @dataclass(frozen=True)
 class Cycle:
     budget_month: str
     start: date
-    end: date | None  # None: the open cycle
+    end: date | None  # None: the last cycle
 
 
 def _income_account_ids(inputs: Inputs) -> frozenset[str]:
     return frozenset(a.id for a in inputs.accounts if a.role == "income")
 
 
+def parse_day(value: object) -> date | None:
+    """A strict YYYY-MM-DD day, or None; `date.fromisoformat` alone also takes 20260201."""
+    if not isinstance(value, str) or not _DAY.fullmatch(value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def is_part(value: str | None) -> bool:
+    """None is the whole row; a split part is a number of 1 or more."""
+    return value is None or _PART.fullmatch(value) is not None
+
+
+def _counted_on(ruling: Ruling) -> tuple[tuple[str, int], date]:
+    day = parse_day(ruling.payload.get("date"))
+    if day is None:
+        raise BuildRefused("counted_on ruling needs a date of the form YYYY-MM-DD", ruling.transaction_id)
+    part = ruling.payload.get("part")
+    if not is_part(part):
+        raise BuildRefused("counted_on ruling needs a part number of 1 or more", ruling.transaction_id)
+    return (ruling.transaction_id, 0 if part is None else int(part)), day
+
+
+def counted_days(inputs: Inputs) -> dict[tuple[str, int], date]:
+    """(transaction id, part) -> the ruled day; part 0 is the unsplit row."""
+    return dict(_counted_on(r) for r in inputs.rulings if r.kind == "counted_on")
+
+
+def counted_day(entry: LedgerEntry, days: dict[tuple[str, int], date]) -> date:
+    return days.get((entry.transaction_id, entry.part), entry.date)
+
+
 def _anchor_dates(entries: list[LedgerEntry], inputs: Inputs) -> dict[str, date]:
     """Earliest date per candidate transaction: income on an income-role account that is still counted."""
     accounts = _income_account_ids(inputs)
+    days = counted_days(inputs)
     dates: dict[str, date] = {}
     for e in entries:
         if e.direction != "income" or e.account_id not in accounts or e.status not in ("kept", "unresolved"):
             continue
-        dates[e.transaction_id] = min(e.date, dates.get(e.transaction_id, e.date))
+        dates[e.transaction_id] = min(counted_day(e, days), dates.get(e.transaction_id, date.max))
     return dates
 
 

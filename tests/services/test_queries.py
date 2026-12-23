@@ -172,3 +172,19 @@ def test_category_totals_by_budget_month(store_conn):
     assert queries.category_totals(store_conn, budget_month="2026-01") == [
         ("Cafe", None, "UAH", Decimal("-40.00")), ("Income", None, "UAH", Decimal("1000.00"))]
     assert queries.category_totals(store_conn, budget_month="2026-02") == []
+
+
+def test_month_summary_without_a_month_is_the_current_one_not_a_future_cycle(store_conn):
+    facts = (tx("pay1", account_id="inc", direction="income", day=1),
+             tx("pay2", account_id="inc", direction="income", day=1, month=2))
+    store.replace_imported(
+        store_conn, owners=(owner(),), accounts=(account("inc", role="income"),), transactions=facts, rules=(),
+        rulings=(attribute_ruling("pay1", "2026-01"), attribute_ruling("pay2", "2026-02")),
+        categories=("Cafe",), fx_rates=(), category_colours={})
+    ledger = tuple(
+        LedgerEntry(t.id, 0, t.date, "inc", "Cafe", None, t.amount, "UAH", "kept", None, "rule:r", "income", None,
+                    f"2026-{t.date.month:02d}", None, None, None)
+        for t in facts)
+    seed_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
+    summary = queries.month_summary(store_conn, None, today=date(2026, 1, 15))
+    assert (summary.budget_month, summary.cycle_open) == ("2026-01", True)

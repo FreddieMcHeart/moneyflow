@@ -328,3 +328,12 @@ def test_a_colour_for_an_unknown_category_is_refused_before_any_write(store_conn
         _colours(store_conn, {"Food": "#e8a87c", "Ghost": "#8fb8de"})
     assert store.load_inputs(store_conn, today=TODAY).categories == frozenset()
     assert store.load_category_colours(store_conn) == {}
+
+
+def test_counted_on_ruling_is_stored_and_read_back(store_conn):
+    rulings = (
+        Ruling("counted_on:t1", "t1", "counted_on", {"date": "2026-02-01", "part": None}, "import"),
+        Ruling("counted_on:t2:1", "t2", "counted_on", {"date": "2026-02-01", "part": "1"}, "import"),
+    )
+    _write(store_conn, rulings=rulings, transactions=(tx("t1"), tx("t2")))
+    assert sorted(store.load_inputs(store_conn, today=TODAY).rulings, key=lambda r: r.id) == list(rulings)
