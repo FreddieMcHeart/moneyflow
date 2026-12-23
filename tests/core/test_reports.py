@@ -6,7 +6,7 @@ import pytest
 
 from moneyflow.core.cycles import Cycle
 from moneyflow.core.model import Account, BuildRefused, LedgerEntry
-from moneyflow.core.reports import cash_in_hand, category_totals, month_summaries
+from moneyflow.core.reports import CycleDays, cash_in_hand, category_totals, cycle_days, month_summaries
 from tests.core._builders import inputs
 
 
@@ -304,3 +304,32 @@ def test_cash_in_hand_of_a_cycle_ending_after_today_stops_at_today():
         entry("-5.00", day=20, account_id="cash", budget_month="2026-01", tid="late"),
     )
     assert cash_in_hand(JAN, ledger, _inp(today=date(2026, 1, 15), accounts=(CARD, CASH))) == Decimal("70.00")
+
+
+# ---------------------------------------------------------------- cycle_days
+
+THREE = (JAN, Cycle("2026-02", date(2026, 2, 1), date(2026, 2, 28)), Cycle("2026-03", date(2026, 3, 1), None))
+
+
+def _check_days(today: date, *expected: tuple[bool, int | None, int | None]) -> None:
+    """(open, days_total, days_left) per cycle, and the same days as the month summaries give."""
+    want = tuple(CycleDays(c.budget_month, c.start, c.end, *days) for c, days in zip(THREE, expected, strict=True))
+    assert cycle_days(THREE, today) == want
+    summaries = month_summaries((), THREE, _inp(today))
+    assert [(s.cycle_open, s.days_total, s.days_left) for s in summaries] == list(expected)
+
+
+def test_cycle_days_today_before_the_first_cycle_opens_the_first():
+    _check_days(date(2025, 12, 20), (True, 31, 30), (False, None, None), (False, None, None))
+
+
+def test_cycle_days_today_inside_a_cycle():
+    _check_days(date(2026, 2, 10), (False, 31, 0), (True, 28, 18), (False, None, None))
+
+
+def test_cycle_days_today_on_the_last_day_of_a_cycle_keeps_it_open():
+    _check_days(date(2026, 2, 28), (False, 31, 0), (True, 28, 0), (False, None, None))
+
+
+def test_cycle_days_today_the_day_after_a_cycle_ends_opens_the_next():
+    _check_days(date(2026, 3, 1), (False, 31, 0), (False, 28, 0), (True, 28, 27))

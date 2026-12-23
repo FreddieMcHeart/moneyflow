@@ -15,13 +15,19 @@ _COUNTED = ("kept", "unresolved")
 
 
 @dataclass(frozen=True)
-class MonthSummary:
+class CycleDays:
+    """The dates of one cycle and the day counts that depend on today: what a page needs to know about it."""
+
     budget_month: str
     cycle_start: date
     cycle_end: date | None
     cycle_open: bool
     days_total: int | None
     days_left: int | None
+
+
+@dataclass(frozen=True)
+class MonthSummary(CycleDays):
     income: Mapping[str, Decimal]  # per currency, original-currency amount, never folded into one number
     total_actual: Mapping[str, Decimal]  # per currency, every non-income counted row, uncategorised included
     cash_in_hand: Decimal | None
@@ -90,6 +96,19 @@ def _days(cycles: tuple[Cycle, ...], i: int, opened: int, today: date) -> tuple[
     return total, None if total is None else max(0, total - _elapsed(cycles[i], today))
 
 
+def cycle_days(cycles: tuple[Cycle, ...], today: date) -> tuple[CycleDays, ...]:
+    """One entry per cycle, in cycle order, computed from the cycle dates and today alone."""
+    opened = _open_index(cycles, today)
+    out = []
+    for i, c in enumerate(cycles):
+        total, left = _days(cycles, i, opened, today)
+        out.append(CycleDays(
+            budget_month=c.budget_month, cycle_start=c.start, cycle_end=c.end, cycle_open=i == opened,
+            days_total=total, days_left=left,
+        ))
+    return tuple(out)
+
+
 def _sums(ledger: Ledger) -> tuple[dict[str, dict[str, Decimal]], dict[str, dict[str, Decimal]]]:
     """(income, total_actual): budget month -> currency -> amount, over every kept or unresolved row in a cycle."""
     income: dict[str, dict[str, Decimal]] = {}
@@ -147,13 +166,10 @@ def cash_in_hand(cycle: Cycle, ledger: Ledger, inputs: Inputs) -> Decimal | None
 def month_summaries(ledger: Ledger, cycles: tuple[Cycle, ...], inputs: Inputs) -> tuple[MonthSummary, ...]:
     """One summary per cycle, in cycle order. Balance, Safe per day and Total money UAH are not built (N3)."""
     income, actual = _sums(ledger)
-    opened = _open_index(cycles, inputs.today)
-    out = []
-    for i, c in enumerate(cycles):
-        total, left = _days(cycles, i, opened, inputs.today)
-        out.append(MonthSummary(
-            budget_month=c.budget_month, cycle_start=c.start, cycle_end=c.end, cycle_open=i == opened,
-            days_total=total, days_left=left, income=income.get(c.budget_month, {}),
-            total_actual=actual.get(c.budget_month, {}), cash_in_hand=cash_in_hand(c, ledger, inputs),
-        ))
-    return tuple(out)
+    return tuple(
+        MonthSummary(
+            **vars(days), income=income.get(c.budget_month, {}), total_actual=actual.get(c.budget_month, {}),
+            cash_in_hand=cash_in_hand(c, ledger, inputs),
+        )
+        for c, days in zip(cycles, cycle_days(cycles, inputs.today), strict=True)
+    )

@@ -12,14 +12,13 @@ import pytest
 
 from moneyflow.core.model import BuildRefused, RulingChange
 from moneyflow.core.names import NoSuchName
-from moneyflow.core.screens import transactions_screen
 from moneyflow.services import category_edit
 from moneyflow.services import screens as screen_service
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.in_transaction import in_transaction
 from tests.core._builders import TODAY, account, owner, rule, ruling, tx
-from tests.core.test_screens import entry, jan, make_data
+from tests.core.test_screens import entry, jan, make_data, transactions_screen
 from tests.store_rows import insert_row, read_rows
 
 

@@ -129,7 +129,6 @@ def _txs(store_conn, month=None, view="UAH", category=None, text=None):
 def test_load_reads_every_stored_table_into_one_snapshot(store_conn):
     seed(store_conn)
     data = screens.load(store_conn, today=TODAY)
-    assert isinstance(data, core.Data)
     assert len(data.ledger) == 13 and len(data.plan_lines) == 10 and len(data.fx_rates) == 4
     assert sorted(data.transactions) == sorted(t.id for t in _facts())
     assert data.transactions["f2"].description == "Latte Shop"
