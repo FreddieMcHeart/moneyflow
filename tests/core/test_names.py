@@ -85,6 +85,11 @@ def test_in_use_detail_with_every_part():
     assert InUse(counts).detail == "used by: 1 ledger rows, 2 plan lines, 3 rules, 4 rulings, 5 subcategories"
 
 
+def test_in_use_detail_names_cash_edits_last():
+    counts = {"cash edits": 2, "ledger rows": 1, "subcategories": 3}
+    assert InUse(counts).detail == "used by: 1 ledger rows, 3 subcategories, 2 cash edits"
+
+
 # apply_changes: each kind
 
 def test_category_rename_reaches_every_place_a_name_lives():

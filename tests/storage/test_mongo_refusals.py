@@ -21,7 +21,8 @@ REQUIRED_INPUT = {
     "rulings": ["id", "transaction_id", "kind", "payload", "created_by", "created_at"],
     "categories": ["name", "created_by"],
     "fx_rates": ["id", "date", "rate", "kind", "method"],
-    "plan_lines": ["id", "budget_month", "category", "subcategory", "currency", "amount", "handed_over"]
+    "plan_lines": ["id", "budget_month", "category", "subcategory", "currency", "amount", "handed_over"],
+    "cash_edits": ["id", "date", "time", "kind", "difference", "counted", "created_by", "created_at"],
 }
 
 
@@ -69,6 +70,13 @@ def good() -> dict[str, list[dict]]:
             {
                 "_id": "x1", "id": "x1", "date": date(2026, 1, 1), "time": NOW, "from_account": "a1", "to_account": "a1",
                 "amount": Decimal("1.00"), "currency": "UAH", "note": "", "created_by": "operator", "created_at": NOW,
+            }
+        ],
+        "cash_edits": [
+            {
+                "_id": "c1", "id": "c1", "date": date(2026, 1, 1), "time": NOW, "kind": "spending",
+                "difference": Decimal("-1.00"), "counted": Decimal("0.00"), "category": "Food", "subcategory": None,
+                "created_by": "operator", "created_at": NOW,
             }
         ],
     }
@@ -120,6 +128,11 @@ _BAD = {
     "transfers_amount_check": ("transfers", {"amount": Decimal("0.00")}),
     "transfers_currency_check": ("transfers", {"currency": "USD"}),
     "transfers_created_by_check": ("transfers", {"created_by": "robot"}),
+    "cash_edits_kind_check": ("cash_edits", {"kind": "gift"}),
+    "cash_edits_difference_check": ("cash_edits", {"difference": Decimal("0.00")}),
+    "cash_edits_counted_check": ("cash_edits", {"counted": Decimal("-0.01")}),
+    "cash_edits_created_by_check": ("cash_edits", {"created_by": "agent"}),
+    "cash_edits_category_check": ("cash_edits", {"category": None}),
 }
 
 
@@ -184,6 +197,7 @@ def test_foreign_keys():
         ("transactions", "account_id", "transactions_account_id_fkey"),
         ("rulings", "transaction_id", "rulings_transaction_id_fkey"),
         ("plan_lines", "category", "plan_lines_category_fkey"),
+        ("cash_edits", "category", "cash_edits_category_fkey"),
     ):
         docs = good()
         docs[collection][0][field] = "ghost"

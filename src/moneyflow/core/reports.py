@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 from moneyflow.core.cash import WITHDRAWAL
+from moneyflow.core.cash_edits import corrections
 from moneyflow.core.cycles import Cycle
 from moneyflow.core.model import Account, BuildRefused, Inputs, Ledger, LedgerEntry
 
@@ -118,7 +119,8 @@ def _cash_change(e: LedgerEntry, account: Account) -> Decimal:
 
 
 def cash_in_hand(cycle: Cycle, ledger: Ledger, inputs: Inputs) -> Decimal | None:
-    """Cash at the cycle's end (today for the open cycle): opening + withdrawals - deposits + signed cash spending.
+    """Cash at the cycle's end (today for the open cycle): opening + withdrawals - deposits + signed cash spending
+    + corrections.
 
     None when there is no cash account, or when the cycle ended before the cutover; never 0 for those.
     """
@@ -130,9 +132,8 @@ def cash_in_hand(cycle: Cycle, ledger: Ledger, inputs: Inputs) -> Decimal | None
     end = cycle.end if cycle.end is not None else inputs.today
     if end < account.cash_from:
         return None
-    return account.cash_opening + sum(
-        (_cash_change(e, account) for e in ledger if account.cash_from <= e.date <= end), Decimal(0)
-    )
+    moved = sum((_cash_change(e, account) for e in ledger if account.cash_from <= e.date <= end), Decimal(0))
+    return account.cash_opening + moved + corrections(inputs.cash_edits, account.cash_from, end)
 
 
 def month_summaries(ledger: Ledger, cycles: tuple[Cycle, ...], inputs: Inputs) -> tuple[MonthSummary, ...]:

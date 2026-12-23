@@ -1,5 +1,6 @@
-"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day`, `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, and `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`); the numbers come from `services.screens`."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day`, `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`); the numbers come from `services.screens`."""
 
+import dataclasses
 import hmac
 import os
 import re
@@ -18,9 +19,9 @@ from fastapi.staticfiles import StaticFiles
 from moneyflow.api import web_models as m
 from moneyflow.core import names
 from moneyflow.core.model import BuildRefused
-from moneyflow.services import category_edit, screens, transfers
+from moneyflow.services import cash_edits, category_edit, screens, transfers
 from moneyflow.storage import store
-from moneyflow.storage.mongo_checks import CATEGORY_COLOUR_PATTERN
+from moneyflow.storage.mongo_checks import CASH_EDITS_KIND_CHECK, CATEGORY_COLOUR_PATTERN
 
 Currency = Literal["UAH", "USD", "ALL"]
 
@@ -383,6 +384,71 @@ def _transfer_routes(app: FastAPI, url: str, write_token: str, today: Callable[[
         return Response(status_code=204)
 
 
+_CASH_EXPECTED = re.compile(r"-?[0-9]{1,12}(\.[0-9]{1,2})?")
+
+
+def _is_amount(value: object, pattern: re.Pattern[str]) -> bool:
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def _cash_edit_request(body: object) -> dict | str:
+    """The arguments of cash_edits.record read from a POST body, or the 400 detail for a malformed one."""
+    if not isinstance(body, dict):
+        return "body must be an object"
+    if not _is_amount(body.get("counted"), _PLAN_AMOUNT):
+        return "counted must be 0 or more with at most 2 decimals"
+    if not _is_amount(body.get("expected"), _CASH_EXPECTED):
+        return "expected must be a number with at most 2 decimals"
+    if body.get("kind") not in tuple(CASH_EDITS_KIND_CHECK):
+        return "kind must be spending, income or correction"
+    if not all(isinstance(body.get(f), str | None) for f in ("category", "subcategory")):
+        return "category and subcategory must be strings or null"
+    return {
+        "counted": Decimal(body["counted"]), "expected": Decimal(body["expected"]), "kind": body["kind"],
+        "category": body.get("category"), "subcategory": body.get("subcategory"),
+    }
+
+
+def _cash_edit_routes(app: FastAPI, url: str, write_token: str, today: Callable[[], date]) -> None:
+    @app.get("/api/cash-edits", response_model=list[m.CashEditOut])
+    def list_cash_edits():
+        with store.connect(url) as conn:
+            return [dataclasses.asdict(e) for e in cash_edits.listing(conn, today=today())]
+
+    @app.post("/api/cash-edits", response_model=m.CashEditOut, status_code=201)
+    async def record_cash_edit(request: Request):
+        if (refused := _check_write(request, write_token)) is not None:
+            return refused
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        args = _cash_edit_request(body)
+        if isinstance(args, str):
+            return _refusal(args)
+        # ponytail: synchronous store calls inside an async route, as in _set_colour.
+        with store.connect(url) as conn:
+            try:
+                made = cash_edits.record(
+                    conn, **args, today=today(), now=datetime.now(ZoneInfo("Europe/Kyiv")).replace(tzinfo=None))
+            except cash_edits.BadRequest as exc:
+                return _refusal(str(exc))
+            except cash_edits.Stale as exc:
+                return _refusal(str(exc), 409)
+            return dataclasses.asdict(made)
+
+    @app.delete("/api/cash-edits/{edit_id}", status_code=204)
+    async def undo_cash_edit(edit_id: str, request: Request):
+        if (refused := _check_write(request, write_token)) is not None:
+            return refused
+        with store.connect(url) as conn:
+            try:
+                cash_edits.undo(conn, edit_id, today=today())
+            except cash_edits.NoSuchCashEdit:
+                return _refusal("no such cash edit", 404)
+        return Response(status_code=204)
+
+
 def create_app(db_url: str | None = None, today: Callable[[], date] = date.today) -> FastAPI:
     url = db_url or os.environ.get("MONEYFLOW_DATABASE_URL")
     if not url:
@@ -510,6 +576,7 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
             return store.load_ruling_changes(conn, transaction_id)
 
     _transfer_routes(app, url, write_token, today)
+    _cash_edit_routes(app, url, write_token, today)
 
     _mount_ui(app)
     return app
