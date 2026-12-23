@@ -3,8 +3,9 @@
 import json
 import logging
 import re
+import time
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import NoReturn, Protocol
 
 import jwt
@@ -112,12 +113,30 @@ class Iap:
             )
         except Refused:
             raise
-        except Exception:
-            _sign_in("the proof did not pass the check")
+        except Exception as error:
+            # the class name only: the text of an error may hold the proof or the email
+            _sign_in(f"the proof did not pass the check ({type(error).__name__})")
         email = claims["email"]
         if not isinstance(email, str) or not email or claims.get("email_verified") is False:
             _sign_in("no verified email in the proof")
         return email.lower()
+
+
+def gate_from_env(environ: Mapping[str, str]) -> Gate:
+    """The gate the settings ask for. A ValueError holds the line to print; there is no default mode."""
+    mode = environ.get("MONEYFLOW_AUTH")
+    if mode == "local":
+        return Local()
+    if mode != "iap":
+        raise ValueError("set MONEYFLOW_AUTH to local or iap")
+    audience = environ.get("MONEYFLOW_IAP_AUDIENCE", "").strip()
+    if not audience:
+        raise ValueError("MONEYFLOW_IAP_AUDIENCE is not set")
+    listed = environ.get("MONEYFLOW_PEOPLE", "").split(",")
+    people = frozenset(email.strip().lower() for email in listed if email.strip())
+    if not people:
+        raise ValueError("MONEYFLOW_PEOPLE has no email in it")
+    return Iap(audience, people, Keys(google_keys, time.monotonic))
 
 
 class GateMiddleware:

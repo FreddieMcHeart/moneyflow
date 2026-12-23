@@ -1,5 +1,7 @@
 """Fake runner only: no container is started, no database is touched. Synthetic values only."""
 
+import sys
+
 import pytest
 
 from tools import local
@@ -43,7 +45,7 @@ def _kinds(runner):
         if cmd[-2:] == ["compose", "version"]:
             continue
         joined = " ".join(cmd)
-        out.append("serve" if "uvicorn" in joined else "build" if cmd[-2:] == ["run", "build"] else "compose" if "compose" in cmd else "migrate" if "moneyflow migrate" in joined else "import" if "tools.import_old" in joined else "rebuild")
+        out.append("serve" if "serve" in cmd else "build" if cmd[-2:] == ["run", "build"] else "compose" if "compose" in cmd else "migrate" if "moneyflow migrate" in joined else "import" if "tools.import_old" in joined else "rebuild")
     return out
 
 
@@ -332,14 +334,21 @@ def test_up_prints_mongo_url_without_its_password(tmp_path):
 WEB_CI = ["npm", "--prefix", "web", "ci"]
 
 
+def _serve_cmd():
+    return [sys.executable, "-m", "moneyflow", "serve", "--host", "127.0.0.1", "--port", local.WEB_PORT]
+
+
+def _serve_env(root):
+    return {"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env")), "MONEYFLOW_AUTH": "local"}
+
+
 def test_web_builds_the_ui_then_serves_it_with_the_api_on_the_port_vite_proxies_to(tmp_path):
     root, r = _root(tmp_path), Runner()
     assert local.main(["web"], root=root, runner=r) == 0
     assert [c for c, _ in r.calls[:2]] == [WEB_CI, ["npm", "--prefix", "web", "run", "build"]]
     serve, env = r.calls[2]
-    assert serve[1:] == ["-m", "uvicorn", "--factory", "moneyflow.api.web:create_app",
-                         "--host", "127.0.0.1", "--port", local.WEB_PORT]
-    assert env == {"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env")), "MONEYFLOW_WRITE_TOKEN": ""}
+    assert serve == _serve_cmd()
+    assert env == _serve_env(root)
     assert len(r.calls) == 3
     assert f"127.0.0.1:{local.WEB_PORT}" in (local.ROOT / "web" / "vite.config.ts").read_text()
 
@@ -374,8 +383,8 @@ def test_web_serves_on_the_mongo_url(tmp_path):
     root, r = _root(tmp_path), Runner()
     assert local.web(root, r, out=lambda s: None) == 0
     env = read_env(root / ".env")
-    serve_env = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
-    assert serve_env == [{"MONEYFLOW_DATABASE_URL": local.mongo_url(env), "MONEYFLOW_WRITE_TOKEN": ""}]
+    serve_env = [e for cmd, e in r.calls if "serve" in cmd]
+    assert serve_env == [{"MONEYFLOW_DATABASE_URL": local.mongo_url(env), "MONEYFLOW_AUTH": "local"}]
 
 
 def test_up_ends_with_the_ui_build_and_the_serve_on_the_mongo_url(tmp_path):
@@ -384,8 +393,8 @@ def test_up_ends_with_the_ui_build_and_the_serve_on_the_mongo_url(tmp_path):
     assert _kinds(r)[-2:] == ["build", "serve"]
     assert r.calls[-2][0] == ["npm", "--prefix", "web", "run", "build"]
     serve_cmd, serve_env = r.calls[-1]
-    assert "moneyflow.api.web:create_app" in serve_cmd
-    assert serve_env == {"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env")), "MONEYFLOW_WRITE_TOKEN": ""}
+    assert serve_cmd == _serve_cmd()
+    assert serve_env == _serve_env(root)
 
 
 # ---------------------------------------------------------------- red tests for the T5 review findings
@@ -395,7 +404,7 @@ def test_up_serves_on_the_environment_mongo_url_not_the_env_file_one(tmp_path):
     root, r = _built_root(tmp_path), Runner()
     override = "mongodb://override.invalid:9/x"
     assert local.up(root, r, which=_which("docker"), environ={"MF_MONGO_URL": override}, out=lambda s: None) == 0
-    serve = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
+    serve = [e for cmd, e in r.calls if "serve" in cmd]
     assert [e["MONEYFLOW_DATABASE_URL"] for e in serve] == [override]
 
 
@@ -403,42 +412,28 @@ def test_web_serves_on_the_environment_mongo_url_when_given(tmp_path):
     root, r = _built_root(tmp_path), Runner()
     override = "mongodb://override.invalid:9/x"
     assert local.web(root, r, environ={"MF_MONGO_URL": override}, out=lambda s: None) == 0
-    serve = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
+    serve = [e for cmd, e in r.calls if "serve" in cmd]
     assert [e["MONEYFLOW_DATABASE_URL"] for e in serve] == [override]
 
 
 
-# ---------------------------------------------------------------- the write token (MF-17/T1, spec 6.4)
+# ---------------------------------------------------------------- an old .env with the write token
 
 
-def _with_token(root, token):
+def _with_token(root):
     with (root / ".env").open("a") as handle:
-        handle.write(f"MF_WRITE_TOKEN={token}\n")
+        handle.write("MF_WRITE_TOKEN=tok-for-tests\n")
 
 
-def test_web_passes_the_write_token_from_the_env_file_to_the_serve_step(tmp_path):
+def test_web_does_not_pass_an_old_write_token_to_serve(tmp_path):
     root, r = _root(tmp_path), Runner()
-    _with_token(root, "tok-for-tests")
+    _with_token(root)
     assert local.web(root, r, out=lambda s: None) == 0
-    serve_env = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
-    assert serve_env == [{"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env")),
-                          "MONEYFLOW_WRITE_TOKEN": "tok-for-tests"}]
+    assert [e for cmd, e in r.calls if "serve" in cmd] == [_serve_env(root)]
 
 
-def test_up_passes_the_write_token_from_the_env_file_to_the_serve_step(tmp_path):
+def test_up_does_not_pass_an_old_write_token_to_serve(tmp_path):
     root, r = _built_root(tmp_path), Runner()
-    _with_token(root, "tok-for-tests")
+    _with_token(root)
     assert local.up(root, r, which=_which("docker"), out=lambda s: None) == 0
-    serve_env = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
-    assert [e["MONEYFLOW_WRITE_TOKEN"] for e in serve_env] == ["tok-for-tests"]
-
-
-def test_the_serve_env_is_two_keys_with_an_empty_token_when_the_key_is_absent(tmp_path):
-    root, r = _root(tmp_path), Runner()
-    text = "".join(line for line in (root / ".env").read_text().splitlines(keepends=True)
-                   if not line.startswith("MF_WRITE_TOKEN"))
-    (root / ".env").write_text(text)
-    assert local.web(root, r, out=lambda s: None) == 0
-    serve_env = [e for cmd, e in r.calls if "uvicorn" in " ".join(cmd)]
-    assert [sorted(e) for e in serve_env] == [["MONEYFLOW_DATABASE_URL", "MONEYFLOW_WRITE_TOKEN"]]
-    assert serve_env[0]["MONEYFLOW_WRITE_TOKEN"] == ""
+    assert [e for cmd, e in r.calls if "serve" in cmd] == [_serve_env(root)]

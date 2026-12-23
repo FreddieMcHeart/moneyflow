@@ -59,6 +59,33 @@ Open the URL Vite prints (`http://localhost:5173` by default).
 
 Both `up` and `web` run `npm ci` in `web/` first when `web/node_modules` is missing.
 
+## Starting the app
+
+`serve` is the only way to start the app. `./local.sh up` and `./local.sh web` run it for you. There is no default mode: without `MONEYFLOW_AUTH` it does not start.
+
+On your own computer, with no sign-in:
+
+```
+MONEYFLOW_AUTH=local uv run python -m moneyflow serve --db "$MONEYFLOW_DATABASE_URL"
+```
+
+It listens on `127.0.0.1:8765`. `--host` takes only `127.0.0.1`, `::1` or `localhost` in this mode.
+
+Behind Google's Identity-Aware Proxy, where every `/api` request needs the proxy's proof:
+
+```
+MONEYFLOW_AUTH=iap \
+MONEYFLOW_IAP_AUDIENCE="/projects/1/locations/x/services/y" \
+MONEYFLOW_PEOPLE="someone@example.com" \
+uv run python -m moneyflow serve --db "$MONEYFLOW_DATABASE_URL" --host 0.0.0.0
+```
+
+| Setting | What it means |
+|---|---|
+| `MONEYFLOW_AUTH` | `local` (no sign-in, this computer only) or `iap` (check the proof of Google's proxy) |
+| `MONEYFLOW_IAP_AUDIENCE` | `iap` only: the audience the proof must be made for, as in `/projects/<number>/locations/<region>/services/<name>` |
+| `MONEYFLOW_PEOPLE` | `iap` only: the emails that may use the app, separated by commas |
+
 ## Local environment
 
 A MongoDB in a container, filled from the old repo. Everything it stores lives in the main checkout's `.local/mongo` (gitignored), shared by every worktree.
@@ -79,7 +106,7 @@ cp .env.example .env     # optional: `./local.sh up` creates .env from .env.exam
 | `./local.sh refresh` | import and rebuild into MongoDB only (the container must be running) |
 | `./local.sh status` | containers, MongoDB collection counts, `built_for` |
 | `./local.sh stop` | stop the containers; data stays in the main checkout's `.local/mongo` |
-| `./local.sh web` | build the web UI and serve it with the JSON API on `127.0.0.1:8765`, over the local MongoDB (`MF_MONGO_URL` in `.env`); `MF_WRITE_TOKEN` in `.env` is the token the Categories page needs to save a colour (empty = editing off; a colour saved in the app is kept by later imports, `categories.yaml` only seeds a category with no colour) |
+| `./local.sh web` | build the web UI and serve it with the JSON API on `127.0.0.1:8765`, over the local MongoDB (`MF_MONGO_URL` in `.env`); it runs `serve` with `MONEYFLOW_AUTH=local`, see "Starting the app" above; a colour saved in the app is kept by later imports, `categories.yaml` only seeds a category with no colour |
 | `./local.sh web --mock` | the web UI on fake data in the Vite dev server, no database |
 
 - **MongoDB.** `localhost:27018` (database `moneyflow_dev`), set by `MF_MONGO_PORT` in `.env` (`MF_MONGO_URL` in the environment overrides the whole URL); no authentication, published on 127.0.0.1 only.

@@ -201,6 +201,37 @@ def test_the_reason_is_logged_without_the_proof_or_the_email(case, caplog):
     assert [secret for secret in secrets if secret.lower() in logged] == []
 
 
+def _reason(headers, caplog):
+    caplog.clear()
+    asyncio.run(_call(_gate(Google()), headers))
+    [record] = [record for record in caplog.records if record.name == "moneyflow.api.gate"]
+    return record.getMessage()
+
+
+def test_a_wrong_aud_and_an_expired_proof_are_logged_with_different_reasons(caplog):
+    wrong_aud = _reason([(HEADER, _proof(aud=AUDIENCE + "z"))], caplog)
+    expired = _reason([(HEADER, _proof(exp=NOW - 600))], caplog)
+
+    assert "InvalidAudienceError" in wrong_aud
+    assert "ExpiredSignatureError" in expired
+
+
+def test_the_text_of_an_error_is_not_logged(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    token = _proof()
+
+    def decode(*args, **kwargs):
+        raise ValueError(f"{PERSON} {token}")
+
+    monkeypatch.setattr(jwt, "decode", decode)
+    assert _ask(_gate(Google()), token) == REFUSED
+
+    formatter = logging.Formatter()
+    logged = "\n".join(formatter.format(record) + repr(record.__dict__) for record in caplog.records)
+    assert "ValueError" in logged
+    assert PERSON not in logged and token not in logged
+
+
 def test_a_good_proof_of_a_person_not_on_the_list_is_no_access():
     assert _ask(_gate(Google()), _proof(email=STRANGER)) == (403, NO_ACCESS, None)
 

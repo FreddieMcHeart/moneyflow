@@ -4,6 +4,7 @@ import asyncio
 import inspect
 import json
 import re
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from starlette.responses import PlainTextResponse
 
 from moneyflow.api.gate import GateMiddleware, Local, Refused
 from moneyflow.api.web import create_app
+from tests.api.test_gate_iap import HEADER, STRANGER, Google, _gate, _proof
 from tests.services.test_screens import TODAY, seed
 
 SIGN_IN = {"detail": "sign in"}
@@ -43,7 +45,7 @@ def _refusing():
     return _Gate(Refused(401, "sign in"))
 
 
-def _send(gate, path="/api/meta", method="GET", headers=None, kind="http"):
+def _send(gate, path="/api/meta", method="GET", headers=None, kind="http", root_path=""):
     """One ASGI call to the middleware: what reached the app (`request.state.who` each time) and what was sent."""
     reached, sent = [], []
 
@@ -60,8 +62,8 @@ def _send(gate, path="/api/meta", method="GET", headers=None, kind="http"):
 
     headers = {"host": HOST} if headers is None else headers
     scope = {"type": kind, "method": method, "scheme": "http", "path": path, "raw_path": path.encode(),
-             "root_path": "", "query_string": b"",
-             "headers": [(k.encode(), v.encode()) for k, v in headers.items()]}
+             "root_path": root_path, "query_string": b"",
+             "headers": [(k.encode(), v.encode()) for k, v in (headers.items() if isinstance(headers, dict) else headers)]}
     asyncio.run(GateMiddleware(app, gate)(scope, receive, send))
     return reached, sent
 
@@ -180,6 +182,24 @@ def test_reading_with_another_origin_passes(method):
     assert (reached, _status(sent)) == ([WHO], 200)
 
 
+def test_two_different_hosts_are_refused_even_by_a_gate_that_takes_any_host():
+    reached, sent = _send(_Gate(), headers=[("host", HOST), ("host", "app.example")])
+    assert (reached, _status(sent), _json(sent)) == ([], 403, WRONG_HOST)
+
+
+@pytest.mark.parametrize("origins", [[f"http://{HOST}", "http://evil.example"], [""]],
+                         ids=["ours-then-foreign", "empty"])
+def test_every_origin_of_a_write_must_be_ours(origins):
+    headers = [("host", HOST), *(("origin", origin) for origin in origins)]
+    reached, sent = _send(_Gate(), method="POST", headers=headers)
+    assert (reached, _status(sent), _json(sent)) == ([], 403, OTHER_SITE)
+
+
+def test_an_api_path_under_a_root_path_is_checked():
+    reached, sent = _send(_refusing(), path="/x/api/meta", root_path="/x")
+    assert (reached, _status(sent), _json(sent)) == ([], 401, SIGN_IN)
+
+
 # ---------------------------------------------------------------- the order of the checks
 
 
@@ -268,3 +288,44 @@ def test_the_local_app_refuses_a_foreign_host(app_of, path):
 def test_an_app_with_a_gate_that_is_not_local_serves_the_page_to_anyone(app_of):
     response = app_of(_refusing(), base_url="http://app.example").get("/")
     assert (response.status_code, response.text) == (200, PAGE)
+
+
+# ---------------------------------------------------------------- the app with the proxy's gate
+
+
+def _signed(**changed):
+    now = int(time.time())
+    return {HEADER: _proof(iat=now - 10, exp=now + 600, **changed)}
+
+
+def test_the_app_behind_the_proxy_lets_in_only_a_listed_person_with_a_proof(app_of):
+    client = app_of(_gate(Google()), base_url="http://app.example")
+    calls = [(method, re.sub(r"\{[^}]*\}", "x", route.path))
+             for route in client.app.routes if route.path.startswith("/api/") for method in sorted(route.methods)]
+    answers = {call: client.request(*call) for call in calls}
+    assert {call: (r.status_code, r.text) for call, r in answers.items()} == dict.fromkeys(calls, (401, '{"detail":"sign in"}'))
+
+    assert client.get("/api/meta", headers=_signed()).status_code == 200
+    stranger = client.get("/api/meta", headers=_signed(email=STRANGER))
+    assert (stranger.status_code, stranger.json()) == (403, {"detail": "no access"})
+
+
+def _stored(conn):
+    return {name: list(conn.db[name].find().sort("_id")) for name in sorted(conn.db.list_collection_names())}
+
+
+@pytest.mark.parametrize("method, path, body, ok", [
+    ("PUT", "/api/categories/Food/colour", {"colour": "#123456"}, 200),
+    ("POST", "/api/categories", {"name": "Mock new"}, 201),
+], ids=["put", "post"])
+def test_a_write_from_another_site_changes_nothing(app_of, mongo_conn, method, path, body, ok):
+    client = app_of(Local())
+    before = _stored(mongo_conn)
+    plain = {"content-type": "text/plain"}
+    foreign = client.request(method, path, content=json.dumps(body), headers=plain | {"origin": "http://evil.example"})
+    assert (foreign.status_code, foreign.json()) == (403, OTHER_SITE)
+    assert _stored(mongo_conn) == before
+
+    # the same request without the foreign page does change the store, so the comparison can see a change
+    assert client.request(method, path, content=json.dumps(body), headers=plain).status_code == ok
+    assert _stored(mongo_conn) != before
