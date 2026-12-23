@@ -1,3 +1,9 @@
+## [0.38.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.38.0...v0.38.1) (2026-12-23)
+
+### Bug Fixes
+
+* a plan line in Income is not counted as spending ([#156](https://github.com/FreddieMcHeart/moneyflow/issues/156)) ([cbb2982](https://github.com/FreddieMcHeart/moneyflow/commit/cbb29827bb42bfbecfbc24796e656c456dd5ac24))
+
 ## [0.38.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.37.0...v0.38.0) (2026-12-23)
 
 ### Features
