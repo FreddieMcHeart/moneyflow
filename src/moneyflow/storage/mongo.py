@@ -173,7 +173,7 @@ _INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
     "accounts": (
         ("id", None), ("name", None), ("currency", None), ("owner", None), ("role", None), ("include", None),
         ("cash_from", "day"), ("fx_income_floor_step", "money"), ("cash_opening", "money"), ("kind", None),
-        ("opening_balance", "money"), ("note", None),
+        ("opening_balance", "money"), ("note", None), ("pull", None), ("token_env", None),
     ),
     "transactions": (
         ("id", None), ("account_id", None), ("date", "day"), ("time", "instant"), ("amount", "money"),
@@ -483,6 +483,15 @@ def _sorted_by(rows: Iterable[dict], *keys: str) -> list[dict]:
     return sorted(rows, key=lambda r: tuple(r[k] for k in keys))
 
 
+def _account(r: dict) -> Account:
+    """One account row; an account written before the move has no pull fields and is pulled by nobody."""
+    return Account(
+        r["id"], r["name"], r["currency"], r["owner"], r["role"], r["include"], r["cash_from"],
+        r["fx_income_floor_step"], r["cash_opening"], r["kind"], r["opening_balance"], r["note"],
+        r["pull"] or "never", r["token_env"],
+    )
+
+
 def load_inputs(store: MongoStore, *, today: date) -> Inputs:
     """Everything the core needs, read without a transaction; only active rules, sorted by binary order.
 
@@ -498,13 +507,7 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
         owners=tuple(
             Owner(r["id"], r["display"], tuple(r["counterparty_strings"]), r["budget"]) for r in _sorted_by(rows["owners"], "id")
         ),
-        accounts=tuple(
-            Account(
-                r["id"], r["name"], r["currency"], r["owner"], r["role"], r["include"], r["cash_from"],
-                r["fx_income_floor_step"], r["cash_opening"], r["kind"], r["opening_balance"], r["note"],
-            )
-            for r in _sorted_by(rows["accounts"], "id")
-        ),
+        accounts=tuple(_account(r) for r in _sorted_by(rows["accounts"], "id")),
         transactions=tuple(
             Transaction(
                 id=r["id"], account_id=r["account_id"], date=r["date"], time=r["time"], amount=r["amount"],
@@ -916,6 +919,41 @@ def set_investment_account(
     return _write_input(store, body)
 
 
+class FilesMoved(Exception):
+    """The files were moved already; the store wins over them now."""
+
+
+def files_moved_at(store: MongoStore, session: ClientSession | None = None) -> datetime | None:
+    """When the files were moved, None before the move."""
+    doc = store.db.build_state.find_one({"_id": "inputs"}, session=session)
+    return doc and doc.get("files_moved_at")
+
+
+def move_files(store: MongoStore, fields: Mapping[str, tuple[str, str | None]]) -> int:
+    """Set `pull` and `token_env` on every stored account and mark the files moved; the number of accounts.
+
+    An account that `fields` does not name is not at the bank. One transaction. Raises FilesMoved, AccountRefused or
+    StoreRefused.
+    """
+    db = store.db
+
+    def body(session: ClientSession) -> int:
+        if files_moved_at(store, session) is not None:
+            raise FilesMoved("the files were moved already")
+        ids = [d["_id"] for d in db.accounts.find(session=session)]
+        unknown = sorted(set(fields) - set(ids))
+        if unknown:
+            raise AccountRefused(f"no stored account: {', '.join(unknown)}")
+        for id in ids:
+            pull, token_env = fields.get(id, ("never", None))
+            db.accounts.update_one({"_id": id}, {"$set": {"pull": pull, "token_env": token_env}}, session=session)
+        db.build_state.update_one({"_id": "inputs"}, {"$set": {"files_moved_at": _now()}}, upsert=True, session=session)
+        check_stored_inputs(store, session)
+        return len(ids)
+
+    return _write_input(store, body)
+
+
 _DEBT_PEOPLE = "a debt subcategory is a debt account: add people in manual.yaml debt_people"
 
 
@@ -1184,13 +1222,7 @@ def stored_accounts(store: MongoStore) -> tuple[Account, ...]:
 
 def _accounts(store: MongoStore, session: ClientSession) -> tuple[Account, ...]:
     rows = _read_rows(store, "accounts", session)
-    return tuple(
-        Account(
-            r["id"], r["name"], r["currency"], r["owner"], r["role"], r["include"], r["cash_from"],
-            r["fx_income_floor_step"], r["cash_opening"], r["kind"], r["opening_balance"], r["note"],
-        )
-        for r in _sorted_by(rows, "id")
-    )
+    return tuple(_account(r) for r in _sorted_by(rows, "id"))
 
 
 def month_summary_docs(store: MongoStore) -> list[dict]:

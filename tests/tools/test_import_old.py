@@ -1156,3 +1156,21 @@ def test_counted_on_bad_entry_refuses_and_stores_nothing(store_conn, tmp_path, e
         run(_manual_repo(tmp_path, manual={"counted_on": {"t1": entry}}), store_conn)
     inputs = store.load_inputs(store_conn, today=TODAY)
     assert (inputs.transactions, inputs.rulings) == ((), ())
+
+
+# ---------------------------------------------------------------- MF-48/T3: the files moved
+
+
+def test_after_the_move_the_import_exits_2_before_it_reads_a_file(store_conn, tmp_path):
+    run(_manual_repo(tmp_path), store_conn)
+    store_conn.db.build_state.insert_one({"_id": "inputs", "files_moved_at": datetime(2026, 1, 1)})
+    before = read_rows(store_conn, "transactions"), store.load_version(store_conn)
+    try:
+        run(tmp_path / "no-such-repo", store_conn)
+        outcome = "ran"
+    except SystemExit as refusal:
+        outcome = refusal.code
+    except FileNotFoundError:
+        outcome = "read a file"
+    assert outcome == 2
+    assert (read_rows(store_conn, "transactions"), store.load_version(store_conn)) == before

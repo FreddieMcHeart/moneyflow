@@ -13,12 +13,12 @@ from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import mongo, result_docs
 from moneyflow.storage.mongo import (
-    AccountRefused, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable, Results,
-    VersionMoved,
+    AccountRefused, Counts, FilesMoved, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
+    Results, VersionMoved,
 )
 
 __all__ = [
-    "AccountRefused", "Connection", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
+    "AccountRefused", "Connection", "Counts", "FilesMoved", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
     "Results", "VersionMoved",
 ]
 
@@ -193,6 +193,15 @@ def set_investment_account(
 def move_people_to_accounts(conn) -> dict[str, int]:
     """See `mongo.move_people_to_accounts`."""
     return mongo.move_people_to_accounts(conn)
+
+
+def files_moved_at(conn) -> datetime | None:
+    return mongo.files_moved_at(conn)
+
+
+def move_files(conn, fields: Mapping[str, tuple[str, str | None]]) -> int:
+    """See `mongo.move_files`."""
+    return mongo.move_files(conn, fields)
 
 
 def month_summary_docs(conn) -> list[dict]:
