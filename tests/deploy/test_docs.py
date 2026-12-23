@@ -52,3 +52,11 @@ def test_readme_has_the_run_the_app_locally_section() -> None:
     section = README.split("## Run the app locally", 1)[1].split("\n## ", 1)[0]
     assert "./local.sh up" in section
     assert "http://127.0.0.1:8765" in section
+
+
+def test_the_docs_say_how_serve_is_started_and_have_no_write_token() -> None:
+    for needle in ("-m moneyflow serve", "MONEYFLOW_AUTH=local", "MONEYFLOW_AUTH=iap", "MONEYFLOW_IAP_AUDIENCE",
+                   "MONEYFLOW_PEOPLE"):
+        assert needle in README, needle
+    for name, text in (("README.md", README), (".env.example", (ROOT / ".env.example").read_text())):
+        assert "MF_WRITE_TOKEN" not in text, name

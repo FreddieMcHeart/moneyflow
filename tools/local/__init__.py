@@ -221,10 +221,9 @@ def web(root: Path, runner: Runner, *, mock: bool = False, environ: dict[str, st
     if mock:
         steps.append(lambda: runner(_npm("run", "dev"), env={"VITE_MOCK": "1"}))
     else:
-        serve = _py("uvicorn", "--factory", "moneyflow.api.web:create_app", "--host", "127.0.0.1", "--port", WEB_PORT)
+        serve = _py("moneyflow", "serve", "--host", "127.0.0.1", "--port", WEB_PORT)
         steps += [lambda: runner(_npm("run", "build")),
-                  lambda: runner(serve, env={"MONEYFLOW_DATABASE_URL": mongo_url(env),
-                                   "MONEYFLOW_WRITE_TOKEN": env.get("MF_WRITE_TOKEN", "")})]
+                  lambda: runner(serve, env={"MONEYFLOW_DATABASE_URL": mongo_url(env), "MONEYFLOW_AUTH": "local"})]
     for step in steps:
         if code := step():
             return code
