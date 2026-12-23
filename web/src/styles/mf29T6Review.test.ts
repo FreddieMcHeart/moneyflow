@@ -48,6 +48,16 @@ const declOf = (r: R, p: string) => new RegExp('(?:^|;|\\s)' + p + '\\s*:\\s*([^
 const PLAN_TH = '[aria-labelledby="plan-ahead"] .data-table th:first-child';
 const phone = (r: R) => /max-width:\s*639px/.test(r.media);
 const desktopOnly = (r: R) => /min-width:\s*640px/.test(r.media);
+// a phone rule of this section gives its body row (a tr that is not .row-detail) display: grid
+const phoneRowIsGrid = (section: string) =>
+  all.some(
+    (r) =>
+      phone(r) &&
+      declOf(r, 'display') === 'grid' &&
+      r.sel.includes(section) &&
+      !r.sel.includes('thead') &&
+      /(^|[\s>])tr(?!\.row-detail)(:not\(\.row-detail\)|\.[\w-]+)*\s*(,|$)/.test(r.sel),
+  );
 
 describe('MF-29/T6 review: phone rules are not overridden by later equal-specificity base rules', () => {
   it('Important 1: Plan category column 164px on phones (base 200px rule scoped to min-width 640px, or phone rule later in source)', () => {
@@ -62,22 +72,15 @@ describe('MF-29/T6 review: phone rules are not overridden by later equal-specifi
     }
   });
 
-  it('Important 2: Transactions cell padding on phones is var(--s3) (base 8.5px 11px rules scoped to min-width 640px, or phone override later)', () => {
-    for (const key of ['[aria-labelledby="tx-review"] .data-table td', '[aria-labelledby^="tx-group-"] .data-table td']) {
-      const base = all.filter((r) => r.sel === key && declOf(r, 'padding') === '8.5px 11px');
-      expect(base.length, key + ' base rule not found').toBeGreaterThan(0);
-      for (const b of base) {
-        const override = all.some((r) => phone(r) && r.i > b.i && r.sel.includes(key.split(' ')[0]) && /\btd\b/.test(r.sel) && declOf(r, 'padding') === 'var(--s3)');
-        expect(desktopOnly(b) || override, key + ' padding 8.5px 11px beats the phone var(--s3)').toBe(true);
-      }
+  it('Important 2: on phones the body row of the Transactions sections is a grid (MF-43)', () => {
+    for (const section of ['[aria-labelledby="tx-review"]', '[aria-labelledby^="tx-group-"]']) {
+      expect(phoneRowIsGrid(section), section + ' body row display grid on phones').toBe(true);
     }
   });
 
-  it('Nit 6 (operator 2026-12-13): Transactions tables use auto layout on phones with no min-width, so Account stays on screen and text wraps', () => {
+  it('Nit 6 (operator 2026-12-13): Transactions tables on phones have no min-width and each body row is a grid (MF-43)', () => {
     for (const sel of ['[aria-labelledby="tx-review"] .data-table', '[aria-labelledby^="tx-group-"] .data-table']) {
-      const rs = all.filter((r) => phone(r) && r.sel.split(',').map((s) => s.trim()).includes(sel));
-      expect(rs.length, sel + ' has no rule in @media (max-width: 639px)').toBeGreaterThan(0);
-      expect(rs.some((r) => declOf(r, 'table-layout') === 'auto'), sel + ' table-layout auto on phones').toBe(true);
+      expect(phoneRowIsGrid(sel.split(' ')[0]), sel + ' body row display grid on phones').toBe(true);
       const onPhone = all.filter((r) => !desktopOnly(r) && r.sel.split(',').map((s) => s.trim()).includes(sel));
       const mw = onPhone.map((r) => declOf(r, 'min-width')).filter((v) => v !== undefined && v !== null);
       expect(mw, sel + ' sets a min-width that applies on phones').toEqual([]);
