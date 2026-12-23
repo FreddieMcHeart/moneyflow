@@ -1,3 +1,9 @@
+## [0.41.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.40.0...v0.41.0) (2026-12-23)
+
+### Features
+
+* **MF-47/T1:** every API route needs a sign-in proof, and serve starts the app ([#159](https://github.com/FreddieMcHeart/moneyflow/issues/159)) ([d5fcc11](https://github.com/FreddieMcHeart/moneyflow/commit/d5fcc11eaa26f038a3ecb631303f7e1ef6ac2190))
+
 ## [0.40.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.39.0...v0.40.0) (2026-12-23)
 
 ### Features
