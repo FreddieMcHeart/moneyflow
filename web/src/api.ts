@@ -354,6 +354,38 @@ export async function undoTransfer(id: string, token: string): Promise<void> {
   if (!res.ok) return throwApiError(res)
 }
 
+export type CashEditKind = 'spending' | 'income' | 'correction'
+
+export interface CashEdit {
+  id: string
+  date: string
+  kind: CashEditKind
+  difference: Money
+  counted: Money
+  category: string | null
+  subcategory: string | null
+  created_at: string
+}
+
+export async function getCashEdits(): Promise<CashEdit[]> {
+  throw new Error('not built')
+}
+
+export async function recordCashEdit(
+  body: { counted: Money; expected: Money; kind: CashEditKind; category: string | null; subcategory: string | null },
+  token: string,
+): Promise<CashEdit> {
+  void body
+  void token
+  throw new Error('not built')
+}
+
+export async function undoCashEdit(id: string, token: string): Promise<void> {
+  void id
+  void token
+  throw new Error('not built')
+}
+
 export async function getMeta(): Promise<Meta> {
   if (isMock()) {
     const base = (await import('./mocks/meta.json')).default as unknown as Meta
