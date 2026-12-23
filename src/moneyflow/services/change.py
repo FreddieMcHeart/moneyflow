@@ -33,6 +33,29 @@ def no_check(ledger: Ledger) -> None:
     """For a change the build alone can refuse."""
 
 
+def _built[T](
+    conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], *, today: date, version: int
+) -> tuple[Proposed[T], Ledger, store.Results, store.Results] | None:
+    """The proposal, its ledger, the stored and the derived results; None when it failed on inputs that moved."""
+    try:
+        inputs = store.load_inputs(conn, today=today)
+        stored = store.load_results(conn)
+        proposed = propose(inputs)
+        ledger = core_build.build(proposed.inputs)
+        proposed.check(ledger)
+        summaries = month_summaries(ledger, build_cycles(list(ledger), proposed.inputs), proposed.inputs)
+        derived = store.result_documents(
+            ledger, summaries=summaries, built_for=today, references=store.references(proposed.inputs)
+        )
+    except Exception:
+        # The collections are read one by one: a failure on inputs that moved meanwhile says nothing about them.
+        # `save` stays outside, a commit that may have landed is never tried again.
+        if store.load_version(conn) == version:
+            raise
+        return None
+    return proposed, ledger, stored, derived
+
+
 def apply_change[T](
     conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], *, today: date, only_if_different: bool
 ) -> tuple[Ledger, T | None]:
@@ -43,22 +66,10 @@ def apply_change[T](
     """
     for _ in range(_TRIES):
         version = store.load_version(conn)
-        try:
-            inputs = store.load_inputs(conn, today=today)
-            stored = store.load_results(conn)
-            proposed = propose(inputs)
-            ledger = core_build.build(proposed.inputs)
-            proposed.check(ledger)
-            summaries = month_summaries(ledger, build_cycles(list(ledger), proposed.inputs), proposed.inputs)
-            derived = store.result_documents(
-                ledger, summaries=summaries, built_for=today, references=store.references(proposed.inputs)
-            )
-        except Exception:
-            # The collections are read one by one: a failure on inputs that moved meanwhile says nothing about them.
-            # `save` stays outside, a commit that may have landed is never tried again.
-            if store.load_version(conn) == version:
-                raise
+        built = _built(conn, propose, today=today, version=version)
+        if built is None:
             continue
+        proposed, ledger, stored, derived = built
         if only_if_different and store.same_results(stored, derived):
             return ledger, None
         try:
@@ -66,6 +77,33 @@ def apply_change[T](
         except store.VersionMoved:
             continue
     raise Busy
+
+
+@dataclass(frozen=True)
+class Preview:
+    """What a change would do to the ledger: the number of entries and their budget months."""
+
+    entries: int
+    months: tuple[str, ...]
+
+
+def preview[T](conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], *, today: date) -> Preview:
+    """What `change` would do to the ledger with the same `propose`; writes nothing."""
+    for _ in range(_TRIES):
+        version = store.load_version(conn)
+        built = _built(conn, propose, today=today, version=version)
+        if built is None or store.load_version(conn) != version:
+            continue
+        _, _, stored, derived = built
+        return _difference(stored["ledger_entries"], derived["ledger_entries"])
+    raise Busy
+
+
+def _difference(stored: list[dict], derived: list[dict]) -> Preview:
+    old, new = ({d["_id"]: d for d in docs} for docs in (stored, derived))
+    moved = [i for i in old.keys() | new.keys() if old.get(i) != new.get(i)]
+    months = {side[i]["budget_month"] for side in (old, new) for i in moved if i in side}
+    return Preview(len(moved), tuple(sorted(months - {None})))
 
 
 def change[T](conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], *, today: date) -> T:

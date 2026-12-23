@@ -183,6 +183,26 @@ class RulingChange:
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class StoredDocument:
+    """One document as it is stored, with the collection it is in."""
+
+    collection: str
+    document: dict
+
+
+@dataclass(frozen=True)
+class EntryChange:
+    """One change of an entry made by the command: the stored documents before and after it."""
+
+    seq: int
+    kind: str
+    key: str
+    before: tuple[StoredDocument, ...]
+    after: tuple[StoredDocument, ...]
+    created_at: datetime
+
+
 Ledger = tuple[LedgerEntry, ...]
 
 

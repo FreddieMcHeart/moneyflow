@@ -7,7 +7,8 @@ from decimal import Decimal
 from pymongo.client_session import ClientSession
 
 from moneyflow.core.model import (
-    Account, BalanceRate, BankBalance, CashEdit, Inputs, Ledger, PlanLine, RulingChange, Transfer,
+    Account, BalanceRate, BankBalance, CashEdit, EntryChange, Inputs, Ledger, PlanLine, RulingChange, StoredDocument,
+    Transfer,
 )
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
@@ -227,6 +228,41 @@ def load_ruling_changes(conn, transaction_id: str) -> tuple[RulingChange, ...]:
 def load_category_ruling_owner(conn) -> dict[str, str]:
     """Transaction id to the created_by of its category ruling."""
     return mongo.load_category_ruling_owner(conn)
+
+
+def now_ms() -> datetime:
+    return mongo.now_ms()
+
+
+def to_document(collection: str, row: dict) -> StoredDocument:
+    return mongo.to_document(collection, row)
+
+
+def stored_documents(
+    conn, wanted: Iterable[tuple[str, dict]], *, session: ClientSession | None = None
+) -> tuple[StoredDocument, ...]:
+    return mongo.stored_documents(conn, wanted, session=session)
+
+
+def with_documents(inputs: Inputs, before: Iterable[StoredDocument], after: Iterable[StoredDocument]) -> Inputs:
+    return mongo.with_documents(inputs, before, after)
+
+
+def replace_documents(
+    conn, before: Iterable[StoredDocument], after: Iterable[StoredDocument], *, session: ClientSession
+) -> None:
+    mongo.replace_documents(conn, before, after, session=session)
+
+
+def append_entry_change(
+    conn, *, kind: str, key: str, before: Iterable[StoredDocument], after: Iterable[StoredDocument],
+    session: ClientSession,
+) -> EntryChange:
+    return mongo.append_entry_change(conn, kind=kind, key=key, before=before, after=after, session=session)
+
+
+def load_entry_changes(conn) -> list[EntryChange]:
+    return mongo.load_entry_changes(conn)
 
 
 def refuse_category_edit(conn, transaction_id: str) -> None:

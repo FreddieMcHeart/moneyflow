@@ -17,7 +17,7 @@ from moneyflow.core.cycles import build_cycles
 from moneyflow.core.model import BuildRefused, CashEdit, Ruling
 from moneyflow.core.reports import month_summaries
 from moneyflow.services import cash_edits, category_edit, transfers
-from moneyflow.services.change import Busy, Proposed, change
+from moneyflow.services.change import Busy, Preview, Proposed, change, preview
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import mongo, store
 from tests.core._builders import account, attribute_ruling, debt_account, owner, rule, tx
@@ -265,6 +265,52 @@ def test_a_correction_is_saved_with_no_ledger_difference(store_conn, cycles):
     if not cycles:
         assert after == before
     assert_results_are_a_fresh_build(store_conn)
+
+
+# ---------------------------------------------------------------- preview
+
+
+def proposing(change_inputs):
+    """A propose with changed inputs whose write must never run."""
+
+    def propose(inputs):
+        def write(session):
+            raise AssertionError("preview ran the write")
+
+        return Proposed(change_inputs(inputs), write, lambda ledger: None)
+
+    return propose
+
+
+def one_of_each(inputs):
+    payload = {"category": "misc", "subcategory": None, "note": None}
+    ruled_t05 = Ruling("category:t05", "t05", "category", payload, "operator")
+    kept = tuple(t for t in inputs.transactions if t.id != "t14")
+    return dataclasses.replace(
+        inputs, transactions=(*kept, tx("t99", day=5, month=2)), rulings=(*inputs.rulings, ruled_t05))
+
+
+def test_preview_counts_a_changed_an_added_and_a_removed_entry(seeded):
+    before = dump(seeded)
+    assert preview(seeded, proposing(one_of_each), today=TODAY) == Preview(3, ("2026-01", "2026-02"))
+    assert dump(seeded) == before
+
+
+def test_preview_gives_the_old_and_the_new_month_of_a_moved_entry(seeded):
+    def move_t14(inputs):
+        moved = tx("t14", day=7, month=2)
+        return dataclasses.replace(
+            inputs, transactions=tuple(moved if t.id == "t14" else t for t in inputs.transactions))
+
+    assert preview(seeded, proposing(move_t14), today=TODAY) == Preview(1, ("2026-01", "2026-02"))
+
+
+def test_preview_counts_an_entry_with_no_budget_month_but_lists_no_month_for_it(seeded):
+    def add_before_the_first_cycle(inputs):
+        early = dataclasses.replace(tx("t99"), date=date(2025, 12, 20), time=datetime(2025, 12, 20, 12, 0))
+        return dataclasses.replace(one_of_each(inputs), transactions=(*inputs.transactions, early))
+
+    assert preview(seeded, proposing(add_before_the_first_cycle), today=TODAY) == Preview(2, ("2026-02",))
 
 
 # ---------------------------------------------------------------- the services on top
