@@ -1,22 +1,21 @@
 """tools.month_totals: dump the stored month summaries, compare a later store against the dump."""
 
 from datetime import date
-from decimal import Decimal
 
 import pytest
 from bson.decimal128 import Decimal128
 
-from moneyflow.storage import mongo
+from moneyflow.storage import mongo, result_docs
 from tools.month_totals.__main__ import compare, dump
 
 
-def _summary(month: str, currency: str, income: str = "100.00", actual: str = "40.00", cash: str = "5.00") -> dict:
-    return mongo._encode_summary({
-        "_id": f"{month}|{currency}", "budget_month": month, "currency": currency, "income": Decimal(income),
-        "total_actual": Decimal(actual), "cycle_start": date(2026, 1, 1), "cycle_end": date(2026, 1, 31),
-        "cycle_open": False, "days_total": 31, "days_left": 0, "cash_in_hand": Decimal(cash),
-        "built_for": date(2026, 2, 1),
-    })
+def _summary(month: str, currency: str, income: str = "100.00", actual: str = "40.00") -> dict:
+    """A stored summary document, encoded by hand."""
+    return {
+        "_id": f"{month}|{currency}", "budget_month": month, "currency": currency, "income": Decimal128(income),
+        "total_actual": Decimal128(actual), "cycle_start": mongo._day(date(2026, 1, 1)),
+        "cycle_end": mongo._day(date(2026, 1, 31)),
+    }
 
 
 def _seed(conn, *docs: dict) -> None:
@@ -61,12 +60,12 @@ def test_month_totals_file_is_sorted(store_conn, tmp_path):
     assert text.index("2026-01") < text.index("2026-02") < text.index("2026-03")
 
 
-def test_month_totals_ignores_built_for_and_days_left(store_conn, tmp_path):
+def test_month_totals_compares_only_amounts_and_cycle_dates(store_conn, tmp_path):
     _seed(store_conn, _summary("2026-01", "UAH"), _summary("2026-02", "UAH"))
     path = tmp_path / "totals.txt"
     dump(store_conn, path)
     store_conn.db.month_summaries.update_many(
-        {}, {"$set": {"built_for": mongo._day(date(2026, 3, 9)), "days_left": 17}}
+        {}, {"$set": {"cycle_open": True, "days_total": 30, "days_left": 17, "cash_in_hand": Decimal128("1.00")}}
     )
     assert compare(store_conn, path) == []
 
@@ -89,7 +88,7 @@ def _seed_ledger(conn, *entries) -> None:
     from tests.storage.test_mongo_ledger import entry
 
     conn.db.ledger_entries.delete_many({})
-    conn.db.ledger_entries.insert_many([mongo._encode_entry(mongo._entry_doc(entry(*e))) for e in entries])
+    conn.db.ledger_entries.insert_many([result_docs._encode_entry(result_docs._entry_doc(entry(*e))) for e in entries])
 
 
 def test_t1_month_totals_dumps_the_ledger_entries(store_conn, tmp_path):

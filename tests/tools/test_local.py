@@ -1,4 +1,6 @@
-"""Fake runner only: no container is started, no database is touched. Synthetic values only."""
+"""Fake runner only: no container is started, and only the test database is touched. Synthetic values only."""
+
+from datetime import datetime
 
 import sys
 
@@ -256,14 +258,14 @@ def test_mongo_url_default_port_and_override():
     assert local.mongo_url({"MF_MONGO_URL": "mongodb://x:1/d"}) == "mongodb://x:1/d"
 
 
-def _no_network(monkeypatch, built_for=None):
+def _no_network(monkeypatch, saved_at=None):
     """Keep the status tests off any real database or port, whatever the code under test still calls."""
     def boom(*args):
         raise AssertionError("status must not reach Postgres or Metabase")
 
     monkeypatch.setattr(local, "_query", boom, raising=False)
     monkeypatch.setattr(local, "_health", boom, raising=False)
-    monkeypatch.setattr(local, "_mongo_built_for", lambda url: built_for, raising=False)
+    monkeypatch.setattr(local, "_mongo_saved_at", lambda url: saved_at, raising=False)
 
 
 def test_status_prints_one_line_per_mongo_collection(tmp_path, monkeypatch):
@@ -274,14 +276,32 @@ def test_status_prints_one_line_per_mongo_collection(tmp_path, monkeypatch):
     assert "  transactions: 2" in lines and "  accounts: 1" in lines
 
 
-def test_status_prints_built_for_and_no_postgres_or_metabase_line(tmp_path, monkeypatch):
-    _no_network(monkeypatch, built_for="2026-01-02")
+def test_status_prints_saved_at_and_no_postgres_or_metabase_line(tmp_path, monkeypatch):
+    _no_network(monkeypatch, saved_at="2026-01-02 10:00:00")
     lines = []
     assert local.status(_root(tmp_path), Runner(), which=_which("docker"), mongo_query=lambda url: {"accounts": 1},
                         out=lines.append) == 0
-    assert "built_for: 2026-01-02" in lines
+    assert "saved_at: 2026-01-02 10:00:00" in lines
     text = "\n".join(lines).lower()
     assert "metabase" not in text and "database:" not in text
+
+
+def test_status_says_never_before_the_first_save(tmp_path, monkeypatch):
+    _no_network(monkeypatch)
+    lines = []
+    assert local.status(_root(tmp_path), Runner(), which=_which("docker"), mongo_query=lambda url: {"accounts": 1},
+                        out=lines.append) == 0
+    assert "saved_at: never" in lines
+
+
+@pytest.mark.parametrize(("state", "expected"), [
+    (None, None), ({"version": 1}, None), ({"version": 2, "saved_at": datetime(2026, 1, 2, 10)}, datetime(2026, 1, 2, 10)),
+])
+def test_saved_at_is_read_from_the_build_state(mongo_conn, mongo_db_url, state, expected):
+    mongo_conn.db.build_state.delete_many({})
+    if state:
+        mongo_conn.db.build_state.insert_one({"_id": "ledger", **state})
+    assert local._mongo_saved_at(mongo_db_url) == expected
 
 
 def test_status_survives_a_down_mongo(tmp_path, monkeypatch):

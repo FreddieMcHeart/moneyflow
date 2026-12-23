@@ -100,7 +100,7 @@ def test_the_ledger_foreign_key_accepts_a_cash_edit_id(seeded):
     in_transaction(seeded, store.insert_cash_edit, make("c1"))
     row = entry("cash-edit:c1", account_id="cash", category="Food", subcategory="Cafe", amount="-300.00")
     try:
-        seed_ledger(seeded, (row,), summaries=(), built_for=TODAY)
+        seed_ledger(seeded, (row,), summaries=())
     except StoreRefused as exc:
         pytest.fail(f"refused: {exc}")
     assert store.load_ledger(seeded) == (row,)
