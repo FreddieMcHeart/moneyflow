@@ -399,7 +399,8 @@ def _balance_seed(conn):
         categories=("Debts", "Food"), fx_rates=(), category_colours={})
     rebuild(conn, today=TODAY)
     store.save_balances(
-        conn, (BankBalance("card", D("12500.00"), "UAH", _READ), BankBalance("usd", D("985.00"), "USD", _READ)),
+        conn, (BankBalance("card", D("12500.00"), "UAH", _READ, None),
+               BankBalance("usd", D("985.00"), "USD", _READ, None)),
         (BalanceRate("USD", D("45.0000"), date(2026, 1, 30)),))
 
 

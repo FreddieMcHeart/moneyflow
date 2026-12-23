@@ -21,6 +21,7 @@ from tools.import_old import __main__ as import_main
 from tools.import_old.__main__ import main, run
 from tools.import_old.read import (
     read_accounts,
+    read_balances,
     read_categories,
     read_owners,
     read_raw,
@@ -1091,3 +1092,41 @@ def test_a_skipped_balance_is_named_and_the_others_are_saved(store_conn, tmp_pat
     _balances_file(repo, accounts={"acc1": _entry(), "acc-ghost": _entry(own="985.00")})
     assert "balances: skipped acc-ghost" in _run_output(repo, store_conn, capsys)
     assert _stored_amounts(store_conn)[0] == {"acc1": Decimal("73190.25")}
+
+
+# ---------------------------------------------------------------- MF-45/T1: the credit limit of a card
+
+
+def _limit_entry(**changes):
+    entry = {k: v for k, v in _entry().items() if k != "raw_credit_limit"}
+    return {**entry, **changes}
+
+
+def _read_limit(tmp_path, entry):
+    (tmp_path / "data").mkdir()
+    _balances_file(tmp_path, accounts={"card-test": entry})
+    balances, _ = read_balances(tmp_path / "data" / "balances.json")
+    return balances[0].credit_limit
+
+
+@pytest.mark.parametrize(("raw", "limit"), [
+    (2000000, "20000.00"), (1, "0.01"), (99999999999999, "999999999999.99")])
+def test_a_raw_credit_limit_is_read_in_minor_units(tmp_path, raw, limit):
+    assert _read_limit(tmp_path, _limit_entry(raw_credit_limit=raw)) == Decimal(limit)
+
+
+@pytest.mark.parametrize("entry", [_limit_entry(), _limit_entry(raw_credit_limit=0)], ids=["missing", "zero"])
+def test_a_missing_or_zero_raw_credit_limit_is_none(tmp_path, entry):
+    assert _read_limit(tmp_path, entry) is None
+
+
+@pytest.mark.parametrize(("raw", "shown"), [
+    (None, "None"), ("2000000", "2000000"), (2000000.5, "2000000.5"), (-2000000, "2000000"), (True, "True"),
+    (False, "False"), (100000000000000, "100000000000000")],
+    ids=["null", "text", "float", "negative", "true", "false", "15-digits"])
+def test_a_bad_raw_credit_limit_is_refused_without_its_value(tmp_path, raw, shown):
+    with pytest.raises(ValueError) as refusal:
+        _read_limit(tmp_path, _limit_entry(raw_credit_limit=raw))
+    reason = str(refusal.value)
+    assert "card-test" in reason and "raw_credit_limit" in reason
+    assert shown.lower() not in reason.lower()

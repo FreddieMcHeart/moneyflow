@@ -3,6 +3,8 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+from bson.decimal128 import Decimal128
+
 from moneyflow.core.model import BalanceRate, BankBalance
 from moneyflow.storage import mongo, mongo_checks, store
 from tests.core._builders import TODAY, account, owner
@@ -19,8 +21,9 @@ def seed(conn):
         transactions=(), rules=(), rulings=(), categories=(), fx_rates=(), category_colours={})
 
 
-def bal(account_id="acc1", amount="10.00", currency="UAH", read_at=READ):
-    return BankBalance(account_id, None if amount is None else D(amount), currency, read_at)
+def bal(account_id="acc1", amount="10.00", currency="UAH", read_at=READ, limit=None):
+    return BankBalance(
+        account_id, None if amount is None else D(amount), currency, read_at, None if limit is None else D(limit))
 
 
 def usd_rate(rate="45.0000", day=19, currency="USD"):
@@ -121,3 +124,54 @@ def test_load_inputs_is_equal_with_and_without_balances(store_conn):
     store.save_balances(store_conn, (bal(),), (usd_rate(),))
     assert store.load_inputs(store_conn, today=TODAY) == before
     assert set(store.load_balances(store_conn)[0]) == {"acc1"}  # something was really saved
+
+
+# ---------------------------------------------------------------- MF-45/T1: the credit limit
+
+
+def limit_of(conn, account_id="acc1"):
+    return store.load_balances(conn)[0][account_id].credit_limit
+
+
+def document(conn, account_id="acc1"):
+    return conn.db.balances.find_one({"_id": account_id})
+
+
+def test_a_limit_is_stored_as_decimal128_and_loads_exactly(store_conn):
+    seed(store_conn)
+    store.save_balances(store_conn, (bal(limit="999999999999.99"),), ())
+    raw = document(store_conn).get("credit_limit")
+    assert isinstance(raw, Decimal128)
+    assert raw.to_decimal() == D("999999999999.99")
+    assert limit_of(store_conn) == D("999999999999.99")
+
+
+def test_no_limit_is_stored_as_null_with_the_field_present(store_conn):
+    seed(store_conn)
+    store.save_balances(store_conn, (bal(),), ())
+    assert "credit_limit" in document(store_conn)
+    assert document(store_conn)["credit_limit"] is None
+    assert limit_of(store_conn) is None
+
+
+def test_a_document_without_a_credit_limit_loads_as_none(store_conn):
+    seed(store_conn)
+    store_conn.db.balances.insert_one(
+        {"_id": "acc1", "amount": Decimal128("10.00"), "currency": "UAH", "read_at": READ})
+    assert limit_of(store_conn) is None
+
+
+def test_a_newer_read_with_no_limit_clears_the_stored_limit(store_conn):
+    seed(store_conn)
+    store.save_balances(store_conn, (bal(limit="20000.00"),), ())
+    assert limit_of(store_conn) == D("20000.00")
+    store.save_balances(store_conn, (bal(read_at=NEWER),), ())
+    assert limit_of(store_conn) is None
+
+
+def test_an_older_read_is_skipped_whole_limit_included(store_conn):
+    seed(store_conn)
+    store.save_balances(store_conn, (bal(amount="1.00", limit="20000.00"),), ())
+    store.save_balances(store_conn, (bal(amount="3.00", read_at=OLDER, limit="500.00"),), ())
+    assert stored(store_conn)[0] == {"acc1": (D("1.00"), "UAH", READ)}
+    assert limit_of(store_conn) == D("20000.00")

@@ -319,12 +319,13 @@ REQUIRED_BALANCES = {
 
 
 def check_balances(balances: list[_Document], rates: list[_Document]) -> None:
-    """Raise StoreRefused for a balance or rate document the store must not hold: a missing field, a rate <= 0."""
+    """Raise StoreRefused for a balance or rate document the store must not hold: a missing field, a rate or limit <= 0."""
     for collection, docs in (("balances", balances), ("balance_rates", rates)):
         for doc in docs:
             for field in REQUIRED_BALANCES[collection]:
                 if doc.get(field) is None:
                     raise StoreRefused(f"{collection}_{field}_not_null")
+    _refuse_failed((("balances_credit_limit_check", _field("credit_limit", _positive)),), balances)
     _refuse_failed((("balance_rates_rate_check", _field("rate", _positive)),), rates)
 
 

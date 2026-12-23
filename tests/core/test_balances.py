@@ -26,7 +26,7 @@ def other(id, kind, name=None, include=True):
 
 def balances(*rows):
     """(account_id, amount, currency[, read_at]) -> the `bank` mapping."""
-    return {r[0]: BankBalance(r[0], D(r[1]), r[2], r[3] if len(r) > 3 else READ) for r in rows}
+    return {r[0]: BankBalance(r[0], D(r[1]), r[2], r[3] if len(r) > 3 else READ, None) for r in rows}
 
 
 def rate(currency, value):
@@ -200,3 +200,65 @@ def test_an_investment_account_with_no_balance_is_listed_and_left_out():
     assert (r.kind, r.balance, r.balance_uah, r.stale) == ("investment", None, None, False)
     assert total.left_out == ("i",)
     assert total.amount == D("0")
+
+
+# ---------------------------------------------------------------- MF-45/T1: the balance with the credit limit
+
+
+def limited(id, own, limit, currency="UAH"):
+    """The `bank` mapping of one card with a credit limit."""
+    return {id: BankBalance(id, D(own), currency, READ, None if limit is None else D(limit))}
+
+
+def test_available_is_own_money_plus_the_limit_below_zero():
+    _, rows = view((bank_account("a"),), bank=limited("a", "-3200.00", "20000.00"))
+    assert row(rows, "a").available == D("16800.00")
+
+
+def test_available_of_one_cent_own_and_one_cent_limit_is_two_cents():
+    _, rows = view((bank_account("a"),), bank=limited("a", "0.01", "0.01"))
+    assert row(rows, "a").available == D("0.02")
+
+
+def test_available_is_none_with_no_limit():
+    _, rows = view((bank_account("a"),), bank=limited("a", "10.00", None))
+    assert row(rows, "a").available is None
+
+
+def test_available_is_none_with_no_balance_read():
+    _, rows = view((bank_account("a"),))
+    assert row(rows, "a").available is None
+
+
+def test_available_of_a_foreign_currency_row_stays_in_the_account_currency():
+    _, rows = view(
+        (bank_account("usd", currency="USD"),), bank=limited("usd", "-10.00", "500.00", "USD"),
+        rates=(rate("USD", "45.0000"),))
+    assert row(rows, "usd").available == D("490.00")
+
+
+def _with_and_without_a_limit():
+    accounts = (bank_account("a"), bank_account("usd", currency="USD"), bank_account("never"))
+    return [
+        view(accounts, bank=limited("a", "-3200.00", limit) | limited("usd", "5.00", limit, "USD"))
+        for limit in (None, "20000.00")
+    ]
+
+
+def test_the_total_is_the_same_with_and_without_a_limit():
+    (without, _), (with_limit, _) = _with_and_without_a_limit()
+    assert (with_limit.amount, with_limit.by_kind, with_limit.left_out) == (
+        without.amount, without.by_kind, without.left_out)
+
+
+def test_a_limit_does_not_change_the_balance_or_its_uah_value():
+    (_, without), (_, with_limit) = _with_and_without_a_limit()
+    assert [(r.id, r.balance, r.balance_uah) for r in with_limit] == [
+        (r.id, r.balance, r.balance_uah) for r in without]
+
+
+@pytest.mark.parametrize(("id", "other_account"), [
+    ("c", other("c", "cash")), ("i", other("i", "investment")), ("d", debt_account("d", "Alex", "0"))])
+def test_available_is_none_for_cash_investment_and_debt_rows(id, other_account):
+    _, rows = view((other_account,), computed={id: "5.00"})
+    assert row(rows, id).available is None
