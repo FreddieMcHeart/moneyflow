@@ -295,6 +295,7 @@ export interface AccountRow {
   currency: string
   balance: Money | null
   balance_uah: Money | null
+  available: Money | null
   read_at: string | null
   stale: boolean
   investment?: { opening: Money; contributed: Money; withdrawn: Money; over_withdrawn: Money } | null
