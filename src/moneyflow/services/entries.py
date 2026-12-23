@@ -247,7 +247,19 @@ def _exclude_wanted(key: str | None) -> list[tuple[str, dict]]:
     return [("rulings", {"_id": {"$in": [f"exclude:{reason}:{key}" for reason in _EXCLUDE_REASONS]}})]
 
 
+def _not_built(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, _Documents]:
+    """Stub of the kinds that are not written yet."""
+    return "", ()
+
+
+_STUB = _Kind(_not_built, lambda key: [], lambda documents: {})
+
+
 _KINDS = {
+    "rule": _STUB,
+    "person": _STUB,
+    "account": _STUB,
+    "owner": _STUB,
     "white-card": _Kind(_white_card, _white_card_wanted, _white_cards),
     "split": _Kind(_split, _of_kind("split"), _splits),
     "debt": _Kind(_debt, _of_kind("debt"), _by_transaction),
