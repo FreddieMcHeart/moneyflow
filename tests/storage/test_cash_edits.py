@@ -11,6 +11,7 @@ from moneyflow.core.names import InUse
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import TODAY, account, owner
+from tests.seed_ledger import seed_ledger
 from tests.services.test_transfers import seed
 from tests.storage.test_mongo_ledger import entry
 
@@ -98,7 +99,7 @@ def test_the_ledger_foreign_key_accepts_a_cash_edit_id(seeded):
     store.insert_cash_edit(seeded, make("c1"))
     row = entry("cash-edit:c1", account_id="cash", category="Food", subcategory="Cafe", amount="-300.00")
     try:
-        store.save_ledger(seeded, (row,), summaries=(), built_for=TODAY)
+        seed_ledger(seeded, (row,), summaries=(), built_for=TODAY)
     except StoreRefused as exc:
         pytest.fail(f"refused: {exc}")
     assert store.load_ledger(seeded) == (row,)

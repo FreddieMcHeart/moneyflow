@@ -8,6 +8,7 @@ from moneyflow.core.reports import category_totals as core_totals
 from moneyflow.services import queries
 from moneyflow.storage import store
 from tests.core._builders import account, attribute_ruling, owner, tx
+from tests.seed_ledger import seed_ledger
 
 D1, D2 = date(2026, 1, 1), date(2026, 1, 31)
 
@@ -30,7 +31,7 @@ def _seed(store_conn):
         _entry("t1", "Cafe", "Coffee", "-10.50", day=2), _entry("t2", "Transport", None, "-3.00", day=3),
         _entry("t3", "Cafe", None, "-4.25", day=4), _entry("t4", "Cafe", "Coffee", "-1.00", "USD", day=5, account_id="acc_usd"),
     )
-    store.save_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
+    seed_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
     return ledger
 
 
@@ -92,7 +93,7 @@ def test_find_transactions_limit_counts_joined_rows(store_conn):
     ledger = (
         _entry("t1", "Cafe", None, "-6.00", day=2, part=0), _entry("t1", "Transport", None, "-4.00", day=2, part=1),
     )
-    store.save_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
+    seed_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
     rows = queries.find_transactions(store_conn, text=None, limit=1, date_from=D1, date_to=D2, account_id=None)
     assert len(rows) == 1
     assert rows[0]["category"] == "Cafe" and rows[0]["amount"] == Decimal("-6.00")
@@ -108,7 +109,7 @@ def test_find_transactions_order_is_date_desc_then_id_then_part(store_conn):
         _entry("tc", "Transport", None, "-4.00", day=2, part=1), _entry("tc", "Cafe", None, "-6.00", day=2, part=0),
         _entry("tb", "Cafe", None, "-2.00", day=3), _entry("ta", "Cafe", None, "-1.00", day=3),
     )
-    store.save_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
+    seed_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
     rows = queries.find_transactions(store_conn, text=None, limit=10, date_from=D1, date_to=D2, account_id=None)
     assert [(r["id"], r["category"]) for r in rows] == [("ta", "Cafe"), ("tb", "Cafe"), ("tc", "Cafe"), ("tc", "Transport")]
 
@@ -121,7 +122,7 @@ def test_find_transactions_same_date_ids_sort_by_code_point(store_conn, limit, e
         store_conn, owners=(owner(),), accounts=(account(),), transactions=tuple(tx(i, day=3) for i in ids),
         rules=(), rulings=(), categories=("Cafe",), fx_rates=(), category_colours={})
     ledger = tuple(_entry(i, "Cafe", None, "-1.00", day=3) for i in ids)
-    store.save_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
+    seed_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
     rows = queries.find_transactions(store_conn, text=None, limit=limit, date_from=D1, date_to=D2, account_id=None)
     assert [r["id"] for r in rows] == expected
 
@@ -146,7 +147,7 @@ def _seed_cycle(store_conn):
                       "rule:r", "income", None, "2026-01", None, None, None)
     spend = LedgerEntry("t2", 0, date(2026, 1, 5), "acc1", "Cafe", None, Decimal("-40.00"), "UAH", "kept", None,
                         "rule:r", "expense", None, "2026-01", None, None, None)
-    store.save_ledger(store_conn, (pay, spend), summaries=(), built_for=date(2026, 1, 1))
+    seed_ledger(store_conn, (pay, spend), summaries=(), built_for=date(2026, 1, 1))
 
 
 def test_month_summary_open_cycle_and_named_month(store_conn):

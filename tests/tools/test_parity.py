@@ -13,6 +13,7 @@ from moneyflow.core.model import LedgerEntry
 from moneyflow.services import queries
 from moneyflow.storage import store
 from tests.core._builders import account, owner, tx
+from tests.seed_ledger import seed_ledger
 from tools.parity.compare import ParityResult, compare
 from tools.parity.__main__ import excluded_clean, exit_code
 
@@ -657,7 +658,7 @@ def test_find_transactions_returns_an_empty_subcategory_alike_on_both_backends(s
         rules=(), rulings=(), categories=("Cafe",), fx_rates=(), category_colours={})
     entry = LedgerEntry("t1", 0, date(2026, 1, 2), "acc1", "Cafe", "", Decimal("-5.00"), "UAH", "kept", None,
                         "rule:r", "expense", None, "2026-01", None, None, None)
-    store.save_ledger(store_conn, (entry,), summaries=(), built_for=date(2026, 1, 3))
+    seed_ledger(store_conn, (entry,), summaries=(), built_for=date(2026, 1, 3))
     rows = queries.find_transactions(
         store_conn, text=None, limit=10, date_from=date(2026, 1, 1), date_to=date(2026, 1, 31), account_id=None)
     assert [r["subcategory"] for r in rows] == [""]

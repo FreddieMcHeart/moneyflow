@@ -1,6 +1,6 @@
 """MongoDB storage: connection, migration, ledger write and read."""
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime
@@ -11,6 +11,7 @@ from bson.decimal128 import Decimal128
 from pymongo import ASCENDING, MongoClient, ReturnDocument
 from pymongo.client_session import ClientSession
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError, PyMongoError
 from pymongo.uri_parser import parse_uri
 
 from moneyflow.core.model import (
@@ -29,7 +30,7 @@ COLLECTIONS = (
     "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories",
     "transactions", "accounts", "owners", "subcategories", "name_changes", "ruling_changes", "transfers",
     "balances", "balance_rates",
-    "cash_edits",
+    "cash_edits", "build_state",
 )
 _INDEXES = (
     ("plan_lines", ("budget_month", "category", "subcategory", "currency"), "plan_lines_key", True),
@@ -274,38 +275,102 @@ def _encode_summary(doc: dict) -> dict:
     }
 
 
-def _references(store: MongoStore, session: ClientSession) -> dict[str, set[str]]:
-    def ids(collection: str, field: str) -> set[str]:
-        return {d[field] for d in store.db[collection].find({}, {field: 1}, session=session)}
+Results = Mapping[str, list[dict]]  # "ledger_entries" and "month_summaries", encoded documents
 
+
+class VersionMoved(Exception):
+    """Someone else saved first, or the database reports a write conflict."""
+
+
+def load_version(store: MongoStore) -> int:
+    """The version of the stored results, 0 before the first save."""
+    doc = store.db.build_state.find_one({"_id": "ledger"})
+    return doc["version"] if doc else 0
+
+
+def load_results(store: MongoStore) -> Results:
+    """The stored result documents as they are, read without a transaction."""
+    return {c: list(store.db[c].find()) for c in ("ledger_entries", "month_summaries")}
+
+
+def _by_id(docs: list[dict]) -> dict[str, dict]:
+    return {d["_id"]: d for d in docs}
+
+
+def same_results(stored: Results, derived: Results) -> bool:
+    """Whether there is nothing to write; the order of the documents does not count."""
+    return all(_by_id(stored[c]) == _by_id(docs) for c, docs in derived.items())
+
+
+def references(inputs: Inputs) -> dict[str, set[str]]:
+    """The three keyword arguments of `check_ledger`, transfer and cash edit ids included."""
     return {
-        "transaction_ids": ids("transactions", "_id") | {f"transfer:{i}" for i in ids("transfers", "_id")}
-        | {f"cash-edit:{i}" for i in ids("cash_edits", "_id")},
-        "account_ids": ids("accounts", "_id"),
-        "categories": ids("categories", "name"),
+        "transaction_ids": {t.id for t in inputs.transactions} | {f"transfer:{t.id}" for t in inputs.transfers}
+        | {f"cash-edit:{e.id}" for e in inputs.cash_edits},
+        "account_ids": {a.id for a in inputs.accounts},
+        "categories": set(inputs.categories),
     }
 
 
-def save_ledger(
-    store: MongoStore, ledger: Ledger, *, summaries: Iterable[MonthSummary], built_for: date
-) -> None:
-    """Replace the stored ledger and its month summaries in one transaction.
-
-    The constraints are checked first (`check_ledger`); a refusal aborts the transaction and the old
-    ledger stays.
-    """
+def result_documents(
+    ledger: Ledger, *, summaries: Iterable[MonthSummary], built_for: date, references: Mapping[str, set[str]]
+) -> Results:
+    """The documents to be stored: rounded, checked and encoded, or StoreRefused."""
     entries = [_rounded(_entry_doc(e), _ENTRY_MONEY) for e in ledger]
     rows = [_rounded(doc, _SUMMARY_MONEY) for s in summaries for doc in _summary_docs(s, built_for)]
-    with store.client.start_session() as session, session.start_transaction():
-        check_ledger(entries, rows, **_references(store, session))
-        encoded = {
-            "ledger_entries": [_encode_entry(d) for d in entries],
-            "month_summaries": [_encode_summary(d) for d in rows],
-        }
-        for collection, docs in encoded.items():
-            store.db[collection].delete_many({}, session=session)
-            if docs:
-                store.db[collection].insert_many(docs, session=session)
+    check_ledger(entries, rows, **references)
+    return {
+        "ledger_entries": [_encode_entry(d) for d in entries],
+        "month_summaries": [_encode_summary(d) for d in rows],
+    }
+
+
+def _move_version(db: Database, version: int, session: ClientSession) -> None:
+    """From `version` to the next one, or VersionMoved. Version 0 has no document yet."""
+    if version == 0:
+        try:
+            db.build_state.insert_one({"_id": "ledger", "version": 1}, session=session)
+        except DuplicateKeyError as error:
+            raise VersionMoved from error
+        return
+    moved = db.build_state.update_one(
+        {"_id": "ledger", "version": version}, {"$set": {"version": version + 1}}, session=session
+    )
+    if not moved.matched_count:
+        raise VersionMoved
+
+
+def _write_difference(db: Database, collection: str, stored: list[dict], derived: list[dict], session: ClientSession) -> None:
+    """Delete the gone documents, replace the changed ones, insert the new ones."""
+    old, new = _by_id(stored), _by_id(derived)
+    for i in (i for i in old if i not in new):
+        db[collection].delete_one({"_id": i}, session=session)
+    for i, doc in new.items():
+        if i in old and old[i] != doc:
+            db[collection].replace_one({"_id": i}, doc, session=session)
+    added = [doc for i, doc in new.items() if i not in old]
+    if added:
+        db[collection].insert_many(added, session=session)
+
+
+def save[T](
+    store: MongoStore, *, version: int, write: Callable[[ClientSession], T], stored: Results, derived: Results
+) -> T:
+    """The input change, the difference and the next version in one transaction, or VersionMoved.
+
+    The version moves first, so a stale caller writes nothing.
+    """
+    try:
+        with store.client.start_session() as session, session.start_transaction():
+            _move_version(store.db, version, session)
+            result = write(session)
+            for collection, docs in derived.items():
+                _write_difference(store.db, collection, stored[collection], docs, session)
+    except PyMongoError as error:
+        if error.has_error_label("TransientTransactionError"):
+            raise VersionMoved from error
+        raise
+    return result
 
 
 def _entry(d: dict) -> LedgerEntry:
@@ -373,7 +438,7 @@ def load_ledger(store: MongoStore) -> Ledger:
     return tuple(_entry(d) for d in docs)
 
 
-def _read_rows(store: MongoStore, collection: str, session: ClientSession) -> list[dict]:
+def _read_rows(store: MongoStore, collection: str, session: ClientSession | None) -> list[dict]:
     return [_from_document(collection, d) for d in store.db[collection].find({}, session=session)]
 
 
@@ -405,12 +470,11 @@ def _sorted_by(rows: Iterable[dict], *keys: str) -> list[dict]:
 
 
 def load_inputs(store: MongoStore, *, today: date) -> Inputs:
-    """Everything the core needs, read in one transaction; only active rules, sorted by binary order.
+    """Everything the core needs, read without a transaction; only active rules, sorted by binary order.
 
     The order is compared as bytes, not by a database collation (the same ruling as `load_ledger`).
     """
-    with store.client.start_session() as session, session.start_transaction():
-        rows = {c: _read_rows(store, c, session) for c in INPUT_COLLECTIONS if c != "plan_lines"}
+    rows = {c: _read_rows(store, c, None) for c in INPUT_COLLECTIONS if c != "plan_lines"}
     unmoved = sorted(r["id"] for r in rows["accounts"] if r["kind"] is None)
     if unmoved:
         raise BuildRefused(

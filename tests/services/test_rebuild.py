@@ -10,6 +10,7 @@ from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import TODAY, account, attribute_ruling, owner, rule, tx
+from tests.seed_ledger import seed_ledger
 from tests.store_rows import insert_row
 
 _BAD_RULING = {
@@ -159,7 +160,7 @@ def test_rebuild_writes_one_row_per_month_and_currency_equal_to_core(store_conn)
 def test_rebuild_replaces_summaries(store_conn):
     _seed_cycle(store_conn)
     ledger = rebuild(store_conn, today=NOW)
-    store.save_ledger(store_conn, ledger, summaries=(), built_for=NOW)  # the stored summaries are gone
+    seed_ledger(store_conn, ledger, summaries=(), built_for=NOW)  # the stored summaries are gone
     assert not _stored(store_conn)
     rebuild(store_conn, today=NOW)
     assert _stored(store_conn)[0]["income"] == Decimal("1000.00")
@@ -186,7 +187,7 @@ def test_failed_summary_insert_rolls_the_ledger_back(store_conn):
     duplicated = (one, one)  # same (budget_month, currency) twice: the primary key refuses the second
     new_ledger = tuple(e for e in ledger if e.transaction_id != "t2")
     with pytest.raises(StoreRefused) as refusal:
-        store.save_ledger(store_conn, new_ledger, summaries=duplicated, built_for=NOW)
+        seed_ledger(store_conn, new_ledger, summaries=duplicated, built_for=NOW)
     assert refusal.value.constraint == "month_summaries_pkey"
     assert store.load_ledger(store_conn) == stored_ledger
     assert _stored(store_conn) == old

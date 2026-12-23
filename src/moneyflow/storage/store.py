@@ -1,8 +1,10 @@
 """One storage API over MongoDB: connect picks the store from the URL scheme."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 from decimal import Decimal
+
+from pymongo.client_session import ClientSession
 
 from moneyflow.core.model import (
     Account, BalanceRate, BankBalance, CashEdit, Inputs, Ledger, PlanLine, RulingChange, Transfer,
@@ -11,11 +13,13 @@ from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import mongo
 from moneyflow.storage.mongo import (
-    AccountRefused, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
+    AccountRefused, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable, Results,
+    VersionMoved,
 )
 
 __all__ = [
     "AccountRefused", "Connection", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
+    "Results", "VersionMoved",
 ]
 
 Connection = mongo.MongoStore
@@ -38,12 +42,37 @@ def migrate(url: str) -> None:
     _backend(url).migrate(url)
 
 
-def save_ledger(conn, ledger: Ledger, *, summaries: Iterable[MonthSummary], built_for: date) -> None:
-    mongo.save_ledger(conn, ledger, summaries=summaries, built_for=built_for)
-
-
 def load_ledger(conn) -> Ledger:
     return mongo.load_ledger(conn)
+
+
+def load_version(conn) -> int:
+    return mongo.load_version(conn)
+
+
+def load_results(conn) -> Results:
+    return mongo.load_results(conn)
+
+
+def same_results(stored: Results, derived: Results) -> bool:
+    return mongo.same_results(stored, derived)
+
+
+def references(inputs: Inputs) -> dict[str, set[str]]:
+    return mongo.references(inputs)
+
+
+def result_documents(
+    ledger: Ledger, *, summaries: Iterable[MonthSummary], built_for: date, references: Mapping[str, set[str]]
+) -> Results:
+    return mongo.result_documents(ledger, summaries=summaries, built_for=built_for, references=references)
+
+
+def save[T](
+    conn, *, version: int, write: Callable[[ClientSession], T], stored: Results, derived: Results
+) -> T:
+    """See `mongo.save`."""
+    return mongo.save(conn, version=version, write=write, stored=stored, derived=derived)
 
 
 def save_balances(conn, balances: Iterable[BankBalance], rates: Iterable[BalanceRate]) -> tuple[str, ...]:

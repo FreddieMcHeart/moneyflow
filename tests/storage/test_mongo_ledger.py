@@ -14,6 +14,7 @@ from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import INPUT_COLLECTIONS, StoreRefused
 from tests.core._builders import account, owner, rule, ruling, tx
+from tests.seed_ledger import seed_ledger
 from tests.store_rows import insert_row
 
 TODAY = date(2026, 1, 31)
@@ -43,7 +44,7 @@ def seed(connection, transaction_ids, categories=("food",)) -> None:
 
 
 def save(connection, ledger, summaries=()) -> None:
-    store.save_ledger(connection, ledger, summaries=summaries, built_for=TODAY)
+    seed_ledger(connection, ledger, summaries=summaries, built_for=TODAY)
 
 
 def test_round_trip(store_conn):

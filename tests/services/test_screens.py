@@ -15,6 +15,7 @@ from moneyflow.core.model import BuildRefused, LedgerEntry, PlanLine
 from moneyflow.services import screens
 from moneyflow.storage import store
 from tests.core._builders import account, attribute_ruling, fx_rate, owner, tx
+from tests.seed_ledger import seed_ledger
 
 TODAY = date(2026, 2, 10)
 CATEGORIES = ("Food", "Income", "Rent", "Transport")
@@ -94,7 +95,7 @@ def seed(store_conn, *, plan=None, rates=None, ledger=None, colours=None):
         categories=CATEGORIES, fx_rates=_rates() if rates is None else rates,
         plan_lines=_plan() if plan is None else plan,
         category_colours={} if colours is None else colours)
-    store.save_ledger(store_conn, _ledger() if ledger is None else ledger, summaries=(), built_for=TODAY)
+    seed_ledger(store_conn, _ledger() if ledger is None else ledger, summaries=(), built_for=TODAY)
 
 
 def _cat(c):
@@ -162,7 +163,7 @@ def test_every_request_reads_the_store_afresh(store_conn):
     seed(store_conn)
     assert screens.meta(store_conn, today=TODAY).to_review_count == 3
     again = _ledger() + (_e("g2", None, None, "-1.00", 21, status="unresolved"),)
-    store.save_ledger(store_conn, again, summaries=(), built_for=TODAY)
+    seed_ledger(store_conn, again, summaries=(), built_for=TODAY)
     assert screens.meta(store_conn, today=TODAY).to_review_count == 4
 
 

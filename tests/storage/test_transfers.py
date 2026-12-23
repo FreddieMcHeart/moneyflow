@@ -10,6 +10,7 @@ from moneyflow.core.model import Transfer
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import TODAY
+from tests.seed_ledger import seed_ledger
 from tests.services.test_transfers import seed
 from tests.storage.test_mongo_ledger import entry
 
@@ -98,5 +99,5 @@ def test_a_repeated_id_is_refused(seeded):
 def test_the_ledger_foreign_key_accepts_a_transfer_id(seeded):
     store.insert_transfer(seeded, make("t1"))
     row = entry("transfer:t1", account_id="cash", category="Debts", subcategory="Alice", amount="200.00", direction="reimbursement")
-    store.save_ledger(seeded, (row,), summaries=(), built_for=TODAY)
+    seed_ledger(seeded, (row,), summaries=(), built_for=TODAY)
     assert store.load_ledger(seeded) == (row,)

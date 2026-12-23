@@ -8,6 +8,7 @@ import pytest
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import account, debt_account, owner, tx
+from tests.seed_ledger import seed_ledger
 from tests.storage.test_mongo_ledger import declare, entry
 from tests.store_rows import insert_row
 from tools.investment_account.__main__ import main
@@ -54,7 +55,7 @@ def test_t1_first_run_stores_every_field_and_declares_the_subcategory(conn, stor
 
 
 def test_t1_the_subcategory_is_not_declared_when_the_ledger_has_it(conn, store_url):
-    store.save_ledger(conn, (entry("t1", category="Investments", subcategory="Fund"),), summaries=(), built_for=tx().date)
+    seed_ledger(conn, (entry("t1", category="Investments", subcategory="Fund"),), summaries=(), built_for=tx().date)
     _run(store_url)
     assert _doc(conn) is not None, "no account after the run"
     assert store.load_subcategories(conn) == ()
