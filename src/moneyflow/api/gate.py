@@ -139,6 +139,14 @@ def gate_from_env(environ: Mapping[str, str]) -> Gate:
     return Iap(audience, people, Keys(google_keys, time.monotonic))
 
 
+def _refuse_other_sites(origins: list[str], host: str) -> None:
+    for origin in origins:
+        # "null" has no host, so it never equals Host
+        there = origin.partition("://")[2]
+        if not there or there.lower() != host.lower():
+            raise Refused(403, "request from another site")
+
+
 class GateMiddleware:
     def __init__(self, app: ASGIApp, gate: Gate) -> None:
         self.app = app
@@ -167,9 +175,5 @@ class GateMiddleware:
         if path != "/api" and not path.startswith("/api/"):
             return
         if scope["method"] not in ("GET", "HEAD"):
-            for origin in headers.getlist("origin"):
-                # "null" has no host, so it never equals Host
-                there = origin.partition("://")[2]
-                if not there or there.lower() != (host or "").lower():
-                    raise Refused(403, "request from another site")
+            _refuse_other_sites(headers.getlist("origin"), host or "")
         Request(scope).state.who = self.gate.who(headers)
