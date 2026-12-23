@@ -21,6 +21,7 @@ from moneyflow.core.model import (
 from moneyflow.core.kinds import debt, investment
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.screens import category_flags
+from moneyflow.core.totals import cell_order
 from moneyflow.storage.mongo_checks import (
     INPUT_COLLECTIONS, StoreRefused, check_balances, check_inputs, check_ruling_change,
 )
@@ -994,6 +995,7 @@ def _move_name_rows(
     set_rule = {"result.category": new_category, **({"result.subcategory": new_subcategory} if pair else {})}
     set_ruling = {"payload.category": new_category, **({"payload.subcategory": new_subcategory} if pair else {})}
     db.ledger_entries.update_many(ledger, {"$set": set_ledger}, session=session)
+    _move_name_cells(db, session, ledger, set_ledger)
     db.cash_edits.update_many(ledger, {"$set": set_ledger}, session=session)
     db.rules.update_many(rule_q, {"$set": set_rule}, session=session)
     db.rulings.update_many(ruling_q, {"$set": set_ruling}, session=session)
@@ -1003,6 +1005,17 @@ def _move_name_rows(
         new_id = f"{old['budget_month']}|{category}|{sub}|{old['currency']}"
         db.plan_lines.insert_one({**old, "_id": new_id, "id": new_id, "category": category, "subcategory": sub}, session=session)
         db.plan_lines.delete_one({"_id": old["_id"]}, session=session)
+
+
+def _move_name_cells(db: Database, session: ClientSession, match: dict, renamed: dict) -> None:
+    """Rewrite a name in the month totals and sort their cells again, as a rebuild would store them.
+
+    A month without the name is not written.
+    """
+    for month in list(db.month_totals.find({"cells": {"$elemMatch": match}}, session=session)):
+        cells = [cell | renamed if match.items() <= cell.items() else cell for cell in month["cells"]]
+        cells.sort(key=lambda c: cell_order(c["category"], c["subcategory"] or None, c["currency"]))
+        db.month_totals.update_one({"_id": month["_id"]}, {"$set": {"cells": cells}}, session=session)
 
 
 def _is_investment_name(db: Database, session: ClientSession, category: str, name: str) -> bool:
