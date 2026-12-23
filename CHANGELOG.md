@@ -1,3 +1,9 @@
+## [0.36.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.35.0...v0.36.0) (2026-12-23)
+
+### Features
+
+* **MF-46/T1:** an edit writes only what changed, and two edits at once both stay ([#153](https://github.com/FreddieMcHeart/moneyflow/issues/153)) ([5e65a09](https://github.com/FreddieMcHeart/moneyflow/commit/5e65a09b8545c51c1179b5d086ed69254b2011db))
+
 ## [0.35.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.34.0...v0.35.0) (2026-12-23)
 
 ### Features
