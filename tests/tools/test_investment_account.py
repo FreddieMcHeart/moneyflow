@@ -1,6 +1,7 @@
 """MF-40/T1: tools.investment_account creates and updates an investment account. Mock names only."""
 
 import re
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import account, debt_account, owner, tx
+from tests.seed_ledger import seed_ledger
 from tests.storage.test_mongo_ledger import declare, entry
 from tests.store_rows import insert_row
 from tools.investment_account.__main__ import main
@@ -54,7 +56,7 @@ def test_t1_first_run_stores_every_field_and_declares_the_subcategory(conn, stor
 
 
 def test_t1_the_subcategory_is_not_declared_when_the_ledger_has_it(conn, store_url):
-    store.save_ledger(conn, (entry("t1", category="Investments", subcategory="Fund"),), summaries=(), built_for=tx().date)
+    seed_ledger(conn, (entry("t1", category="Investments", subcategory="Fund"),), summaries=(), built_for=tx().date)
     _run(store_url)
     assert _doc(conn) is not None, "no account after the run"
     assert store.load_subcategories(conn) == ()
@@ -118,3 +120,29 @@ def test_t1_a_run_the_stored_checks_refuse_writes_nothing(conn, store_url, monke
     assert refusal.value.code == 2
     assert _doc(conn) is None
     assert store.load_subcategories(conn) == ()
+
+
+def _stale_ledger(conn) -> None:
+    """A stored ledger that no build of the inputs would give."""
+    seed_ledger(conn, (entry("t1", amount="-1.23", category="Food"),), summaries=(), built_for=tx().date)
+
+
+def test_a_run_rebuilds_the_ledger(conn, store_url):
+    _stale_ledger(conn)
+    _run(store_url)
+    assert [str(e.amount) for e in store.load_ledger(conn)] != ["-1.23"], "the ledger was not rebuilt"
+
+
+def test_a_run_whose_build_is_refused_exits_1_with_the_reason(conn, store_url, capsys):
+    _stale_ledger(conn)
+    insert_row(conn, "rulings", {
+        "id": "attribute:t1", "transaction_id": "t1", "kind": "attribute",
+        "payload": {"budget_month": "2026-01"},
+        "created_by": "operator", "created_at": datetime(2026, 1, 1),
+    })
+    with pytest.raises(SystemExit) as stop:
+        _run(store_url)
+    assert stop.value.code == 1
+    said = capsys.readouterr()
+    assert "is not on an income-account income row" in said.out + said.err
+    assert _doc(conn) is not None, "the write itself stays"

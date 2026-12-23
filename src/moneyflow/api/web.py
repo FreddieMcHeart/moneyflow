@@ -20,6 +20,7 @@ from moneyflow.api import web_models as m
 from moneyflow.core import names
 from moneyflow.core.model import BuildRefused
 from moneyflow.services import cash_edits, category_edit, screens, transfers
+from moneyflow.services.change import Busy
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import CASH_EDITS_KIND_CHECK, CATEGORY_COLOUR_PATTERN
 
@@ -227,7 +228,7 @@ def _category_body_ok(body: object) -> bool:
 
 
 def _category_edit(run: Callable[[], object]):
-    """Run a transaction category edit; its refusals become 404, 409 or 400 (BuildRefused and PyMongoError have handlers)."""
+    """Run a transaction category edit; its refusals become 404, 409 or 400 (BuildRefused, Busy and PyMongoError have handlers)."""
     try:
         return run()
     except (store.NoSuchTransaction, store.NoRuling) as exc:
@@ -461,6 +462,10 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
 
     @app.exception_handler(BuildRefused)
     def _refused(request: Request, exc: BuildRefused) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    @app.exception_handler(Busy)
+    def _busy(request: Request, exc: Busy) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
     @app.exception_handler(pymongo.errors.PyMongoError)

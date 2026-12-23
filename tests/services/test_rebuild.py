@@ -6,10 +6,12 @@ import pytest
 
 from moneyflow.__main__ import main
 from moneyflow.core.model import BuildRefused
+from moneyflow.services.change import Busy
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import TODAY, account, attribute_ruling, owner, rule, tx
+from tests.seed_ledger import seed_ledger
 from tests.store_rows import insert_row
 
 _BAD_RULING = {
@@ -159,7 +161,7 @@ def test_rebuild_writes_one_row_per_month_and_currency_equal_to_core(store_conn)
 def test_rebuild_replaces_summaries(store_conn):
     _seed_cycle(store_conn)
     ledger = rebuild(store_conn, today=NOW)
-    store.save_ledger(store_conn, ledger, summaries=(), built_for=NOW)  # the stored summaries are gone
+    seed_ledger(store_conn, ledger, summaries=(), built_for=NOW)  # the stored summaries are gone
     assert not _stored(store_conn)
     rebuild(store_conn, today=NOW)
     assert _stored(store_conn)[0]["income"] == Decimal("1000.00")
@@ -177,8 +179,8 @@ def test_refusal_leaves_both_tables_as_they_were(store_conn):
     assert store.load_ledger(store_conn) == before_ledger
 
 
-def test_failed_summary_insert_rolls_the_ledger_back(store_conn):
-    """Both tables are written in one transaction: a bad summary row must not leave a replaced ledger behind."""
+def test_a_refused_summary_leaves_the_ledger_as_it_was(store_conn):
+    """The ledger and the summaries are checked together before the save: a bad summary row refuses both."""
     _seed_cycle(store_conn)
     ledger = rebuild(store_conn, today=NOW)
     stored_ledger, old = store.load_ledger(store_conn), _stored(store_conn)
@@ -186,7 +188,7 @@ def test_failed_summary_insert_rolls_the_ledger_back(store_conn):
     duplicated = (one, one)  # same (budget_month, currency) twice: the primary key refuses the second
     new_ledger = tuple(e for e in ledger if e.transaction_id != "t2")
     with pytest.raises(StoreRefused) as refusal:
-        store.save_ledger(store_conn, new_ledger, summaries=duplicated, built_for=NOW)
+        seed_ledger(store_conn, new_ledger, summaries=duplicated, built_for=NOW)
     assert refusal.value.constraint == "month_summaries_pkey"
     assert store.load_ledger(store_conn) == stored_ledger
     assert _stored(store_conn) == old
@@ -227,3 +229,37 @@ def test_main_migrate_creates_the_mongo_indexes(mongo_db_url):
         store_.db.transactions.drop_indexes()
         assert main(["migrate", "--db", mongo_db_url]) == 0
         assert "transactions_date_idx" in store_.db.transactions.index_information()
+
+
+def test_rebuild_is_busy_after_five_moved_versions(store_conn, monkeypatch):
+    _seed(store_conn)
+    real, loads = store.load_inputs, []
+
+    def moving(conn, *, today):
+        inputs = real(conn, today=today)
+        loads.append(1)
+        conn.db.build_state.update_one({"_id": "ledger"}, {"$inc": {"version": 1}}, upsert=True)
+        return inputs
+
+    monkeypatch.setattr(store, "load_inputs", moving)
+    raised = None
+    try:
+        rebuild(store_conn, today=TODAY)
+    except Exception as error:
+        raised = error
+    assert isinstance(raised, Busy), f"raised {raised!r}"
+    assert len(loads) == 5
+    assert store_conn.db.ledger_entries.count_documents({}) == 0
+
+
+def test_cli_exit_1_when_busy(mongo_db_url, monkeypatch, capsys):
+    def busy(conn, *, today):
+        raise Busy
+
+    monkeypatch.setattr("moneyflow.__main__.rebuild", busy)
+    try:
+        code = main(["rebuild", "--db", mongo_db_url])
+    except Busy:
+        code = "Busy escaped"
+    assert code == 1
+    assert capsys.readouterr().err.strip() == "another change is being saved, try again"

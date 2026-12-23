@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from datetime import date
 
 from moneyflow.core.model import BuildRefused
+from moneyflow.services.change import Busy
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 
@@ -41,6 +42,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             ledger = rebuild(conn, today=date.today())
     except BuildRefused as refusal:
         print(f"refused: {refusal.reason}, transaction {refusal.transaction_id}", file=sys.stderr)
+        return 1
+    except Busy as busy:
+        print(busy, file=sys.stderr)
         return 1
     counts = Counter(e.status for e in ledger)
     print(f"kept {counts['kept']}, unresolved {counts['unresolved']}, excluded {counts['excluded']}")

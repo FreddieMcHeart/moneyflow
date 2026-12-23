@@ -9,7 +9,9 @@ import pytest
 from moneyflow.core.model import Transfer
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import StoreRefused
+from tests.in_transaction import in_transaction
 from tests.core._builders import TODAY
+from tests.seed_ledger import seed_ledger
 from tests.services.test_transfers import seed
 from tests.storage.test_mongo_ledger import entry
 
@@ -32,31 +34,31 @@ def _loaded(conn):
 
 
 def test_a_stored_transfer_round_trips_through_load_inputs(seeded):
-    store.insert_transfer(seeded, make("t1"))
+    in_transaction(seeded, store.insert_transfer, make("t1"))
     assert _loaded(seeded) == (make("t1"),)
 
 
 def test_a_transfer_without_a_note_round_trips(seeded):
-    store.insert_transfer(seeded, make("t1", note=None))
+    in_transaction(seeded, store.insert_transfer, make("t1", note=None))
     assert _loaded(seeded) == (make("t1", note=None),)
 
 
 def test_load_inputs_sorts_transfers_by_id(seeded):
     for tid in ("t3", "t1", "t2"):
-        store.insert_transfer(seeded, make(tid))
+        in_transaction(seeded, store.insert_transfer, make(tid))
     assert [t.id for t in _loaded(seeded)] == ["t1", "t2", "t3"]
 
 
 def test_delete_transfer_removes_exactly_that_one(seeded):
-    store.insert_transfer(seeded, make("t1"))
-    store.insert_transfer(seeded, make("t2"))
-    store.delete_transfer(seeded, "t1")
+    in_transaction(seeded, store.insert_transfer, make("t1"))
+    in_transaction(seeded, store.insert_transfer, make("t2"))
+    in_transaction(seeded, store.delete_transfer, "t1")
     assert [t.id for t in _loaded(seeded)] == ["t2"]
 
 
 def _refused(conn, constraint, transfer):
     with pytest.raises(StoreRefused) as refusal:
-        store.insert_transfer(conn, transfer)
+        in_transaction(conn, store.insert_transfer, transfer)
     assert refusal.value.constraint == constraint
     assert _loaded(conn) == ()
 
@@ -84,19 +86,19 @@ def test_every_field_but_the_note_is_not_null(seeded, field):
 
 
 def test_created_by_is_the_operator(seeded):
-    store.insert_transfer(seeded, make("t1"))
+    in_transaction(seeded, store.insert_transfer, make("t1"))
     assert seeded.db.transfers.find_one({"_id": "t1"})["created_by"] == "operator"
 
 
 def test_a_repeated_id_is_refused(seeded):
-    store.insert_transfer(seeded, make("t1"))
+    in_transaction(seeded, store.insert_transfer, make("t1"))
     with pytest.raises(Exception):
-        store.insert_transfer(seeded, make("t1", amount=Decimal("5.00")))
+        in_transaction(seeded, store.insert_transfer, make("t1", amount=Decimal("5.00")))
     assert _loaded(seeded) == (make("t1"),)
 
 
 def test_the_ledger_foreign_key_accepts_a_transfer_id(seeded):
-    store.insert_transfer(seeded, make("t1"))
+    in_transaction(seeded, store.insert_transfer, make("t1"))
     row = entry("transfer:t1", account_id="cash", category="Debts", subcategory="Alice", amount="200.00", direction="reimbursement")
-    store.save_ledger(seeded, (row,), summaries=(), built_for=TODAY)
+    seed_ledger(seeded, (row,), summaries=(), built_for=TODAY)
     assert store.load_ledger(seeded) == (row,)

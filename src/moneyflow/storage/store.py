@@ -1,8 +1,10 @@
 """One storage API over MongoDB: connect picks the store from the URL scheme."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 from decimal import Decimal
+
+from pymongo.client_session import ClientSession
 
 from moneyflow.core.model import (
     Account, BalanceRate, BankBalance, CashEdit, Inputs, Ledger, PlanLine, RulingChange, Transfer,
@@ -11,11 +13,13 @@ from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import mongo
 from moneyflow.storage.mongo import (
-    AccountRefused, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
+    AccountRefused, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable, Results,
+    VersionMoved,
 )
 
 __all__ = [
     "AccountRefused", "Connection", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
+    "Results", "VersionMoved",
 ]
 
 Connection = mongo.MongoStore
@@ -38,12 +42,37 @@ def migrate(url: str) -> None:
     _backend(url).migrate(url)
 
 
-def save_ledger(conn, ledger: Ledger, *, summaries: Iterable[MonthSummary], built_for: date) -> None:
-    mongo.save_ledger(conn, ledger, summaries=summaries, built_for=built_for)
-
-
 def load_ledger(conn) -> Ledger:
     return mongo.load_ledger(conn)
+
+
+def load_version(conn) -> int:
+    return mongo.load_version(conn)
+
+
+def load_results(conn) -> Results:
+    return mongo.load_results(conn)
+
+
+def same_results(stored: Results, derived: Results) -> bool:
+    return mongo.same_results(stored, derived)
+
+
+def references(inputs: Inputs) -> dict[str, set[str]]:
+    return mongo.references(inputs)
+
+
+def result_documents(
+    ledger: Ledger, *, summaries: Iterable[MonthSummary], built_for: date, references: Mapping[str, set[str]]
+) -> Results:
+    return mongo.result_documents(ledger, summaries=summaries, built_for=built_for, references=references)
+
+
+def save[T](
+    conn, *, version: int, write: Callable[[ClientSession], T], stored: Results, derived: Results
+) -> T:
+    """See `mongo.save`."""
+    return mongo.save(conn, version=version, write=write, stored=stored, derived=derived)
 
 
 def save_balances(conn, balances: Iterable[BankBalance], rates: Iterable[BalanceRate]) -> tuple[str, ...]:
@@ -162,17 +191,24 @@ def set_investment_account(
     return mongo.set_investment_account(conn, id=id, name=name, opening=opening, note=note)
 
 
+def move_people_to_accounts(conn) -> dict[str, int]:
+    """See `mongo.move_people_to_accounts`."""
+    return mongo.move_people_to_accounts(conn)
+
+
 def month_summary_docs(conn) -> list[dict]:
     """Every month_summaries document without _id, money values as str(Decimal)."""
     return mongo.month_summary_docs(conn)
 
 
-def set_category_ruling(conn, transaction_id: str, category: str, subcategory: str | None) -> RulingChange:
-    return mongo.set_category_ruling(conn, transaction_id, category, subcategory)
+def set_category_ruling(
+    conn, transaction_id: str, category: str, subcategory: str | None, *, session: ClientSession
+) -> RulingChange:
+    return mongo.set_category_ruling(conn, transaction_id, category, subcategory, session=session)
 
 
-def clear_category_ruling(conn, transaction_id: str) -> RulingChange:
-    return mongo.clear_category_ruling(conn, transaction_id)
+def clear_category_ruling(conn, transaction_id: str, *, session: ClientSession) -> RulingChange:
+    return mongo.clear_category_ruling(conn, transaction_id, session=session)
 
 
 def load_ruling_changes(conn, transaction_id: str) -> tuple[RulingChange, ...]:
@@ -200,17 +236,17 @@ def load_name_changes(conn) -> tuple[NameChange, ...]:
     return mongo.load_name_changes(conn)
 
 
-def insert_transfer(conn, transfer: Transfer) -> None:
-    mongo.insert_transfer(conn, transfer)
+def insert_transfer(conn, transfer: Transfer, *, session: ClientSession) -> None:
+    mongo.insert_transfer(conn, transfer, session=session)
 
 
-def delete_transfer(conn, transfer_id: str) -> None:
-    mongo.delete_transfer(conn, transfer_id)
+def delete_transfer(conn, transfer_id: str, *, session: ClientSession) -> None:
+    mongo.delete_transfer(conn, transfer_id, session=session)
 
 
-def insert_cash_edit(conn, edit: CashEdit) -> None:
-    mongo.insert_cash_edit(conn, edit)
+def insert_cash_edit(conn, edit: CashEdit, *, session: ClientSession) -> None:
+    mongo.insert_cash_edit(conn, edit, session=session)
 
 
-def delete_cash_edit(conn, edit_id: str) -> None:
-    mongo.delete_cash_edit(conn, edit_id)
+def delete_cash_edit(conn, edit_id: str, *, session: ClientSession) -> None:
+    mongo.delete_cash_edit(conn, edit_id, session=session)
