@@ -17,6 +17,7 @@ from tools.import_old.read import (
     read_cash,
     read_categories,
     read_category_colours,
+    read_counted_on_rulings,
     read_debt_rulings,
     read_exclude_rules,
     read_exclude_rulings,
@@ -41,6 +42,12 @@ def _report_absent(label: str, rulings: tuple[Ruling, ...], known: set[str]) -> 
     for g in dropped:
         print(f"  {g.transaction_id}")
     return kept
+
+
+def _refuse_absent(label: str, rulings: tuple[Ruling, ...], known: set[str]) -> None:
+    absent = [g.transaction_id for g in rulings if g.transaction_id not in known]
+    if absent:
+        raise ValueError(f"{label} entries for {len(absent)} transactions not in the raw files: {', '.join(absent)}")
 
 
 def _debt_accounts(
@@ -127,10 +134,10 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
     for label, group in groups:
         rulings += _report_absent(label, group, known)
     attribution = read_attribute_rulings(manual)
-    absent = [g.transaction_id for g in attribution if g.transaction_id not in known]
-    if absent:
-        raise ValueError(f"attribution entries for {len(absent)} transactions not in the raw files: {', '.join(absent)}")
-    rulings += attribution
+    _refuse_absent("attribution", attribution, known)
+    counted_on = read_counted_on_rulings(manual)
+    _refuse_absent("counted_on", counted_on, known)
+    rulings += attribution + counted_on
     stale = store.stale_transaction_ids(conn, known)
     print(f"not in source: {len(stale)} stored transactions")
     for tid in stale:
@@ -169,6 +176,7 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
     for kind, group in groups[1:]:
         print(f"imported {kind}: {sum(1 for g in group if g.transaction_id in known)}")
     print(f"imported attribute rulings: {len(attribution)}")
+    print(f"imported counted_on rulings: {len(counted_on)}")
     _import_balances(data / "balances.json", conn)
     print("plan_lines: kept (the plan lives in the app)")
     return counts

@@ -444,3 +444,14 @@ def test_categories_hide_a_subcategory_last_used_65_days_before_today_and_list_o
     assert (TODAY - old).days == 65 and (TODAY - fresh).days == 64
     result = screens.categories(store_conn, today=TODAY)
     assert {c.category: c.subcategories for c in result.categories}["Rent"] == ("Fresh", "Housing")
+
+
+def test_screens_default_to_the_current_month_while_the_last_cycle_has_not_started(store_conn):
+    seed(store_conn, plan=(*_plan(), _p("pd", "2026-01", "Transport", "Bus", "60.00")))
+    store.set_due_day(store_conn, "2026-01", "Transport", "Bus", 25, False)
+    today = date(2026, 1, 20)
+    cycle = screens.cycle(store_conn, today=today, month=None, view="UAH")
+    assert cycle.headline.month == "2026-01"
+    assert [(c.category, c.subcategory, c.due) for c in cycle.coming_up] == [("Transport", "Bus", date(2026, 1, 25))]
+    assert screens.meta(store_conn, today=today).open_month == "2026-01"
+    assert screens.transactions(store_conn, today=today, month=None, view="UAH", category=None, text=None).month == "2026-01"
