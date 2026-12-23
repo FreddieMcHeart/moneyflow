@@ -23,14 +23,14 @@ function parseView(raw: string | null): View {
 const COLUMNS: Column[] = [
   { key: 'date', label: 'Date', className: 'col-date' },
   { key: 'description', label: 'Description' },
-  { key: 'account', label: 'Account' },
+  { key: 'account', label: 'Account', className: 'col-account' },
   { key: 'amount', label: 'Amount', align: 'right' },
 ];
 
 const REVIEW_COLUMNS: Column[] = [
   { key: 'date', label: 'Date', className: 'col-date' },
   { key: 'description', label: 'Description' },
-  { key: 'account', label: 'Account' },
+  { key: 'account', label: 'Account', className: 'col-account' },
   { key: 'mcc', label: 'MCC', className: 'col-mcc' },
   { key: 'amount', label: 'Amount', align: 'right' },
 ];
@@ -42,12 +42,12 @@ function toRows(rows: TxRow[], view: View, open?: (r: TxRow) => void) {
     date: r.date,
     description: (
       <>
-        {r.description}
+        <span className="tx-desc">{r.description}</span>
         {r.ruled ? <span className="chip tx-edited">Edited</span> : null}
       </>
     ),
     account: r.account,
-    mcc: r.mcc ? <span className="chip chip-mcc">{r.mcc}</span> : '—',
+    mcc: r.mcc ? <span className="chip chip-mcc">{r.mcc}</span> : <span className="tx-no-mcc">—</span>,
     amount: (
       <>
         {r.editable && open ? (

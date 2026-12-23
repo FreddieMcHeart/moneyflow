@@ -109,15 +109,7 @@ describe('MF-38/T7a V12: amounts and dates never wrap', () => {
   });
 });
 
-describe('MF-38/T7a V13: Transactions tables on mobile', () => {
-  it('V13: inside the mobile media query the first column (date) of the Transactions tables is sticky at left 0', () => {
-    const sticky = rules.filter(
-      (r) => r.media !== null && MOBILE.test(r.media) && sels(r).some((s) => TX(s) && /(td|th):first-child/.test(s)) && decl(r, 'position') === 'sticky',
-    );
-    expect(sticky.length).toBeGreaterThan(0);
-    expect(declIn(sticky, 'left')).toMatch(/^0(px)?$/);
-  });
-});
+// V13 (sticky date column on phones) is gone: since MF-43 the phone rows are not a table, see TransactionsPhone.test.tsx
 
 describe('MF-38/T7a V14: Transactions inline category editor wears the kit look', () => {
   const editor = () => rules.filter((r) => r.media === null && sels(r).includes('.tx-editor'));
@@ -208,11 +200,5 @@ describe('MF-38/T7a review fixes', () => {
     const r = mobRules.filter((x) => sels(x).some((s) => s === '.tx-editor .tx-history-line'));
     expect(r.length).toBeGreaterThan(0);
     expect(declIn(r, 'grid-template-columns')).toBeUndefined();
-  });
-
-  it('R2: the mobile sticky first-column td selectors on Transactions exclude the editor detail row', () => {
-    const tds = mobRules.flatMap((x) => sels(x)).filter((s) => TX(s) && /td:first-child$/.test(s));
-    expect(tds.length).toBeGreaterThan(0);
-    for (const s of tds) expect(s).toContain('tr:not(.row-detail)');
   });
 });

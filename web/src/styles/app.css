@@ -811,12 +811,6 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 [aria-labelledby^="tx-group-"] .data-table td.num { font-weight: 500; }
 [aria-labelledby="tx-review"] .data-table td:nth-child(3) { color: var(--ink-2); }
 [aria-labelledby^="tx-group-"] .data-table td:nth-child(3) { color: var(--ink-2); }
-/* MF-29/T6: on phones the Transactions tables fit the screen; text wraps so Account stays in view (operator 2026-12-13) */
-@media (max-width: 639px) {
-  [aria-labelledby="tx-review"] .data-table td, [aria-labelledby^="tx-group-"] .data-table td { padding: var(--s3); }
-  [aria-labelledby="tx-review"] .data-table, [aria-labelledby^="tx-group-"] .data-table { table-layout: auto; }
-}
-
 /* MF-29/T6 review 2: from 640px the sidebar stays, so below about 1100px the fixed Months tables squeeze; they take the phone layout and scroll */
 @media (min-width: 640px) and (max-width: 1099px) {
   .sidebar { width: min(var(--sidebar-w), 200px); }
@@ -856,18 +850,31 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
   .modal.tx-editor .field-box { flex: none; }
   .tx-editor .plan-editor-token { flex-basis: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .tx-editor .plan-editor-token input { width: 100%; min-width: 0; }
-  [aria-labelledby="tx-review"] { --tx-under: var(--bg-review); }
-  [aria-labelledby^="tx-group-"] { --tx-under: var(--t-sky); }
-  [aria-labelledby="tx-review"] .data-table-wrap, [aria-labelledby^="tx-group-"] .data-table-wrap { isolation: isolate; }
-  [aria-labelledby="tx-review"] .data-table th:first-child, [aria-labelledby="tx-review"] .data-table tr:not(.row-detail) > td:first-child, [aria-labelledby^="tx-group-"] .data-table th:first-child, [aria-labelledby^="tx-group-"] .data-table tr:not(.row-detail) > td:first-child { position: sticky; left: 0; z-index: 1; }
-  [aria-labelledby="tx-review"] .data-table th:first-child, [aria-labelledby^="tx-group-"] .data-table th:first-child { background: var(--tx-under); }
-  [aria-labelledby="tx-review"] .data-table tr:not(.row-detail) > td:first-child, [aria-labelledby^="tx-group-"] .data-table tr:not(.row-detail) > td:first-child { background: linear-gradient(var(--row), var(--row)), var(--tx-under); border-right: 1px solid var(--line); }
   .tx-history-line { grid-template-columns: auto minmax(0, 1fr); }
   .tx-history-line span:nth-child(3) { display: none; }
 }
-@media (max-width: 600px) {
-  /* touch widths: the row itself opens the editor; the pencil would widen the table */
-  .tx-edit-btn { display: none; }
+/* MF-43: on phones each Transactions row is a two-line card with the amount on the right, so nothing scrolls sideways */
+@media (max-width: 639px) {
+  [aria-labelledby="tx-review"] .data-table-wrap, [aria-labelledby^="tx-group-"] .data-table-wrap { margin: 0; }
+  [aria-labelledby="tx-review"] .data-table, [aria-labelledby="tx-review"] .data-table tbody, [aria-labelledby^="tx-group-"] .data-table, [aria-labelledby^="tx-group-"] .data-table tbody { display: block; }
+  [aria-labelledby="tx-review"] .data-table thead, [aria-labelledby^="tx-group-"] .data-table thead { display: none; }
+  [aria-labelledby="tx-review"] .data-table tbody tr:not(.row-detail), [aria-labelledby^="tx-group-"] .data-table tbody tr:not(.row-detail) { display: grid; grid-template-columns: max-content minmax(0, auto) minmax(max-content, 1fr) max-content; align-content: center; align-items: start; box-sizing: border-box; min-height: 50px; padding: 7px 11px; background: var(--row); border: 1px solid var(--row-border); border-radius: var(--r-row); }
+  [aria-labelledby="tx-review"] .data-table tbody tr:not(.row-detail) ~ tr:not(.row-detail), [aria-labelledby^="tx-group-"] .data-table tbody tr:not(.row-detail) ~ tr:not(.row-detail) { margin-top: 6px; }
+  [aria-labelledby="tx-review"] .data-table tbody tr:not(.row-detail).is-selected, [aria-labelledby^="tx-group-"] .data-table tbody tr:not(.row-detail).is-selected { background: var(--row-editing); border-color: var(--row-editing-border); }
+  [aria-labelledby="tx-review"] .data-table tbody tr:not(.row-detail):focus-visible, [aria-labelledby^="tx-group-"] .data-table tbody tr:not(.row-detail):focus-visible { outline-offset: -2px; }
+  [aria-labelledby="tx-review"] .data-table tr.row-detail, [aria-labelledby^="tx-group-"] .data-table tr.row-detail { display: block; }
+  [aria-labelledby="tx-review"] .data-table tr.row-detail:has(> td:empty), [aria-labelledby^="tx-group-"] .data-table tr.row-detail:has(> td:empty) { display: none; }
+  [aria-labelledby="tx-review"] .data-table.data-table tr > td, [aria-labelledby^="tx-group-"] .data-table.data-table tr > td { display: block; grid-row: 2; width: auto; min-width: 0; padding: 0; background: none; border: 0; border-radius: 0; font-size: calc(var(--fs-small) * var(--fs-scale)); font-weight: 400; color: var(--ink-3); }
+  [aria-labelledby="tx-review"] .data-table.data-table tr > td.col-date, [aria-labelledby^="tx-group-"] .data-table.data-table tr > td.col-date { grid-column: 1; font-variant-numeric: normal; }
+  [aria-labelledby="tx-review"] .data-table.data-table tr > td:nth-child(2), [aria-labelledby^="tx-group-"] .data-table.data-table tr > td:nth-child(2) { display: flex; align-items: flex-start; grid-area: 1 / 1 / 2 / 4; contain: inline-size; font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 500; color: var(--j-heading); }
+  [aria-labelledby="tx-review"] .data-table.data-table tr > td.col-account, [aria-labelledby^="tx-group-"] .data-table.data-table tr > td.col-account { grid-column: 2; white-space: normal; overflow-wrap: anywhere; color: var(--ink-3); }
+  [aria-labelledby="tx-review"] .data-table td.col-account:not(:empty)::before, [aria-labelledby^="tx-group-"] .data-table td.col-account:not(:empty)::before { content: " · "; white-space: pre; }
+  [aria-labelledby="tx-review"] .data-table.data-table tr > td.col-mcc, [aria-labelledby^="tx-group-"] .data-table.data-table tr > td.col-mcc { grid-column: 3; justify-self: start; }
+  [aria-labelledby="tx-review"] .data-table.data-table tr > td.col-mcc > .chip-mcc, [aria-labelledby^="tx-group-"] .data-table.data-table tr > td.col-mcc > .chip-mcc { margin-left: var(--s3); }
+  [aria-labelledby="tx-review"] .data-table.data-table tr > td.num, [aria-labelledby^="tx-group-"] .data-table.data-table tr > td.num { grid-area: 1 / 4 / 3 / 5; align-self: center; white-space: nowrap; padding-left: 12px; font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 500; color: var(--ink); }
+  [aria-labelledby="tx-review"] .data-table .tx-desc, [aria-labelledby^="tx-group-"] .data-table .tx-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; min-width: 0; }
+  [aria-labelledby="tx-review"] .data-table .tx-edited, [aria-labelledby^="tx-group-"] .data-table .tx-edited { flex: none; line-height: 12px; }
+  [aria-labelledby="tx-review"] .data-table .tx-edit-btn, [aria-labelledby="tx-review"] .data-table .tx-no-mcc, [aria-labelledby^="tx-group-"] .data-table .tx-edit-btn, [aria-labelledby^="tx-group-"] .data-table .tx-no-mcc { display: none; }
 }
 
 /* Accounts page (MF-36/T3): tokens only */
