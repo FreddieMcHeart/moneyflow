@@ -1,3 +1,9 @@
+## [0.31.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.30.1...v0.31.0) (2026-12-23)
+
+### Features
+
+* **MF-43:** transactions on the phone show the amount without scrolling sideways ([#147](https://github.com/FreddieMcHeart/moneyflow/issues/147)) ([6de6bf7](https://github.com/FreddieMcHeart/moneyflow/commit/6de6bf78b6d53d6469a258b2031c96900aee675d))
+
 ## [0.30.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.30.0...v0.30.1) (2026-12-23)
 
 ### Bug Fixes
