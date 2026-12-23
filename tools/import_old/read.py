@@ -12,6 +12,7 @@ from pathlib import Path
 
 import yaml
 
+from moneyflow.core.cycles import is_part, parse_day
 from moneyflow.core.model import Account, BalanceRate, BankBalance, FxRate, Owner, Rule, Ruling, Transaction
 
 _DIRECTIONS = ("income", "expense")
@@ -191,6 +192,25 @@ def read_attribute_rulings(manual: Path) -> tuple[Ruling, ...]:
                payload={"budget_month": str(month)}, created_by="import")
         for tx, month in (_load(manual).get("attribution") or {}).items()
     )
+
+
+def _counted_on(tx: str, part: str | None, day: object) -> Ruling:
+    if parse_day(str(day)) is None:
+        raise ValueError(f"counted_on {tx}: the date is not of the form YYYY-MM-DD")
+    if not is_part(part):
+        raise ValueError(f"counted_on {tx}: the part is not a number of 1 or more")
+    suffix = "" if part is None else f":{part}"
+    return Ruling(id=f"counted_on:{tx}{suffix}", transaction_id=tx, kind="counted_on",
+                  payload={"date": str(day), "part": part}, created_by="import")
+
+
+def read_counted_on_rulings(manual: Path) -> tuple[Ruling, ...]:
+    """`counted_on:` (transaction id -> date, or {split part: date}) as `counted_on` rulings."""
+    rulings: list[Ruling] = []
+    for tx, entry in (_load(manual).get("counted_on") or {}).items():
+        parts = entry if isinstance(entry, dict) else {None: entry}
+        rulings += (_counted_on(str(tx), None if n is None else str(n), day) for n, day in parts.items())
+    return tuple(rulings)
 
 
 def read_fx_rates(path: Path) -> tuple[FxRate, ...]:

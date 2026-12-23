@@ -374,7 +374,7 @@ def _by_category(cells: dict[Key, _Cell]) -> dict[str, dict[str | None, _Cell]]:
 
 
 def _plan_of(data: Data, s: MonthSummary, view: View) -> dict[Key, Decimal]:
-    return plan_cells(data.plan_lines, s.budget_month, view, s.cycle_start, data.fx_rates)
+    return plan_cells(data.plan_lines, s.budget_month, view, _rate_day(data, s.budget_month), data.fx_rates)
 
 
 def _cells(data: Data, s: MonthSummary, view: View) -> dict[Key, _Cell]:
@@ -576,7 +576,9 @@ def months_screen(data: Data, view: View) -> MonthsScreen:
     newest_first = sorted(data.summaries, key=lambda s: s.budget_month, reverse=True)
     cells = {s.budget_month: _cells(data, s, view) for s in newest_first}
     overview = tuple(_overview_row(s, cells[s.budget_month], _income(data, s.budget_month, view)[0]) for s in newest_first)
-    closed = [r for r in overview if not r.open][:_AVERAGE_CYCLES]
+    opened = _open_month(data)
+    # the cycles before the open one are those that ended before today
+    closed = [r for r in overview if opened is None or r.month < opened][:_AVERAGE_CYCLES]
     return MonthsScreen(averages=_averages(closed), overview=overview, history=_history(cells))
 
 
@@ -633,10 +635,9 @@ def _unmoved_day(data: Data, month: str) -> date:
 
 
 def _rate_day(data: Data, month: str) -> date:
-    day = _unmoved_day(data, month)
-    if day <= data.today:
-        return day
-    return latest_official_day(data.today, data.fx_rates) or data.today
+    """The latest official day up to the cycle's start, or up to today for a cycle not started yet."""
+    day = min(_unmoved_day(data, month), data.today)
+    return latest_official_day(day, data.fx_rates) or day
 
 
 def _plan_cells_of(keys: list[Key], months: tuple[str, ...], per_month: dict[str, dict[Key, Decimal]]) -> tuple[PlanCell, ...]:
@@ -664,7 +665,7 @@ def _plan_sub_cells(
 
 
 def _plan_rate(data: Data, view: View, months: tuple[str, ...]) -> PlanRate | None:
-    """The rate behind estimated months ahead: only in All, only when a shown month's day was moved and a USD line sits in one."""
+    """The rate behind estimated months: only in All, only when a shown month's day was moved and a USD line sits in one."""
     if view != "ALL":
         return None
     moved = [m for m in months if _rate_day(data, m) != _unmoved_day(data, m)]

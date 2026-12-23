@@ -1132,6 +1132,32 @@ def test_a_bad_raw_credit_limit_is_refused_without_its_value(tmp_path, raw, show
     assert shown.lower() not in reason.lower()
 
 
+def test_counted_on_becomes_counted_on_rulings(store_conn, tmp_path, capsys):
+    block = {"t1": date(2026, 2, 1), "t2": {1: date(2026, 2, 1)}}
+    run(_manual_repo(tmp_path, manual={"counted_on": block}), store_conn)
+    got = sorted((r for r in store.load_inputs(store_conn, today=TODAY).rulings if r.kind == "counted_on"), key=lambda r: r.id)
+    assert [(r.id, r.transaction_id, r.payload, r.created_by) for r in got] == [
+        ("counted_on:t1", "t1", {"date": "2026-02-01", "part": None}, "import"),
+        ("counted_on:t2:1", "t2", {"date": "2026-02-01", "part": "1"}, "import"),
+    ]
+    assert "imported counted_on rulings: 2" in capsys.readouterr().out
+
+
+def test_counted_on_unknown_tx_refuses(store_conn, tmp_path):
+    repo = _manual_repo(tmp_path, manual={"counted_on": {"t1": date(2026, 2, 1), "ghost": date(2026, 2, 1)}})
+    with pytest.raises(ValueError, match="counted_on.*ghost"):
+        run(repo, store_conn)
+
+
+@pytest.mark.parametrize("entry", ["2026-13-01", "01.02.2026", {1: "soon"}, {0: "2026-02-01"}, {"x": "2026-02-01"}],
+                         ids=["no-such-month", "wrong-form", "part", "part-zero", "part-not-a-number"])
+def test_counted_on_bad_entry_refuses_and_stores_nothing(store_conn, tmp_path, entry):
+    with pytest.raises(ValueError, match="counted_on"):
+        run(_manual_repo(tmp_path, manual={"counted_on": {"t1": entry}}), store_conn)
+    inputs = store.load_inputs(store_conn, today=TODAY)
+    assert (inputs.transactions, inputs.rulings) == ((), ())
+
+
 # ---------------------------------------------------------------- MF-48/T3: the files moved
 
 

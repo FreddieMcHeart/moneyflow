@@ -1,6 +1,7 @@
 """A23, A24: attributed income anchors cycles; every counted row gets a budget month. Synthetic data only."""
 
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
@@ -8,7 +9,18 @@ from moneyflow.core.build import build
 from moneyflow.core.cycles import Cycle, build_cycles, cycle_of
 from moneyflow.core.model import BuildRefused
 from moneyflow.core.stages.ingest import ingest
-from tests.core._builders import account, attribute_ruling, inputs, reimbursement_ruling, ruling, split_ruling, tx
+from tests.core._builders import (
+    account,
+    attribute_ruling,
+    counted_on_ruling,
+    fx_rate,
+    inputs,
+    reimbursement_ruling,
+    rule,
+    ruling,
+    split_ruling,
+    tx,
+)
 
 ACCOUNTS = (account("acc1"), account("inc", role="income"))
 
@@ -231,3 +243,84 @@ def test_split_parent_outside_every_cycle_refuses():
     with pytest.raises(BuildRefused, match=r"falls outside every cycle and cannot be split") as refused:
         _split_build(5, 1, None)
     assert refused.value.transaction_id == "p"
+
+
+# A row, or one split part, counted on another day than its own.
+_EARLY_SALARY = [attribute_ruling("a", "2026-01"), attribute_ruling("b", "2026-02"), counted_on_ruling("b", "2026-02-01")]
+
+
+def test_counted_on_salary_opens_its_cycle_on_the_counted_day():
+    txs = [_salary("a", 1, 1), _salary("b", 1, 23)]
+    ledger = build(_inputs(txs, _EARLY_SALARY))
+    assert build_cycles(list(ledger), _inputs(txs, _EARLY_SALARY)) == (
+        Cycle("2026-01", date(2026, 1, 1), date(2026, 1, 31)), Cycle("2026-02", date(2026, 2, 1), None))
+    salary = _by_id(ledger)["b"]
+    assert (salary.budget_month, salary.date) == ("2026-02", date(2026, 1, 23))
+
+
+def test_rows_between_the_bank_date_and_the_counted_day_stay_in_the_old_month():
+    txs = [_salary("a", 1, 1), _salary("b", 1, 23), tx("on", day=23), tx("mid", day=27), tx("last", day=31)]
+    got = _by_id(build(_inputs(txs, _EARLY_SALARY)))
+    assert [got[i].budget_month for i in ("on", "mid", "last")] == ["2026-01"] * 3
+
+
+def test_counted_on_expense_moves_to_the_month_of_the_counted_day():
+    txs = [_salary("a", 1, 1), _salary("b", 2, 1), tx("e1", day=25)]
+    rulings = [attribute_ruling("a", "2026-01"), attribute_ruling("b", "2026-02"), counted_on_ruling("e1", "2026-02-01")]
+    got = _by_id(build(_inputs(txs, rulings)))["e1"]
+    assert (got.budget_month, got.date) == ("2026-02", date(2026, 1, 25))
+
+
+def test_counted_on_split_part_moves_and_the_remainder_stays():
+    txs = (_salary("a", 1, 10), _salary("b", 2, 1), tx("p", amount="10.00", day=20))
+    rulings = (attribute_ruling("a", "2026-01"), attribute_ruling("b", "2026-02"), split_ruling("p", 1, "4.00", "food"),
+               counted_on_ruling("p", "2026-02-01", part=1))
+    rules = (rule("r1", 10, 0, "misc", description_contains="shop"),)
+    ledger = build(inputs(transactions=txs, rulings=rulings, rules=rules, accounts=ACCOUNTS))
+    got = {e.part: (e.budget_month, e.category, e.date) for e in ledger if e.transaction_id == "p" and e.status == "kept"}
+    assert got == {1: ("2026-02", "food", date(2026, 1, 20)), 2: ("2026-01", "misc", date(2026, 1, 20))}
+
+
+def test_only_the_part_with_its_own_ruling_skips_the_split_date_refusal():
+    txs = [_salary("a", 1, 10), _salary("b", 2, 10), tx("p", amount="10.00", day=20)]
+    rulings = [*_TWO_CYCLES, split_ruling("p", 1, "4.00", "food", date="2026-01-05"),
+               split_ruling("p", 2, "3.00", "food", date="2026-01-06"), counted_on_ruling("p", "2026-02-10", part=1)]
+    with pytest.raises(BuildRefused, match="part 2 dated 2026-01-06, outside the row's cycle") as refused:
+        build(_inputs(txs, rulings))
+    assert refused.value.transaction_id == "p"
+
+
+@pytest.mark.parametrize("target, part", [("off", None), ("e1", 1), ("p", 7), ("p", None)],
+                         ids=["excluded-row", "part-of-unsplit-row", "unknown-part", "split-row-without-part"])
+def test_counted_on_that_is_not_on_a_counted_row_refuses(target, part):
+    txs = [_salary("a", 1, 10), tx("off", account_id="off", day=15), tx("e1", day=16), tx("p", amount="10.00", day=20)]
+    rulings = [attribute_ruling("a", "2026-01"), split_ruling("p", 1, "4.00", "food"),
+               counted_on_ruling(target, "2026-01-25", part=part)]
+    with pytest.raises(BuildRefused, match="counted_on ruling is not on a counted row") as refused:
+        build(_inputs(txs, rulings, ACCOUNTS + (account("off", include=False),)))
+    assert refused.value.transaction_id == target
+
+
+@pytest.mark.parametrize("day", ["2026-2-1", "01.02.2026", "20260201", "2026-02-30", "2026-02-01T00:00", "", None])
+def test_counted_on_date_malformed_refuses(day):
+    with pytest.raises(BuildRefused) as refused:
+        build(_inputs([_salary("a", 1, 10)], [attribute_ruling("a", "2026-01"), counted_on_ruling("a", day)]))
+    assert refused.value.transaction_id == "a"
+
+
+@pytest.mark.parametrize("part", ["0", "-1", "x", ""])
+def test_counted_on_part_that_is_not_a_positive_number_refuses(part):
+    rulings = [attribute_ruling("a", "2026-01"), counted_on_ruling("a", "2026-01-12", part=part)]
+    with pytest.raises(BuildRefused) as refused:
+        build(_inputs([_salary("a", 1, 10)], rulings))
+    assert refused.value.transaction_id == "a"
+
+
+def test_counted_on_salary_converts_at_the_rate_of_its_bank_date():
+    accounts = ACCOUNTS + (account("incusd", "USD", role="income"),)
+    txs = (_salary("a", 1, 1), tx("b", account_id="incusd", currency="USD", direction="income", amount="500.00", day=23),
+           tx("mid", day=27))
+    rates = (fx_rate(23, "40"), fx_rate(1, "50", month=2))
+    ledger = _by_id(build(inputs(transactions=txs, rulings=tuple(_EARLY_SALARY), accounts=accounts, fx_rates=rates)))
+    assert (ledger["mid"].budget_month, ledger["b"].budget_month) == ("2026-01", "2026-02")
+    assert (ledger["b"].date, ledger["b"].rate, ledger["b"].amount_uah) == (date(2026, 1, 23), Decimal("40"), Decimal("20000.00"))

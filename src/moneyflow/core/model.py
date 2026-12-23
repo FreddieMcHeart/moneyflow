@@ -89,8 +89,8 @@ class Rule:
 class Ruling:
     id: str
     transaction_id: str
-    kind: Literal["category", "exclude", "white_card", "split", "reimbursement", "debt", "attribute"]
-    payload: Mapping[str, str | None]  # category: category, subcategory, note; reimbursement: subcategory optional; exclude: reason, note; white_card: empty
+    kind: Literal["category", "exclude", "white_card", "split", "reimbursement", "debt", "attribute", "counted_on"]
+    payload: Mapping[str, str | None]  # category: category, subcategory, note; reimbursement: subcategory optional; exclude: reason, note; white_card: empty; counted_on: date (YYYY-MM-DD), part (None: the whole row)
     created_by: str
 
 

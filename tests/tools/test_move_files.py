@@ -1,18 +1,21 @@
 """python -m tools.move_files on a synthetic old repo."""
 
+from datetime import date
+
 import pytest
 import yaml
 
 from moneyflow.core.model import BuildRefused
 from moneyflow.storage import store
 from tests.services.test_change import dump
-from tests.tools.test_import_old import _csv, _old_repo, _row
+from tests.tools.test_import_old import _SPLIT, _csv, _old_repo, _row
 from tools import rebuild_after
+from tools.import_old.__main__ import run
 from tools.move_files.__main__ import main
 
 
-def _repo(tmp_path, acc1: dict | None = None, **kwargs):
-    repo = _old_repo(tmp_path, files={"acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1"))}, **kwargs)
+def _repo(tmp_path, acc1: dict | None = None, rows=("t1",), **kwargs):
+    repo = _old_repo(tmp_path, files={"acc1_2026-01-01_2026-01-31.csv": _csv(*map(_row, rows))}, **kwargs)
     path = repo / "data" / "accounts.yaml"
     content = yaml.safe_load(path.read_text())
     extra = {"acc1": acc1 or {}, "cash-test": {"type": "manual"}}
@@ -94,3 +97,16 @@ def test_a_field_the_store_refuses_exits_2_and_leaves_no_mark(store_conn, store_
 def test_a_second_run_does_not_need_the_files(store_conn, store_url, tmp_path):
     _move(store_url, _repo(tmp_path))
     assert _exit_code(store_url, tmp_path / "no-such-repo") == 2
+
+
+def test_counted_on_rulings_are_the_same_after_the_move(store_conn, store_url, tmp_path):
+    days = {"t1": {1: date(2026, 1, 6)}, "t2": date(2026, 1, 7)}
+    repo = _repo(tmp_path, rows=("t1", "t2"), manual={"splits": _SPLIT, "counted_on": days})
+    run(repo, store_conn)
+    before = list(store_conn.db.rulings.find({"kind": "counted_on"}).sort("_id"))
+    _move(store_url, repo)
+    assert list(store_conn.db.rulings.find({"kind": "counted_on"}).sort("_id")) == before
+    assert [(r["_id"], r["payload"]) for r in before] == [
+        ("counted_on:t1:1", {"date": "2026-01-06", "part": "1"}),
+        ("counted_on:t2", {"date": "2026-01-07", "part": None}),
+    ]

@@ -351,3 +351,21 @@ describe('MonthsScreen history category dots (MF-15/T3)', () => {
     expect(firstCell('Food')?.querySelector('.cat-dot')?.getAttribute('aria-hidden')).toBe('true');
   });
 });
+
+describe('MonthsScreen cycle that has not started', () => {
+  it('shows "Not started", not "Closed", for a month later than the open one', async () => {
+    const [first, second, third, ...rest] = UAH.overview;
+    const data = {
+      ...UAH,
+      overview: [{ ...first!, open: false, days_left: null }, { ...second!, open: true, days_left: 3 }, third!, ...rest],
+    };
+    stubFetch(() => json(data));
+    renderScreen();
+    const overview = await screen.findByRole('region', { name: 'Overview' });
+    const future = rowOf(overview, first!.month);
+    expect(within(future).queryByText('Closed')).toBeNull();
+    expect(within(future).getByText('Not started')).toBeInTheDocument();
+    expect(within(rowOf(overview, second!.month)).getByText('Open')).toBeInTheDocument();
+    expect(within(rowOf(overview, third!.month)).getByText('Closed')).toBeInTheDocument();
+  });
+});

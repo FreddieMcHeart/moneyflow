@@ -172,6 +172,7 @@ const chipIn = (row: HTMLElement | undefined): HTMLElement => {
 const NOTE = 'Bank data up to 9 Jan. A payment made later is not here yet.';
 const EMPTY = {
   closed: 'This cycle is closed.',
+  notStarted: 'This cycle has not started yet.',
   noDays: 'No payment has a due day yet.',
   currency: 'Nothing to pay in this currency.',
   done: 'Every payment with a due day is made or closed.',
@@ -234,6 +235,15 @@ describe('ComingUp rows by due date (MF-42/T3)', () => {
       ['5 Jan', 'Gas'],
       ['12 Jan', 'Power'],
     ]);
+  });
+});
+
+describe('Coming up of a cycle that has not started', () => {
+  it('says so instead of calling it closed', () => {
+    const base = screenOf([]);
+    const headline = { ...base.headline, open: false, day: null, days_total: null, days_left: null };
+    const { container } = show({ ...base, headline }, 'ALL');
+    expectOnly(container, 'notStarted');
   });
 });
 

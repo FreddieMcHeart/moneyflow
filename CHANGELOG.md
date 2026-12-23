@@ -1,3 +1,9 @@
+## [0.38.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.37.0...v0.38.0) (2026-12-23)
+
+### Features
+
+* a bank row can count on another day than its own ([#155](https://github.com/FreddieMcHeart/moneyflow/issues/155)) ([85b9a88](https://github.com/FreddieMcHeart/moneyflow/commit/85b9a88b7789350bbfba419ab35e5fb9fbb4be59))
+
 ## [0.37.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.36.0...v0.37.0) (2026-12-23)
 
 ### Features
