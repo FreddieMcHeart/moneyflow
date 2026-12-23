@@ -1,3 +1,9 @@
+## [0.33.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.32.0...v0.33.0) (2026-12-23)
+
+### Features
+
+* **MF-44/T1:** the app stores and undoes an edit of Cash in hand through the API ([#149](https://github.com/FreddieMcHeart/moneyflow/issues/149)) ([1fe32c4](https://github.com/FreddieMcHeart/moneyflow/commit/1fe32c48346729b89ea0ae7dd252dd4240b2b863))
+
 ## [0.32.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.31.0...v0.32.0) (2026-12-23)
 
 ### Features
