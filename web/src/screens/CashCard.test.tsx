@@ -84,6 +84,7 @@ const account = (id: string, name: string, kind: AccountRow['kind'], value: stri
   currency: 'UAH',
   balance: value,
   balance_uah: value,
+  available: null,
   read_at: null,
   stale: false,
 });
@@ -784,5 +785,62 @@ describe('CashCard: past edits', () => {
     await must(toast, 'the toast');
     await undoFromList('12 Dec · Cash and total only');
     expect(toast()).not.toBeNull();
+  });
+});
+
+describe('CashCard: slow answers', () => {
+  // holds every request of one method until release() is called
+  function hold(method: string) {
+    const inner = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === method) await gate;
+      return inner(input, init);
+    });
+    return () => release();
+  }
+
+  it('Cancel is off while a save runs', async () => {
+    stubApi();
+    const release = hold('POST');
+    renderScreen();
+    await saveCorrection();
+    await waitFor(() => expect(button('Cancel')).toBeDisabled());
+    release();
+    await must(toast, 'the toast');
+    expect(field()).toBeNull();
+  });
+
+  it('a failed toast Undo gets a full 8 s of its own', async () => {
+    stubApi({ del: () => json({ detail: 'boom' }, 500) });
+    renderScreen();
+    await saveCorrection();
+    const saved = await must(toast, 'the toast');
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    await userEvent.click(within(saved).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Undo failed, try again'));
+    expect(timers.mock.calls.filter((c) => c[1] === 8000)).toHaveLength(1);
+    timers.mockRestore();
+  });
+
+  it.each([204, 500])('a late answer (%i) to the Undo of one edit leaves the toast of the next one', async (status) => {
+    const api = stubApi({
+      post: (n) => (n === 1 ? json(edit('ce-9', { kind: 'correction', difference: '-50.00', counted: '900.00' }), 201) : undefined),
+      del: () => (status === 204 ? noContent() : json({ detail: 'boom' }, status)),
+    });
+    const release = hold('DELETE');
+    renderScreen();
+    await saveCorrection();
+    await userEvent.click(within(await must(toast, 'the toast')).getByRole('button', { name: 'Undo' }));
+    await saveCorrection('900');
+    const next = 'Cash saved, ' + uahExact('50.00') + ' correction';
+    await waitFor(() => expect(flat(toast()?.textContent)).toContain(flat(next)));
+    release();
+    await waitFor(() => expect(api.deletes()).toHaveLength(1));
+    await waitFor(() => expect(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' })).toBeEnabled());
+    expect(flat(screen.getByRole('status').textContent)).toContain(flat(next));
   });
 });
