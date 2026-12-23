@@ -1084,7 +1084,7 @@ def rate_data() -> Data:
         fx_rate(1, "60", "official", month=3),
     )
     plan = (pl("a", "2026-02", "Travel", "Trains", "33.33", "USD"), pl("b", "2026-03", "Travel", "Trains", "33.33", "USD"))
-    return make_data(plan=plan, fx=rates, summaries=summaries)
+    return make_data(plan=plan, fx=rates, summaries=summaries, today=date(2026, 3, 5))
 
 
 def test_cycle_plan_rate_is_taken_on_the_cycle_start_not_the_first_of_the_month():
@@ -1666,9 +1666,10 @@ def test_plan_ahead_all_refuses_when_no_official_rate_is_on_or_before_today():
         plan_screen(future_data(()), "ALL")
 
 
-def test_plan_ahead_all_uses_only_the_rate_of_the_day_when_the_month_starts_today():
-    with pytest.raises(BuildRefused, match="2027-01-01"):
-        plan_screen(future_data((fx_rate(5, "41.50", month=12),), today=date(2027, 1, 1)), "ALL")
+def test_plan_ahead_all_uses_the_latest_rate_before_when_the_month_starts_today_without_one():
+    screen = plan_screen(future_data((fx_rate(5, "41.50", month=12),), today=date(2027, 1, 1)), "ALL")
+    assert {cell.month: cell.amount for cell in screen.total} == {"2027-01": D("5533.19")}
+    assert screen.rate == PlanRate(date(2026, 12, 5), D("41.50"))
 
 
 def test_plan_ahead_rate_is_none_in_uah_and_usd_and_in_all_with_uah_lines_only():
@@ -1961,3 +1962,39 @@ def test_a_category_that_only_contains_the_word_income_is_ordinary_plan():
     assert [r.plan for r in months.overview] == [D("1400")]
     assert [r.category for r in months.history.rows] == ["Food", "Income tax"]
     assert [c.amount for c in plan_screen(data, "UAH").total] == [D("1400")]
+
+
+# ---------------------------------------------------------------- a cycle that has not started
+
+
+def not_started_data(rates, *, start: date = date(2026, 1, 1), today: date = date(2026, 1, 21)) -> Data:
+    """January is open from `start`; February is the last cycle and has not started."""
+    summaries = (
+        summary("2026-02", date(2026, 2, 1), None, False, None, None),
+        summary("2026-01", start, date(2026, 1, 31), True, 31, 10),
+    )
+    plan = (pl("a", "2026-01", "Travel", "Trains", "10.00", "USD"), pl("b", "2026-02", "Travel", "Trains", "10.00", "USD"))
+    return make_data(plan=plan, fx=rates, summaries=summaries, today=today)
+
+
+def test_months_averages_leave_out_a_cycle_that_has_not_started():
+    ledger = (entry("s0", amount="-100.00", month="2025-12"), entry("s2", amount="-900.00", month="2026-02"))
+    summaries = (
+        summary("2025-12", date(2025, 12, 1), date(2025, 12, 31), False, 31, 0),
+        summary("2026-01", date(2026, 1, 1), date(2026, 1, 31), True, 31, 10),
+        summary("2026-02", date(2026, 2, 1), None, False, None, None),
+    )
+    averages = months_screen(make_data(ledger=ledger, summaries=summaries), "UAH").averages
+    assert (averages.cycles_counted, averages.spent) == (1, D("100.00"))
+
+
+def test_a_future_cycle_converts_its_plan_at_the_latest_official_rate_up_to_today():
+    data = not_started_data((fx_rate(1, "40"), fx_rate(20, "41"), fx_rate(25, "99")))
+    assert cycle_screen(data, "2026-02", "ALL").stats.plan == D("410.00")
+    assert {row.month: row.plan for row in months_screen(data, "ALL").overview}["2026-02"] == D("410.00")
+
+
+def test_a_started_cycle_without_a_rate_on_its_first_day_uses_the_latest_one_before():
+    data = not_started_data((fx_rate(2, "40"), fx_rate(6, "50")), start=date(2026, 1, 5))
+    assert cycle_screen(data, "2026-01", "ALL").stats.plan == D("400.00")
+    assert {row.month: row.plan for row in months_screen(data, "ALL").overview}["2026-01"] == D("400.00")

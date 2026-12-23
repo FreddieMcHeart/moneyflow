@@ -136,6 +136,17 @@ def attribute_ruling(transaction_id: str, month: str | None) -> Ruling:
     )
 
 
+def counted_on_ruling(transaction_id: str, day: str | None, part: int | str | None = None) -> Ruling:
+    suffix = "" if part is None else f":{part}"
+    return Ruling(
+        id=f"counted_on:{transaction_id}{suffix}",
+        transaction_id=transaction_id,
+        kind="counted_on",
+        payload={"date": day, "part": None if part is None else str(part)},
+        created_by="test",
+    )
+
+
 def fx_rate(day: int, rate: str, kind: str = "official", id: str | None = None, month: int = 1) -> FxRate:
     return FxRate(id=id or f"{kind}-{month}-{day}", date=date(2026, month, day), rate=Decimal(rate), kind=kind, method="test")  # type: ignore[arg-type]
 

@@ -72,13 +72,21 @@ def _elapsed(cycle: Cycle, today: date) -> int:
     return max(1, (today - cycle.start).days + 1)
 
 
-def _days(cycles: tuple[Cycle, ...], i: int, today: date) -> tuple[int | None, int | None]:
-    """(days_total, days_left): closed cycle, its length and 0; open cycle, the previous length minus elapsed days."""
-    closed = _length(cycles[i])
-    if closed is not None:
-        return closed, 0
-    before = cycles[:i]
-    total = _length(before[-1]) if before else None
+def _open_index(cycles: tuple[Cycle, ...], today: date) -> int:
+    """The open cycle is the one today falls into: the last one started, the first when none has."""
+    return max((i for i, c in enumerate(cycles) if c.start <= today), default=0)
+
+
+def _days(cycles: tuple[Cycle, ...], i: int, opened: int, today: date) -> tuple[int | None, int | None]:
+    """(days_total, days_left): before the open cycle, its length and 0; after it, nothing; open cycle, its length
+    (the previous one while it has no end) minus elapsed days."""
+    if i > opened:
+        return None, None
+    total = _length(cycles[i])
+    if i < opened:
+        return total, 0
+    if total is None and i:
+        total = _length(cycles[i - 1])
     return total, None if total is None else max(0, total - _elapsed(cycles[i], today))
 
 
@@ -119,8 +127,8 @@ def _cash_change(e: LedgerEntry, account: Account) -> Decimal:
 
 
 def cash_in_hand(cycle: Cycle, ledger: Ledger, inputs: Inputs) -> Decimal | None:
-    """Cash at the cycle's end (today for the open cycle): opening + withdrawals - deposits + signed cash spending
-    + corrections.
+    """Cash at the cycle's end, or today when that is earlier or there is no end: opening + withdrawals - deposits
+    + signed cash spending + corrections.
 
     None when there is no cash account, or when the cycle ended before the cutover; never 0 for those.
     """
@@ -129,7 +137,7 @@ def cash_in_hand(cycle: Cycle, ledger: Ledger, inputs: Inputs) -> Decimal | None
         return None
     if account.cash_opening is None:
         raise BuildRefused(f"cash account {account.id} has no opening balance", None)
-    end = cycle.end if cycle.end is not None else inputs.today
+    end = min(cycle.end or inputs.today, inputs.today)
     if end < account.cash_from:
         return None
     moved = sum((_cash_change(e, account) for e in ledger if account.cash_from <= e.date <= end), Decimal(0))
@@ -139,11 +147,12 @@ def cash_in_hand(cycle: Cycle, ledger: Ledger, inputs: Inputs) -> Decimal | None
 def month_summaries(ledger: Ledger, cycles: tuple[Cycle, ...], inputs: Inputs) -> tuple[MonthSummary, ...]:
     """One summary per cycle, in cycle order. Balance, Safe per day and Total money UAH are not built (N3)."""
     income, actual = _sums(ledger)
+    opened = _open_index(cycles, inputs.today)
     out = []
     for i, c in enumerate(cycles):
-        total, left = _days(cycles, i, inputs.today)
+        total, left = _days(cycles, i, opened, inputs.today)
         out.append(MonthSummary(
-            budget_month=c.budget_month, cycle_start=c.start, cycle_end=c.end, cycle_open=c.end is None,
+            budget_month=c.budget_month, cycle_start=c.start, cycle_end=c.end, cycle_open=i == opened,
             days_total=total, days_left=left, income=income.get(c.budget_month, {}),
             total_actual=actual.get(c.budget_month, {}), cash_in_hand=cash_in_hand(c, ledger, inputs),
         ))
