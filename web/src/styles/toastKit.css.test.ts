@@ -45,6 +45,12 @@ describe('toast, Kit board', () => {
     expect(styleOf(button).color).toBe('var(--accent-ink)');
   });
 
+  it('lets hover and disabled win over the accent ink', () => {
+    // .toast .btn-ghost comes after .btn-ghost:hover and .btn:disabled with equal weight, so it has to repeat them
+    expect(styleOf(/^\.toast \.btn-ghost:hover$/).color).toBe('var(--ink)');
+    expect(styleOf(/^\.toast \.btn-ghost:disabled$/).color).toBe('var(--btn-disabled-ink)');
+  });
+
   it('draws an 8px round dot that does not shrink', () => {
     const d = styleOf(dot);
     expect(d).toMatchObject({ width: '8px', height: '8px', 'border-radius': '50%', background: 'var(--kept-dot)' });
