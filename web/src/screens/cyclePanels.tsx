@@ -154,7 +154,7 @@ function LineButton({ data, category, sub }: Pick<SubProps, 'data' | 'category' 
       type="button"
       className={'btn btn-secondary line-btn' + (sub.closed ? '' : ' line-close')}
       aria-label={text + ' ' + (sub.subcategory ?? 'Other')}
-      onClick={() => void close.send({ body, place: 'plan', announce: true })}
+      onClick={(e) => void close.send({ body, place: 'plan', announce: true }, e.currentTarget)}
     >
       {text}
     </button>
@@ -167,8 +167,10 @@ function SubRow({ data, category, sub, view, colour }: SubProps) {
     <li className="row cat sub" style={colour}>
       <div className="cname">
         <span className="cat-dot" aria-hidden="true" style={colour} />
-        <span className="line-name">{sub.subcategory ?? 'Other'}</span> <span className="muted small">{sub.count} tx</span>
-        <LineButton data={data} category={category} sub={sub} />
+        <span className="line-text">
+          <span className="line-name">{sub.subcategory ?? 'Other'}</span> <span className="muted small">{sub.count} tx</span>
+          <LineButton data={data} category={category} sub={sub} />
+        </span>
       </div>
       <Bar line={sub} />
       <Amounts line={sub} view={view} />

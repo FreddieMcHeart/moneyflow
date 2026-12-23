@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { CycleScreen } from '../api';
 import { useCategoryColour } from '../categoryColour';
@@ -41,6 +42,23 @@ function EmptyComingUp({ data, view }: ComingUpProps) {
   );
 }
 
+// A row that leaves while it holds the focus hands it to the panel, not to the next tick.
+// The cleanup runs while the row is still in the page, so it can tell.
+function Row({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    const row = ref.current;
+    return () => {
+      if (row?.contains(document.activeElement)) row.closest('section')?.focus();
+    };
+  }, []);
+  return (
+    <li ref={ref} className="row coming-row">
+      {children}
+    </li>
+  );
+}
+
 export function ComingUp({ data, view }: ComingUpProps) {
   const items = data.coming_up;
   const colourOf = useCategoryColour();
@@ -53,7 +71,7 @@ export function ComingUp({ data, view }: ComingUpProps) {
           const chip = chipOfDays(item.days);
           return (
             // keyed by line: a button must never turn into the button of the next line under the focus
-            <li key={item.category + '/' + (item.subcategory ?? '')} className="row coming-row">
+            <Row key={item.category + '/' + (item.subcategory ?? '')}>
               <span className="muted small coming-date">{dayMonth(item.due)}</span>
               <span className="coming-main">
                 <span className="coming-name">
@@ -69,17 +87,14 @@ export function ComingUp({ data, view }: ComingUpProps) {
                   className="btn btn-icon tick"
                   aria-label={'Close ' + (item.subcategory ?? item.category)}
                   onClick={(e) => {
-                    const panel = e.currentTarget.closest('section');
                     const body = { month: data.headline.month, category: item.category, subcategory: item.subcategory ?? '', closed: true };
-                    void close.send({ body, place: 'coming', announce: true }, () => {
-                      if (document.activeElement === document.body) panel?.focus();
-                    });
+                    void close.send({ body, place: 'coming', announce: true }, e.currentTarget);
                   }}
                 >
                   <CheckCircleIcon size={16} />
                 </button>
               ) : null}
-            </li>
+            </Row>
           );
         })}
       </ul>
