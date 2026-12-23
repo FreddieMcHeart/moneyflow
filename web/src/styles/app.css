@@ -917,3 +917,27 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
   .acct-fields > .field-box:nth-child(2), .acct-fields > .field-box:nth-child(3) { flex: 1 1 0; }
   .acct-form .btn { align-self: stretch; }
 }
+
+/* MF-42: close and undo on This cycle */
+.coming-row .tick { flex: none; height: 34px; margin: calc(-1 * var(--s2)) 0; color: var(--ink-2); }
+.cat.sub .cname { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s1); }
+.line-name { min-width: 0; overflow-wrap: anywhere; }
+.line-btn { height: 24px; margin-left: var(--s2); padding: 0 var(--s2); border-radius: var(--r-pill); font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.cat.sub .line-close { opacity: 0; transition: opacity 150ms ease; }
+.cat.sub:hover .line-close, .cat.sub .line-close:focus-visible { opacity: 1; }
+@media (hover: none) { .cat.sub .line-close { opacity: 1; } }
+.chip-cat-closed { background: var(--chip-bg); color: var(--ink-2); }
+.row-open { display: block; padding: 0; border: 0; background: transparent; color: inherit; font-family: inherit; font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 600; text-align: left; cursor: pointer; }
+.row-open::after { content: ''; position: absolute; inset: 0; }
+.cat-stripe:has(.row-open) { position: relative; }
+.more-btn { display: block; width: 100%; min-height: 44px; border: 0; background: transparent; color: var(--accent-ink); font-family: inherit; text-align: left; cursor: pointer; }
+@media (max-width: 639px) {
+  .cycle[data-layout] .row.phone-sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+  .phone-sub .cname { display: flex; flex: 1 1 8ch; align-items: center; min-width: 0; font-weight: 400; }
+  .phone-sub .cat-dot { flex: none; }
+  .phone-sub .l2 { margin-top: 0; gap: var(--s2); }
+  .phone-sub .bar { flex: 1 0 100%; }
+  .phone-sub .line-btn { height: 44px; min-width: 64px; margin-left: 0; }
+  .coming-row .tick { width: 44px; height: 44px; margin: calc(-1 * var(--s3)) 0; }
+  .toast { bottom: calc(var(--s8) + var(--s4)); width: max-content; max-width: calc(100vw - var(--s6)); }
+}

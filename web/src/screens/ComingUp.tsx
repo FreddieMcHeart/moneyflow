@@ -4,6 +4,8 @@ import { useCategoryColour } from '../categoryColour';
 import { dayMonth, planText, type View } from '../format';
 import { EmptyState } from '../components/EmptyState';
 import { CardIcon } from '../shell/icons';
+import { CheckCircleIcon } from '../components/Icons';
+import { useCloseLine } from './closeLine';
 
 export type ComingUpProps = {
   data: CycleScreen;
@@ -42,14 +44,16 @@ function EmptyComingUp({ data, view }: ComingUpProps) {
 export function ComingUp({ data, view }: ComingUpProps) {
   const items = data.coming_up;
   const colourOf = useCategoryColour();
+  const close = useCloseLine();
   if (items.length === 0) return <EmptyComingUp data={data} view={view} />;
   return (
     <>
       <ul className="coming-list">
-        {items.map((item, i) => {
+        {items.map((item) => {
           const chip = chipOfDays(item.days);
           return (
-            <li key={i} className="row coming-row">
+            // keyed by line: a button must never turn into the button of the next line under the focus
+            <li key={item.category + '/' + (item.subcategory ?? '')} className="row coming-row">
               <span className="muted small coming-date">{dayMonth(item.due)}</span>
               <span className="coming-main">
                 <span className="coming-name">
@@ -59,6 +63,22 @@ export function ComingUp({ data, view }: ComingUpProps) {
                 <span className={'chip' + chip.cls}>{chip.text}</span>
               </span>
               <span className="num">{planText(item.left, view)}</span>
+              {close && data.headline.open ? (
+                <button
+                  type="button"
+                  className="btn btn-icon tick"
+                  aria-label={'Close ' + (item.subcategory ?? item.category)}
+                  onClick={(e) => {
+                    const panel = e.currentTarget.closest('section');
+                    const body = { month: data.headline.month, category: item.category, subcategory: item.subcategory ?? '', closed: true };
+                    void close.send({ body, place: 'coming', announce: true }, () => {
+                      if (document.activeElement === document.body) panel?.focus();
+                    });
+                  }}
+                >
+                  <CheckCircleIcon size={16} />
+                </button>
+              ) : null}
             </li>
           );
         })}

@@ -699,9 +699,13 @@ export interface PlanClosed {
   closed: boolean
 }
 
-// MF-42/T5 stub: sends nothing yet.
 export async function putPlanClosed(body: PlanClosed, token: string): Promise<{ updated: number }> {
-  void body
-  void token
-  return { updated: 0 }
+  if (isMock()) return { updated: 1 }
+  const res = await fetch('/api/plan/closed', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) return throwApiError(res)
+  return (await res.json()) as { updated: number }
 }

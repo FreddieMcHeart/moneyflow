@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
 import { dayMonth, money, planText, signed, type View } from '../format';
@@ -6,6 +6,7 @@ import { CheckCircleIcon } from '../components/Icons';
 import { CardIcon, type CardIconName } from '../shell/icons';
 import { useCategoryColour } from '../categoryColour';
 import { catVars } from '../palette';
+import { CloseTokenPrompt, lineKind, useCloseLine } from './closeLine';
 import { ComingUp } from './ComingUp';
 import { EmptyState } from '../components/EmptyState';
 
@@ -102,18 +103,19 @@ function barPct(spent: string, plan: string): number {
   return Math.max(0, Math.min(100, Math.round((Number(spent) / p) * 100)));
 }
 
-type Line = { plan: string; spent: string; left: string; state: State; count: number };
+type Line = { plan: string; spent: string; left: string; state: State; count: number; closed?: boolean };
 
 export function noSpendingYet(line: { plan: string; count: number }): boolean {
   return line.count === 0 && Number(line.plan) > 0;
 }
 
 export function chipOf(l: Line, view: View): { text: string; cls: string } {
+  const kind = lineKind(l);
+  if (kind === 'closed') return { text: 'closed', cls: ' chip-cat-closed' };
   if (noSpendingYet(l)) return { text: 'no spending yet', cls: ' chip-none' };
-  if (l.state === 'unplanned') return { text: 'unplanned', cls: ' chip-none' };
-  if (l.state === 'over') return { text: 'over ' + money(l.left.replace(/^-/, ''), view), cls: ' chip-cat-over' };
-  // A line under two units short of its plan reads as paid (MF-14): kopecks left over are not money still to pay.
-  if (Number(l.plan) > 0 && Number(l.spent) > 0 && Number(l.left) >= 0 && Number(l.left) < 2) return { text: 'paid', cls: ' chip-cat-paid' };
+  if (kind === 'unplanned') return { text: 'unplanned', cls: ' chip-none' };
+  if (kind === 'over') return { text: 'over ' + money(l.left.replace(/^-/, ''), view), cls: ' chip-cat-over' };
+  if (kind === 'paid') return { text: 'paid', cls: ' chip-cat-paid' };
   return { text: money(l.left, view) + ' left', cls: '' };
 }
 
@@ -132,19 +134,41 @@ function Bar({ line }: { line: Line }) {
 function Amounts({ line, view }: { line: Line; view: View }) {
   return (
     <div className="num cat-amounts">
-      <span>{money(line.spent, view)}</span> <span className="muted">/</span>{' '}
+      <span className={line.closed ? 'muted' : undefined}>{money(line.spent, view)}</span> <span className="muted">/</span>{' '}
       <span className="muted">{planText(line.plan, view)}</span>
     </div>
   );
 }
 
-function SubRow({ sub, view, colour }: { sub: SubLine; view: View; colour: CSSProperties }) {
+type SubProps = { data: CycleScreen; category: string; sub: SubLine; view: View; colour: CSSProperties };
+
+// Close on an open planned line, Undo on a closed one. One button for both, so keyboard focus stays on it.
+function LineButton({ data, category, sub }: Pick<SubProps, 'data' | 'category' | 'sub'>) {
+  const close = useCloseLine();
+  const open = lineKind(sub) === 'open' && Number(sub.plan) > 0;
+  if (!close || !data.headline.open || !(sub.closed || open)) return null;
+  const text = sub.closed ? 'Undo' : 'Close';
+  const body = { month: data.headline.month, category, subcategory: sub.subcategory ?? '', closed: !sub.closed };
+  return (
+    <button
+      type="button"
+      className={'btn btn-secondary line-btn' + (sub.closed ? '' : ' line-close')}
+      aria-label={text + ' ' + (sub.subcategory ?? 'Other')}
+      onClick={() => void close.send({ body, place: 'plan', announce: true })}
+    >
+      {text}
+    </button>
+  );
+}
+
+function SubRow({ data, category, sub, view, colour }: SubProps) {
   const chip = chipOf(sub, view);
   return (
     <li className="row cat sub" style={colour}>
       <div className="cname">
         <span className="cat-dot" aria-hidden="true" style={colour} />
-        <span>{sub.subcategory ?? 'Other'}</span> <span className="muted small">{sub.count} tx</span>
+        <span className="line-name">{sub.subcategory ?? 'Other'}</span> <span className="muted small">{sub.count} tx</span>
+        <LineButton data={data} category={category} sub={sub} />
       </div>
       <Bar line={sub} />
       <Amounts line={sub} view={view} />
@@ -166,29 +190,69 @@ function PanelHead(props: { icon: CardIconName; title: string; count?: number; r
 
 const MOBILE_CATEGORY_LIMIT = 6;
 
-function MobileCategoryRow({ c, view, colour }: { c: CategoryLine; view: View; colour: CSSProperties }) {
-  const chip = chipOf(c, view);
+function MobileAmounts({ line, view }: { line: Line; view: View }) {
   return (
-    <li className="row cat-stripe" style={colour}>
-      <div className="l1">
-        <span className="cname">{c.category}</span>
-        <span className={'chip chip-cat' + chip.cls}>{chip.text}</span>
+    <div className="l2 num">
+      <span className={line.closed ? 'muted' : undefined}>{money(line.spent, view)}</span>
+      <span>
+        <span className="muted">{' / '}</span> <span className="muted">{planText(line.plan, view)}</span>
+      </span>
+    </div>
+  );
+}
+
+function MobileSubRow({ data, category, sub, view, colour }: SubProps) {
+  const chip = chipOf(sub, view);
+  return (
+    <li className="row phone-sub" style={colour}>
+      <div className="cname">
+        <span className="cat-dot" aria-hidden="true" style={colour} />
+        <span className="line-name">{sub.subcategory ?? 'Other'}</span>
       </div>
-      <div className="l2 num">
-        <span>{money(c.spent, view)}</span>
-        <span>
-          <span className="muted">{' / '}</span> <span className="muted">{planText(c.plan, view)}</span>
-        </span>
-      </div>
-      <Bar line={c} />
+      <MobileAmounts line={sub} view={view} />
+      <span className={'chip chip-cat' + chip.cls}>{chip.text}</span>
+      <Bar line={sub} />
+      <LineButton data={data} category={category} sub={sub} />
     </li>
+  );
+}
+
+function MobileCategoryRow({ data, c, view, colour }: { data: CycleScreen; c: CategoryLine; view: View; colour: CSSProperties }) {
+  const [open, setOpen] = useState(false);
+  const chip = chipOf(c, view);
+  const hasLines = c.subcategories.length > 0;
+  return (
+    <>
+      <li className="row cat-stripe" style={colour}>
+        <div className="l1">
+          <span className="cname">
+            {hasLines ? (
+              <button type="button" className="row-open" aria-expanded={open} onClick={() => setOpen(!open)}>
+                {c.category}
+              </button>
+            ) : (
+              c.category
+            )}
+          </span>
+          <span className={'chip chip-cat' + chip.cls}>{chip.text}</span>
+        </div>
+        <MobileAmounts line={c} view={view} />
+        <Bar line={c} />
+      </li>
+      {open
+        ? c.subcategories.map((sub, i) => (
+            <MobileSubRow key={sub.subcategory ?? 'none-' + i} data={data} category={c.category} sub={sub} view={view} colour={colour} />
+          ))
+        : null}
+    </>
   );
 }
 
 export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
   const colourOf = useCategoryColour();
   const cats = data.categories;
-  const shown = mobile ? cats.slice(0, MOBILE_CATEGORY_LIMIT) : cats;
+  const [showAll, setShowAll] = useState(false);
+  const shown = mobile && !showAll ? cats.slice(0, MOBILE_CATEGORY_LIMIT) : cats;
   const more = cats.length - shown.length;
   return (
     <section className="panel p-sky">
@@ -196,7 +260,7 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
       {cats.length === 0 ? <EmptyState icon={<CardIcon name="planned" size={20} />} title="No categories yet" /> : null}
       <ul className="row-list">
         {mobile
-          ? shown.map((c) => <MobileCategoryRow key={c.category} c={c} view={view} colour={colourOf(c.category)} />)
+          ? shown.map((c) => <MobileCategoryRow key={c.category} data={data} c={c} view={view} colour={colourOf(c.category)} />)
           : shown.map((c) => {
               const chip = chipOf(c, view);
               return (
@@ -212,7 +276,7 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
                   {c.subcategories.length > 0 ? (
                     <ul>
                       {c.subcategories.map((sub, i) => (
-                        <SubRow key={c.category + ':' + i} sub={sub} view={view} colour={colourOf(c.category)} />
+                        <SubRow key={c.category + ':' + i} data={data} category={c.category} sub={sub} view={view} colour={colourOf(c.category)} />
                       ))}
                     </ul>
                   ) : null}
@@ -220,7 +284,12 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
               );
             })}
       </ul>
-      {more > 0 ? <p className="more">{more} more categories</p> : null}
+      {more > 0 ? (
+        <button type="button" className="more more-btn" onClick={() => setShowAll(true)}>
+          Show {more} more categories
+        </button>
+      ) : null}
+      <CloseTokenPrompt place="plan" />
     </section>
   );
 }
@@ -308,8 +377,9 @@ export function DonutPanel({ data, view }: Props) {
 }
 
 export function ComingUpPanel({ data, view }: Props) {
+  // tabIndex -1: focus lands on the panel when a closed row leaves
   return (
-    <section className="panel p-plain">
+    <section className="panel p-plain" tabIndex={-1}>
       <PanelHead
         icon="calendar"
         title="Coming up"
@@ -317,6 +387,7 @@ export function ComingUpPanel({ data, view }: Props) {
         right={data.coming_up.length ? planText(data.due_left, view) + ' to pay' : undefined}
       />
       <ComingUp data={data} view={view} />
+      <CloseTokenPrompt place="coming" />
     </section>
   );
 }

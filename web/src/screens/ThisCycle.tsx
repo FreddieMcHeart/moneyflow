@@ -13,6 +13,7 @@ import {
   StatCards,
   ToReviewPanel,
 } from './cyclePanels';
+import { CloseLineProvider } from './closeLine';
 import { ThisCycleMobile } from './ThisCycleMobile';
 
 export type ThisCycleProps = {
@@ -70,7 +71,7 @@ export function ThisCycleScreen() {
   // No open cycle yet (404 without ?month=) is an empty state, not an error; an explicit month 404 stays an error.
   const noOpenCycle = !month && query.error instanceof ApiError && query.error.status === 404;
   return (
-    <>
+    <CloseLineProvider>
       {query.data ? null : (
         <div className="cycle-toolbar">
           <CurrencyToggle />
@@ -93,6 +94,6 @@ export function ThisCycleScreen() {
           )
         }
       </QueryState>
-    </>
+    </CloseLineProvider>
   );
 }
