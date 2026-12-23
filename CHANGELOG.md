@@ -1,3 +1,9 @@
+## [0.39.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.38.1...v0.39.0) (2026-12-23)
+
+### Features
+
+* **MF-48/T3:** a one-off command moves the account fields from the old files to the store ([#157](https://github.com/FreddieMcHeart/moneyflow/issues/157)) ([7504582](https://github.com/FreddieMcHeart/moneyflow/commit/750458230199012390f8cd9ab3bcf4710812a563))
+
 ## [0.38.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.38.0...v0.38.1) (2026-12-23)
 
 ### Bug Fixes
