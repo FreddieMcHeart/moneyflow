@@ -30,9 +30,19 @@ fi
 
 if [ "$MODE" != fast ]; then
 echo "== gate 5/5: mutation testing on src/moneyflow/core"
-"$UB/mutator/mutator" --root "$ROOT" \
-    --test-command "$ROOT/.venv/bin/python -m pytest -q tests/core tests/test_core_stdlib_only.py" \
-    src/moneyflow/core
+# --no-coverage: coverage.py marks no hit on the later lines of a multi-line expression, so mutants there were skipped
+# as "uncovered". Without the filter every mutant runs, and the gate needs no full pytest run and no MongoDB.
+mut_out="$(mktemp)"
+trap 'rm -f "$mut_out"' EXIT
+"$UB/mutator/mutator" --root "$ROOT" --no-coverage \
+    --test-command "$ROOT/.venv/bin/python -m pytest -q -x tests/core tests/test_core_stdlib_only.py" \
+    src/moneyflow/core | tee "$mut_out"
+# mutator exits 0 when it ran no mutant, so a run that kills nothing has to fail here.
+killed="$(awk '$1 == "Total" {print $2}' "$mut_out")"
+if [ "${killed:-0}" -eq 0 ]; then
+    echo "FAIL mutation gate: 0 mutants killed, the run checked nothing" >&2
+    exit 1
+fi
 fi
 
 echo "== gates passed ($MODE)"

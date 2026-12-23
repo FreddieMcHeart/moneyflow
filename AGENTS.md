@@ -56,7 +56,8 @@ Notes from the probe:
 - crapper installs `coverage` into the project's interpreter with `pip`. A uv-created venv has no `pip`, so `coverage` and `pytest` must be in the dev dependency group (they are). Without them crapper prints `coverage is missing ... will score 0%` and still exits 0.
 - crapper `--threshold N` exits 2 when the worst score is higher than N. `check.sh` passes 9.99 so a score of exactly 10 fails.
 - dryer exits 0 after printing a report, so `check.sh` fails when its output holds a `DUPLICATE` line.
-- mutator exits 3 when a mutant survives and 2 when the baseline tests fail.
+- mutator exits 3 when a mutant survives and 2 when the baseline tests fail. It exits 0 when it ran no mutant, so `check.sh` also fails when 0 mutants were killed.
+- mutator runs with `--no-coverage`: coverage.py reports no hit on the later lines of a multi-line expression, and mutants there were skipped. The mutation gate runs `tests/core` only and needs no MongoDB.
 - A root `conftest.py` makes crapper and mutator choose pytest. Do not delete it.
 - Never leave a `mutants/` or `target/` directory in the tree: crapper walks source dirs.
 

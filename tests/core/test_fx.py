@@ -72,6 +72,11 @@ def test_latest_official_day_is_the_largest_official_day_on_or_before_the_day_wh
     assert latest_official_day(date(2026, 1, 10), rates) == date(2026, 1, 7)
 
 
+def test_latest_official_day_can_be_the_day_itself():
+    rates = (fx_rate(4, "41.3000", "official"), fx_rate(5, "41.4000", "official"))
+    assert latest_official_day(DAY, rates) == DAY
+
+
 def test_latest_official_day_is_none_when_only_other_kinds_precede_the_day():
     rates = (fx_rate(3, "41.1000", "sell"), fx_rate(4, "41.2000", "effective"), fx_rate(5, "41.3000", "midpoint"))
     assert latest_official_day(date(2026, 1, 10), rates) is None
