@@ -1,6 +1,6 @@
 """One way to change the build inputs: propose, build in memory, save what differs under the version."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
 
@@ -33,13 +33,26 @@ def no_check(ledger: Ledger) -> None:
     """For a change the build alone can refuse."""
 
 
-def apply_change[T](
-    conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], *, today: date, only_if_different: bool
-) -> tuple[Ledger, T | None]:
-    """The loop behind `change` and `rebuild`: the built ledger and what `write` returned.
+def unchanged(inputs: Inputs) -> Proposed[None]:
+    """The inputs as they are, for a run that only builds what the source data gives."""
+    return Proposed(inputs, lambda session: None, no_check)
 
-    The version is read before anything else, so whatever changes meanwhile fails the save. With `only_if_different`
-    nothing is written, `write` included, when the results are the stored ones.
+
+@dataclass(frozen=True)
+class Built[T]:
+    """One build and what it was read at. Nothing is saved yet."""
+
+    version: int
+    proposed: Proposed[T]
+    ledger: Ledger
+    stored: store.Results
+    derived: store.Results
+
+
+def builds[T](conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], *, today: date) -> Iterator[Built[T]]:
+    """Read, build and derive, again each time the caller asks for more; Busy after the last try.
+
+    The version is read before anything else, so whatever changes meanwhile shows as a moved version.
     """
     for _ in range(_TRIES):
         version = store.load_version(conn)
@@ -53,17 +66,32 @@ def apply_change[T](
             derived = store.result_documents(ledger, summaries=summaries, inputs=proposed.inputs)
         except Exception:
             # The collections are read one by one: a failure on inputs that moved meanwhile says nothing about them.
-            # `save` stays outside, a commit that may have landed is never tried again.
+            # The caller saves outside this block, a commit that may have landed is never tried again.
             if store.load_version(conn) == version:
                 raise
             continue
-        if only_if_different and store.same_results(stored, derived):
-            return ledger, None
+        yield Built(version, proposed, ledger, stored, derived)
+    raise Busy
+
+
+def apply_change[T](
+    conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], *, today: date, only_if_different: bool
+) -> tuple[Ledger, T | None]:
+    """The loop behind `change` and `rebuild`: the built ledger and what `write` returned.
+
+    A save over a version that moved builds again. With `only_if_different` nothing is written, `write` included,
+    when the results are the stored ones.
+    """
+    for built in builds(conn, propose, today=today):
+        if only_if_different and store.same_results(built.stored, built.derived):
+            return built.ledger, None
         try:
-            return ledger, store.save(conn, version=version, write=proposed.write, stored=stored, derived=derived)
+            return built.ledger, store.save(
+                conn, version=built.version, write=built.proposed.write, stored=built.stored, derived=built.derived
+            )
         except store.VersionMoved:
             continue
-    raise Busy
+    raise AssertionError("unreachable: builds ends with Busy")
 
 
 def change[T](conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], *, today: date) -> T:

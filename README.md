@@ -33,6 +33,8 @@ uv run python -m moneyflow rebuild --db "$MONEYFLOW_DATABASE_URL"
 uv run python -m moneyflow mcp --db "$MONEYFLOW_DATABASE_URL"
 ```
 
+`python -m moneyflow check --db "$MONEYFLOW_DATABASE_URL"` compares what `rebuild` stored with a fresh build from the source data and writes nothing. It prints the ids and field names that differ, and exits 1 when something does.
+
 ## Run the app locally
 
 Needs Node 22 with npm, uv, and Docker or Podman. Run from the repo root.

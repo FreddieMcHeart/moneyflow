@@ -3,8 +3,10 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
+from bson.decimal128 import Decimal128
 
 from moneyflow.__main__ import main
+from moneyflow.core import build as core_build
 from moneyflow.core.model import BuildRefused
 from moneyflow.services.change import Busy
 from moneyflow.services.rebuild import rebuild
@@ -12,6 +14,7 @@ from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import TODAY, account, attribute_ruling, owner, rule, tx
 from tests.seed_ledger import seed_ledger
+from tests.services.test_change import dump, move_the_version, seed
 from tests.store_rows import insert_row
 
 _BAD_RULING = {
@@ -257,3 +260,79 @@ def test_cli_exit_1_when_busy(mongo_db_url, monkeypatch, capsys):
         code = "Busy escaped"
     assert code == 1
     assert capsys.readouterr().err.strip() == "another change is being saved, try again"
+
+
+# --- check: the stored results against the source data ---
+
+def _check(url, capsys) -> tuple[int, str, str]:
+    code = main(["check", "--db", url])
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+def _report(**lines: tuple[str, ...]) -> str:
+    """The whole output when only the collections named differ: `lines` are the document lines of each."""
+    out = []
+    for name in store.RESULTS:
+        docs = lines.get(name, ())
+        counts = [sum(line.startswith(f"  {kind} ") for line in docs) for kind in ("missing", "extra")]
+        out.append(f"{name}: missing {counts[0]}, extra {counts[1]}, different {len(docs) - sum(counts)}")
+        out.extend(docs)
+    return "\n".join(out) + "\n"
+
+
+def test_cli_check_of_a_clean_database(mongo_conn, mongo_db_url, capsys):
+    seed(mongo_conn)
+    assert _check(mongo_db_url, capsys) == (0, _report(), "")
+
+
+@pytest.mark.parametrize(("collection", "doc_id", "field", "value"), [
+    ("ledger_entries", "t05|0", "amount", Decimal128("-987654.32")),
+    ("month_summaries", "2026-02|UAH", "income", Decimal128("987654.32")),
+    ("month_totals", "2026-02", "cells", [{"spent": Decimal128("-987654.32")}]),
+    ("account_totals", "alice", "moved", Decimal128("987654.32")),
+])
+def test_cli_check_names_the_document_and_the_field_and_no_value(
+    mongo_conn, mongo_db_url, capsys, collection, doc_id, field, value,
+):
+    seed(mongo_conn)
+    changed = mongo_conn.db[collection].update_one({"_id": doc_id}, {"$set": {field: value}})
+    assert changed.modified_count == 1
+    code, out, err = _check(mongo_db_url, capsys)
+    assert (code, out, err) == (1, _report(**{collection: (f"  {doc_id}: {field}",)}), "")
+    assert "987654" not in out
+
+
+def test_cli_check_lists_a_missing_and_an_extra_document(mongo_conn, mongo_db_url, capsys):
+    seed(mongo_conn)
+    doc = mongo_conn.db.ledger_entries.find_one({"_id": "t05|0"})
+    mongo_conn.db.ledger_entries.delete_one({"_id": "t05|0"})
+    mongo_conn.db.ledger_entries.insert_one(doc | {"_id": "ghost|0"})
+    before, version = dump(mongo_conn), store.load_version(mongo_conn)
+    assert _check(mongo_db_url, capsys) == (
+        1, _report(ledger_entries=("  missing t05|0", "  extra ghost|0")), "")
+    assert (dump(mongo_conn), store.load_version(mongo_conn)) == (before, version)
+
+
+def test_cli_check_of_a_refused_build_prints_what_rebuild_prints(mongo_conn, mongo_db_url, capsys):
+    _seed(mongo_conn)
+    insert_row(mongo_conn, "rulings", {**_BAD_RULING, "id": "bad"})
+    assert main(["rebuild", "--db", mongo_db_url]) == 1
+    refusal = capsys.readouterr().err
+    assert _check(mongo_db_url, capsys) == (1, "", refusal)
+
+
+def test_cli_check_of_a_version_that_always_moves_is_busy(mongo_conn, mongo_db_url, monkeypatch, capsys):
+    seed(mongo_conn)
+    real = core_build.build
+
+    def moving(inputs):
+        move_the_version(mongo_conn)
+        return real(inputs)
+
+    monkeypatch.setattr(core_build, "build", moving)
+    try:
+        result = _check(mongo_db_url, capsys)
+    except Busy:
+        result = "Busy escaped"
+    assert result == (1, "", "another change is being saved, try again\n")

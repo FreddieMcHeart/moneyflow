@@ -23,6 +23,7 @@ __all__ = [
 ]
 
 Connection = mongo.MongoStore
+RESULTS = mongo.RESULTS
 
 _MONGO = frozenset({"mongodb", "mongodb+srv"})
 
