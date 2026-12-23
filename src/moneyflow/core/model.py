@@ -127,6 +127,19 @@ class Transfer:
 
 
 @dataclass(frozen=True)
+class CashEdit:
+    id: str
+    date: date
+    time: datetime
+    kind: Literal["spending", "income", "correction"]
+    difference: Decimal  # signed, counted minus the app's number, never 0
+    counted: Decimal
+    category: str | None
+    subcategory: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
 class BankBalance:
     """What the bank said an account holds at `read_at`; not part of the build's inputs."""
 
@@ -154,6 +167,7 @@ class Inputs:
     fx_rates: tuple[FxRate, ...]
     today: date  # filled by services from the clock; core never reads one
     transfers: tuple[Transfer, ...]
+    cash_edits: tuple[CashEdit, ...]
 
 
 @dataclass(frozen=True)

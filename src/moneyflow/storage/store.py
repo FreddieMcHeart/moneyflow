@@ -5,7 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from moneyflow.core.model import (
-    Account, BalanceRate, BankBalance, Inputs, Ledger, PlanLine, RulingChange, Transfer,
+    Account, BalanceRate, BankBalance, CashEdit, Inputs, Ledger, PlanLine, RulingChange, Transfer,
 )
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
@@ -206,3 +206,11 @@ def insert_transfer(conn, transfer: Transfer) -> None:
 
 def delete_transfer(conn, transfer_id: str) -> None:
     mongo.delete_transfer(conn, transfer_id)
+
+
+def insert_cash_edit(conn, edit: CashEdit) -> None:
+    mongo.insert_cash_edit(conn, edit)
+
+
+def delete_cash_edit(conn, edit_id: str) -> None:
+    mongo.delete_cash_edit(conn, edit_id)

@@ -31,6 +31,7 @@ REQUIRED_INPUTS = {
     "transfers": (
         "id", "date", "time", "from_account", "to_account", "amount", "currency", "created_by", "created_at",
     ),
+    "cash_edits": ("id", "date", "time", "kind", "difference", "counted", "created_by", "created_at"),
 }
 _NOT_NULL = REQUIRED | REQUIRED_INPUTS
 
@@ -56,14 +57,17 @@ RULINGS_KIND_CHECK = frozenset({"category", "exclude", "white_card", "split", "r
 FX_RATES_KIND_CHECK = frozenset({"sell", "official", "effective", "midpoint"})
 TRANSFERS_CURRENCY_CHECK = frozenset({"UAH"})  # debts are UAH only (A19)
 TRANSFERS_CREATED_BY_CHECK = frozenset({"operator"})
+CASH_EDITS_KIND_CHECK = frozenset({"spending", "income", "correction"})
+CASH_EDITS_CREATED_BY_CHECK = TRANSFERS_CREATED_BY_CHECK
 INPUT_COLLECTIONS = (
     "owners", "accounts", "transactions", "rules", "rulings", "categories", "fx_rates", "plan_lines", "transfers",
+    "cash_edits",
 )
 BARE_CHECKS = frozenset({"transactions_amount_check", "fx_rates_rate_check"})
 FOREIGN_KEYS = frozenset({
     "accounts_owner_fkey", "transactions_account_id_fkey", "rulings_transaction_id_fkey", "plan_lines_category_fkey",
     "ledger_entries_transaction_id_fkey", "ledger_entries_account_id_fkey", "ledger_entries_category_fkey",
-    "transfers_from_account_fkey", "transfers_to_account_fkey",
+    "transfers_from_account_fkey", "transfers_to_account_fkey", "cash_edits_category_fkey",
 })
 UNIQUE_KEYS = frozenset({"plan_lines_key", "owners_one_budget"})
 
@@ -83,6 +87,8 @@ CHECK_VALUES = {
     "fx_rates_kind_check": FX_RATES_KIND_CHECK,
     "transfers_currency_check": TRANSFERS_CURRENCY_CHECK,
     "transfers_created_by_check": TRANSFERS_CREATED_BY_CHECK,
+    "cash_edits_kind_check": CASH_EDITS_KIND_CHECK,
+    "cash_edits_created_by_check": CASH_EDITS_CREATED_BY_CHECK,
 }
 CHECK_PATTERNS = {
     "categories_colour_check": CATEGORY_COLOUR_PATTERN,
@@ -140,6 +146,13 @@ def _due_day_ok(line: _Document) -> bool:
 def _closed_ok(line: _Document) -> bool:
     """`closed` is missing, true or false."""
     return isinstance(line.get("closed", False), bool)
+
+
+def _cash_edit_category_ok(doc: _Document) -> bool:
+    """A correction has no category and no subcategory; spending and income have a category."""
+    if doc["kind"] == "correction":
+        return doc["category"] is None and doc["subcategory"] is None
+    return doc["category"] is not None
 
 
 def _field(name: str, test: Callable[[object], bool]) -> Callable[[_Document], bool]:
@@ -210,6 +223,13 @@ _INPUT_RULES = {
         ("transfers_currency_check", _field("currency", _one_of(TRANSFERS_CURRENCY_CHECK))),
         ("transfers_created_by_check", _field("created_by", _one_of(TRANSFERS_CREATED_BY_CHECK))),
     ),
+    "cash_edits": (
+        ("cash_edits_kind_check", _field("kind", _one_of(CASH_EDITS_KIND_CHECK))),
+        ("cash_edits_difference_check", _field("difference", lambda v: v is None or v != 0)),
+        ("cash_edits_counted_check", _field("counted", _non_negative)),
+        ("cash_edits_created_by_check", _field("created_by", _one_of(CASH_EDITS_CREATED_BY_CHECK))),
+        ("cash_edits_category_check", _cash_edit_category_ok),
+    ),
 }
 # (constraint, child collection, child field, parent collection, parent field)
 _FOREIGN_RULES = (
@@ -219,6 +239,7 @@ _FOREIGN_RULES = (
     ("plan_lines_category_fkey", "plan_lines", "category", "categories", "name"),
     ("transfers_from_account_fkey", "transfers", "from_account", "accounts", "id"),
     ("transfers_to_account_fkey", "transfers", "to_account", "accounts", "id"),
+    ("cash_edits_category_fkey", "cash_edits", "category", "categories", "name"),
 )
 _PRIMARY_KEY = {c: "name" if c == "categories" else "id" for c in INPUT_COLLECTIONS}
 CHECKS = frozenset(
@@ -308,7 +329,7 @@ def check_balances(balances: list[_Document], rates: list[_Document]) -> None:
 
 
 def check_inputs(docs: Mapping[str, list[_Document]]) -> None:
-    """Raise StoreRefused at the first refusal over the final state of the eight input collections.
+    """Raise StoreRefused at the first refusal over the final state of the input collections.
 
     Order: NOT NULL, checks, foreign keys, repeated keys, `owners_one_budget`. `docs` maps a collection name to its
     documents, Decimal and date values not yet encoded. A NULL passes a CHECK and a foreign key.

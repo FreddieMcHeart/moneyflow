@@ -33,7 +33,7 @@ class BadName(Exception):
 
 NAME_RULE = "name must be 1-60 characters, without / or |"
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
-_USE_ORDER = ("ledger rows", "plan lines", "rules", "rulings", "subcategories")
+_USE_ORDER = ("ledger rows", "plan lines", "rules", "rulings", "subcategories", "cash edits")
 
 
 class NoSuchName(Exception):

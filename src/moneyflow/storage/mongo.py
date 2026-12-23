@@ -14,7 +14,7 @@ from pymongo.database import Database
 from pymongo.uri_parser import parse_uri
 
 from moneyflow.core.model import (
-    Account, BalanceRate, BankBalance, BuildRefused, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling,
+    Account, BalanceRate, BankBalance, BuildRefused, CashEdit, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling,
     RulingChange, Transaction, Transfer,
 )
 from moneyflow.core.kinds import debt, investment
@@ -29,6 +29,7 @@ COLLECTIONS = (
     "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories",
     "transactions", "accounts", "owners", "subcategories", "name_changes", "ruling_changes", "transfers",
     "balances", "balance_rates",
+    "cash_edits",
 )
 _INDEXES = (
     ("plan_lines", ("budget_month", "category", "subcategory", "currency"), "plan_lines_key", True),
@@ -41,6 +42,7 @@ _INDEXES = (
     ("transactions", ("date",), "transactions_date_idx", False),
     ("subcategories", ("category", "name"), "subcategories_key", True),
     ("transfers", ("date",), "transfers_date_idx", False),
+    ("cash_edits", ("date",), "cash_edits_date_idx", False),
 )
 _CENT = Decimal("0.01")
 _ENTRY_MONEY = ("amount", "amount_uah")
@@ -198,6 +200,10 @@ _INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
         ("id", None), ("date", "day"), ("time", "instant"), ("from_account", None), ("to_account", None),
         ("amount", "money"), ("currency", None), ("note", None), ("created_by", None), ("created_at", "instant"),
     ),
+    "cash_edits": (
+        ("id", None), ("date", "day"), ("time", "instant"), ("kind", None), ("difference", "money"),
+        ("counted", "money"), ("category", None), ("subcategory", None), ("created_by", None), ("created_at", "instant"),
+    ),
 }
 _ENCODE = {
     "money": _money, "rate": _rate, "day": _day, "instant": _instant,
@@ -273,7 +279,8 @@ def _references(store: MongoStore, session: ClientSession) -> dict[str, set[str]
         return {d[field] for d in store.db[collection].find({}, {field: 1}, session=session)}
 
     return {
-        "transaction_ids": ids("transactions", "_id") | {f"transfer:{i}" for i in ids("transfers", "_id")},
+        "transaction_ids": ids("transactions", "_id") | {f"transfer:{i}" for i in ids("transfers", "_id")}
+        | {f"cash-edit:{i}" for i in ids("cash_edits", "_id")},
         "account_ids": ids("accounts", "_id"),
         "categories": ids("categories", "name"),
     }
@@ -446,6 +453,13 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
                 r["note"], r["created_at"],
             )
             for r in _sorted_by(rows["transfers"], "id")
+        ),
+        cash_edits=tuple(
+            CashEdit(
+                r["id"], r["date"], r["time"], r["kind"], r["difference"], r["counted"], r["category"],
+                r["subcategory"], r["created_at"],
+            )
+            for r in _sorted_by(rows["cash_edits"], "id")
         ),
     )
 
@@ -836,6 +850,7 @@ def _uses(db: Database, session: ClientSession, category: str, subcategory: str 
             "rules": _count(db, session, "rules", {"result.category": category}),
             "rulings": _count(db, session, "rulings", {"payload.category": category}),
             "subcategories": _count(db, session, "subcategories", {"category": category}),
+            "cash edits": _count(db, session, "cash_edits", {"category": category}),
         }
     else:
         counts = {
@@ -843,6 +858,7 @@ def _uses(db: Database, session: ClientSession, category: str, subcategory: str 
             "plan lines": _count(db, session, "plan_lines", {"category": category, "subcategory": subcategory}),
             "rules": _count(db, session, "rules", {"result.category": category, "result.subcategory": subcategory}),
             "rulings": _count(db, session, "rulings", {"payload.category": category, "payload.subcategory": subcategory}),
+            "cash edits": _count(db, session, "cash_edits", {"category": category, "subcategory": subcategory}),
         }
     return counts
 
@@ -885,7 +901,7 @@ def _move_name_rows(
     db: Database, session: ClientSession, category: str, subcategory: str | None, new_category: str,
     new_subcategory: str | None,
 ) -> None:
-    """Rewrite a name in ledger rows, rules, rulings and plan lines (the last two get a new id)."""
+    """Rewrite a name in ledger rows, cash edits, rules, rulings and plan lines (plan lines get a new id)."""
     pair = subcategory is not None
     ledger = {"category": category, **({"subcategory": subcategory} if pair else {})}
     rule_q = {"result.category": category, **({"result.subcategory": subcategory} if pair else {})}
@@ -894,6 +910,7 @@ def _move_name_rows(
     set_rule = {"result.category": new_category, **({"result.subcategory": new_subcategory} if pair else {})}
     set_ruling = {"payload.category": new_category, **({"payload.subcategory": new_subcategory} if pair else {})}
     db.ledger_entries.update_many(ledger, {"$set": set_ledger}, session=session)
+    db.cash_edits.update_many(ledger, {"$set": set_ledger}, session=session)
     db.rules.update_many(rule_q, {"$set": set_rule}, session=session)
     db.rulings.update_many(ruling_q, {"$set": set_ruling}, session=session)
     for old in list(db.plan_lines.find(ledger, session=session)):
@@ -1165,13 +1182,27 @@ def insert_transfer(store: MongoStore, transfer: Transfer) -> None:
         "to_account": transfer.to_account, "amount": transfer.amount, "currency": transfer.currency,
         "note": transfer.note, "created_by": "operator", "created_at": transfer.created_at,
     })
+    _insert_input(store, "transfers", doc)
+
+
+def _insert_input(store: MongoStore, collection: str, doc: dict) -> None:
     with store.client.start_session() as session, session.start_transaction():
-        store.db.transfers.insert_one(doc, session=session)
+        store.db[collection].insert_one(doc, session=session)
         check_stored_inputs(store, session)
 
 
 def delete_transfer(store: MongoStore, transfer_id: str) -> None:
     store.db.transfers.delete_one({"_id": transfer_id})
+
+
+def insert_cash_edit(store: MongoStore, edit: CashEdit) -> None:
+    """Store one cash edit; checked and refused as `insert_transfer` is."""
+    _insert_input(store, "cash_edits", _to_document("cash_edits", asdict(edit) | {"created_by": "operator"}))
+
+
+def delete_cash_edit(store: MongoStore, edit_id: str) -> None:
+    """Remove one cash edit."""
+    store.db.cash_edits.delete_one({"_id": edit_id})
 
 
 def transaction_exists(store: MongoStore, transaction_id: str) -> bool:

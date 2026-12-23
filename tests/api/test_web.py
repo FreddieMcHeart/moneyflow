@@ -370,7 +370,7 @@ def test_the_write_routes_are_the_category_edits(client):
     app = client.app
     api = [r for r in app.routes if getattr(r, "path", "").startswith("/api")]
     gets = [r for r in api if set(r.methods) & {"GET", "HEAD"}]
-    assert sorted(r.path for r in gets) == sorted((*ALL_ROUTES, "/api/transactions/{transaction_id}/history", "/api/accounts", "/api/transfers"))
+    assert sorted(r.path for r in gets) == sorted((*ALL_ROUTES, "/api/transactions/{transaction_id}/history", "/api/accounts", "/api/transfers", "/api/cash-edits"))
     assert all(set(r.methods) <= {"GET", "HEAD"} for r in gets)
     others = [r for r in api if r not in gets]
     assert sorted((r.path, sorted(r.methods)) for r in others) == sorted([
@@ -383,7 +383,8 @@ def test_the_write_routes_are_the_category_edits(client):
         ("/api/categories/{name}/subcategories/{sub}", ["DELETE"]),
         ("/api/transactions/{transaction_id}/category", ["PUT"]),
         ("/api/transactions/{transaction_id}/category", ["DELETE"]),
-        ("/api/transfers", ["POST"]), ("/api/transfers/{transfer_id}", ["DELETE"])])
+        ("/api/transfers", ["POST"]), ("/api/transfers/{transfer_id}", ["DELETE"]),
+        ("/api/cash-edits", ["POST"]), ("/api/cash-edits/{edit_id}", ["DELETE"])])
 
 
 @pytest.mark.parametrize("path", [r for r in ALL_ROUTES if r != "/api/categories"])
@@ -1734,3 +1735,146 @@ def test_cycle_read_marks_a_closed_subcategory_row_whatever_the_view(client, mon
 def test_cycle_read_of_a_past_month_shows_its_marks(client, mongo_conn):
     _mark(mongo_conn, "p1")
     assert _closed_rows(client, month="2026-01")[("Food", "Groceries")] is True
+
+
+# ---------------------------------------------------------------- cash edits (MF-44/T1)
+
+from tests.services.test_cash_edits import seed as _seed_cash  # noqa: E402
+
+CASH_EDITS = "/api/cash-edits"
+C_BODY = {"counted": "700.00", "expected": "1000.00", "kind": "spending", "category": "Food", "subcategory": "Cafe"}
+C_PLAIN = {"category": None, "subcategory": None}
+C_FIELDS = {"id", "date", "kind", "difference", "counted", "category", "subcategory", "created_at"}
+BAD_COUNTED = "counted must be 0 or more with at most 2 decimals"
+BAD_EXPECTED = "expected must be a number with at most 2 decimals"
+
+
+@pytest.fixture
+def cclient(mongo_db_url, mongo_conn, monkeypatch):
+    """Cash 1000.00 from 2026-01-01; the app's today is 2026-02-10."""
+    _seed_cash(mongo_conn)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    return _client(mongo_db_url)
+
+
+def _cpost(client, body=None, headers=GOOD):
+    return client.post(CASH_EDITS, json=C_BODY if body is None else body, headers=headers)
+
+
+def _cash_balance(client):
+    return _of_kind(_accounts(client), "cash")[0]["balance"]
+
+
+def _nothing_saved(client):
+    assert _get(client, CASH_EDITS) == []
+    assert _cash_balance(client) == "1000.00"
+
+
+def test_cash_edit_post_is_201_with_the_edit_and_cash_is_the_typed_amount(cclient):
+    response = _cpost(cclient)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert set(body) == C_FIELDS
+    assert (body["date"], body["kind"], body["difference"], body["counted"], body["category"], body["subcategory"]) == (
+        "2026-02-10", "spending", "-300.00", "700.00", "Food", "Cafe")
+    assert len(body["id"]) == 32
+    assert _cash_balance(cclient) == "700.00"
+
+
+@pytest.mark.parametrize("body,status,detail", [
+    ({**C_BODY, "counted": "-1", "expected": "999.00"}, 400, BAD_COUNTED),
+    ({**C_BODY, "counted": "999.00", "expected": "999.00"}, 409, "cash in hand is now 1000.00"),
+    ({**C_BODY, "counted": "1000.00", "category": None, "subcategory": None}, 400, "no difference to save"),
+    ({**C_BODY, "counted": "1300.00", "category": None, "subcategory": None}, 400,
+     "spending needs less cash than the app shows"),
+    ({**C_BODY, "category": "Debts", "subcategory": None}, 400, "Debts can't be used for cash spending"),
+], ids=["shape-before-stale", "stale-before-no-difference", "no-difference-before-category",
+        "sign-before-category", "category"])
+def test_cash_edit_checks_answer_in_order_and_save_nothing(cclient, body, status, detail):
+    response = _cpost(cclient, body)
+    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    _nothing_saved(cclient)
+
+
+@pytest.mark.parametrize("field,value,detail", [
+    ("counted", "-5.00", BAD_COUNTED), ("counted", "1.234", BAD_COUNTED), ("counted", "", BAD_COUNTED),
+    ("counted", "1000000000000", BAD_COUNTED), ("expected", "1.234", BAD_EXPECTED), ("expected", "", BAD_EXPECTED),
+    ("expected", "1000000000000", BAD_EXPECTED),
+])
+def test_cash_edit_post_refuses_a_bad_amount_with_400(cclient, field, value, detail):
+    response = _cpost(cclient, {**C_BODY, field: value})
+    assert (response.status_code, response.json()) == (400, {"detail": detail})
+    _nothing_saved(cclient)
+
+
+@pytest.mark.parametrize("body", [
+    {**C_BODY, "counted": 700}, {**C_BODY, "expected": 1000}, {**C_BODY, "kind": "gift"}, [C_BODY],
+], ids=["counted-number", "expected-number", "unknown-kind", "not-an-object"])
+def test_cash_edit_post_refuses_a_malformed_body_with_400(cclient, body):
+    response = _cpost(cclient, body)
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]
+    _nothing_saved(cclient)
+
+
+@pytest.mark.parametrize("expected,counted", [("-5.00", "700.00"), ("999999999999.99", "700.00")])
+def test_cash_edit_expected_may_be_negative_or_12_digits_and_is_then_stale(cclient, expected, counted):
+    response = _cpost(cclient, {**C_BODY, "expected": expected, "counted": counted})
+    assert (response.status_code, response.json()) == (409, {"detail": "cash in hand is now 1000.00"})
+    _nothing_saved(cclient)
+
+
+@pytest.mark.parametrize("token", [None, ""])
+def test_cash_edit_writes_are_403_when_the_server_has_no_write_token(mongo_db_url, mongo_conn, monkeypatch, token):
+    _seed_cash(mongo_conn)
+    if token is None:
+        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
+    client = _client(mongo_db_url)
+    forbidden = (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
+    for response in (_cpost(client), client.delete(f"{CASH_EDITS}/x", headers=GOOD)):
+        assert (response.status_code, response.json()) == forbidden
+
+
+@pytest.mark.parametrize("headers", [{}, {"authorization": "Basic abc"}, {"authorization": "Bearer wrong"}])
+def test_cash_edit_writes_are_401_without_the_right_bearer_token(cclient, headers):
+    unauthorised = (401, {"detail": "write token missing or wrong"})
+    for response in (_cpost(cclient, headers=headers), cclient.delete(f"{CASH_EDITS}/x", headers=headers)):
+        assert (response.status_code, response.json()) == unauthorised
+
+
+def test_cash_edit_delete_is_204_and_restores_the_numbers(cclient):
+    before = _accounts(cclient)
+    made = _cpost(cclient)
+    assert made.status_code == 201, made.text
+    response = cclient.delete(f"{CASH_EDITS}/{made.json()['id']}", headers=GOOD)
+    assert (response.status_code, response.content) == (204, b"")
+    assert _accounts(cclient) == before
+    assert _get(cclient, CASH_EDITS) == []
+
+
+def test_cash_edit_delete_is_404_for_an_unknown_edit(cclient):
+    response = cclient.delete(f"{CASH_EDITS}/nope", headers=GOOD)
+    assert response.status_code == 404, response.text
+    assert response.json()["detail"]
+
+
+def test_get_cash_edits_is_latest_first(cclient):
+    first = _cpost(cclient)
+    second = _cpost(cclient, {**C_BODY, **C_PLAIN, "counted": "500.00", "expected": "700.00", "kind": "correction"})
+    assert (first.status_code, second.status_code) == (201, 201), (first.text, second.text)
+    rows = _get(cclient, CASH_EDITS)
+    assert [r["id"] for r in rows] == [second.json()["id"], first.json()["id"]]
+    assert set(rows[0]) == C_FIELDS
+    assert (rows[0]["kind"], rows[0]["difference"], rows[0]["category"]) == ("correction", "-200.00", None)
+
+
+@pytest.mark.parametrize("body", [
+    C_BODY, {**C_BODY, **C_PLAIN, "kind": "income", "counted": "1300.00"},
+], ids=["spending", "income"])
+def test_transactions_answers_200_with_the_minted_row_after_a_cash_edit(cclient, body):
+    made = _cpost(cclient, body)
+    assert made.status_code == 201, made.text
+    screen = _get(cclient, "/api/transactions")
+    assert f"cash-edit:{made.json()['id']}" in [i for g in screen["groups"] for i in _ids(g["rows"])]
