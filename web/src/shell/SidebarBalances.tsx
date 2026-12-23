@@ -4,18 +4,22 @@ import { Link } from 'react-router-dom';
 import { getAccounts, type AccountRow } from '../api';
 import { balance, isNegative } from '../format';
 import { isShown, useSidebarAccounts } from '../sidebarAccounts';
+import { printedBalance, useWithLimit } from '../withLimit';
 import { useCurrencyQuery } from './nav';
 import { SidebarAccountPicker } from './SidebarAccountPicker';
 
 function Line({ row }: { row: AccountRow }) {
+  const [choice] = useWithLimit();
+  const { amount, withLimit } = printedBalance(row, choice);
   return (
     <div className="side-bal-line">
       <span className="side-bal-name">{row.name}</span>
+      {withLimit ? <span className="side-bal-limit">+ limit</span> : null}
       {row.stale ? <span className="chip chip-over">old</span> : null}
-      {row.balance === null ? (
+      {amount === null ? (
         <span className="side-bal-amount side-bal-none">No balance</span>
       ) : (
-        <span className={isNegative(row.balance) ? 'side-bal-amount num acct-over' : 'side-bal-amount num'}>{balance(row.balance, row.currency)}</span>
+        <span className={isNegative(amount) ? 'side-bal-amount num acct-over' : 'side-bal-amount num'}>{balance(amount, row.currency)}</span>
       )}
     </div>
   );

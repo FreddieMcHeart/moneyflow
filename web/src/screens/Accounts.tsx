@@ -6,6 +6,7 @@ import type { AccountRow, AccountsTotal, TransferRow } from '../api';
 import { MONTHS, approx, balance, isNegative, isZero, plain, uahExact } from '../format';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
+import { printedBalance, useWithLimit } from '../withLimit';
 import { getWriteToken } from '../writeToken';
 
 const INVALIDATE = ['accounts', 'transfers', 'cycle', 'months', 'transactions'];
@@ -90,6 +91,9 @@ function TotalCard({ total, accounts }: { total: AccountsTotal; accounts: Accoun
 
 function BankRow({ row }: { row: AccountRow }) {
   const known = row.balance !== null;
+  const [choice, setWithLimit] = useWithLimit();
+  const { amount, withLimit } = printedBalance(row, choice);
+  const hryvnia = row.currency === 'UAH' ? null : row.balance_uah === null ? 'no rate, not in the total' : approx(uahExact(row.balance_uah));
   return (
     <li className="acct-row" data-testid="bank-account">
       <div className="acct-name">
@@ -99,17 +103,28 @@ function BankRow({ row }: { row: AccountRow }) {
         </div>
         <span className="stat-note">{known && row.read_at !== null ? `${row.owner} · read ${readAt(row.read_at)}` : row.owner}</span>
       </div>
+      {row.available === null ? null : (
+        <Segmented
+          label={`${row.name}: balance shown`}
+          name={`balance-shown-${row.id}`}
+          value={withLimit ? 'limit' : 'own'}
+          options={[['own', 'Own money'], ['limit', 'With limit']]}
+          onChange={(v) => setWithLimit(row.id, v === 'limit')}
+        />
+      )}
       <div className="acct-amount">
-        {row.balance === null ? (
+        {amount === null ? (
           <>
             <span className="acct-muted">No balance</span>
             <span className="stat-note">not in the total</span>
           </>
         ) : (
           <>
-            <span className={isNegative(row.balance) ? 'num acct-over' : 'num'}>{balance(row.balance, row.currency)}</span>
-            {row.currency === 'UAH' ? null : (
-              <span className="stat-note">{row.balance_uah === null ? 'no rate, not in the total' : approx(uahExact(row.balance_uah))}</span>
+            <span className={isNegative(amount) ? 'num acct-over' : 'num'}>{balance(amount, row.currency)}</span>
+            {withLimit && row.balance !== null ? (
+              <span className="stat-note">{`Own money ${balance(row.balance, row.currency)}${hryvnia === null ? '' : `, ${hryvnia}`}`}</span>
+            ) : hryvnia === null ? null : (
+              <span className="stat-note">{hryvnia}</span>
             )}
           </>
         )}

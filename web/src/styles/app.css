@@ -87,6 +87,10 @@ a { color: inherit; text-decoration: none; }
 .side-bal-line { display: flex; align-items: center; gap: var(--s1); height: 22px; white-space: nowrap; }
 .side-bal-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
 .side-bal-line .chip { flex: none; line-height: 14px; }
+/* "+ limit" belongs to the name, so on these lines the free space moves to the amount */
+.side-bal-name:has(+ .side-bal-limit) { flex: 0 1 auto; }
+.side-bal-limit { flex: none; color: var(--ink-3); font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); }
+.side-bal-limit ~ .side-bal-amount { margin-left: auto; }
 .side-bal-amount { flex: none; font-weight: 500; color: var(--ink); }
 .side-bal-amount.acct-over { color: var(--over); }
 .side-bal-none { font-weight: 400; color: var(--ink-3); }
@@ -889,7 +893,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .acct-grid { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: flex-start; }
 .acct-grid > .panel { flex: 2 1 440px; min-width: 0; }
 .acct-side { flex: 1 1 240px; display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
-.acct-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.acct-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); container-type: inline-size; }
 .acct-row { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); background: var(--row); border: 1px solid var(--row-border); border-radius: var(--r-row); }
 .acct-name { flex: 1; min-width: 0; font-weight: 500; }
 .acct-title { display: flex; align-items: center; gap: var(--s2); }
@@ -919,6 +923,14 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .acct-seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .acct-seg label:has(input:checked) { background: var(--fill-strong); color: var(--on-fill-strong); font-weight: 600; }
 .acct-seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.acct-row > .acct-seg { flex: none; font-size: calc(var(--fs-small) * var(--fs-scale)); line-height: 1.1; }
+.acct-row > .acct-seg label { padding: var(--s1) var(--s3); }
+/* By list width, not window width: the bank panel is also this narrow between phone and desktop */
+@container (max-width: 599px) {
+  .acct-row:has(> .acct-seg) { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(65%); }
+  .acct-row > .acct-seg { grid-row: 2; justify-self: start; }
+  .acct-row:has(> .acct-seg) .acct-amount .stat-note { white-space: normal; text-align: right; }
+}
 .acct-error { margin: 0; color: var(--over); font-size: calc(var(--fs-small) * var(--fs-scale)); }
 .acct-bank-chip { margin-right: var(--s2); white-space: nowrap; }
 .acct-bank-text { display: block; margin-top: var(--s1); }
