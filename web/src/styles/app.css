@@ -716,6 +716,8 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .data-table tr.row-detail td:empty { padding: 0; border: 0; }
 .toast { position: fixed; left: 50%; bottom: var(--s5); transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); background: var(--popover-bg); color: var(--ink); border: 1px solid var(--border-card-soft); border-radius: var(--r-card); box-shadow: 0 10px 28px var(--shadow-popover); font-size: calc(var(--fs-small) * var(--fs-scale)); }
 .toast .btn-ghost { color: var(--accent-ink); font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.toast .btn-ghost:hover { color: var(--ink); }
+.toast .btn-ghost:disabled { color: var(--btn-disabled-ink); }
 .toast-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--kept-dot); }
 .data-table tr.is-selected, .data-table tr.is-selected td { background: var(--row-editing); }
 /* MF-29/T6 review: desktop first-column width sits before the MF-28 phone rule so the phone 164px wins */
