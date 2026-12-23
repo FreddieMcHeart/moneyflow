@@ -1863,6 +1863,107 @@ def test_plan_screen_cell_keeps_currency_and_native_for_an_empty_subcategory():
     assert (cell.currency, cell.native) == ("USD", D("10.00"))
 
 
+# ---------------------------------------------------------------- Income plan lines are money in, not spending
+
+
+def income_plan_ledger(*extra: LedgerEntry) -> tuple[LedgerEntry, ...]:
+    return (entry("f1", category="Food", subcategory="Groceries", amount="-300.00"),
+            entry("h1", category="Home", subcategory="Rent", amount="-200.00"), *extra)
+
+
+def income_plan_lines(month: str = "2026-01", currency: str = "UAH", *, due: int | None = None,
+                      income_due: int | None = None) -> tuple[PlanLine, ...]:
+    return (pl(f"food-{month}", month, "Food", "Groceries", "1000"),
+            pl(f"home-{month}", month, "Home", "Rent", "500", due_day=due),
+            pl(f"inc-{month}", month, "Income", "Salary", "100000", currency, due_day=income_due))
+
+
+def test_this_cycle_figures_leave_out_the_income_plan_line():
+    data = make_data(ledger=income_plan_ledger(), plan=income_plan_lines(), summaries=(jan(),))
+    s = cycle_screen(data, "2026-01", "UAH").stats
+    assert (s.plan, s.left, s.per_day_left, s.spent_pct_of_plan, s.plan_categories) == (
+        D("1500"), D("1000"), D("100.00"), 33, 2)
+
+
+def test_this_cycle_has_no_income_category_line_for_a_plan_only_income_line():
+    data = make_data(ledger=income_plan_ledger(), plan=income_plan_lines(), summaries=(jan(),))
+    lines = cycle_screen(data, "2026-01", "UAH").categories
+    assert [(c.category, c.plan, c.spent) for c in lines] == [
+        ("Food", D("1000"), D("300.00")), ("Home", D("500"), D("200.00"))]
+
+
+def test_this_cycle_all_view_needs_no_rate_for_a_dollar_income_line():
+    data = make_data(ledger=income_plan_ledger(), plan=income_plan_lines(currency="USD"), fx=(), summaries=(jan(),))
+    s = cycle_screen(data, "2026-01", "ALL").stats
+    assert (s.plan, s.left) == (D("1500"), D("1000"))
+
+
+def test_coming_up_leaves_out_a_dated_income_line():
+    data = make_data(ledger=income_plan_ledger(), plan=income_plan_lines(due=25, income_due=23), summaries=(jan(),))
+    screen = cycle_screen(data, "2026-01", "UAH")
+    assert [(c.category, c.subcategory, c.left) for c in screen.coming_up] == [("Home", "Rent", D("300"))]
+    assert screen.due_left == D("300")
+
+
+def test_coming_up_due_is_not_set_when_only_an_income_line_is_dated():
+    data = make_data(ledger=income_plan_ledger(), plan=income_plan_lines(income_due=23), summaries=(jan(),))
+    screen = cycle_screen(data, "2026-01", "UAH")
+    assert screen.due_set is False
+    assert (screen.coming_up, screen.due_left) == ((), D("0"))
+
+
+def test_coming_up_with_spending_in_income_does_not_raise_and_still_counts_it_as_spent():
+    ledger = income_plan_ledger(entry("i1", category="Income", subcategory="Salary", amount="-50.00"))
+    data = make_data(ledger=ledger, plan=income_plan_lines(income_due=23), summaries=(jan(),))
+    screen = cycle_screen(data, "2026-01", "UAH")
+    assert screen.coming_up == ()
+    assert (screen.stats.spent, screen.stats.plan) == (D("550.00"), D("1500"))
+
+
+def test_months_plan_average_and_history_leave_out_income_plan_lines():
+    ledger = income_plan_ledger(
+        entry("f0", category="Food", subcategory="Groceries", amount="-100.00", month="2025-12"))
+    plan = (*income_plan_lines(), pl("food-12", "2025-12", "Food", "Groceries", "700"),
+            pl("inc-12", "2025-12", "Income", "Salary", "90000"))
+    summaries = (summary("2025-12", date(2025, 12, 1), date(2025, 12, 31), False, 31, None), jan(False),
+                 summary("2026-02", date(2026, 2, 1), None, True, 28, 10))
+    screen = months_screen(make_data(ledger=ledger, plan=plan, summaries=summaries), "UAH")
+    assert [(r.month, r.plan) for r in screen.overview] == [
+        ("2026-02", D("0")), ("2026-01", D("1500")), ("2025-12", D("700"))]
+    assert screen.averages.plan == D("1100")
+    assert [r.category for r in screen.history.rows] == ["Food", "Home"]
+
+
+def test_plan_page_keeps_the_income_category_and_leaves_it_out_of_the_total():
+    plan = (*income_plan_lines(currency="USD"), *income_plan_lines("2026-02"))
+    data = make_data(ledger=income_plan_ledger(), plan=plan, fx=(fx_rate(1, "40"),), summaries=(jan(),))
+    screen = plan_screen(data, "ALL")
+    assert screen.months == ("2026-01", "2026-02")
+    income = next(c for c in screen.categories if c.category == "Income")
+    assert [c.amount for c in income.cells] == [D("4000000.00"), D("100000")]
+    assert [s.subcategory for s in income.subcategories] == ["Salary"]
+    assert [(c.amount, c.native, c.currency) for c in income.subcategories[0].cells] == [
+        (D("4000000.00"), D("100000"), "USD"), (D("100000"), D("100000"), "UAH")]
+    assert [(c.month, c.amount) for c in screen.total] == [("2026-01", D("1500")), ("2026-02", D("1500"))]
+
+
+def test_a_category_that_only_contains_the_word_income_is_ordinary_plan():
+    plan = (pl("food", "2026-01", "Food", "Groceries", "1000"),
+            pl("tax", "2026-01", "Income tax", "Quarterly", "400", due_day=25))
+    data = make_data(ledger=(entry("f1", category="Food", subcategory="Groceries", amount="-300.00"),),
+                     plan=plan, summaries=(jan(),))
+    screen = cycle_screen(data, "2026-01", "UAH")
+    s = screen.stats
+    assert (s.plan, s.left, s.per_day_left, s.spent_pct_of_plan, s.plan_categories) == (
+        D("1400"), D("1100"), D("110.00"), 21, 2)
+    assert [c.category for c in screen.categories] == ["Food", "Income tax"]
+    assert ([c.category for c in screen.coming_up], screen.due_left, screen.due_set) == (["Income tax"], D("400"), True)
+    months = months_screen(data, "UAH")
+    assert [r.plan for r in months.overview] == [D("1400")]
+    assert [r.category for r in months.history.rows] == ["Food", "Income tax"]
+    assert [c.amount for c in plan_screen(data, "UAH").total] == [D("1400")]
+
+
 # ---------------------------------------------------------------- a cycle that has not started
 
 
