@@ -14,6 +14,7 @@ export function Toast({ message, actionLabel, onAction, onDismiss, busy = false 
   }, []);
   return (
     <div ref={box} className="toast" role="status">
+      <span className="toast-dot" aria-hidden="true" />
       <span>{message}</span>
       <button type="button" className="btn btn-ghost" disabled={busy} onClick={onAction}>
         {actionLabel}
