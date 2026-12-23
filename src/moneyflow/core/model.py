@@ -134,6 +134,7 @@ class BankBalance:
     amount: Decimal
     currency: str
     read_at: datetime
+    credit_limit: Decimal | None
 
 
 @dataclass(frozen=True)

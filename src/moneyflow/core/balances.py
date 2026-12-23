@@ -23,6 +23,7 @@ class AccountRow:
     balance_uah: Decimal | None
     read_at: datetime | None
     stale: bool
+    available: Decimal | None
 
 
 @dataclass(frozen=True)
@@ -60,10 +61,12 @@ def _row(
         balance = computed.get(account.id)
     else:
         balance = None if read is None else read.amount
+    limit = None if read is None else read.credit_limit
     return AccountRow(
         account.id, account.name, account.kind, owner, account.currency, balance,
         _uah_value(balance, account.currency, rates), None if read is None else read.read_at,
         read is not None and read.read_at < newest,
+        None if limit is None else balance + limit,
     )
 
 

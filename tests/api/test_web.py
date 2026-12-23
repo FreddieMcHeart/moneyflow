@@ -1370,7 +1370,7 @@ def test_t2_post_over_the_investment_balance_is_409_and_writes_nothing(mongo_db_
 # ---------------------------------------------------------------- MF-39/T2: GET /api/accounts with balances
 
 
-def _seed_balances(conn):
+def _seed_balances(conn, card_limit=None):
     """The accounts of spec section 7: two cards read at 18:05, one account never read, cash, a debt, a hidden card."""
     def bank(id, name, currency="UAH", include=True, role="main"):
         return replace(account(id, currency=currency, include=include, role=role), name=name)
@@ -1388,8 +1388,8 @@ def _seed_balances(conn):
     read_at = datetime(2026, 12, 19, 18, 5, tzinfo=UTC)
     store.save_balances(
         conn,
-        (BankBalance("acc-card", Decimal("12500.00"), "UAH", read_at),
-         BankBalance("acc-usd", Decimal("985.00"), "USD", read_at)),
+        (BankBalance("acc-card", Decimal("12500.00"), "UAH", read_at, card_limit),
+         BankBalance("acc-usd", Decimal("985.00"), "USD", read_at, None)),
         (BalanceRate("USD", Decimal("45.0000"), date(2026, 12, 19)),))
 
 
@@ -1401,7 +1401,8 @@ def bclient(mongo_db_url, mongo_conn):
 
 def _api_row(id, name, kind, currency, balance, balance_uah, read_at=None):
     return {"id": id, "name": name, "kind": kind, "owner": "Sam", "currency": currency, "balance": balance,
-            "balance_uah": balance_uah, "read_at": read_at, "stale": False, "investment": None}
+            "balance_uah": balance_uah, "read_at": read_at, "stale": False, "available": None,
+            "investment": None}
 
 
 def test_accounts_answers_with_the_total_and_every_row(bclient):
@@ -1426,6 +1427,33 @@ def test_accounts_answers_with_the_total_and_every_row(bclient):
 
 def test_accounts_has_exactly_the_keys_total_and_accounts(bclient):
     assert sorted(_accounts(bclient)) == ["accounts", "total"]
+
+
+@pytest.fixture
+def limit_client(mongo_db_url, mongo_conn):
+    """The same accounts; the UAH card has a credit limit."""
+    _seed_balances(mongo_conn, card_limit=Decimal("20000.00"))
+    return _client(mongo_db_url)
+
+
+def test_accounts_returns_available_for_a_bank_account_with_a_limit(limit_client):
+    rows = {r["id"]: r for r in _accounts(limit_client)["accounts"]}
+    assert rows["acc-card"]["available"] == "32500.00"
+
+
+def test_accounts_available_is_null_with_no_limit_and_for_the_other_kinds(limit_client):
+    rows = {r["id"]: r for r in _accounts(limit_client)["accounts"]}
+    assert {k: r.get("available", "no key") for k, r in rows.items() if k != "acc-card"} == {
+        "acc-usd": None, "acc-manual": None, "acc-cash": None, "acc-alex": None}
+
+
+def test_accounts_total_is_unchanged_by_a_limit(limit_client):
+    total = _accounts(limit_client)["total"]
+    assert (total["amount"], total["by_kind"], total["left_out"]) == (
+        "60275.00",
+        [{"kind": "bank", "amount": "56825.00"}, {"kind": "cash", "amount": "1250.00"},
+         {"kind": "debt", "amount": "2200.00"}],
+        ["acc-manual"])
 
 
 def test_t3_accounts_returns_the_investment_object_as_strings_and_null_on_the_others(

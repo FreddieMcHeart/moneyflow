@@ -318,7 +318,8 @@ def save_balances(
     returned. A row older than the stored one is skipped and not returned.
     """
     balance_docs = [
-        {"_id": b.account_id, "amount": _cents(b.amount), "currency": b.currency, "read_at": _instant(b.read_at)}
+        {"_id": b.account_id, "amount": _cents(b.amount), "currency": b.currency, "read_at": _instant(b.read_at),
+         "credit_limit": _cents(b.credit_limit)}
         for b in balances
     ]
     rate_docs = [{"_id": r.currency, "rate": r.rate, "date": _day(r.date)} for r in rates]
@@ -333,9 +334,8 @@ def save_balances(
                 continue
             old = db.balances.find_one({"_id": doc["_id"]}, session=session)
             if old is None or doc["read_at"] >= old["read_at"]:
-                db.balances.replace_one(
-                    {"_id": doc["_id"]}, doc | {"amount": Decimal128(doc["amount"])}, upsert=True, session=session
-                )
+                encoded = doc | {"amount": Decimal128(doc["amount"]), "credit_limit": _money(doc["credit_limit"])}
+                db.balances.replace_one({"_id": doc["_id"]}, encoded, upsert=True, session=session)
         for doc in rate_docs:
             old = db.balance_rates.find_one({"_id": doc["_id"]}, session=session)
             if old is None or doc["date"] >= old["date"]:
@@ -348,7 +348,8 @@ def save_balances(
 def load_balances(store: MongoStore) -> tuple[dict[str, BankBalance], dict[str, BalanceRate]]:
     """Balances by account id and rates by currency; `read_at` comes back as aware UTC."""
     balances = {
-        d["_id"]: BankBalance(d["_id"], _decimal(d["amount"]), d["currency"], d["read_at"].replace(tzinfo=UTC))
+        d["_id"]: BankBalance(d["_id"], _decimal(d["amount"]), d["currency"], d["read_at"].replace(tzinfo=UTC),
+                              _decimal(d.get("credit_limit")))
         for d in store.db.balances.find()
     }
     rates = {d["_id"]: BalanceRate(d["_id"], _decimal(d["rate"]), _date(d["date"])) for d in store.db.balance_rates.find()}
