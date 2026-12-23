@@ -1,6 +1,6 @@
 """One storage API over MongoDB: connect picks the store from the URL scheme."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 from decimal import Decimal
 
