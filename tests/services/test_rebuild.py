@@ -179,8 +179,8 @@ def test_refusal_leaves_both_tables_as_they_were(store_conn):
     assert store.load_ledger(store_conn) == before_ledger
 
 
-def test_failed_summary_insert_rolls_the_ledger_back(store_conn):
-    """Both tables are written in one transaction: a bad summary row must not leave a replaced ledger behind."""
+def test_a_refused_summary_leaves_the_ledger_as_it_was(store_conn):
+    """The ledger and the summaries are checked together before the save: a bad summary row refuses both."""
     _seed_cycle(store_conn)
     ledger = rebuild(store_conn, today=NOW)
     stored_ledger, old = store.load_ledger(store_conn), _stored(store_conn)

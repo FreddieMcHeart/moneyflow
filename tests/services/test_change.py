@@ -223,6 +223,23 @@ def test_four_moved_versions_then_saved(seeded):
     assert_results_are_a_fresh_build(seeded)
 
 
+@pytest.mark.parametrize("failure", [BuildRefused("unknown category", None), KeyError("acc9")], ids=["refusal", "crash"])
+def test_a_failure_on_inputs_that_moved_is_tried_again(seeded, monkeypatch, failure):
+    real, builds = core_build.build, []
+
+    def build_on_mixed_inputs(inputs):
+        builds.append(1)
+        if len(builds) == 1:
+            move_the_version(seeded)  # someone saved between two reads of this try
+            raise failure
+        return real(inputs)
+
+    monkeypatch.setattr(core_build, "build", build_on_mixed_inputs)
+    assert change(seeded, ruled(seeded, "t05", "misc"), today=TODAY) == "saved"
+    assert len(builds) == 2
+    assert rulings_of(seeded) == {"t05": "misc"}
+
+
 # ---------------------------------------------------------------- an input with no ledger difference
 
 

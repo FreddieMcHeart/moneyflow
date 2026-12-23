@@ -43,15 +43,22 @@ def apply_change[T](
     """
     for _ in range(_TRIES):
         version = store.load_version(conn)
-        inputs = store.load_inputs(conn, today=today)
-        stored = store.load_results(conn)
-        proposed = propose(inputs)
-        ledger = core_build.build(proposed.inputs)
-        proposed.check(ledger)
-        summaries = month_summaries(ledger, build_cycles(list(ledger), proposed.inputs), proposed.inputs)
-        derived = store.result_documents(
-            ledger, summaries=summaries, built_for=today, references=store.references(proposed.inputs)
-        )
+        try:
+            inputs = store.load_inputs(conn, today=today)
+            stored = store.load_results(conn)
+            proposed = propose(inputs)
+            ledger = core_build.build(proposed.inputs)
+            proposed.check(ledger)
+            summaries = month_summaries(ledger, build_cycles(list(ledger), proposed.inputs), proposed.inputs)
+            derived = store.result_documents(
+                ledger, summaries=summaries, built_for=today, references=store.references(proposed.inputs)
+            )
+        except Exception:
+            # The collections are read one by one: a failure on inputs that moved meanwhile says nothing about them.
+            # `save` stays outside, a commit that may have landed is never tried again.
+            if store.load_version(conn) == version:
+                raise
+            continue
         if only_if_different and store.same_results(stored, derived):
             return ledger, None
         try:
