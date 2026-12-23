@@ -56,7 +56,7 @@ def test_t1_first_run_stores_every_field_and_declares_the_subcategory(conn, stor
 
 
 def test_t1_the_subcategory_is_not_declared_when_the_ledger_has_it(conn, store_url):
-    seed_ledger(conn, (entry("t1", category="Investments", subcategory="Fund"),), summaries=(), built_for=tx().date)
+    seed_ledger(conn, (entry("t1", category="Investments", subcategory="Fund"),), summaries=())
     _run(store_url)
     assert _doc(conn) is not None, "no account after the run"
     assert store.load_subcategories(conn) == ()
@@ -124,7 +124,7 @@ def test_t1_a_run_the_stored_checks_refuse_writes_nothing(conn, store_url, monke
 
 def _stale_ledger(conn) -> None:
     """A stored ledger that no build of the inputs would give."""
-    seed_ledger(conn, (entry("t1", amount="-1.23", category="Food"),), summaries=(), built_for=tx().date)
+    seed_ledger(conn, (entry("t1", amount="-1.23", category="Food"),), summaries=())
 
 
 def test_a_run_rebuilds_the_ledger(conn, store_url):

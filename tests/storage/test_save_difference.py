@@ -11,7 +11,7 @@ from pymongo.collection import Collection
 from moneyflow.core.model import CashEdit, Transfer
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
-from tests.core._builders import TODAY, inputs, tx
+from tests.core._builders import TODAY, account, inputs, tx
 from tests.services.test_rebuild import _seed
 from tests.storage.test_mongo_ledger import entry, seed, summary
 
@@ -49,8 +49,10 @@ def _record_writes(monkeypatch) -> list[tuple]:
 
 
 def _derive(ledger, summaries=()):
-    refs = {"transaction_ids": {"t1", "t2", "t3"}, "account_ids": {"acc1"}, "categories": {"food"}}
-    return store.result_documents(ledger, summaries=summaries, built_for=TODAY, references=refs)
+    stored_inputs = inputs(
+        transactions=(tx("t1"), tx("t2"), tx("t3")), accounts=(account(),), categories=frozenset({"food"})
+    )
+    return store.result_documents(ledger, summaries=summaries, inputs=stored_inputs)
 
 
 def _save(conn, version: int, ledger, summaries=(), write=lambda session: None):
@@ -96,7 +98,9 @@ def test_one_changed_entry_is_the_only_entry_written(store_conn, monkeypatch):
     assert _amounts(store_conn) == {
         "t1|0": Decimal128("-10.00"), "t2|0": Decimal128("-3.00"), "t3|0": Decimal128("-10.00"),
     }
-    assert [c for c in calls if c[0] != "build_state"] == [("ledger_entries", "replace_one", "t2|0")]
+    assert [c for c in calls if c[0] != "build_state"] == [
+        ("ledger_entries", "replace_one", "t2|0"), ("month_totals", "replace_one", "2026-01"),
+    ]
 
 
 def test_a_new_and_a_gone_entry(store_conn, monkeypatch):
@@ -109,6 +113,7 @@ def test_a_new_and_a_gone_entry(store_conn, monkeypatch):
     assert store_conn.db.ledger_entries.find_one({"_id": "t1|0"}) == kept
     assert sorted(c for c in calls if c[0] != "build_state") == [
         ("ledger_entries", "delete_one", "t2|0"), ("ledger_entries", "insert_many", ["t3|0"]),
+        ("month_totals", "replace_one", "2026-01"),
     ]
 
 
@@ -116,10 +121,10 @@ def test_save_moves_the_version_by_one(store_conn):
     seed(store_conn, ["t1"])
     assert store.load_version(store_conn) == 0
     assert _save(store_conn, 0, (entry("t1"),), write=_mark(store_conn, "first")) == "first"
-    assert list(store_conn.db.build_state.find()) == [{"_id": "ledger", "version": 1}]
+    assert list(store_conn.db.build_state.find({}, {"version": 1})) == [{"_id": "ledger", "version": 1}]
     assert store.load_version(store_conn) == 1
     _save(store_conn, 1, (entry("t1", amount="-3.00"),))
-    assert list(store_conn.db.build_state.find()) == [{"_id": "ledger", "version": 2}]
+    assert list(store_conn.db.build_state.find({}, {"version": 1})) == [{"_id": "ledger", "version": 2}]
     assert store.load_version(store_conn) == 2
 
 

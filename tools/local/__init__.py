@@ -172,11 +172,11 @@ def _mongo_counts(url: str) -> dict[str, int]:
         return store.counts(conn)
 
 
-def _mongo_built_for(url: str):
-    """The latest `built_for` among the month summaries, or None when there are none."""
+def _mongo_saved_at(url: str):
+    """When the stored results were last saved, or None before the first save."""
     with store.connect(_short_timeout(url)) as conn:
-        doc = conn.db.month_summaries.find_one(sort=[("built_for", -1)])
-    return doc and doc["built_for"]
+        doc = conn.db.build_state.find_one({"_id": "ledger"})
+    return doc.get("saved_at") if doc else None
 
 
 def status(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict[str, str] | None = None,
@@ -191,7 +191,7 @@ def status(root: Path, runner: Runner, *, which: Which = shutil.which, environ: 
     try:
         url = mongo_url(env)
         counts = mongo_query(url)
-        out(f"built_for: {_mongo_built_for(url)}")
+        out(f"saved_at: {_mongo_saved_at(url) or 'never'}")
         out("mongodb collections:")
         for name, count in counts.items():
             out(f"  {name}: {count}")
@@ -241,7 +241,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner
     sub.add_parser("up", help="start the container, migrate, import and rebuild MongoDB, build the UI and serve the app")
     sub.add_parser("refresh", help="import and rebuild MongoDB only")
     sub.add_parser("stop", help="stop the containers")
-    sub.add_parser("status", help="containers, MongoDB collection counts, built_for")
+    sub.add_parser("status", help="containers, MongoDB collection counts, saved_at")
     sub.add_parser("web", help="build and serve the app on the local MongoDB; --mock runs it on fake data, no database").add_argument(
         "--mock", action="store_true", help="fake data from web/src/mocks, no database, no .env needed")
     args = parser.parse_args(argv)

@@ -50,9 +50,7 @@ def apply_change[T](
             ledger = core_build.build(proposed.inputs)
             proposed.check(ledger)
             summaries = month_summaries(ledger, build_cycles(list(ledger), proposed.inputs), proposed.inputs)
-            derived = store.result_documents(
-                ledger, summaries=summaries, built_for=today, references=store.references(proposed.inputs)
-            )
+            derived = store.result_documents(ledger, summaries=summaries, inputs=proposed.inputs)
         except Exception:
             # The collections are read one by one: a failure on inputs that moved meanwhile says nothing about them.
             # `save` stays outside, a commit that may have landed is never tried again.

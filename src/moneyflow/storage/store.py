@@ -1,6 +1,6 @@
 """One storage API over MongoDB: connect picks the store from the URL scheme."""
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -11,7 +11,7 @@ from moneyflow.core.model import (
 )
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
-from moneyflow.storage import mongo
+from moneyflow.storage import mongo, result_docs
 from moneyflow.storage.mongo import (
     AccountRefused, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable, Results,
     VersionMoved,
@@ -62,10 +62,8 @@ def references(inputs: Inputs) -> dict[str, set[str]]:
     return mongo.references(inputs)
 
 
-def result_documents(
-    ledger: Ledger, *, summaries: Iterable[MonthSummary], built_for: date, references: Mapping[str, set[str]]
-) -> Results:
-    return mongo.result_documents(ledger, summaries=summaries, built_for=built_for, references=references)
+def result_documents(ledger: Ledger, *, summaries: Iterable[MonthSummary], inputs: Inputs) -> Results:
+    return result_docs.result_documents(ledger, summaries=summaries, inputs=inputs)
 
 
 def save[T](

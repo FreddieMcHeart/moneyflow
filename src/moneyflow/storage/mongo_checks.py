@@ -11,10 +11,9 @@ from decimal import Decimal
 REQUIRED = {
     "ledger_entries": (
         "transaction_id", "part", "date", "account_id", "subcategory", "amount", "currency", "status", "direction",
+        "description", "comment", "time", "whole_row",
     ),
-    "month_summaries": (
-        "budget_month", "currency", "income", "total_actual", "cycle_start", "cycle_open", "built_for",
-    ),
+    "month_summaries": ("budget_month", "currency", "income", "total_actual", "cycle_start"),
 }
 
 REQUIRED_INPUTS = {
@@ -284,15 +283,16 @@ def check_ledger(
     account_ids: Iterable[str],
     categories: Iterable[str],
 ) -> None:
-    """Raise StoreRefused at the first refusal: NOT NULL, then checks, then foreign keys, then repeated keys.
+    """Raise StoreRefused at the first refusal: the transaction foreign key, NOT NULL, checks, the other foreign keys,
+    repeated keys. An entry of an unknown transaction has no text or time either, so its key is checked first.
 
     `entries` and `summaries` are the documents about to be written, with Decimal and date values not yet encoded.
     """
+    _refuse_unknown("ledger_entries_transaction_id_fkey", (e["transaction_id"] for e in entries), transaction_ids)
     _refuse_missing("ledger_entries", entries)
     _refuse_missing("month_summaries", summaries)
     _refuse_failed(_LEDGER_RULES, entries)
     _refuse_failed(_SUMMARY_RULES, summaries)
-    _refuse_unknown("ledger_entries_transaction_id_fkey", (e["transaction_id"] for e in entries), transaction_ids)
     _refuse_unknown("ledger_entries_account_id_fkey", (e["account_id"] for e in entries), account_ids)
     _refuse_unknown("ledger_entries_category_fkey", (e["category"] for e in entries), categories)
     _refuse_repeated("ledger_entries", ((e["transaction_id"], e["part"]) for e in entries))

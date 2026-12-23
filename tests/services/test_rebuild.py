@@ -131,8 +131,8 @@ def _core_summaries(store_conn, today):
 def _stored(store_conn):
     if isinstance(store_conn, mongo.MongoStore):
         docs = sorted(store_conn.db.month_summaries.find(), key=lambda d: (d["budget_month"], d["currency"]))
-        money = ("income", "total_actual", "cash_in_hand")
-        day = ("cycle_start", "cycle_end", "built_for")
+        money = ("income", "total_actual")
+        day = ("cycle_start", "cycle_end")
         return [{k: mongo._decimal(v) if k in money else mongo._date(v) if k in day else v
                  for k, v in d.items() if k != "_id"} for d in docs]
     return store_conn.execute("select * from month_summaries order by budget_month, currency").fetchall()
@@ -145,23 +145,19 @@ def test_rebuild_writes_one_row_per_month_and_currency_equal_to_core(store_conn)
     for s in _core_summaries(store_conn, NOW):
         for currency in sorted(set(s.income) | set(s.total_actual)):
             expected.append((s.budget_month, currency, s.income.get(currency, Decimal(0)),
-                             s.total_actual.get(currency, Decimal(0)), s.cycle_start, s.cycle_end, s.cycle_open,
-                             s.days_total, s.days_left, s.cash_in_hand, NOW))
+                             s.total_actual.get(currency, Decimal(0)), s.cycle_start, s.cycle_end))
     assert expected
-    got = [(r["budget_month"], r["currency"], r["income"], r["total_actual"], r["cycle_start"], r["cycle_end"],
-            r["cycle_open"], r["days_total"], r["days_left"], r["cash_in_hand"], r["built_for"])
+    got = [(r["budget_month"], r["currency"], r["income"], r["total_actual"], r["cycle_start"], r["cycle_end"])
            for r in _stored(store_conn)]
     assert got == expected
     assert [(r["budget_month"], r["currency"]) for r in _stored(store_conn)] == [("2026-01", "UAH"), ("2026-02", "UAH")]
     first = _stored(store_conn)[0]
     assert (first["income"], first["total_actual"]) == (Decimal("1000.00"), Decimal("-10.00"))
-    assert first["days_total"] is not None and first["days_left"] is not None  # closed cycle: the day columns are set
-
 
 def test_rebuild_replaces_summaries(store_conn):
     _seed_cycle(store_conn)
     ledger = rebuild(store_conn, today=NOW)
-    seed_ledger(store_conn, ledger, summaries=(), built_for=NOW)  # the stored summaries are gone
+    seed_ledger(store_conn, ledger, summaries=())  # the stored summaries are gone
     assert not _stored(store_conn)
     rebuild(store_conn, today=NOW)
     assert _stored(store_conn)[0]["income"] == Decimal("1000.00")
@@ -188,7 +184,7 @@ def test_a_refused_summary_leaves_the_ledger_as_it_was(store_conn):
     duplicated = (one, one)  # same (budget_month, currency) twice: the primary key refuses the second
     new_ledger = tuple(e for e in ledger if e.transaction_id != "t2")
     with pytest.raises(StoreRefused) as refusal:
-        seed_ledger(store_conn, new_ledger, summaries=duplicated, built_for=NOW)
+        seed_ledger(store_conn, new_ledger, summaries=duplicated)
     assert refusal.value.constraint == "month_summaries_pkey"
     assert store.load_ledger(store_conn) == stored_ledger
     assert _stored(store_conn) == old
@@ -205,9 +201,7 @@ def test_stored_summary_equals_the_on_demand_query_for_the_same_today(mongo_conn
     for r in rows:
         s = queries.month_summary(mongo_conn, r["budget_month"], today=today)
         assert (r["income"], r["total_actual"]) == (s.income[r["currency"]], s.total_actual.get(r["currency"], Decimal(0)))
-        assert (r["cycle_start"], r["cycle_end"], r["cycle_open"], r["days_total"], r["days_left"], r["cash_in_hand"]) == (
-            s.cycle_start, s.cycle_end, s.cycle_open, s.days_total, s.days_left, s.cash_in_hand)
-        assert r["built_for"] == today
+        assert (r["cycle_start"], r["cycle_end"]) == (s.cycle_start, s.cycle_end)
 
 
 def test_cli_reads_the_url_from_the_environment(mongo_conn, mongo_db_url, monkeypatch, capsys):

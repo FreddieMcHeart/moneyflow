@@ -20,17 +20,16 @@ from moneyflow.core.model import (
 )
 from moneyflow.core.kinds import debt, investment
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
-from moneyflow.core.reports import MonthSummary
 from moneyflow.core.screens import category_flags
 from moneyflow.storage.mongo_checks import (
-    INPUT_COLLECTIONS, StoreRefused, check_balances, check_inputs, check_ledger, check_ruling_change,
+    INPUT_COLLECTIONS, StoreRefused, check_balances, check_inputs, check_ruling_change,
 )
 
 COLLECTIONS = (
     "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories",
     "transactions", "accounts", "owners", "subcategories", "name_changes", "ruling_changes", "transfers",
     "balances", "balance_rates",
-    "cash_edits", "build_state",
+    "cash_edits", "build_state", "month_totals", "account_totals",
 )
 _INDEXES = (
     ("plan_lines", ("budget_month", "category", "subcategory", "currency"), "plan_lines_key", True),
@@ -39,6 +38,8 @@ _INDEXES = (
     ("rulings", ("transaction_id",), "rulings_transaction_id_idx", False),
     ("ledger_entries", ("account_id",), "ledger_entries_account_id_idx", False),
     ("ledger_entries", ("category",), "ledger_entries_category_idx", False),
+    ("ledger_entries", ("status", "budget_month"), "ledger_entries_status_month_idx", False),
+    ("ledger_entries", ("transaction_id",), "ledger_entries_transaction_id_idx", False),
     ("plan_lines", ("category",), "plan_lines_category_idx", False),
     ("transactions", ("date",), "transactions_date_idx", False),
     ("subcategories", ("category", "name"), "subcategories_key", True),
@@ -46,8 +47,6 @@ _INDEXES = (
     ("cash_edits", ("date",), "cash_edits_date_idx", False),
 )
 _CENT = Decimal("0.01")
-_ENTRY_MONEY = ("amount", "amount_uah")
-_SUMMARY_MONEY = ("income", "total_actual", "cash_in_hand")
 _MAX_DIGITS = 14  # money columns are numeric(14,2): 12 integer digits, 2 decimals
 
 
@@ -237,45 +236,9 @@ def _from_document(collection: str, doc: dict) -> dict:
     }
 
 
-def _entry_doc(e: LedgerEntry) -> dict:
-    return {
-        "_id": f"{e.transaction_id}|{e.part}", "transaction_id": e.transaction_id, "part": e.part, "date": e.date,
-        "account_id": e.account_id, "category": e.category, "subcategory": e.subcategory or "", "amount": e.amount,
-        "currency": e.currency, "status": e.status, "reason": e.reason, "decided_by": e.decided_by,
-        "direction": e.direction, "via": e.via, "budget_month": e.budget_month, "amount_uah": e.amount_uah,
-        "rate": e.rate, "rate_kind": e.rate_kind,
-    }
-
-
-def _summary_docs(s: MonthSummary, built_for: date) -> list[dict]:
-    return [
-        {
-            "_id": f"{s.budget_month}|{currency}", "budget_month": s.budget_month, "currency": currency,
-            "income": s.income.get(currency, Decimal(0)), "total_actual": s.total_actual.get(currency, Decimal(0)),
-            "cycle_start": s.cycle_start, "cycle_end": s.cycle_end, "cycle_open": s.cycle_open,
-            "days_total": s.days_total, "days_left": s.days_left, "cash_in_hand": s.cash_in_hand,
-            "built_for": built_for,
-        }
-        for currency in sorted(set(s.income) | set(s.total_actual))
-    ]
-
-
-def _encode_entry(doc: dict) -> dict:
-    return doc | {
-        "date": _day(doc["date"]), "amount": _money(doc["amount"]), "amount_uah": _money(doc["amount_uah"]),
-        "rate": _rate(doc["rate"]),
-    }
-
-
-def _encode_summary(doc: dict) -> dict:
-    return doc | {
-        "income": _money(doc["income"]), "total_actual": _money(doc["total_actual"]),
-        "cash_in_hand": _money(doc["cash_in_hand"]), "cycle_start": _day(doc["cycle_start"]),
-        "cycle_end": _day(doc["cycle_end"]), "built_for": _day(doc["built_for"]),
-    }
-
-
-Results = Mapping[str, list[dict]]  # "ledger_entries" and "month_summaries", encoded documents
+RESULTS = ("ledger_entries", "month_summaries", "month_totals", "account_totals")
+SHAPE = 2  # of the stored results
+Results = Mapping[str, list[dict]]  # one list of encoded documents per name in RESULTS
 
 
 class VersionMoved(Exception):
@@ -290,7 +253,7 @@ def load_version(store: MongoStore) -> int:
 
 def load_results(store: MongoStore) -> Results:
     """The stored result documents as they are, read without a transaction."""
-    return {c: list(store.db[c].find()) for c in ("ledger_entries", "month_summaries")}
+    return {c: list(store.db[c].find()) for c in RESULTS}
 
 
 def _by_id(docs: list[dict]) -> dict[str, dict]:
@@ -312,29 +275,20 @@ def references(inputs: Inputs) -> dict[str, set[str]]:
     }
 
 
-def result_documents(
-    ledger: Ledger, *, summaries: Iterable[MonthSummary], built_for: date, references: Mapping[str, set[str]]
-) -> Results:
-    """The documents to be stored: rounded, checked and encoded, or StoreRefused."""
-    entries = [_rounded(_entry_doc(e), _ENTRY_MONEY) for e in ledger]
-    rows = [_rounded(doc, _SUMMARY_MONEY) for s in summaries for doc in _summary_docs(s, built_for)]
-    check_ledger(entries, rows, **references)
-    return {
-        "ledger_entries": [_encode_entry(d) for d in entries],
-        "month_summaries": [_encode_summary(d) for d in rows],
-    }
-
-
 def _move_version(db: Database, version: int, session: ClientSession) -> None:
-    """From `version` to the next one, or VersionMoved. Version 0 has no document yet."""
+    """From `version` to the next one, or VersionMoved. Version 0 has no document yet.
+
+    Only a save of the results comes here, so it also marks their shape and time.
+    """
+    stamp = {"shape": SHAPE, "saved_at": _now()}
     if version == 0:
         try:
-            db.build_state.insert_one({"_id": "ledger", "version": 1}, session=session)
+            db.build_state.insert_one({"_id": "ledger", "version": 1, **stamp}, session=session)
         except DuplicateKeyError as error:
             raise VersionMoved from error
         return
     moved = db.build_state.update_one(
-        {"_id": "ledger", "version": version}, {"$set": {"version": version + 1}}, session=session
+        {"_id": "ledger", "version": version}, {"$set": {"version": version + 1, **stamp}}, session=session
     )
     if not moved.matched_count:
         raise VersionMoved

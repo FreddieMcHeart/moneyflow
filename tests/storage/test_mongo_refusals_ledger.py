@@ -1,14 +1,14 @@
 """Every Postgres constraint on ledger_entries and month_summaries, refused by the MongoDB store by name."""
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
 
 from moneyflow.storage import mongo, mongo_checks
 from moneyflow.storage.mongo_checks import StoreRefused
-from tests.storage.test_mongo_ledger import TODAY, entry, save, seed, summary
+from tests.storage.test_mongo_ledger import entry, save, seed, summary
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ def _refused(store, constraint: str, ledger, summaries=()) -> None:
 
 # NOT NULL: fields a LedgerEntry or MonthSummary can carry as None into a document.
 _ENTRY_NONE = ("transaction_id", "part", "date", "account_id", "amount", "currency", "status", "direction")
-_SUMMARY_NONE = ("budget_month", "cycle_start", "cycle_open")
+_SUMMARY_NONE = ("budget_month", "cycle_start")
 
 
 @pytest.mark.parametrize("field", _ENTRY_NONE)
@@ -57,11 +57,12 @@ def _documents() -> tuple[list[dict], list[dict]]:
     entry_doc = {
         "transaction_id": "t", "part": 0, "date": date(2026, 1, 1), "account_id": "a", "category": None,
         "subcategory": "", "amount": Decimal(0), "currency": "UAH", "status": "kept", "direction": "income",
-        "budget_month": None, "rate": None, "rate_kind": None,
+        "budget_month": None, "rate": None, "rate_kind": None, "description": "", "comment": "",
+        "time": datetime(2026, 1, 1), "whole_row": True,
     }
     summary_doc = {
         "budget_month": "2026-01", "currency": "UAH", "income": Decimal(0), "total_actual": Decimal(0),
-        "cycle_start": date(2026, 1, 1), "cycle_open": False, "built_for": TODAY,
+        "cycle_start": date(2026, 1, 1),
     }
     return [entry_doc], [summary_doc]
 
