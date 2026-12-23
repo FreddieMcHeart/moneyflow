@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, cast
 
+from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.due import due_date
 from moneyflow.core.fx import latest_official_day, official_rate_for, to_uah
 from moneyflow.core.model import BuildRefused, FxRate, Ledger, LedgerEntry, PlanLine, Transaction
@@ -373,8 +374,13 @@ def _by_category(cells: dict[Key, _Cell]) -> dict[str, dict[str | None, _Cell]]:
     return grouped
 
 
+def _spending_lines(data: Data) -> tuple[PlanLine, ...]:
+    """A plan line in Income is expected money in, so no spending number counts it."""
+    return tuple(l for l in data.plan_lines if l.category != INCOME)
+
+
 def _plan_of(data: Data, s: MonthSummary, view: View) -> dict[Key, Decimal]:
-    return plan_cells(data.plan_lines, s.budget_month, view, s.cycle_start, data.fx_rates)
+    return plan_cells(_spending_lines(data), s.budget_month, view, s.cycle_start, data.fx_rates)
 
 
 def _cells(data: Data, s: MonthSummary, view: View) -> dict[Key, _Cell]:
@@ -488,7 +494,7 @@ def _pie(lines: Iterable[CategoryLine]) -> tuple[PieSlice, ...]:
 def _due_dates(data: Data, s: MonthSummary, view: View) -> dict[Key, date]:
     """The keys with a dated plan line counted in the view, each with its earliest due date in this cycle."""
     due: dict[Key, date] = {}
-    for line in data.plan_lines:
+    for line in _spending_lines(data):
         if line.budget_month == s.budget_month and line.due_day is not None and view in ("ALL", line.currency):
             key = (line.category, line.subcategory or None)
             due[key] = min(due_date(s.cycle_start, line.due_day), due.get(key, date.max))
@@ -537,7 +543,7 @@ def cycle_screen(data: Data, month: str, view: View) -> CycleScreen:
     coming = _coming_up(data, s, view, plan, spent, closed)
     return CycleScreen(headline=_headline(s), stats=stats, categories=lines, pie=_pie(lines),
                        coming_up=coming, due_left=sum((c.left for c in coming), ZERO),
-                       due_set=any(l.budget_month == month and l.due_day is not None for l in data.plan_lines),
+                       due_set=any(l.budget_month == month and l.due_day is not None for l in _spending_lines(data)),
                        bank_to=max((t.date for t in data.transactions.values() if t.source == "bank"), default=None),
                        to_review=_to_review(data, month))
 
@@ -597,7 +603,7 @@ def _group(
 ) -> TxGroup:
     ordered = sorted(rows, key=lambda r: _row_order(r[0]))
     # the Income group holds money in, so it shows its rows; every other group shows what was spent
-    total = (sum((v for _, v in rows), ZERO) if key[0] == "Income"
+    total = (sum((v for _, v in rows), ZERO) if key[0] == INCOME
              else -sum((v for e, v in rows if _counts_as_spent(e)), ZERO))
     return TxGroup(category=key[0], subcategory=key[1], count=len(rows), total=total,
                    rows=tuple(_tx_row(data, e, parts) for e, _ in ordered))
@@ -685,7 +691,8 @@ def plan_screen(data: Data, view: View) -> PlanScreen:
         subs = tuple(PlanSub(k[1], _plan_sub_cells(data, k, months, per_month)) for k in own)
         categories.append(PlanCategory(category, _plan_cells_of(own, months, per_month), subs))
     return PlanScreen(
-        months=months, categories=tuple(categories), total=_plan_cells_of(keys, months, per_month), rate=_plan_rate(data, view, months),
+        months=months, categories=tuple(categories), total=_plan_cells_of([k for k in keys if k[0] != INCOME], months, per_month),
+        rate=_plan_rate(data, view, months),
         open_month=_open_month(data),
     )
 
