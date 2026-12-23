@@ -87,6 +87,10 @@ def run(old_repo: Path, conn: store.Connection) -> dict[str, int]:
     A10's old regex read the description only; the new `description_contains` rule reads description and
     comment. 0 live rows differ and no new match key was added (see `read_exclude_rules`).
     """
+    if store.files_moved_at(conn) is not None:
+        # the files lost: an import now would put back what was edited in the app
+        print("the files were moved to the store: they are not imported any more", file=sys.stderr)
+        raise SystemExit(2)
     pending = store.imported_override_count(conn)
     if pending:
         print(f"imported overrides still in the store: run tools.adopt_overrides first ({pending})", file=sys.stderr)

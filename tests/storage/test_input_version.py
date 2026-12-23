@@ -91,6 +91,10 @@ _WRITERS = {
         _unmoved, store.move_people_to_accounts,
         lambda c: {"alice", "bob"} <= _names(c, "accounts") and not _names(c, "people"),
     ),
+    "move_files": (
+        seed_names, lambda c: store.move_files(c, {}),
+        lambda c: c.db.build_state.find_one({"_id": "inputs"}) is not None,
+    ),
 }
 
 
@@ -164,6 +168,7 @@ _WRITES = frozenset({
 MOVES_THE_VERSION = {
     "replace_imported", "add_category", "rename_category", "remove_category", "add_subcategory", "rename_subcategory",
     "remove_subcategory", "adopt_imported_overrides", "set_investment_account", "move_people_to_accounts",
+    "move_files",
 }
 INSIDE_A_CALLERS_TRANSACTION = {
     "set_category_ruling", "clear_category_ruling", "insert_transfer", "delete_transfer", "insert_cash_edit",

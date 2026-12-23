@@ -1130,3 +1130,21 @@ def test_a_bad_raw_credit_limit_is_refused_without_its_value(tmp_path, raw, show
     reason = str(refusal.value)
     assert "card-test" in reason and "raw_credit_limit" in reason
     assert shown.lower() not in reason.lower()
+
+
+# ---------------------------------------------------------------- MF-48/T3: the files moved
+
+
+def test_after_the_move_the_import_exits_2_before_it_reads_a_file(store_conn, tmp_path):
+    run(_manual_repo(tmp_path), store_conn)
+    store_conn.db.build_state.insert_one({"_id": "inputs", "files_moved_at": datetime(2026, 1, 1)})
+    before = read_rows(store_conn, "transactions"), store.load_version(store_conn)
+    try:
+        run(tmp_path / "no-such-repo", store_conn)
+        outcome = "ran"
+    except SystemExit as refusal:
+        outcome = refusal.code
+    except FileNotFoundError:
+        outcome = "read a file"
+    assert outcome == 2
+    assert (read_rows(store_conn, "transactions"), store.load_version(store_conn)) == before

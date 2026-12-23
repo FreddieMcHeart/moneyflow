@@ -29,6 +29,8 @@ class Account:
     kind: Literal["bank", "cash", "debt", "investment"]
     opening_balance: Decimal | None = None  # set only on debt and investment accounts
     note: str | None = None  # a debt or investment account's note
+    pull: Literal["always", "on-demand", "never"] = "never"
+    token_env: str | None = None
 
 
 @dataclass(frozen=True)
