@@ -23,6 +23,7 @@ const row = (id: string, name: string, kind: AccountRow['kind'], value: string |
   currency: 'UAH',
   balance: value,
   balance_uah: value,
+  available: null,
   read_at: null,
   stale: false,
   ...over,
@@ -466,5 +467,77 @@ describe('choosing the accounts (MF-41/T2)', () => {
     expect(button).toHaveFocus();
     await userEvent.tab();
     expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveFocus();
+  });
+});
+
+// MF-45/T2 (red): the sidebar prints the number the Accounts page prints.
+describe('SidebarBalances: card with a credit limit', () => {
+  const CARD = row('b-every', 'Everyday card', 'bank', '-3200.00', { available: '16800.00' });
+  const limitOn = () => localStorage.setItem('moneyflow-with-limit', '{"b-every":true}');
+  // the name is matched as a prefix: "+ limit" may sit in the same element
+  const cardLine = (root: HTMLElement) => {
+    const found = lines(root).find((l) => l.textContent?.startsWith('Everyday card'));
+    expect(found, 'line Everyday card').toBeDefined();
+    return found as HTMLElement;
+  };
+  const printed = (root: HTMLElement) => cardLine(root).querySelector('.side-bal-amount') as HTMLElement;
+
+  it('choice on: prints available and "+ limit" after the name', async () => {
+    limitOn();
+    const { root } = await show(data([CARD]));
+    expect(printed(root).textContent).toBe(balance('16800.00', 'UAH'));
+    const mark = within(cardLine(root)).queryByText('+ limit');
+    expect(mark, '"+ limit"').not.toBeNull();
+    const all = cardLine(root).textContent ?? '';
+    expect(all.indexOf('+ limit')).toBeGreaterThan(all.indexOf('Everyday card'));
+    expect(all.indexOf('+ limit')).toBeLessThan(all.indexOf(balance('16800.00', 'UAH')));
+  });
+
+  it('choice off: prints the balance and no "+ limit"', async () => {
+    const { root } = await show(data([CARD]));
+    expect(printed(root).textContent).toBe(balance('-3200.00', 'UAH'));
+    expect(cardLine(root)).not.toHaveTextContent('+ limit');
+  });
+
+  it('available null with a stored true: the balance and no "+ limit"', async () => {
+    limitOn();
+    const { root } = await show(data([EVERYDAY]));
+    expect(printed(root).textContent).toBe(balance('-3200.00', 'UAH'));
+    expect(cardLine(root)).not.toHaveTextContent('+ limit');
+  });
+
+  it('red follows the printed number: not red when available is above zero', async () => {
+    limitOn();
+    const { root } = await show(data([CARD]));
+    expect(printed(root)).not.toHaveClass('acct-over');
+  });
+
+  it('red follows the printed number: red when available is below zero', async () => {
+    limitOn();
+    const { root } = await show(data([{ ...CARD, balance: '100.00', available: '-5.00' }]));
+    expect(printed(root)).toHaveClass('acct-over');
+  });
+
+  it('moving the switch on the page changes the sidebar number at once, not its total', async () => {
+    stubFetch(() => json(data([CARD])));
+    const view = render(
+      <QueryClientProvider client={newClient()}>
+        <MemoryRouter initialEntries={['/accounts']}>
+          <SidebarBalances />
+          <AccountsScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const root = await block(view.container);
+    await screen.findByTestId('bank-account');
+    const total = text(root, '.side-bal-total');
+    expect(printed(root).textContent).toBe(balance('-3200.00', 'UAH'));
+    expect(within(root).queryByRole('radiogroup')).toBeNull();
+    const toggle = screen.queryByRole('radiogroup', { name: 'Everyday card: balance shown' });
+    expect(toggle, 'switch on the page').not.toBeNull();
+    await userEvent.click(within(toggle!).getByRole('radio', { name: 'With limit' }));
+    expect(printed(root).textContent).toBe(balance('16800.00', 'UAH'));
+    expect(text(root, '.side-bal-total')).toBe(total);
+    expect(within(root).queryByRole('radiogroup')).toBeNull();
   });
 });

@@ -16,6 +16,7 @@ const row = (id: string, name: string, kind: AccountRow['kind']): AccountRow => 
   currency: 'UAH',
   balance: '12500.00',
   balance_uah: '12500.00',
+  available: null,
   read_at: null,
   stale: false,
 });

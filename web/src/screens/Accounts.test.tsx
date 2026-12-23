@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountRow, AccountsScreen as AccountsData, TransferRow } from '../api';
 import accountsMock from '../mocks/accounts.json';
+import { approx, balance, uahExact } from '../format';
 import { AccountsScreen } from './Accounts';
 
 // MF-36/T3 (red). Labels from the approved board "Accounts": title "Accounts"; sections "Cash in hand",
@@ -31,6 +32,7 @@ const row = (id: string, name: string, kind: AccountRow['kind'], over: Partial<A
   currency: 'UAH',
   balance: '0.00',
   balance_uah: '0.00',
+  available: null,
   read_at: null,
   stale: false,
   ...over,
@@ -878,5 +880,166 @@ describe('Accounts page: t3 transfers list', () => {
     expect(rows).toHaveLength(2);
     expect(screen.queryAllByText('Bank row too')).toHaveLength(1);
     expect((document.body.textContent ?? '').split('The bank has the same amount')).toHaveLength(2);
+  });
+});
+
+// MF-45/T2 (red): the "Own money" / "With limit" switch of a card with a credit limit.
+describe('Accounts page: card with a credit limit', () => {
+  const KEY = 'moneyflow-with-limit';
+  const CARD = bank('b-every', 'Everyday card', '-3200.00', { available: '16800.00' });
+  const SECOND = bank('b-second', 'Second card', '500.00', { available: '1500.00' });
+  const only = (...cards: AccountRow[]) => data([...cards, CASH, ...DEBTS]);
+  const stored = () => JSON.parse(localStorage.getItem(KEY) ?? 'null') as Record<string, boolean> | null;
+
+  function switchOf(name: string): HTMLElement {
+    const found = within(bankRow(name)).queryByRole('radiogroup', { name: name + ': balance shown' });
+    expect(found, 'switch of ' + name).not.toBeNull();
+    return found!;
+  }
+  const radio = (name: string, label: 'Own money' | 'With limit') =>
+    within(switchOf(name)).getByRole('radio', { name: label }) as HTMLInputElement;
+  const pick = (name: string, label: 'Own money' | 'With limit') => userEvent.click(radio(name, label));
+  const big = (name: string) => bankRow(name).querySelector('.acct-amount .num') as HTMLElement;
+  const texts = (name: string) => Array.from(bankRow(name).querySelectorAll('*')).map((e) => e.textContent ?? '');
+  const ownLines = (name: string) => texts(name).filter((t) => /^Own money [^A-Za-z]/.test(t));
+
+  it('has a radiogroup "<name>: balance shown" with "Own money" checked and "With limit"', async () => {
+    await show(only(CARD));
+    expect(within(switchOf('Everyday card')).getAllByRole('radio')).toHaveLength(2);
+    expect(radio('Everyday card', 'Own money').checked).toBe(true);
+    expect(radio('Everyday card', 'With limit').checked).toBe(false);
+  });
+
+  it('available null: no switch, and a stored true is ignored', async () => {
+    localStorage.setItem(KEY, '{"b-every":true}');
+    await show(only(bank('b-every', 'Everyday card', '-3200.00')));
+    expect(within(bankRow('Everyday card')).queryByRole('radiogroup')).toBeNull();
+    expect(big('Everyday card').textContent).toBe(balance('-3200.00', 'UAH'));
+    expect(ownLines('Everyday card')).toEqual([]);
+  });
+
+  it('"Own money" prints the balance and no "Own money <amount>" line', async () => {
+    await show(only(CARD));
+    expect(radio('Everyday card', 'Own money').checked).toBe(true);
+    expect(big('Everyday card').textContent).toBe(balance('-3200.00', 'UAH'));
+    expect(ownLines('Everyday card')).toEqual([]);
+  });
+
+  it('"With limit" prints available as the big number and "Own money <balance>" under it', async () => {
+    await show(only(CARD));
+    await pick('Everyday card', 'With limit');
+    expect(big('Everyday card').textContent).toBe(balance('16800.00', 'UAH'));
+    expect(texts('Everyday card')).toContain('Own money ' + balance('-3200.00', 'UAH'));
+  });
+
+  const dollar = (uah: string | null) =>
+    bank('b-usd', 'Dollar card', '-10.00', { currency: 'USD', balance_uah: uah, available: '490.00' });
+
+  it('USD card: "Own money" looks as before, "With limit" puts the hryvnia value in the own money line', async () => {
+    await show(only(dollar('-450.00')));
+    expect(radio('Dollar card', 'Own money').checked).toBe(true);
+    expect(big('Dollar card').textContent).toBe(balance('-10.00', 'USD'));
+    expect(texts('Dollar card')).toContain(approx(uahExact('-450.00')));
+    expect(ownLines('Dollar card')).toEqual([]);
+    await pick('Dollar card', 'With limit');
+    expect(big('Dollar card').textContent).toBe(balance('490.00', 'USD'));
+    expect(texts('Dollar card')).toContain('Own money ' + balance('-10.00', 'USD') + ', ' + approx(uahExact('-450.00')));
+    expect(texts('Dollar card')).not.toContain(approx(uahExact('-450.00')));
+  });
+
+  it('USD card with no rate: the own money line says "no rate, not in the total"', async () => {
+    await show(only(dollar(null)));
+    await pick('Dollar card', 'With limit');
+    expect(texts('Dollar card')).toContain('Own money ' + balance('-10.00', 'USD') + ', no rate, not in the total');
+    expect(texts('Dollar card')).not.toContain('no rate, not in the total');
+  });
+
+  it('red follows the printed number: own money below zero, available above', async () => {
+    await show(only(CARD));
+    await pick('Everyday card', 'With limit');
+    expect(big('Everyday card')).not.toHaveClass('acct-over');
+    expect(bankRow('Everyday card').querySelector('.acct-over')).toBeNull();
+    await pick('Everyday card', 'Own money');
+    expect(big('Everyday card')).toHaveClass('acct-over');
+  });
+
+  it('red follows the printed number: available below zero is red too', async () => {
+    await show(only(bank('b-every', 'Everyday card', '-25000.00', { available: '-5000.00' })));
+    await pick('Everyday card', 'With limit');
+    expect(big('Everyday card').textContent).toBe(balance('-5000.00', 'UAH'));
+    expect(big('Everyday card')).toHaveClass('acct-over');
+  });
+
+  it('the total, the tiles and the section sum stay the same when the switch moves', async () => {
+    await show(only(CARD));
+    const sums = () => [region('Total').textContent, ...tiles(), region('Bank accounts').querySelector('.acct-sum')?.textContent];
+    const before = sums();
+    await pick('Everyday card', 'With limit');
+    expect(big('Everyday card').textContent).toBe(balance('16800.00', 'UAH'));
+    expect(sums()).toEqual(before);
+  });
+
+  it('two cards: switching one leaves the other, and the radio names differ', async () => {
+    await show(only(CARD, SECOND));
+    const namesOf = (card: string) => [radio(card, 'Own money').name, radio(card, 'With limit').name];
+    const [first, second] = [namesOf('Everyday card'), namesOf('Second card')];
+    expect(first[0]).toBe(first[1]);
+    expect(second[0]).toBe(second[1]);
+    expect(first[0]).not.toBe(second[0]);
+    await pick('Everyday card', 'With limit');
+    expect(radio('Second card', 'Own money').checked).toBe(true);
+    expect(big('Second card').textContent).toBe(balance('500.00', 'UAH'));
+  });
+
+  it('stores the choice under moneyflow-with-limit and a new render reads it back', async () => {
+    await show(only(CARD));
+    await pick('Everyday card', 'With limit');
+    expect(stored()).toEqual({ 'b-every': true });
+    await pick('Everyday card', 'Own money');
+    expect(big('Everyday card').textContent).toBe(balance('-3200.00', 'UAH'));
+    expect(stored()?.['b-every'] ?? false).toBe(false);
+    await pick('Everyday card', 'With limit');
+    cleanup();
+    await show(only(CARD));
+    expect(radio('Everyday card', 'With limit').checked).toBe(true);
+    expect(big('Everyday card').textContent).toBe(balance('16800.00', 'UAH'));
+  });
+
+  it('localStorage that throws: own money at first, and the switch still works', async () => {
+    // only this key: the write token read elsewhere on the page is not what is tested here
+    const boom = vi.fn((key: string) => {
+      if (key === KEY) throw new Error('storage blocked');
+      return null;
+    });
+    // a fresh copy, so the choice kept in memory does not leak into other tests
+    vi.resetModules();
+    const fresh = await import('./Accounts');
+    vi.stubGlobal('localStorage', { getItem: boom, setItem: boom, removeItem: boom, clear: () => undefined });
+    stubApi({ accounts: only(CARD) });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/accounts']}>
+          <fresh.AccountsScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findAllByTestId('transfer-row');
+    expect(radio('Everyday card', 'Own money').checked).toBe(true);
+    await pick('Everyday card', 'With limit');
+    expect(radio('Everyday card', 'With limit').checked).toBe(true);
+    expect(big('Everyday card').textContent).toBe(balance('16800.00', 'UAH'));
+  });
+
+  it('broken JSON under the key reads as own money', async () => {
+    localStorage.setItem(KEY, '{"b-every":');
+    await show(only(CARD));
+    expect(radio('Everyday card', 'Own money').checked).toBe(true);
+    expect(big('Everyday card').textContent).toBe(balance('-3200.00', 'UAH'));
+  });
+
+  it('a stale card with a limit keeps the "old" chip and has the switch', async () => {
+    await show(only({ ...CARD, stale: true }));
+    switchOf('Everyday card');
+    expect(bankRow('Everyday card').querySelector('.chip.chip-over')?.textContent).toBe('old');
   });
 });
