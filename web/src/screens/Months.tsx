@@ -53,6 +53,11 @@ const OVERVIEW_COLUMNS: Column[] = [
 ];
 
 function Overview({ data, view }: { data: MonthsData; view: View }) {
+  const openMonth = data.overview.find((m) => m.open)?.month;
+  const status = (m: MonthsData['overview'][number]) => {
+    if (m.open) return 'Open';
+    return openMonth !== undefined && m.month > openMonth ? 'Not started' : 'Closed';
+  };
   const rows = data.overview.map((m) => ({
     month: m.month,
     days:
@@ -64,7 +69,7 @@ function Overview({ data, view }: { data: MonthsData; view: View }) {
       ) : (
         '–'
       ),
-    status: <span className={m.open ? 'chip chip-ok chip-month' : 'chip chip-month'}>{m.open ? 'Open' : 'Closed'}</span>,
+    status: <span className={m.open ? 'chip chip-ok chip-month' : 'chip chip-month'}>{status(m)}</span>,
     income: money(m.income, view),
     plan: planText(m.plan, view),
     spent: money(m.spent, view),

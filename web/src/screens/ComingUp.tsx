@@ -23,8 +23,11 @@ function chipOfDays(days: number): { text: string; cls: string } {
 // First match wins.
 function EmptyComingUp({ data, view }: ComingUpProps) {
   const noDays = data.headline.open && !data.due_set;
+  // a closed cycle always has a length, one that has not started has none
   const text = !data.headline.open
-    ? 'This cycle is closed.'
+    ? data.headline.days_total === null
+      ? 'This cycle has not started yet.'
+      : 'This cycle is closed.'
     : noDays
       ? 'No payment has a due day yet.'
       : view !== 'ALL'

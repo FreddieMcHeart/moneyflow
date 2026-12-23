@@ -53,7 +53,7 @@ CATEGORIES_CREATED_BY_CHECK = CREATED_BY_CHECK
 RULES_KIND_CHECK = frozenset(
     {"categorize", "exclude", "credit_repayment", "cancellation", "person_return", "investment_withdrawal"}
 )
-RULINGS_KIND_CHECK = frozenset({"category", "exclude", "white_card", "split", "reimbursement", "debt", "attribute"})
+RULINGS_KIND_CHECK = frozenset({"category", "exclude", "white_card", "split", "reimbursement", "debt", "attribute", "counted_on"})
 FX_RATES_KIND_CHECK = frozenset({"sell", "official", "effective", "midpoint"})
 TRANSFERS_CURRENCY_CHECK = frozenset({"UAH"})  # debts are UAH only (A19)
 TRANSFERS_CREATED_BY_CHECK = frozenset({"operator"})

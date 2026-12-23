@@ -147,8 +147,9 @@ def test_days_left_from_today():
     assert month_summaries((), (JAN, FEB_OPEN), _inp(today=date(2026, 4, 1)))[1].days_left == 0
 
 
-def test_days_left_never_exceeds_total_when_today_precedes_the_cycle():
-    assert month_summaries((), (JAN, FEB_OPEN), _inp(today=date(2026, 1, 25)))[1].days_left == 30
+def test_a_cycle_that_has_not_started_shows_no_days():
+    feb = month_summaries((), (JAN, FEB_OPEN), _inp(today=date(2026, 1, 25)))[1]
+    assert (feb.cycle_open, feb.days_total, feb.days_left) == (False, None, None)
 
 
 def test_closed_cycle_has_no_days_left():
@@ -268,3 +269,38 @@ def test_cash_spending_counts_only_when_open_and_in_a_cycle(changes):
 def test_open_cycle_days_total_is_the_length_of_the_cycle_just_before_it():
     cycles = (Cycle("2026-01", date(2026, 1, 1), date(2026, 1, 10)), Cycle("2026-02", date(2026, 1, 11), date(2026, 2, 9)), FEB_OPEN)
     assert [s.days_total for s in month_summaries((), cycles, _inp())] == [10, 30, 30]
+
+
+@pytest.mark.parametrize("day, left", [(1, 30), (15, 16), (31, 0)])
+def test_the_cycle_today_falls_into_is_open_until_the_next_one_starts(day, left):
+    jan, feb = month_summaries((), (JAN, FEB_OPEN), _inp(today=date(2026, 1, day)))
+    assert (jan.cycle_open, jan.days_total, jan.days_left) == (True, 31, left)
+    assert feb.cycle_open is False
+
+
+def test_before_any_cycle_has_started_the_first_one_is_open_on_its_first_day():
+    jan, feb = month_summaries((), (JAN, FEB_OPEN), _inp(today=date(2025, 12, 20)))
+    assert (jan.cycle_open, jan.days_total, jan.days_left) == (True, 31, 30)
+    assert feb.cycle_open is False
+
+
+def test_an_open_cycle_with_an_end_counts_its_own_length_not_the_one_before():
+    cycles = (Cycle("2026-01", date(2026, 1, 1), date(2026, 1, 10)), Cycle("2026-02", date(2026, 1, 11), date(2026, 2, 9)), FEB_OPEN)
+    now = month_summaries((), cycles, _inp(today=date(2026, 1, 20)))[1]
+    assert (now.cycle_open, now.days_total, now.days_left) == (True, 30, 20)
+
+
+def test_the_last_cycle_becomes_open_on_its_first_day():
+    def shape(today):
+        return [(s.cycle_open, s.days_left) for s in month_summaries((), (JAN, FEB_OPEN), _inp(today=today))]
+
+    assert shape(date(2026, 1, 31)) == [(True, 0), (False, None)]
+    assert shape(date(2026, 2, 1)) == [(False, 0), (True, 30)]
+
+
+def test_cash_in_hand_of_a_cycle_ending_after_today_stops_at_today():
+    ledger = (
+        entry("-30.00", day=14, account_id="cash", budget_month="2026-01", tid="in"),
+        entry("-5.00", day=20, account_id="cash", budget_month="2026-01", tid="late"),
+    )
+    assert cash_in_hand(JAN, ledger, _inp(today=date(2026, 1, 15), accounts=(CARD, CASH))) == Decimal("70.00")
