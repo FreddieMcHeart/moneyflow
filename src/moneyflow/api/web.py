@@ -1,7 +1,6 @@
-"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day`, `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`); the numbers come from `services.screens`."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day`, `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app."""
 
 import dataclasses
-import hmac
 import os
 import re
 from collections.abc import Callable
@@ -17,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from moneyflow.api import web_models as m
+from moneyflow.api.gate import Gate, GateMiddleware
 from moneyflow.core import names
 from moneyflow.core.model import BuildRefused
 from moneyflow.services import cash_edits, category_edit, screens, transfers
@@ -45,19 +45,7 @@ def _mount_ui(app: FastAPI) -> None:
         return FileResponse(dist / "index.html")
 
 
-def _check_write(request: Request, token: str) -> JSONResponse | None:
-    """The 403 (writes off) or 401 (token missing or wrong) answer for a write request, or None when it may go on."""
-    if not token:
-        return JSONResponse({"detail": "writes are off: MF_WRITE_TOKEN is not set"}, status_code=403)
-    scheme, _, given = request.headers.get("authorization", "").partition(" ")
-    if scheme != "Bearer" or not hmac.compare_digest(given.encode(), token.encode()):
-        return JSONResponse({"detail": "write token missing or wrong"}, status_code=401)
-    return None
-
-
-async def _set_colour(url: str, write_token: str, name: str, request: Request):
-    if (refused := _check_write(request, write_token)) is not None:
-        return refused
+async def _set_colour(url: str, name: str, request: Request):
     try:
         body = await request.json()
     except ValueError:
@@ -105,9 +93,7 @@ def _unknown_subcategory(conn: store.Connection, body: dict, today: date) -> boo
     return sub is not None and sub not in screens.known_subcategories(conn, today=today).get(body["category"], set())
 
 
-async def _set_plan_amount(url: str, write_token: str, request: Request, today: Callable[[], date]):
-    if (refused := _check_write(request, write_token)) is not None:
-        return refused
+async def _set_plan_amount(url: str, request: Request, today: Callable[[], date]):
     try:
         body = await request.json()
     except ValueError:
@@ -162,9 +148,7 @@ def _due_day_body_refusal(body: object) -> str | None:
     return None
 
 
-async def _set_due_day(url: str, write_token: str, request: Request, today: Callable[[], date]):
-    if (refused := _check_write(request, write_token)) is not None:
-        return refused
+async def _set_due_day(url: str, request: Request, today: Callable[[], date]):
     try:
         body = await request.json()
     except ValueError:
@@ -197,9 +181,7 @@ def _closed_body_refusal(body: object) -> str | None:
     return None
 
 
-async def _set_line_closed(url: str, write_token: str, request: Request, today: Callable[[], date]):
-    if (refused := _check_write(request, write_token)) is not None:
-        return refused
+async def _set_line_closed(url: str, request: Request, today: Callable[[], date]):
     try:
         body = await request.json()
     except ValueError:
@@ -289,10 +271,8 @@ async def _new_name(request: Request) -> str:
     return names.clean_name(body.get("name") if isinstance(body, dict) else None)
 
 
-async def _edit(url: str, token: str, request: Request, run: Callable[..., dict], *, ok: int = 200, named: bool = True):
-    """A category edit: the write check first, then the new name (when the route takes one), then `run(conn, name)`."""
-    if (refused := _check_write(request, token)) is not None:
-        return refused
+async def _edit(url: str, request: Request, run: Callable[..., dict], *, ok: int = 200, named: bool = True):
+    """A category edit: the new name (when the route takes one), then `run(conn, name)`."""
     try:
         new = await _new_name(request) if named else None
         # ponytail: synchronous store calls inside an async route, as in _set_colour.
@@ -342,7 +322,7 @@ def _remove_subcategory(category: str, sub: str):
     return run
 
 
-def _transfer_routes(app: FastAPI, url: str, write_token: str, today: Callable[[], date]) -> None:
+def _transfer_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
     @app.get("/api/accounts", response_model=m.AccountsOut)
     def accounts():
         with store.connect(url) as conn:
@@ -355,8 +335,6 @@ def _transfer_routes(app: FastAPI, url: str, write_token: str, today: Callable[[
 
     @app.post("/api/transfers", response_model=m.TransferOut, status_code=201)
     async def record_transfer(request: Request):
-        if (refused := _check_write(request, write_token)) is not None:
-            return refused
         try:
             body = await request.json()
         except ValueError:
@@ -374,9 +352,7 @@ def _transfer_routes(app: FastAPI, url: str, write_token: str, today: Callable[[
             return _transfer_row(conn, made.id, today())
 
     @app.delete("/api/transfers/{transfer_id}", status_code=204)
-    async def undo_transfer(transfer_id: str, request: Request):
-        if (refused := _check_write(request, write_token)) is not None:
-            return refused
+    async def undo_transfer(transfer_id: str):
         with store.connect(url) as conn:
             try:
                 transfers.undo(conn, transfer_id, today=today())
@@ -410,7 +386,7 @@ def _cash_edit_request(body: object) -> dict | str:
     }
 
 
-def _cash_edit_routes(app: FastAPI, url: str, write_token: str, today: Callable[[], date]) -> None:
+def _cash_edit_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
     @app.get("/api/cash-edits", response_model=list[m.CashEditOut])
     def list_cash_edits():
         with store.connect(url) as conn:
@@ -418,8 +394,6 @@ def _cash_edit_routes(app: FastAPI, url: str, write_token: str, today: Callable[
 
     @app.post("/api/cash-edits", response_model=m.CashEditOut, status_code=201)
     async def record_cash_edit(request: Request):
-        if (refused := _check_write(request, write_token)) is not None:
-            return refused
         try:
             body = await request.json()
         except ValueError:
@@ -439,9 +413,7 @@ def _cash_edit_routes(app: FastAPI, url: str, write_token: str, today: Callable[
             return dataclasses.asdict(made)
 
     @app.delete("/api/cash-edits/{edit_id}", status_code=204)
-    async def undo_cash_edit(edit_id: str, request: Request):
-        if (refused := _check_write(request, write_token)) is not None:
-            return refused
+    async def undo_cash_edit(edit_id: str):
         with store.connect(url) as conn:
             try:
                 cash_edits.undo(conn, edit_id, today=today())
@@ -450,11 +422,12 @@ def _cash_edit_routes(app: FastAPI, url: str, write_token: str, today: Callable[
         return Response(status_code=204)
 
 
-def create_app(db_url: str | None = None, today: Callable[[], date] = date.today) -> FastAPI:
+def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> FastAPI:
     url = db_url or os.environ.get("MONEYFLOW_DATABASE_URL")
     if not url:
         raise RuntimeError("MONEYFLOW_DATABASE_URL is not set")
     app = FastAPI(title="MoneyFlow", docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(GateMiddleware, gate=gate)
 
     @app.exception_handler(screens.NoSuchMonth)
     def _no_month(request: Request, exc: screens.NoSuchMonth) -> JSONResponse:
@@ -509,52 +482,48 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
         with store.connect(url) as conn:
             return screens.categories(conn, today=today())
 
-    write_token = os.environ.get("MONEYFLOW_WRITE_TOKEN", "")
-
     @app.put("/api/categories/{name}/colour", response_model=m.ColourOut)
     async def set_colour(name: str, request: Request):
-        return await _set_colour(url, write_token, name, request)
+        return await _set_colour(url, name, request)
 
     @app.put("/api/plan", response_model=m.PlanLineOut)
     async def set_plan_amount(request: Request):
-        return await _set_plan_amount(url, write_token, request, today)
+        return await _set_plan_amount(url, request, today)
 
     @app.put("/api/plan/due-day", response_model=m.PlanDueDayOut)
     async def set_due_day(request: Request):
-        return await _set_due_day(url, write_token, request, today)
+        return await _set_due_day(url, request, today)
 
     @app.put("/api/plan/closed", response_model=m.PlanClosedOut)
     async def set_line_closed(request: Request):
-        return await _set_line_closed(url, write_token, request, today)
+        return await _set_line_closed(url, request, today)
 
     @app.post("/api/categories")
     async def add_category(request: Request):
-        return await _edit(url, write_token, request, _add_category, ok=201)
+        return await _edit(url, request, _add_category, ok=201)
 
     @app.patch("/api/categories/{name}")
     async def rename_category(name: str, request: Request):
-        return await _edit(url, write_token, request, _rename_category(name))
+        return await _edit(url, request, _rename_category(name))
 
     @app.delete("/api/categories/{name}")
     async def remove_category(name: str, request: Request):
-        return await _edit(url, write_token, request, _remove_category(name), named=False)
+        return await _edit(url, request, _remove_category(name), named=False)
 
     @app.post("/api/categories/{name}/subcategories")
     async def add_subcategory(name: str, request: Request):
-        return await _edit(url, write_token, request, _add_subcategory(name), ok=201)
+        return await _edit(url, request, _add_subcategory(name), ok=201)
 
     @app.patch("/api/categories/{name}/subcategories/{sub}")
     async def rename_subcategory(name: str, sub: str, request: Request):
-        return await _edit(url, write_token, request, _rename_subcategory(name, sub))
+        return await _edit(url, request, _rename_subcategory(name, sub))
 
     @app.delete("/api/categories/{name}/subcategories/{sub}")
     async def remove_subcategory(name: str, sub: str, request: Request):
-        return await _edit(url, write_token, request, _remove_subcategory(name, sub), named=False)
+        return await _edit(url, request, _remove_subcategory(name, sub), named=False)
 
     @app.put("/api/transactions/{transaction_id}/category", response_model=m.RulingChangeOut)
     async def set_transaction_category(transaction_id: str, request: Request):
-        if (refused := _check_write(request, write_token)) is not None:
-            return refused
         try:
             body = await request.json()
         except ValueError:
@@ -567,9 +536,7 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
                 conn, transaction_id, body["category"], body["subcategory"], today=today()))
 
     @app.delete("/api/transactions/{transaction_id}/category", response_model=m.RulingChangeOut)
-    async def clear_transaction_category(transaction_id: str, request: Request):
-        if (refused := _check_write(request, write_token)) is not None:
-            return refused
+    async def clear_transaction_category(transaction_id: str):
         with store.connect(url) as conn:
             return _category_edit(lambda: category_edit.clear_category(conn, transaction_id, today=today()))
 
@@ -580,8 +547,8 @@ def create_app(db_url: str | None = None, today: Callable[[], date] = date.today
                 return _refusal("no such transaction", 404)
             return store.load_ruling_changes(conn, transaction_id)
 
-    _transfer_routes(app, url, write_token, today)
-    _cash_edit_routes(app, url, write_token, today)
+    _transfer_routes(app, url, today)
+    _cash_edit_routes(app, url, today)
 
     _mount_ui(app)
     return app

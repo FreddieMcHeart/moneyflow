@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from moneyflow.api.gate import Local
 from moneyflow.api.web import create_app
 from moneyflow.core.model import BalanceRate, BankBalance, BuildRefused
 from moneyflow.services import screens
@@ -30,7 +31,7 @@ ALL_ROUTES = ("/api/meta", "/api/cycle", "/api/months", "/api/transactions", "/a
 
 
 def _client(url, **kwargs):
-    return TestClient(create_app(url, today=lambda: TODAY), **kwargs)
+    return TestClient(create_app(url, today=lambda: TODAY, gate=Local()), base_url="http://127.0.0.1", **kwargs)
 
 
 @pytest.fixture
@@ -42,6 +43,10 @@ def client(mongo_db_url, mongo_conn):
 @pytest.fixture
 def empty_client(mongo_db_url, mongo_conn):
     return _client(mongo_db_url)
+
+
+def _build_client(url):
+    return TestClient(create_app(url, today=lambda: BUILD_TODAY, gate=Local()), base_url="http://127.0.0.1")
 
 
 def _get(client, path, **params):
@@ -94,7 +99,7 @@ def test_meta_carries_the_colour_map(mongo_db_url, mongo_conn):
 def test_the_url_comes_from_the_environment_when_none_is_given(mongo_db_url, mongo_conn, monkeypatch):
     seed(mongo_conn)
     monkeypatch.setenv("MONEYFLOW_DATABASE_URL", mongo_db_url)
-    body = _get(TestClient(create_app(today=lambda: TODAY)), "/api/meta")
+    body = _get(TestClient(create_app(None, today=lambda: TODAY, gate=Local()), base_url="http://127.0.0.1"), "/api/meta")
     assert body["open_month"] == "2026-02"
 
 
@@ -435,16 +440,13 @@ def test_categories_omit_a_subcategory_last_used_65_days_before_today_and_list_o
 
 # ---------------------------------------------------------------- the colour write (MF-17/T1, spec 6.3)
 
-TOKEN = "tok-for-tests"
-GOOD = {"authorization": f"Bearer {TOKEN}"}
 COLOURS = {"Food": "#e8a87c", "Rent": "#8fb8de"}
 PUT_FOOD = "/api/categories/Food/colour"
 
 
 @pytest.fixture
-def writer(mongo_db_url, mongo_conn, monkeypatch):
+def writer(mongo_db_url, mongo_conn):
     seed(mongo_conn, colours=COLOURS)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
     return _client(mongo_db_url)
 
 
@@ -452,30 +454,8 @@ def _meta_colours(client):
     return _get(client, "/api/meta")["category_colours"]
 
 
-def _put(client, path=PUT_FOOD, body=None, headers=GOOD):
-    return client.put(path, json={"colour": "#112233"} if body is None else body, headers=headers)
-
-
-@pytest.mark.parametrize("token", [None, ""])
-def test_put_is_403_when_the_server_has_no_write_token(mongo_db_url, mongo_conn, monkeypatch, token):
-    seed(mongo_conn, colours=COLOURS)
-    if token is None:
-        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
-    else:
-        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
-    client = _client(mongo_db_url)
-    response = _put(client, headers={"authorization": "Bearer "})
-    assert (response.status_code, response.json()) == (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
-    assert _put(client).status_code == 403
-    assert _meta_colours(client) == COLOURS
-
-
-@pytest.mark.parametrize("headers", [{}, {"authorization": "Basic abc"}, {"authorization": TOKEN},
-                                     {"authorization": "Bearer wrong"}, {"authorization": f"Bearer {TOKEN}x"}])
-def test_put_is_401_without_the_right_bearer_token(writer, headers):
-    response = _put(writer, headers=headers)
-    assert (response.status_code, response.json()) == (401, {"detail": "write token missing or wrong"})
-    assert _meta_colours(writer) == COLOURS
+def _put(client, path=PUT_FOOD, body=None):
+    return client.put(path, json={"colour": "#112233"} if body is None else body)
 
 
 @pytest.mark.parametrize("body", [{"colour": "#GGGGGG"}, {"colour": "red"}, {"colour": "#ABCDEF"}, {"colour": "#abc"},
@@ -488,9 +468,9 @@ def test_put_is_400_for_a_bad_colour_or_body(writer, body):
 
 
 def test_put_is_400_for_a_body_that_is_not_json(writer):
-    response = writer.put(PUT_FOOD, content=b"not json", headers={**GOOD, "content-type": "application/json"})
+    response = writer.put(PUT_FOOD, content=b"not json", headers={"content-type": "application/json"})
     assert (response.status_code, response.json()) == (400, {"detail": "colour must be #rrggbb, lower-case hex"})
-    empty = writer.put(PUT_FOOD, headers=GOOD)
+    empty = writer.put(PUT_FOOD)
     assert (empty.status_code, empty.json()) == (400, {"detail": "colour must be #rrggbb, lower-case hex"})
     assert _meta_colours(writer) == COLOURS
 
@@ -513,23 +493,11 @@ def test_put_sets_a_colour_on_a_category_that_had_none(writer):
     assert _meta_colours(writer)["Transport"] == "#0a0b0c"
 
 
-def test_the_checks_run_in_order_403_then_401_then_400_then_404(mongo_db_url, mongo_conn, monkeypatch):
+def test_the_checks_run_in_order_400_then_404(mongo_db_url, mongo_conn):
     seed(mongo_conn, colours=COLOURS)
-    monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
-    assert _put(_client(mongo_db_url), body={"colour": "red"}, headers={}).status_code == 403
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
     client = _client(mongo_db_url)
-    assert _put(client, body={"colour": "red"}, headers={}).status_code == 401
     assert _put(client, path="/api/categories/Ghost/colour", body={"colour": "red"}).status_code == 400
     assert _put(client, path="/api/categories/Ghost/colour").status_code == 404
-
-
-def test_the_token_is_read_when_the_app_is_built(mongo_db_url, mongo_conn, monkeypatch):
-    seed(mongo_conn, colours=COLOURS)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
-    client = _client(mongo_db_url)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", "changed-later")
-    assert _put(client).status_code == 200
 
 
 # ---------------------------------------------------------------- the plan write (MF-19/T1, spec 6)
@@ -547,19 +515,18 @@ NOT_KNOWN = "subcategory is not in the category's list"
 
 
 @pytest.fixture
-def plan_writer(mongo_db_url, mongo_conn, monkeypatch):
+def plan_writer(mongo_db_url, mongo_conn):
     seed(mongo_conn)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
     return _client(mongo_db_url)
 
 
 _GOOD = object()  # the default body; None means a literal JSON null
 
 
-def _plan_put(client, body=_GOOD, headers=GOOD):
+def _plan_put(client, body=_GOOD):
     if body is None:
-        return client.put(PUT_PLAN, content=b"null", headers={**headers, "content-type": "application/json"})
-    return client.put(PUT_PLAN, json=GOOD_PLAN if body is _GOOD else body, headers=headers)
+        return client.put(PUT_PLAN, content=b"null", headers={"content-type": "application/json"})
+    return client.put(PUT_PLAN, json=GOOD_PLAN if body is _GOOD else body)
 
 
 def _with(**changes):
@@ -665,9 +632,8 @@ def test_plan_put_for_a_known_category_with_a_new_subcategory_is_400(plan_writer
     assert _screens(plan_writer) == before
 
 
-def _writer(mongo_db_url, mongo_conn, monkeypatch, **seed_kw):
+def _writer(mongo_db_url, mongo_conn, **seed_kw):
     seed(mongo_conn, **seed_kw)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
     return _client(mongo_db_url)
 
 
@@ -676,10 +642,10 @@ def _known(mongo_conn, category):
 
 
 def test_plan_put_of_a_known_subcategory_with_no_line_is_readable_on_plan_cycle_and_months(
-        mongo_db_url, mongo_conn, monkeypatch):
+        mongo_db_url, mongo_conn):
     # Food/Cafe is known from the ledger; the seeded plan lines for it (p4, p7) are dropped
     plan = tuple(p for p in _seeds._plan() if p.subcategory != "Cafe")
-    writer = _writer(mongo_db_url, mongo_conn, monkeypatch, plan=plan)
+    writer = _writer(mongo_db_url, mongo_conn, plan=plan)
     before = _screens(writer)
     body = _with(category="Food", subcategory="Cafe", amount="75.00")
     response = _plan_put(writer, body)
@@ -720,24 +686,24 @@ def test_plan_put_past_month_is_refused_before_the_subcategory_check(plan_writer
     assert (response.status_code, response.json()) == (400, {"detail": TOO_EARLY})
 
 
-def test_plan_put_accepts_a_subcategory_known_only_from_the_ledger(mongo_db_url, mongo_conn, monkeypatch):
-    writer = _writer(mongo_db_url, mongo_conn, monkeypatch, plan=())
+def test_plan_put_accepts_a_subcategory_known_only_from_the_ledger(mongo_db_url, mongo_conn):
+    writer = _writer(mongo_db_url, mongo_conn, plan=())
     response = _plan_put(writer, _with(subcategory="Cafe"))
     assert (response.status_code, response.json()) == (200, _with(subcategory="Cafe"))
     assert "Cafe" in _known(mongo_conn, "Food")
 
 
-def test_plan_put_accepts_a_subcategory_only_declared_on_categories(mongo_db_url, mongo_conn, monkeypatch):
+def test_plan_put_accepts_a_subcategory_only_declared_on_categories(mongo_db_url, mongo_conn):
     ledger = tuple(e for e in _seeds._ledger() if e.subcategory != "Cafe")
-    writer = _writer(mongo_db_url, mongo_conn, monkeypatch, plan=(), ledger=ledger)
+    writer = _writer(mongo_db_url, mongo_conn, plan=(), ledger=ledger)
     _declare(mongo_conn, "Food", "Pool")
     response = _plan_put(writer, _with(subcategory="Pool"))
     assert (response.status_code, response.json()) == (200, _with(subcategory="Pool"))
     assert "Pool" in _known(mongo_conn, "Food")
 
 
-def test_plan_put_accepts_a_subcategory_known_only_from_plan_lines(mongo_db_url, mongo_conn, monkeypatch):
-    writer = _writer(mongo_db_url, mongo_conn, monkeypatch)  # Transport/Bus is in a seeded plan line only
+def test_plan_put_accepts_a_subcategory_known_only_from_plan_lines(mongo_db_url, mongo_conn):
+    writer = _writer(mongo_db_url, mongo_conn)  # Transport/Bus is in a seeded plan line only
     response = _plan_put(writer, _with(category="Transport", subcategory="Bus"))
     assert (response.status_code, response.json()) == (200, _with(category="Transport", subcategory="Bus"))
     assert "Bus" in _known(mongo_conn, "Transport")
@@ -750,9 +716,8 @@ def test_plan_put_unknown_category_and_subcategory_answers_the_category_detail(p
     assert _screens(plan_writer) == before
 
 
-def test_plan_put_with_an_unknown_category_is_400_on_both_backends(store_conn, store_url, monkeypatch):
+def test_plan_put_with_an_unknown_category_is_400_on_both_backends(store_conn, store_url):
     seed(store_conn)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
     client = _client(store_url)
     before = _screens(client)
     response = _plan_put(client, _with(category="NoSuchCat"))
@@ -760,35 +725,7 @@ def test_plan_put_with_an_unknown_category_is_400_on_both_backends(store_conn, s
     assert _screens(client) == before
 
 
-@pytest.mark.parametrize("token", [None, ""])
-def test_plan_put_is_403_when_the_server_has_no_write_token_GUARD(mongo_db_url, mongo_conn, monkeypatch, token):
-    """Guard test, not red: the stub already carries the auth lines."""
-    seed(mongo_conn)
-    if token is None:
-        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
-    else:
-        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
-    client = _client(mongo_db_url)
-    before = _screens(client)
-    for body in (GOOD_PLAN, {}, _with(amount="x")):
-        response = _plan_put(client, body)
-        assert (response.status_code, response.json()) == (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
-    assert _screens(client) == before
-
-
-@pytest.mark.parametrize("headers", [{}, {"authorization": "Basic abc"}, {"authorization": TOKEN},
-                                     {"authorization": "Bearer wrong"}, {"authorization": f"Bearer {TOKEN}x"}])
-def test_plan_put_is_401_without_the_right_bearer_token_even_for_a_bad_body_GUARD(plan_writer, headers):
-    """Guard test, not red: the stub already carries the auth lines."""
-    before = _screens(plan_writer)
-    for body in (GOOD_PLAN, {}, _with(amount="x")):
-        response = _plan_put(plan_writer, body, headers=headers)
-        assert (response.status_code, response.json()) == (401, {"detail": "write token missing or wrong"})
-    assert _screens(plan_writer) == before
-
-
-def test_plan_put_is_409_with_no_open_month_and_writes_nothing(mongo_db_url, mongo_conn, monkeypatch):
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+def test_plan_put_is_409_with_no_open_month_and_writes_nothing(mongo_db_url, mongo_conn):
     client = _client(mongo_db_url)
     response = _plan_put(client)
     assert (response.status_code, response.json()) == (409, {"detail": "no open month"})
@@ -800,8 +737,7 @@ def test_plan_put_is_409_with_no_open_month_and_writes_nothing(mongo_db_url, mon
     (_with(month="bad"), BAD_MONTH), (_with(currency="EUR"), BAD_CURRENCY), (_with(category=""), BAD_CATEGORY),
     ({}, BAD_SHAPE)])
 def test_plan_put_with_no_open_month_still_answers_400_for_a_body_that_fails_before_the_open_month_check(
-        mongo_db_url, mongo_conn, monkeypatch, body, detail):
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+        mongo_db_url, mongo_conn, body, detail):
     response = _plan_put(_client(mongo_db_url), body)
     assert (response.status_code, response.json()) == (400, {"detail": detail})
     assert store.load_plan_lines(mongo_conn) == ()
@@ -819,12 +755,11 @@ SUB = "/api/categories/Food/subcategories"
 
 @pytest.fixture
 def editor(mongo_db_url, mongo_conn, monkeypatch):
-    """Seeded Mongo store plus an unused category (Spare) and the two named in code, with a write token."""
+    """Seeded Mongo store plus an unused category (Spare) and the two named in code, for the category edits."""
     monkeypatch.setattr(_seeds, "CATEGORIES", CATEGORIES + ("Credit", "Debts", "Spare"))
     seed(mongo_conn)
     _declare(mongo_conn, "Food", "Pool")
     _declare(mongo_conn, "Debts", "Ann")
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
     return _client(mongo_db_url)
 
 
@@ -842,16 +777,16 @@ def _subs_of(client, category):
     return next(c["subcategories"] for c in _get(client, CAT)["categories"] if c["category"] == category)
 
 
-def _post(client, path, body, headers=GOOD):
-    return client.post(path, json=body, headers=headers)
+def _post(client, path, body):
+    return client.post(path, json=body)
 
 
-def _patch(client, path, body, headers=GOOD):
-    return client.patch(path, json=body, headers=headers)
+def _patch(client, path, body):
+    return client.patch(path, json=body)
 
 
-def _delete(client, path, headers=GOOD):
-    return client.delete(path, headers=headers)
+def _delete(client, path):
+    return client.delete(path)
 
 
 def _refused(client, response, status, detail):
@@ -1022,31 +957,6 @@ def test_delete_subcategory_is_409_naming_what_still_uses_it(editor):
     assert _state(editor) == before
 
 
-# --- the write token on every verb (MF-17 §6.3: 403, then 401)
-
-WRITES = [("post", CAT, {"name": "Garden"}), ("patch", CAT + "/Rent", {"name": "Other"}), ("delete", CAT + "/Spare", None)]
-
-
-@pytest.mark.parametrize("verb, path, body", WRITES)
-def test_a_category_write_is_403_when_the_server_has_no_write_token(editor, mongo_db_url, monkeypatch, verb, path, body):
-    monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
-    client = _client(mongo_db_url)
-    before = _state(client)
-    response = client.request(verb.upper(), path, json=body, headers=GOOD)
-    assert (response.status_code, response.json()) == (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
-    assert _state(client) == before
-
-
-@pytest.mark.parametrize("headers", [{}, {"authorization": "Bearer wrong"}])
-@pytest.mark.parametrize("verb, path, body", WRITES)
-def test_a_category_write_is_401_without_the_right_bearer_token(editor, verb, path, body, headers):
-    before = _state(editor)
-    response = editor.request(verb.upper(), path, json=body, headers=headers)
-    assert (response.status_code, response.json()) == (401, {"detail": "write token missing or wrong"})
-    assert _state(editor) == before
-
-
-
 
 # ---------------------------------------------------------------- transaction category edits (MF-31/T1)
 
@@ -1056,10 +966,9 @@ CHANGE_KEYS = {"seq", "transaction_id", "old", "new", "source", "created_at"}
 
 
 @pytest.fixture
-def tx_editor(mongo_db_url, mongo_conn, monkeypatch):
+def tx_editor(mongo_db_url, mongo_conn):
     seed_rebuildable(mongo_conn)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
-    return TestClient(create_app(mongo_db_url, today=lambda: BUILD_TODAY))
+    return _build_client(mongo_db_url)
 
 
 def _tx_state(conn):
@@ -1068,7 +977,7 @@ def _tx_state(conn):
 
 
 def test_put_category_200_returns_the_change(tx_editor, mongo_conn):
-    response = tx_editor.put(PUT_T2, json={"category": "misc", "subcategory": None}, headers=GOOD)
+    response = tx_editor.put(PUT_T2, json={"category": "misc", "subcategory": None})
     assert response.status_code == 200, response.text
     body = response.json()
     assert set(body) == CHANGE_KEYS and isinstance(body["created_at"], str)
@@ -1080,79 +989,73 @@ def test_put_category_200_returns_the_change(tx_editor, mongo_conn):
     assert (e.category, e.decided_by) == ("misc", "ruling:category:t2")
 
 
-@pytest.mark.parametrize("token, headers, tx, body, status", [
-    ("", GOOD, "nope", "bad", 403),
-    (TOKEN, {}, "nope", "bad", 401),
-    (TOKEN, GOOD, "nope", "bad", 400),
-    (TOKEN, GOOD, "nope", {"category": "nope", "subcategory": None}, 404),
-    (TOKEN, GOOD, "t4", {"category": "nope", "subcategory": None}, 409),
-    (TOKEN, GOOD, "t1", {"category": "nope", "subcategory": None}, 400),
-    (TOKEN, GOOD, "t1", {"category": "misc", "subcategory": "cafe"}, 400),
-    (TOKEN, GOOD, "t3", {"category": "nope", "subcategory": None}, 409),
-    (TOKEN, GOOD, "t1", {"category": "food", "subcategory": None}, 409),
-], ids=["writes-off-403", "no-token-401", "bad-body-400", "unknown-tx-404", "imported-before-name-409",
+@pytest.mark.parametrize("tx, body, status", [
+    ("nope", "bad", 400),
+    ("nope", {"category": "nope", "subcategory": None}, 404),
+    ("t4", {"category": "nope", "subcategory": None}, 409),
+    ("t1", {"category": "nope", "subcategory": None}, 400),
+    ("t1", {"category": "misc", "subcategory": "cafe"}, 400),
+    ("t3", {"category": "nope", "subcategory": None}, 409),
+    ("t1", {"category": "food", "subcategory": None}, 409),
+], ids=["bad-body-400", "unknown-tx-404", "imported-before-name-409",
         "unknown-category-400", "foreign-subcategory-400", "not-categorizable-before-name-409", "build-refused-409"])
-def test_put_refusal_order(mongo_db_url, mongo_conn, monkeypatch, request, token, headers, tx, body, status):
+def test_put_refusal_order(mongo_db_url, mongo_conn, monkeypatch, request, tx, body, status):
     seed_rebuildable(mongo_conn)
     if request.node.callspec.id == "build-refused-409":
         def refuse(inputs):
             raise BuildRefused("mock refusal", None)
 
         monkeypatch.setattr("moneyflow.core.build.build", refuse)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
-    client = TestClient(create_app(mongo_db_url, today=lambda: BUILD_TODAY))
+    client = _build_client(mongo_db_url)
     before = _tx_state(mongo_conn)
     if body == "bad":
-        response = client.put(f"/api/transactions/{tx}/category", json={"category": 5}, headers=headers)
+        response = client.put(f"/api/transactions/{tx}/category", json={"category": 5})
     else:
-        response = client.put(f"/api/transactions/{tx}/category", json=body, headers=headers)
+        response = client.put(f"/api/transactions/{tx}/category", json=body)
     assert response.status_code == status, response.text
     assert _tx_state(mongo_conn) == before
 
 
-@pytest.mark.parametrize("token, headers, tx, status", [
-    ("", GOOD, "t5", 403),
-    (TOKEN, {}, "t5", 401),
-    (TOKEN, GOOD, "nope", 404),
-    (TOKEN, GOOD, "t3", 409),
-    (TOKEN, GOOD, "t5", 409),
-], ids=["writes-off-403", "no-token-401", "unknown-tx-404", "not-categorizable-409", "build-refused-409"])
-def test_delete_refusal_order(mongo_db_url, mongo_conn, monkeypatch, request, token, headers, tx, status):
+@pytest.mark.parametrize("tx, status", [
+    ("nope", 404),
+    ("t3", 409),
+    ("t5", 409),
+], ids=["unknown-tx-404", "not-categorizable-409", "build-refused-409"])
+def test_delete_refusal_order(mongo_db_url, mongo_conn, monkeypatch, request, tx, status):
     seed_rebuildable(mongo_conn)
     if request.node.callspec.id == "build-refused-409":
         def refuse(inputs):
             raise BuildRefused("mock refusal", None)
 
         monkeypatch.setattr("moneyflow.core.build.build", refuse)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
-    client = TestClient(create_app(mongo_db_url, today=lambda: BUILD_TODAY))
+    client = _build_client(mongo_db_url)
     before = _tx_state(mongo_conn)
-    response = client.delete(f"/api/transactions/{tx}/category", headers=headers)
+    response = client.delete(f"/api/transactions/{tx}/category")
     assert response.status_code == status, response.text
     assert _tx_state(mongo_conn) == before
 
 
 def test_put_refuses_an_imported_ruling(tx_editor, mongo_conn):
     before = _tx_state(mongo_conn)
-    response = tx_editor.put("/api/transactions/t4/category", json={"category": "misc", "subcategory": None}, headers=GOOD)
+    response = tx_editor.put("/api/transactions/t4/category", json={"category": "misc", "subcategory": None})
     assert response.status_code == 409
     assert _tx_state(mongo_conn) == before
 
 
 def test_delete_refuses_an_imported_ruling(tx_editor, mongo_conn):
     before = _tx_state(mongo_conn)
-    assert tx_editor.delete("/api/transactions/t4/category", headers=GOOD).status_code == 409
+    assert tx_editor.delete("/api/transactions/t4/category").status_code == 409
     assert _tx_state(mongo_conn) == before
 
 
 def test_delete_without_ruling_is_404_and_logs_nothing(tx_editor, mongo_conn):
     before = _tx_state(mongo_conn)
-    assert tx_editor.delete("/api/transactions/t1/category", headers=GOOD).status_code == 404
+    assert tx_editor.delete("/api/transactions/t1/category").status_code == 404
     assert _tx_state(mongo_conn) == before
 
 
 def test_delete_returns_the_change_and_rebuilds(tx_editor, mongo_conn):
-    response = tx_editor.delete("/api/transactions/t5/category", headers=GOOD)
+    response = tx_editor.delete("/api/transactions/t5/category")
     assert response.status_code == 200, response.text
     body = response.json()
     assert set(body) == CHANGE_KEYS and body["new"] is None and body["seq"] == 1
@@ -1163,20 +1066,13 @@ def test_delete_returns_the_change_and_rebuilds(tx_editor, mongo_conn):
 
 def test_history_is_empty_list_then_oldest_first(tx_editor):
     assert _get(tx_editor, "/api/transactions/t2/history") == []
-    tx_editor.put(PUT_T2, json={"category": "misc", "subcategory": None}, headers=GOOD)
-    tx_editor.put(PUT_T2, json={"category": "food", "subcategory": "cafe"}, headers=GOOD)
+    tx_editor.put(PUT_T2, json={"category": "misc", "subcategory": None})
+    tx_editor.put(PUT_T2, json={"category": "food", "subcategory": "cafe"})
     items = _get(tx_editor, "/api/transactions/t2/history")
     assert [i["seq"] for i in items] == [1, 2]
     assert all(set(i) == CHANGE_KEYS for i in items)
     assert items[1]["old"] == {"category": "misc", "subcategory": None, "decided_by": "ruling:category:t2"}
     assert tx_editor.get("/api/transactions/nope/history").status_code == 404
-
-
-def test_history_needs_no_token(mongo_db_url, mongo_conn, monkeypatch):
-    seed_rebuildable(mongo_conn)
-    monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
-    client = TestClient(create_app(mongo_db_url, today=lambda: BUILD_TODAY))
-    assert client.get(HISTORY_T2).status_code == 200 and client.get(HISTORY_T2).json() == []
 
 
 # ---------------------------------------------------------------- transfers (MF-36/T2, spec section 5, Routes)
@@ -1188,10 +1084,9 @@ T_BODY = {"date": "2026-01-20", "from_account": "alice", "to_account": "cash", "
 
 
 @pytest.fixture
-def tclient(mongo_db_url, mongo_conn, monkeypatch):
+def tclient(mongo_db_url, mongo_conn):
     """Cash 1000.00 from 2026-01-01, Alice owes 500.00, Bob 0.00; the app's today is 2026-02-10."""
     _seed_transfers(mongo_conn)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
     return _client(mongo_db_url)
 
 
@@ -1199,8 +1094,8 @@ def _accounts(client):
     return _get(client, "/api/accounts")
 
 
-def _tpost(client, body=None, headers=GOOD):
-    return client.post(TRANSFERS, json=T_BODY if body is None else body, headers=headers)
+def _tpost(client, body=None):
+    return client.post(TRANSFERS, json=T_BODY if body is None else body)
 
 
 def _of_kind(body, kind):
@@ -1251,14 +1146,14 @@ def test_get_transfers_is_newest_first_with_names(tclient):
 def test_delete_is_204_and_restores_the_numbers(tclient):
     before = _accounts(tclient)
     made = _tpost(tclient).json()
-    response = tclient.delete(f"{TRANSFERS}/{made['id']}", headers=GOOD)
+    response = tclient.delete(f"{TRANSFERS}/{made['id']}")
     assert (response.status_code, response.content) == (204, b"")
     assert _accounts(tclient) == before
     assert _get(tclient, TRANSFERS) == []
 
 
 def test_delete_is_404_for_an_unknown_transfer(tclient):
-    response = tclient.delete(f"{TRANSFERS}/nope", headers=GOOD)
+    response = tclient.delete(f"{TRANSFERS}/nope")
     assert (response.status_code, response.json()) == (404, {"detail": "no such transfer"})
 
 
@@ -1277,14 +1172,13 @@ def test_post_with_a_pair_other_than_cash_and_debt_is_409_and_writes_nothing(tcl
     assert _get(tclient, TRANSFERS) == []
 
 
-def test_delete_of_a_loan_a_later_repayment_needs_is_409_and_writes_nothing(mongo_db_url, mongo_conn, monkeypatch):
+def test_delete_of_a_loan_a_later_repayment_needs_is_409_and_writes_nothing(mongo_db_url, mongo_conn):
     _seed_transfers(mongo_conn, alice="0.00")
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
     client = _client(mongo_db_url)
     lent = _tpost(client, {**T_BODY, "from_account": "cash", "to_account": "alice", "amount": "100.00", "date": "2026-01-10"}).json()
     _tpost(client, {**T_BODY, "amount": "100.00"})
     before = (_accounts(client), _get(client, TRANSFERS))
-    response = client.delete(f"{TRANSFERS}/{lent['id']}", headers=GOOD)
+    response = client.delete(f"{TRANSFERS}/{lent['id']}")
     assert response.status_code == 409
     assert "repaid 100.00 is more than Alice owes (0.00 before this row)" in response.json()["detail"]
     assert (_accounts(client), _get(client, TRANSFERS)) == before
@@ -1304,27 +1198,6 @@ def test_post_with_a_bad_request_is_400_and_writes_nothing(tclient, override):
     assert [r["balance"] for r in _of_kind(_accounts(tclient), "cash")] == ["1000.00"]
 
 
-@pytest.mark.parametrize("token", [None, ""])
-def test_transfer_writes_are_403_when_the_server_has_no_write_token(mongo_db_url, mongo_conn, monkeypatch, token):
-    _seed_transfers(mongo_conn)
-    if token is None:
-        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
-    else:
-        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
-    client = _client(mongo_db_url)
-    forbidden = (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
-    for response in (_tpost(client), client.delete(f"{TRANSFERS}/x", headers=GOOD)):
-        assert (response.status_code, response.json()) == forbidden
-
-
-@pytest.mark.parametrize("headers", [{}, {"authorization": "Basic abc"}, {"authorization": "Bearer wrong"}])
-def test_transfer_writes_are_401_without_the_right_bearer_token(tclient, headers):
-    unauthorised = (401, {"detail": "write token missing or wrong"})
-    for response in (_tpost(tclient, headers=headers), tclient.delete(f"{TRANSFERS}/x", headers=headers)):
-        assert (response.status_code, response.json()) == unauthorised
-    assert _get(tclient, TRANSFERS) == []
-
-
 # ---------------------------------------------------------------- MF-40/T2: investment transfers
 
 from tests.services.test_transfers import bank as _bank, seed_inv as _seed_inv  # noqa: E402
@@ -1332,37 +1205,36 @@ from tests.services.test_transfers import bank as _bank, seed_inv as _seed_inv  
 PUT_IN = {"date": "2026-01-15", "from_account": "cash", "to_account": "fund", "amount": "2500.00", "note": None}
 
 
-def _inv_client(mongo_db_url, mongo_conn, monkeypatch, *rows, **kw):
+def _inv_client(mongo_db_url, mongo_conn, *rows, **kw):
     _seed_inv(mongo_conn, *rows, **kw)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
     return _client(mongo_db_url)
 
 
-def test_t2_post_of_a_contribution_is_201_and_get_returns_a_null_bank_row(mongo_db_url, mongo_conn, monkeypatch):
-    client = _inv_client(mongo_db_url, mongo_conn, monkeypatch)
+def test_t2_post_of_a_contribution_is_201_and_get_returns_a_null_bank_row(mongo_db_url, mongo_conn):
+    client = _inv_client(mongo_db_url, mongo_conn)
     response = _tpost(client, PUT_IN)
     assert response.status_code == 201, response.text
     rows = _get(client, TRANSFERS)
     assert [(r["to_name"], r["same_as_bank_row"]) for r in rows] == [("Fund", None)]
 
 
-def test_t2_get_returns_the_date_of_a_near_bank_row(mongo_db_url, mongo_conn, monkeypatch):
-    client = _inv_client(mongo_db_url, mongo_conn, monkeypatch, _bank("b1", "-2500.00", 14))
+def test_t2_get_returns_the_date_of_a_near_bank_row(mongo_db_url, mongo_conn):
+    client = _inv_client(mongo_db_url, mongo_conn, _bank("b1", "-2500.00", 14))
     response = _tpost(client, PUT_IN)
     assert response.status_code == 201, response.text
     assert [r["same_as_bank_row"] for r in _get(client, TRANSFERS)] == ["2026-01-14"]
 
 
-def test_t2_post_of_a_movement_already_on_record_is_409_and_writes_nothing(mongo_db_url, mongo_conn, monkeypatch):
-    client = _inv_client(mongo_db_url, mongo_conn, monkeypatch, _bank("b1", "-2500.00", 15))
+def test_t2_post_of_a_movement_already_on_record_is_409_and_writes_nothing(mongo_db_url, mongo_conn):
+    client = _inv_client(mongo_db_url, mongo_conn, _bank("b1", "-2500.00", 15))
     response = _tpost(client, PUT_IN)
     assert (response.status_code, response.json()) == (409, {
         "detail": "Fund already has this movement: 2 500.00 on 2026-01-15, Black card. Nothing was recorded"})
     assert _get(client, TRANSFERS) == []
 
 
-def test_t2_post_over_the_investment_balance_is_409_and_writes_nothing(mongo_db_url, mongo_conn, monkeypatch):
-    client = _inv_client(mongo_db_url, mongo_conn, monkeypatch, opening="1100.00")
+def test_t2_post_over_the_investment_balance_is_409_and_writes_nothing(mongo_db_url, mongo_conn):
+    client = _inv_client(mongo_db_url, mongo_conn, opening="1100.00")
     response = _tpost(client, {**PUT_IN, "from_account": "fund", "to_account": "cash", "amount": "1600.00"})
     assert (response.status_code, response.json()) == (409, {
         "detail": "Fund holds 1 100.00, can't take out 1 600.00. Nothing was recorded"})
@@ -1459,9 +1331,9 @@ def test_accounts_total_is_unchanged_by_a_limit(limit_client):
 
 
 def test_t3_accounts_returns_the_investment_object_as_strings_and_null_on_the_others(
-        mongo_db_url, mongo_conn, monkeypatch):
+        mongo_db_url, mongo_conn):
     client = _inv_client(
-        mongo_db_url, mongo_conn, monkeypatch, _bank("b1", "-25000.00", 10), _bank("b2", "12000.00", 12),
+        mongo_db_url, mongo_conn, _bank("b1", "-25000.00", 10), _bank("b2", "12000.00", 12),
         opening="5000.00")
     rows = {r["id"]: r for r in _accounts(client)["accounts"]}
     assert (rows["fund"]["balance"], rows["fund"].get("investment")) == ("18000.00", {
@@ -1480,8 +1352,8 @@ DUE_FORWARD = "forward must be true or false"
 NO_LINE = "no plan line for this subcategory"
 
 
-def _due_put(client, body=GOOD_DUE, headers=GOOD):
-    return client.put(PUT_DUE, json=body, headers=headers)
+def _due_put(client, body=GOOD_DUE):
+    return client.put(PUT_DUE, json=body)
 
 
 def _due(**changes):
@@ -1522,7 +1394,7 @@ def test_due_day_put_is_400_for_a_bad_shape(due_writer, mongo_conn, body):
 
 
 def test_due_day_put_is_400_for_a_body_that_is_not_json(due_writer, mongo_conn):
-    response = due_writer.put(PUT_DUE, content=b"not json", headers={**GOOD, "content-type": "application/json"})
+    response = due_writer.put(PUT_DUE, content=b"not json", headers={"content-type": "application/json"})
     _refused_due(response, 400, DUE_SHAPE, mongo_conn)
 
 
@@ -1550,31 +1422,13 @@ def test_due_day_put_refuses_a_forward_that_is_not_a_bool(due_writer, mongo_conn
     _refused_due(_due_put(due_writer, _due(forward=forward)), 400, DUE_FORWARD, mongo_conn)
 
 
-def test_due_day_put_is_409_with_no_open_month(mongo_db_url, mongo_conn, monkeypatch):
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+def test_due_day_put_is_409_with_no_open_month(mongo_db_url, mongo_conn):
     response = _due_put(_client(mongo_db_url), _due(month="2000-01"))
     assert (response.status_code, response.json()) == (409, {"detail": "no open month"})
 
 
 def test_due_day_put_is_400_for_a_month_ahead_with_no_line(due_writer, mongo_conn):
     _refused_due(_due_put(due_writer, _due(month="2026-04", forward=True)), 400, NO_LINE, mongo_conn)
-
-
-@pytest.mark.parametrize("token", [None, ""])
-def test_due_day_put_is_403_when_the_server_has_no_write_token(mongo_db_url, mongo_conn, monkeypatch, token):
-    seed(mongo_conn)
-    if token is None:
-        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
-    else:
-        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
-    response = _due_put(_client(mongo_db_url), {}, headers={"authorization": "Bearer "})
-    assert (response.status_code, response.json()) == (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
-    assert _days(mongo_conn) == {}
-
-
-@pytest.mark.parametrize("headers", [{}, {"authorization": "Bearer wrong"}])
-def test_due_day_put_is_401_without_the_right_bearer_token_even_for_a_bad_body(due_writer, mongo_conn, headers):
-    _refused_due(_due_put(due_writer, {}, headers=headers), 401, "write token missing or wrong", mongo_conn)
 
 
 def test_due_day_put_sets_the_day_of_one_month(due_writer, mongo_conn):
@@ -1641,8 +1495,8 @@ CLOSED_BOOL = "closed must be true or false"
 ONLY_OPEN = "only the open month can be changed"
 
 
-def _closed_put(client, body=GOOD_CLOSED, headers=GOOD):
-    return client.put(PUT_CLOSED, json=body, headers=headers)
+def _closed_put(client, body=GOOD_CLOSED):
+    return client.put(PUT_CLOSED, json=body)
 
 
 def _closing(**changes):
@@ -1677,7 +1531,7 @@ def test_closed_put_is_400_for_a_bad_shape(plan_writer, mongo_conn, body):
 
 
 def test_closed_put_is_400_for_a_body_that_is_not_json(plan_writer, mongo_conn):
-    response = plan_writer.put(PUT_CLOSED, content=b"not json", headers={**GOOD, "content-type": "application/json"})
+    response = plan_writer.put(PUT_CLOSED, content=b"not json", headers={"content-type": "application/json"})
     _refused_closed(response, 400, CLOSED_SHAPE, mongo_conn)
 
 
@@ -1707,26 +1561,9 @@ def test_closed_put_changes_the_open_month_only(plan_writer, mongo_conn, month):
 @pytest.mark.parametrize(("closed", "status", "detail"), [
     (True, 409, "no open month"), ("yes", 400, CLOSED_BOOL),
 ], ids=["5-no-open-month", "4-before-5"])
-def test_closed_put_with_no_open_month(mongo_db_url, mongo_conn, monkeypatch, closed, status, detail):
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+def test_closed_put_with_no_open_month(mongo_db_url, mongo_conn, closed, status, detail):
     response = _closed_put(_client(mongo_db_url), _closing(closed=closed))
     assert (response.status_code, response.json()) == (status, {"detail": detail})
-
-
-@pytest.mark.parametrize("token", [None, ""])
-def test_closed_put_is_403_when_the_server_has_no_write_token(mongo_db_url, mongo_conn, monkeypatch, token):
-    seed(mongo_conn)
-    if token is None:
-        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
-    else:
-        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
-    response = _closed_put(_client(mongo_db_url), {}, headers={"authorization": "Bearer "})
-    _refused_closed(response, 403, "writes are off: MF_WRITE_TOKEN is not set", mongo_conn)
-
-
-@pytest.mark.parametrize("headers", [{}, {"authorization": "Bearer wrong"}])
-def test_closed_put_is_401_without_the_right_bearer_token_even_for_a_bad_body(plan_writer, mongo_conn, headers):
-    _refused_closed(_closed_put(plan_writer, {}, headers=headers), 401, "write token missing or wrong", mongo_conn)
 
 
 def test_closed_put_marks_the_line_of_the_open_month(plan_writer, mongo_conn):
@@ -1779,15 +1616,14 @@ BAD_EXPECTED = "expected must be a number with at most 2 decimals"
 
 
 @pytest.fixture
-def cclient(mongo_db_url, mongo_conn, monkeypatch):
+def cclient(mongo_db_url, mongo_conn):
     """Cash 1000.00 from 2026-01-01; the app's today is 2026-02-10."""
     _seed_cash(mongo_conn)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
     return _client(mongo_db_url)
 
 
-def _cpost(client, body=None, headers=GOOD):
-    return client.post(CASH_EDITS, json=C_BODY if body is None else body, headers=headers)
+def _cpost(client, body=None):
+    return client.post(CASH_EDITS, json=C_BODY if body is None else body)
 
 
 def _cash_balance(client):
@@ -1853,38 +1689,18 @@ def test_cash_edit_expected_may_be_negative_or_12_digits_and_is_then_stale(cclie
     _nothing_saved(cclient)
 
 
-@pytest.mark.parametrize("token", [None, ""])
-def test_cash_edit_writes_are_403_when_the_server_has_no_write_token(mongo_db_url, mongo_conn, monkeypatch, token):
-    _seed_cash(mongo_conn)
-    if token is None:
-        monkeypatch.delenv("MONEYFLOW_WRITE_TOKEN", raising=False)
-    else:
-        monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", token)
-    client = _client(mongo_db_url)
-    forbidden = (403, {"detail": "writes are off: MF_WRITE_TOKEN is not set"})
-    for response in (_cpost(client), client.delete(f"{CASH_EDITS}/x", headers=GOOD)):
-        assert (response.status_code, response.json()) == forbidden
-
-
-@pytest.mark.parametrize("headers", [{}, {"authorization": "Basic abc"}, {"authorization": "Bearer wrong"}])
-def test_cash_edit_writes_are_401_without_the_right_bearer_token(cclient, headers):
-    unauthorised = (401, {"detail": "write token missing or wrong"})
-    for response in (_cpost(cclient, headers=headers), cclient.delete(f"{CASH_EDITS}/x", headers=headers)):
-        assert (response.status_code, response.json()) == unauthorised
-
-
 def test_cash_edit_delete_is_204_and_restores_the_numbers(cclient):
     before = _accounts(cclient)
     made = _cpost(cclient)
     assert made.status_code == 201, made.text
-    response = cclient.delete(f"{CASH_EDITS}/{made.json()['id']}", headers=GOOD)
+    response = cclient.delete(f"{CASH_EDITS}/{made.json()['id']}")
     assert (response.status_code, response.content) == (204, b"")
     assert _accounts(cclient) == before
     assert _get(cclient, CASH_EDITS) == []
 
 
 def test_cash_edit_delete_is_404_for_an_unknown_edit(cclient):
-    response = cclient.delete(f"{CASH_EDITS}/nope", headers=GOOD)
+    response = cclient.delete(f"{CASH_EDITS}/nope")
     assert response.status_code == 404, response.text
     assert response.json()["detail"]
 
@@ -1917,10 +1733,9 @@ def test_a_busy_category_edit_is_409_with_its_text(mongo_db_url, mongo_conn, mon
         raise Busy
 
     seed(mongo_conn)
-    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
     monkeypatch.setattr("moneyflow.services.category_edit.set_category", busy)
     client = _client(mongo_db_url, raise_server_exceptions=False)
     response = client.put(
-        "/api/transactions/f2/category", json={"category": "Food", "subcategory": None}, headers=GOOD)
+        "/api/transactions/f2/category", json={"category": "Food", "subcategory": None})
     assert response.status_code == 409, response.text
     assert response.json() == {"detail": "another change is being saved, try again"}
