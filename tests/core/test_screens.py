@@ -1275,6 +1275,12 @@ def test_transactions_row_carries_the_transaction_text_and_the_account_name():
         subcategory="Groceries", amount=D("-40.00"), currency="UAH", amount_uah=D("-40.00"), mcc="5411", editable=False, ruled=False),)
 
 
+def test_transactions_a_part_of_a_split_row_is_not_editable():
+    ledger = tuple(dataclasses.replace(entry(tid, part=part), decided_by="rule:x") for tid, part in (("one", 0), ("two", 0), ("two", 1)))
+    found = groups(transactions_screen(make_data(ledger=ledger, summaries=(jan(),)), "2026-01", "UAH", None, None))
+    assert {(r.transaction_id, r.part): r.editable for r in found[("Food", None)].rows} == {("one", 0): True, ("two", 0): False, ("two", 1): False}
+
+
 def test_transactions_usd_view_and_all_view():
     usd_group = groups(transactions_screen(tx_data(), "2026-01", "USD", None, None))
     assert list(usd_group) == [("Food", "Groceries")]
@@ -1658,6 +1664,11 @@ def test_plan_ahead_all_never_uses_a_rate_dated_after_today():
 def test_plan_ahead_all_refuses_when_no_official_rate_is_on_or_before_today():
     with pytest.raises(BuildRefused, match="no official rate on or before 2026-12-07"):
         plan_screen(future_data(()), "ALL")
+
+
+def test_plan_ahead_all_uses_only_the_rate_of_the_day_when_the_month_starts_today():
+    with pytest.raises(BuildRefused, match="2027-01-01"):
+        plan_screen(future_data((fx_rate(5, "41.50", month=12),), today=date(2027, 1, 1)), "ALL")
 
 
 def test_plan_ahead_rate_is_none_in_uah_and_usd_and_in_all_with_uah_lines_only():

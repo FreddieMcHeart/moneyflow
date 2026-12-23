@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -126,6 +127,29 @@ def test_build_pairs_through_reclassify_and_signs_the_parts():
     ledger = {(e.transaction_id, e.part): e for e in build(inp)}
     assert (ledger["r1", 0].status, ledger["r1", 0].amount) == ("excluded", Decimal("-100.00"))
     assert (ledger["r1", 1].status, ledger["r1", 1].category, ledger["r1", 1].amount) == ("kept", "Credit", Decimal("-10.00"))
+
+
+@pytest.mark.parametrize("changes", [{"status": "kept"}, {"reason": "other"}, {"part": 1}])
+def test_only_a_whole_excluded_drawdown_is_paired(changes):
+    inp = inputs(transactions=(_drawdown(), _repayment()), rules=(_repay_rule(),), categories=CATS)
+    entries = [
+        replace(e, **{"status": "excluded", "reason": "credit-drawdown", **changes}) if e.transaction_id == "d1" else e
+        for e in ingest([], inp)
+    ]
+    assert pair_credit(entries, inp) == entries
+
+
+def test_drawdowns_are_taken_in_the_order_of_their_transactions_not_of_the_entry_dates():
+    inp = inputs(
+        transactions=(_drawdown("d1", day=1), _drawdown("d2", amount="50.00", day=2), _repayment()),
+        rules=(_repay_rule(),), categories=CATS,
+    )
+    dates = {"d1": date(2026, 1, 4), "d2": date(2026, 1, 3)}
+    entries = [
+        replace(e, status="excluded", reason="credit-drawdown", date=dates[e.transaction_id]) if e.transaction_id in dates else e
+        for e in ingest([], inp)
+    ]
+    assert _parts(pair_credit(entries, inp), "r1")[0].amount == Decimal("100.00")
 
 
 def test_drawdown_at_the_same_moment_not_paired():
