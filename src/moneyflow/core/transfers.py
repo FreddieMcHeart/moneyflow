@@ -5,10 +5,10 @@ for an investment account category or reimbursement), so the checks, the cycles 
 do on a bank row.
 """
 
-import dataclasses
-
+from moneyflow.core import cash_edits
 from moneyflow.core.kinds import investment
 from moneyflow.core.model import Account, BuildRefused, Inputs, Ruling, Transaction, Transfer
+from moneyflow.core.minted import add_minted
 
 
 def _sides(t: Transfer, accounts: dict[str, Account]) -> tuple[Account, Account]:
@@ -56,19 +56,7 @@ def _ruling(t: Transfer, minted_id: str, other: Account, incoming: bool) -> Ruli
 
 
 def expand(inputs: Inputs) -> Inputs:
-    """The inputs with one manual transaction and one ruling added per stored transfer."""
+    """The inputs with one manual transaction and one ruling added per stored transfer and per cash edit."""
     accounts = {a.id: a for a in inputs.accounts}
-    taken = {t.id for t in inputs.transactions} | {r.id for r in inputs.rulings}
-    transactions: list[Transaction] = []
-    rulings: list[Ruling] = []
-    for t in inputs.transfers:
-        minted_id = f"transfer:{t.id}"
-        if minted_id in taken:
-            raise BuildRefused(f"transfer {t.id}: {minted_id} is already a transaction or a ruling", None)
-        taken.add(minted_id)
-        transaction, ruling = _mint(t, accounts)
-        transactions.append(transaction)
-        rulings.append(ruling)
-    return dataclasses.replace(
-        inputs, transactions=(*inputs.transactions, *transactions), rulings=(*inputs.rulings, *rulings)
-    )
+    with_transfers = add_minted(inputs, inputs.transfers, "transfer", "transfer", lambda t: _mint(t, accounts))
+    return cash_edits.expand(with_transfers)

@@ -42,12 +42,12 @@ def _check_request(inputs: Inputs, date: dt.date, from_account: str, to_account:
     return known
 
 
-def _build(inputs: Inputs) -> Ledger:
+def check_build(inputs: Inputs) -> Ledger:
     """The check: the build over the inputs. A refusal on a minted row is worded without its internal id."""
     try:
         return core_build.build(inputs)
     except BuildRefused as exc:
-        if exc.transaction_id is not None and exc.transaction_id.startswith("transfer:"):
+        if exc.transaction_id is not None and exc.transaction_id.startswith(("transfer:", "cash-edit:")):
             raise BuildRefused(exc.reason, None) from exc
         raise
 
@@ -113,7 +113,7 @@ def record(
         id=uuid.uuid4().hex, date=date, time=dt.datetime.combine(date, now.time()), from_account=from_account,
         to_account=to_account, amount=amount, currency=currency, note=note, created_at=now,
     )
-    ledger = _build(dataclasses.replace(inputs, transfers=(*inputs.transfers, transfer)))
+    ledger = check_build(dataclasses.replace(inputs, transfers=(*inputs.transfers, transfer)))
     _check_investment(transfer, known, ledger)
     store.insert_transfer(conn, transfer)
     rebuild.rebuild(conn, today=today)
@@ -124,7 +124,7 @@ def undo(conn: store.Connection, transfer_id: str, *, today: dt.date) -> None:
     inputs = store.load_inputs(conn, today=today)
     if transfer_id not in {t.id for t in inputs.transfers}:
         raise NoSuchTransfer(transfer_id)
-    _build(dataclasses.replace(inputs, transfers=tuple(t for t in inputs.transfers if t.id != transfer_id)))
+    check_build(dataclasses.replace(inputs, transfers=tuple(t for t in inputs.transfers if t.id != transfer_id)))
     store.delete_transfer(conn, transfer_id)
     rebuild.rebuild(conn, today=today)
 

@@ -1,0 +1,104 @@
+"""Record and undo a cash edit: check, build in memory, write, rebuild."""
+
+import dataclasses
+import datetime as dt
+import uuid
+from decimal import Decimal
+
+from moneyflow.core import names
+from moneyflow.core.cash_edits import INCOME, NOT_SPENDING
+from moneyflow.core.model import BuildRefused, CashEdit, Inputs
+from moneyflow.services import queries, rebuild
+from moneyflow.services.transfers import check_build
+from moneyflow.storage import store
+
+
+class NoSuchCashEdit(Exception):
+    pass
+
+
+class BadRequest(ValueError):
+    """A request the service refuses before any build: the message is the 400 detail."""
+
+
+class Stale(Exception):
+    """The app's number is no longer the one the page showed: the message is the 409 detail."""
+
+
+def _difference(conn: store.Connection, counted: Decimal, expected: Decimal, kind: str, today: dt.date) -> Decimal:
+    current = queries.month_summary(conn, None, today=today).cash_in_hand
+    if current is None:
+        raise BuildRefused("no cash account to edit", None)
+    if expected != current:
+        raise Stale(f"cash in hand is now {current:.2f}")
+    difference = counted - current
+    if difference == 0:
+        raise BadRequest("no difference to save")
+    if kind == "spending" and difference > 0:
+        raise BadRequest("spending needs less cash than the app shows")
+    if kind == "income" and difference < 0:
+        raise BadRequest("income needs more cash than the app shows")
+    return difference
+
+
+def _spending_category(conn: store.Connection, category: str | None, subcategory: str | None) -> str:
+    """The category of a spending, known by the same rule as a transaction category edit."""
+    if category is None:
+        raise BadRequest("spending needs a category")
+    if category in NOT_SPENDING:
+        raise BadRequest(f"{category} can't be used for cash spending")
+    try:
+        store.refuse_unknown_names(conn, category, subcategory)
+    except names.NoSuchName as exc:
+        raise BadRequest(f"unknown {exc.kind} {category if exc.kind == 'category' else subcategory}") from exc
+    return category
+
+
+def _category(
+    conn: store.Connection, inputs: Inputs, kind: str, category: str | None, subcategory: str | None
+) -> str | None:
+    """The category to store for this kind of edit."""
+    if kind == "spending":
+        return _spending_category(conn, category, subcategory)
+    if category is not None or subcategory is not None:
+        raise BadRequest(f"{kind} takes no category")
+    if kind == "correction":
+        return None
+    if INCOME not in inputs.categories:
+        raise BuildRefused(f"no category {INCOME}", None)
+    return INCOME
+
+
+def record(
+    conn: store.Connection, *, counted: Decimal, expected: Decimal, kind: str, category: str | None,
+    subcategory: str | None, today: dt.date, now: dt.datetime,
+) -> CashEdit:
+    difference = _difference(conn, counted, expected, kind, today)
+    inputs = store.load_inputs(conn, today=today)
+    category = _category(conn, inputs, kind, category, subcategory)
+    now = now.replace(microsecond=now.microsecond // 1000 * 1000)  # the store keeps milliseconds
+    edit = CashEdit(
+        id=uuid.uuid4().hex, date=today, time=dt.datetime.combine(today, now.time()),
+        kind=kind,  # type: ignore[arg-type]
+        difference=difference, counted=counted, category=category, subcategory=subcategory, created_at=now,
+    )
+    check_build(dataclasses.replace(inputs, cash_edits=(*inputs.cash_edits, edit)))
+    store.insert_cash_edit(conn, edit)
+    rebuild.rebuild(conn, today=today)
+    return edit
+
+
+def undo(conn: store.Connection, edit_id: str, *, today: dt.date) -> None:
+    inputs = store.load_inputs(conn, today=today)
+    others = tuple(e for e in inputs.cash_edits if e.id != edit_id)
+    if len(others) == len(inputs.cash_edits):
+        raise NoSuchCashEdit(edit_id)
+    check_build(dataclasses.replace(inputs, cash_edits=others))
+    store.delete_cash_edit(conn, edit_id)
+    rebuild.rebuild(conn, today=today)
+
+
+def listing(conn: store.Connection, *, today: dt.date) -> list[CashEdit]:
+    """Every stored edit by (created_at, id), the latest first."""
+    edits = store.load_inputs(conn, today=today).cash_edits
+    return sorted(edits, key=lambda e: (e.created_at, e.id), reverse=True)

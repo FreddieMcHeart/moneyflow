@@ -301,3 +301,14 @@ class TransferOut(BaseModel):
     note: str | None
     created_at: datetime
     same_as_bank_row: date | None = None
+
+
+class CashEditOut(BaseModel):
+    id: str
+    date: date
+    kind: str
+    difference: Money
+    counted: Money
+    category: str | None
+    subcategory: str | None
+    created_at: datetime
