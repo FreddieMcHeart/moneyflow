@@ -34,7 +34,7 @@ echo "== gate 5/5: mutation testing on src/moneyflow/core"
 # as "uncovered". Without the filter every mutant runs, and the gate needs no full pytest run and no MongoDB.
 mut_out="$(mktemp)"
 trap 'rm -f "$mut_out"' EXIT
-"$UB/mutator/mutator" --root "$ROOT" --no-coverage \
+"$UB/mutator/mutator" --root "$ROOT" --no-coverage --mutate-all \
     --test-command "$ROOT/.venv/bin/python -m pytest -q -x tests/core tests/test_core_stdlib_only.py" \
     src/moneyflow/core | tee "$mut_out"
 # mutator exits 0 when it ran no mutant, so a run that kills nothing has to fail here.
