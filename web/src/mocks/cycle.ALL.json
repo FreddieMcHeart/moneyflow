@@ -33,7 +33,8 @@
           "spent": "150.00",
           "left": "50.00",
           "state": "ok",
-          "count": 3
+          "count": 3,
+          "closed": false
         },
         {
           "subcategory": null,
@@ -41,7 +42,8 @@
           "spent": "50.00",
           "left": "50.00",
           "state": "ok",
-          "count": 2
+          "count": 2,
+          "closed": false
         }
       ]
     },

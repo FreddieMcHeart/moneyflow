@@ -3,14 +3,13 @@ import { useEffect, useId, useRef, useState, useCallback, type KeyboardEvent } f
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, getCategories, getPlan, putPlanAmount, putPlanDueDay, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
-import { type View } from '../format';
+import { planText, type View } from '../format';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 import { clearWriteToken, getWriteToken, setWriteToken } from '../writeToken';
-import { planText } from './cyclePanels';
 
 type Cell = { month: string; amount: string; currency?: string | null; native?: string | null };
 type Target = { category: string; subcategory: string | null; openMonth: string };
@@ -520,7 +519,7 @@ function SegmentedScope({ scope, onChange }: { scope: Scope; onChange: (s: Scope
   );
 }
 
-function TokenField({ state }: { state: ReturnType<typeof useWriteTokenState> }) {
+export function TokenField({ state }: { state: ReturnType<typeof useWriteTokenState> }) {
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();

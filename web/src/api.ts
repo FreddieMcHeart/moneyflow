@@ -55,6 +55,7 @@ export interface SubLine {
   left: Money
   state: State
   count: number
+  closed: boolean
 }
 
 export interface CategoryLine {
@@ -683,6 +684,24 @@ export interface PlanDueDay {
 export async function putPlanDueDay(body: PlanDueDay, token: string): Promise<{ updated: number }> {
   if (isMock()) return { updated: 1 }
   const res = await fetch('/api/plan/due-day', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) return throwApiError(res)
+  return (await res.json()) as { updated: number }
+}
+
+export interface PlanClosed {
+  month: string
+  category: string
+  subcategory: string
+  closed: boolean
+}
+
+export async function putPlanClosed(body: PlanClosed, token: string): Promise<{ updated: number }> {
+  if (isMock()) return { updated: 1 }
+  const res = await fetch('/api/plan/closed', {
     method: 'PUT',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
