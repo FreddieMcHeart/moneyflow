@@ -1,5 +1,7 @@
 """MF-39/T2 spec section 7: what the store refuses for balances, and that a refused or failed save writes nothing."""
 
+from decimal import Decimal
+
 import pytest
 from pymongo.collection import Collection
 
@@ -68,3 +70,14 @@ def test_a_failure_in_the_middle_of_a_save_leaves_nothing_written(kept, monkeypa
             kept, (bal("acc1", "9.00", read_at=NEWER), bal("acc2", "2.00", read_at=NEWER)), (usd_rate("46", day=20),))
     monkeypatch.undo()
     assert stored(kept) == before
+
+
+@pytest.mark.parametrize("limit", ["0", "-1.00"])
+def test_a_credit_limit_that_is_not_above_zero_is_refused(kept, limit):
+    _refused(kept, "balances_credit_limit_check", (bal("acc2", "2.00", limit=limit),), ())
+
+
+@pytest.mark.parametrize("limit", [None, "0.01"])
+def test_a_null_or_positive_credit_limit_passes(kept, limit):
+    assert store.save_balances(kept, (bal("acc2", "2.00", limit=limit),), ()) == ()
+    assert stored(kept)[0]["acc2"][0] == Decimal("2.00")

@@ -444,7 +444,7 @@ def read_balances(path: Path) -> tuple[tuple[BankBalance, ...], tuple[BalanceRat
         tuple(
             BankBalance(
                 account_id, _number(entry, "own", account_id, 2), _string(entry, "currency", account_id),
-                _read_at(entry, account_id),
+                _read_at(entry, account_id), _credit_limit(entry, account_id),
             )
             for account_id, entry in accounts.items()
         ),
@@ -476,6 +476,13 @@ def _number(entry: object, name: str, where: str, decimals: int) -> Decimal:
     if not re.fullmatch(rf"-?[0-9]{{1,12}}(\.[0-9]{{1,{decimals}}})?", text):
         raise ValueError(f"{where}: {name} is not a number with up to {decimals} decimals")
     return Decimal(text)
+
+
+def _credit_limit(entry: dict, where: str) -> Decimal | None:
+    value = entry.get("raw_credit_limit", 0)
+    if type(value) is not int or not 0 <= value < 10**14:
+        raise ValueError(f"{where}: raw_credit_limit is not a whole number of up to 14 digits")
+    return Decimal(value).scaleb(-2) if value else None
 
 
 def _read_at(entry: object, where: str) -> datetime:

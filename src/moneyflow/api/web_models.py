@@ -280,6 +280,7 @@ class AccountRowOut(BaseModel):
     balance_uah: Money | None
     read_at: datetime | None
     stale: bool
+    available: Money | None
     investment: InvestmentOut | None
 
 
