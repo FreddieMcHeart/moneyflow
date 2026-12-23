@@ -729,11 +729,13 @@ wheels = [
 
 [[package]]
 name = "moneyflow"
-version = "0.2.1"
+version = "0.39.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "mcp" },
+    { name = "pyjwt" },
     { name = "pymongo" },
     { name = "uvicorn" },
 ]
@@ -750,8 +752,10 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=50.0.2" },
     { name = "fastapi", specifier = ">=0.165.0" },
     { name = "mcp", specifier = ">=1.30,<2" },
+    { name = "pyjwt", specifier = ">=2.15.1" },
     { name = "pymongo", specifier = ">=4.7,<5" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
