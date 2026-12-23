@@ -100,5 +100,5 @@ def test_a_repeated_id_is_refused(seeded):
 def test_the_ledger_foreign_key_accepts_a_transfer_id(seeded):
     in_transaction(seeded, store.insert_transfer, make("t1"))
     row = entry("transfer:t1", account_id="cash", category="Debts", subcategory="Alice", amount="200.00", direction="reimbursement")
-    seed_ledger(seeded, (row,), summaries=(), built_for=TODAY)
+    seed_ledger(seeded, (row,), summaries=())
     assert store.load_ledger(seeded) == (row,)

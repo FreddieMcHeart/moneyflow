@@ -95,7 +95,12 @@ def seed(store_conn, *, plan=None, rates=None, ledger=None, colours=None):
         categories=CATEGORIES, fx_rates=_rates() if rates is None else rates,
         plan_lines=_plan() if plan is None else plan,
         category_colours={} if colours is None else colours)
-    seed_ledger(store_conn, _ledger() if ledger is None else ledger, summaries=(), built_for=TODAY)
+    seed_ledger(store_conn, _ledger() if ledger is None else ledger, summaries=())
+
+
+def unconvert(store_conn, entry_id):
+    """A stored row with no hryvnia amount: a build refuses to save one, so the reader's refusal is set up by hand."""
+    store_conn.db.ledger_entries.update_one({"_id": entry_id}, {"$set": {"amount_uah": None}})
 
 
 def _cat(c):
@@ -163,7 +168,7 @@ def test_every_request_reads_the_store_afresh(store_conn):
     seed(store_conn)
     assert screens.meta(store_conn, today=TODAY).to_review_count == 3
     again = _ledger() + (_e("g2", None, None, "-1.00", 21, status="unresolved"),)
-    seed_ledger(store_conn, again, summaries=(), built_for=TODAY)
+    seed_ledger(store_conn, again, summaries=())
     assert screens.meta(store_conn, today=TODAY).to_review_count == 4
 
 
@@ -277,8 +282,9 @@ def test_cycle_all_view_uses_the_rate_of_each_cycles_own_start(store_conn):
 
 
 def test_all_view_refuses_a_kept_row_not_converted_to_hryvnia(store_conn):
-    ledger = _ledger() + (_e("f8", "Food", "Cafe", "-2.00", 9, 2, currency="USD", account_id="acc_usd", uah=None),)
+    ledger = _ledger() + (_e("f8", "Food", "Cafe", "-2.00", 9, 2, currency="USD", account_id="acc_usd", uah="-80.00"),)
     seed(store_conn, ledger=ledger)
+    unconvert(store_conn, "f8|0")
     with pytest.raises(BuildRefused, match="not converted to UAH"):
         _cycle(store_conn, view="ALL")
 

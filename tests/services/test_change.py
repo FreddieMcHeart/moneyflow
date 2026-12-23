@@ -64,8 +64,7 @@ def assert_results_are_a_fresh_build(conn):
     inputs = store.load_inputs(conn, today=TODAY)
     ledger = core_build.build(inputs)
     derived = store.result_documents(
-        ledger, summaries=month_summaries(ledger, build_cycles(list(ledger), inputs), inputs), built_for=TODAY,
-        references=store.references(inputs))
+        ledger, summaries=month_summaries(ledger, build_cycles(list(ledger), inputs), inputs), inputs=inputs)
     assert store.same_results(store.load_results(conn), derived)
 
 
@@ -153,12 +152,15 @@ def test_an_edit_writes_only_its_documents(seeded, mongo_db_url):
         ("ledger_entries", "t05|0"), ("rulings", "category:t05"), ("ruling_changes", 1), ("build_state", "ledger"),
     }
     assert expected <= changed
-    assert changed - expected <= {("month_summaries", "2026-02|UAH")}
+    expected_totals = {("month_totals", "2026-02")}
+    assert expected_totals <= changed
+    assert changed - expected - expected_totals <= {("month_summaries", "2026-02|UAH")}
 
     by_collection: dict[str, list] = {}
     for collection, command, named in writes.documents:
         by_collection.setdefault(collection, []).append((command, named))
     assert by_collection.pop("ledger_entries") == [("update", "t05|0")]
+    assert by_collection.pop("month_totals") == [("update", "2026-02")]
     assert by_collection.pop("month_summaries", []) in ([], [("update", "2026-02|UAH")])
     # the delete of the earlier app ruling matches nothing on a first edit
     assert [w for w in by_collection.pop("rulings") if w[0] != "delete"] == [("insert", "category:t05")]

@@ -114,7 +114,7 @@ def test_t1_cash_account_is_found_by_kind_and_cash_from_alone_does_not_make_cash
 
     bank_with_date = build_account("card", kind="bank", cash_from=CUTOVER)
     assert cash._cash_account(inputs(accounts=(bank_with_date,))) is None
-    assert reports._cash_account(inputs(accounts=(bank_with_date,))) is None
+    assert reports.cash_account(inputs(accounts=(bank_with_date,))) is None
     real = build_account("cash", kind="cash", cash_from=CUTOVER)
     assert cash._cash_account(inputs(accounts=(bank_with_date, real))) == (real, CUTOVER)
-    assert reports._cash_account(inputs(accounts=(bank_with_date, real))) == real
+    assert reports.cash_account(inputs(accounts=(bank_with_date, real))) == real

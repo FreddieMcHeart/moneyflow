@@ -103,7 +103,7 @@ def _sums(ledger: Ledger) -> tuple[dict[str, dict[str, Decimal]], dict[str, dict
     return income, actual
 
 
-def _cash_account(inputs: Inputs) -> Account | None:
+def cash_account(inputs: Inputs) -> Account | None:
     found = [a for a in inputs.accounts if a.kind == "cash"]
     if len(found) > 1:
         raise BuildRefused("more than one cash account", None)
@@ -119,7 +119,7 @@ def _movement(e: LedgerEntry) -> Decimal:
     return Decimal(0)
 
 
-def _cash_change(e: LedgerEntry, account: Account) -> Decimal:
+def cash_change(e: LedgerEntry, account: Account) -> Decimal:
     """One entry's effect on cash in hand: an excluded withdrawal or deposit, or signed spending on the cash account."""
     counted = e.status in ("kept", "unresolved") and e.budget_month is not None
     spend = e.amount if counted and e.account_id == account.id else Decimal(0)
@@ -132,7 +132,7 @@ def cash_in_hand(cycle: Cycle, ledger: Ledger, inputs: Inputs) -> Decimal | None
 
     None when there is no cash account, or when the cycle ended before the cutover; never 0 for those.
     """
-    account = _cash_account(inputs)
+    account = cash_account(inputs)
     if account is None or account.cash_from is None:
         return None
     if account.cash_opening is None:
@@ -140,7 +140,7 @@ def cash_in_hand(cycle: Cycle, ledger: Ledger, inputs: Inputs) -> Decimal | None
     end = min(cycle.end or inputs.today, inputs.today)
     if end < account.cash_from:
         return None
-    moved = sum((_cash_change(e, account) for e in ledger if account.cash_from <= e.date <= end), Decimal(0))
+    moved = sum((cash_change(e, account) for e in ledger if account.cash_from <= e.date <= end), Decimal(0))
     return account.cash_opening + moved + corrections(inputs.cash_edits, account.cash_from, end)
 
 

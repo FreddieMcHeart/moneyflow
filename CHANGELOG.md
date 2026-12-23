@@ -1,3 +1,9 @@
+## [0.40.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.39.0...v0.40.0) (2026-12-23)
+
+### Features
+
+* **MF-46/T2:** the rebuild saves month and account totals, and a check compares them with the source data ([#158](https://github.com/FreddieMcHeart/moneyflow/issues/158)) ([2333249](https://github.com/FreddieMcHeart/moneyflow/commit/233324977e2ed74190922538ae137fbd1f55388d))
+
 ## [0.39.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.38.1...v0.39.0) (2026-12-23)
 
 ### Features

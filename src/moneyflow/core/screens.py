@@ -15,6 +15,7 @@ from moneyflow.core.due import due_date
 from moneyflow.core.fx import latest_official_day, official_rate_for, to_uah
 from moneyflow.core.model import BuildRefused, FxRate, Ledger, LedgerEntry, PlanLine, Transaction
 from moneyflow.core.reports import MonthSummary
+from moneyflow.core.totals import counts_as_income, counts_as_spent
 
 View = Literal["UAH", "USD", "ALL"]
 State = Literal["unplanned", "over", "near", "ok"]
@@ -244,20 +245,12 @@ def _priced(entries: Iterable[LedgerEntry], view: View) -> list[tuple[LedgerEntr
     return [(e, v) for e, v in pairs if v is not None]
 
 
-def _counts_as_spent(e: LedgerEntry) -> bool:
-    return e.status == "kept" and e.direction != "income" and e.category is not None
-
-
-def _counts_as_income(e: LedgerEntry) -> bool:
-    return e.status in ("kept", "unresolved") and e.direction == "income"
-
-
 def spent_rows(ledger: Ledger, month: str, view: View) -> list[tuple[LedgerEntry, Decimal]]:
-    return _priced((e for e in ledger if e.budget_month == month and _counts_as_spent(e)), view)
+    return _priced((e for e in ledger if e.budget_month == month and counts_as_spent(e)), view)
 
 
 def income_rows(ledger: Ledger, month: str, view: View) -> list[tuple[LedgerEntry, Decimal]]:
-    return _priced((e for e in ledger if e.budget_month == month and _counts_as_income(e)), view)
+    return _priced((e for e in ledger if e.budget_month == month and counts_as_income(e)), view)
 
 
 def plan_value(line: PlanLine, view: View, rate_day: date, fx_rates: tuple[FxRate, ...]) -> Decimal | None:
@@ -606,7 +599,7 @@ def _group(
     ordered = sorted(rows, key=lambda r: _row_order(r[0]))
     # the Income group holds money in, so it shows its rows; every other group shows what was spent
     total = (sum((v for _, v in rows), ZERO) if key[0] == INCOME
-             else -sum((v for e, v in rows if _counts_as_spent(e)), ZERO))
+             else -sum((v for e, v in rows if counts_as_spent(e)), ZERO))
     return TxGroup(category=key[0], subcategory=key[1], count=len(rows), total=total,
                    rows=tuple(_tx_row(data, e, parts) for e, _ in ordered))
 
