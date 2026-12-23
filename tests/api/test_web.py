@@ -22,7 +22,7 @@ from moneyflow.storage import store
 from tests.core._builders import TODAY as BUILD_TODAY
 from tests.core._builders import account, attribute_ruling, debt_account, fx_rate, owner, tx
 from tests.storage.test_category_rulings import seed_rebuildable
-from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _rates, seed, seed_days
+from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _rates, seed, seed_days, unconvert
 
 MONTH_ROUTES = ("/api/cycle", "/api/transactions")
 CURRENCY_ROUTES = ("/api/cycle", "/api/months", "/api/transactions", "/api/plan")
@@ -308,7 +308,8 @@ def test_no_open_month_on_an_empty_store_is_404(empty_client):
 
 
 def test_build_refused_from_an_all_view_is_409_with_its_message(mongo_db_url, mongo_conn):
-    seed(mongo_conn, ledger=_ledger() + (_e("f8", "Food", "Cafe", "-2.00", 9, 2, currency="USD", account_id="acc_usd", uah=None),))
+    seed(mongo_conn, ledger=_ledger() + (_e("f8", "Food", "Cafe", "-2.00", 9, 2, currency="USD", account_id="acc_usd", uah="-80.00"),))
+    unconvert(mongo_conn, "f8|0")
     response = _client(mongo_db_url).get("/api/cycle", params={"currency": "ALL"})
     assert response.status_code == 409
     assert "not converted to UAH" in response.json()["detail"]

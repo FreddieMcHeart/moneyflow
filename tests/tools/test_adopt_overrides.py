@@ -47,7 +47,7 @@ def _stale_store(conn) -> None:
         categories=("food",), fx_rates=(), category_colours={},
     )
     insert_row(conn, "rulings", _ruling("override:t1", "t1", "import"))
-    seed_ledger(conn, (entry("t1", amount="-1.23"),), summaries=(), built_for=tx().date)
+    seed_ledger(conn, (entry("t1", amount="-1.23"),), summaries=())
 
 
 def test_adopt_rebuilds_the_ledger(store_conn, store_url):

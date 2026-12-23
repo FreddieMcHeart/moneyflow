@@ -6,10 +6,10 @@ import os
 import sys
 from pathlib import Path
 
-from moneyflow.storage import mongo, store
+from moneyflow.storage import store
 
 
-_COMPARED = (*mongo._SUMMARY_MONEY, "cycle_start", "cycle_end", "cycle_open", "days_total")  # not built_for, days_left
+_COMPARED = ("income", "total_actual", "cycle_start", "cycle_end")
 _LEDGER_COMPARED = (
     "status", "reason", "category", "subcategory", "direction", "amount", "currency", "budget_month", "account_id",
 )

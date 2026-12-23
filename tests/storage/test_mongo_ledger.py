@@ -1,6 +1,6 @@
 """The ledger write and read on both backends: same rows in, same rows out."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -24,7 +24,7 @@ REFUSED = StoreRefused
 def entry(tid: str, part: int = 0, amount: str = "-10.00", **fields) -> LedgerEntry:
     base = LedgerEntry(
         tid, part, date(2026, 1, 1), "acc1", "food", None, Decimal(amount), "UAH", "kept", None, "rule:r1",
-        "expense", None, "2026-01", None, None, None,
+        "expense", None, "2026-01", Decimal(amount), None, None,
     )
     return replace(base, **fields)
 
@@ -38,13 +38,13 @@ def summary(month: str = "2026-01") -> MonthSummary:
 
 def seed(connection, transaction_ids, categories=("food",)) -> None:
     """The rows the ledger refers to: one account, the given transactions and categories."""
-    connection.db.accounts.insert_one({"_id": "acc1"})
-    connection.db.transactions.insert_many([{"_id": t} for t in transaction_ids])
+    connection.db.accounts.insert_one(mongo._to_document("accounts", asdict(account())))
+    connection.db.transactions.insert_many([mongo._to_document("transactions", asdict(tx(t))) for t in transaction_ids])
     connection.db.categories.insert_many([{"_id": c, "name": c} for c in categories])
 
 
 def save(connection, ledger, summaries=()) -> None:
-    seed_ledger(connection, ledger, summaries=summaries, built_for=TODAY)
+    seed_ledger(connection, ledger, summaries=summaries)
 
 
 def test_round_trip(store_conn):

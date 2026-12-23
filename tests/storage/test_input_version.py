@@ -173,6 +173,7 @@ MOVES_THE_VERSION = {
 INSIDE_A_CALLERS_TRANSACTION = {
     "set_category_ruling", "clear_category_ruling", "insert_transfer", "delete_transfer", "insert_cash_edit",
     "delete_cash_edit", "_insert_input", "_append_ruling_change", "_append_change", "_move_name_rows",
+    "_move_name_cells",
     "_insert_investment_account", "_write_outcome",
 }
 NOT_A_BUILD_INPUT = {

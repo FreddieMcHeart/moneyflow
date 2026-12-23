@@ -33,6 +33,8 @@ uv run python -m moneyflow rebuild --db "$MONEYFLOW_DATABASE_URL"
 uv run python -m moneyflow mcp --db "$MONEYFLOW_DATABASE_URL"
 ```
 
+`python -m moneyflow check --db "$MONEYFLOW_DATABASE_URL"` compares what `rebuild` stored with a fresh build from the source data and writes nothing. It prints the ids and field names that differ, and exits 1 when something does.
+
 ## Run the app locally
 
 Needs Node 22 with npm, uv, and Docker or Podman. Run from the repo root.
@@ -77,7 +79,7 @@ cp .env.example .env     # optional: `./local.sh up` creates .env from .env.exam
 |---|---|
 | `./local.sh up` | start everything, migrate, import and rebuild into MongoDB, build and serve the app |
 | `./local.sh refresh` | import and rebuild into MongoDB only (the container must be running) |
-| `./local.sh status` | containers, MongoDB collection counts, `built_for` |
+| `./local.sh status` | containers, MongoDB collection counts, `saved_at` |
 | `./local.sh stop` | stop the containers; data stays in the main checkout's `.local/mongo` |
 | `./local.sh web` | build the web UI and serve it with the JSON API on `127.0.0.1:8765`, over the local MongoDB (`MF_MONGO_URL` in `.env`); `MF_WRITE_TOKEN` in `.env` is the token the Categories page needs to save a colour (empty = editing off; a colour saved in the app is kept by later imports, `categories.yaml` only seeds a category with no colour) |
 | `./local.sh web --mock` | the web UI on fake data in the Vite dev server, no database |

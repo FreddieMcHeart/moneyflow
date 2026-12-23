@@ -13,7 +13,7 @@ from tests.store_rows import insert_row, read_rows
 
 def _entry(tid: str, category: str, amount: str = "-10.00") -> LedgerEntry:
     t = tx(tid)
-    return LedgerEntry(tid, 0, t.date, "acc1", category, None, Decimal(amount), "UAH", "kept", None, "rule:r1", "expense", None, None, None, None, None)
+    return LedgerEntry(tid, 0, t.date, "acc1", category, None, Decimal(amount), "UAH", "kept", None, "rule:r1", "expense", None, None, Decimal(amount), None, None)
 
 
 def _write(store_conn, rules=(), rulings=(), transactions=(), categories=("food",), accounts=None, fx_rates=(), category_colours=None):
@@ -60,9 +60,9 @@ def test_inactive_rules_are_not_loaded(store_conn):
 
 def test_save_ledger_replaces(store_conn):
     _write(store_conn, transactions=(tx("t1"), tx("t2"), tx("t3")), categories=("food", "misc"))
-    seed_ledger(store_conn, (_entry("t1", "food"), _entry("t2", "misc")), summaries=(), built_for=date(2026, 1, 1))
+    seed_ledger(store_conn, (_entry("t1", "food"), _entry("t2", "misc")), summaries=())
     second = (_entry("t3", "misc", "-5.25"),)
-    seed_ledger(store_conn, second, summaries=(), built_for=date(2026, 1, 1))
+    seed_ledger(store_conn, second, summaries=())
     assert store.load_ledger(store_conn) == second
 
 
@@ -215,7 +215,7 @@ def test_attribute_ruling_kind_accepted_by_db(store_conn):
 def test_outside_cycle_status_accepted_by_db(store_conn):
     _write(store_conn, transactions=(tx("t1"), tx("t2")), categories=("food", "misc"))
     entry = replace(_entry("t1", "food"), status="outside_cycle")
-    seed_ledger(store_conn, (entry,), summaries=(), built_for=date(2026, 1, 1))
+    seed_ledger(store_conn, (entry,), summaries=())
     assert store.load_ledger(store_conn) == (entry,)
 
 
@@ -225,8 +225,8 @@ def test_ledger_entry_fx_columns_round_trip(store_conn):
         _entry("t1", "food"), budget_month="2026-01", amount_uah=Decimal("-415.00"),
         rate=Decimal("41.5000"), rate_kind="sell",
     )
-    bare = _entry("t2", "food")
-    seed_ledger(store_conn, (entry, bare), summaries=(), built_for=date(2026, 1, 1))
+    bare = replace(_entry("t2", "food"), status="excluded", amount_uah=None)  # a counted row must be converted
+    seed_ledger(store_conn, (entry, bare), summaries=())
     assert store.load_ledger(store_conn) == (entry, bare)
     assert (bare.budget_month, bare.amount_uah, bare.rate, bare.rate_kind) == (None, None, None, None)
 
@@ -237,8 +237,8 @@ def test_save_ledger_writes_cycle_and_fx_columns(store_conn):
         _entry("t1", "food"), currency="USD", budget_month="2026-01", amount_uah=Decimal("-415.00"),
         rate=Decimal("41.5000"), rate_kind="sell",
     )
-    outside = replace(_entry("t2", "food"), status="outside_cycle")
-    seed_ledger(store_conn, (usd, outside), summaries=(), built_for=date(2026, 1, 1))
+    outside = replace(_entry("t2", "food"), status="outside_cycle", amount_uah=None)
+    seed_ledger(store_conn, (usd, outside), summaries=())
     loaded = {e.transaction_id: e for e in store.load_ledger(store_conn)}
     assert (loaded["t1"].status, loaded["t1"].budget_month, loaded["t1"].amount_uah, loaded["t1"].rate,
             loaded["t1"].rate_kind) == ("kept", "2026-01", Decimal("-415.00"), Decimal("41.5000"), "sell")
