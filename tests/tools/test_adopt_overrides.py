@@ -4,6 +4,7 @@ from datetime import datetime
 
 import pytest
 
+from moneyflow.services.change import Busy
 from moneyflow.storage import store
 from tests.core._builders import account, owner, tx
 from tests.seed_ledger import seed_ledger
@@ -63,3 +64,21 @@ def test_adopt_exits_1_with_the_reason_when_the_build_is_refused(store_conn, sto
     assert stop.value.code == 1
     said = capsys.readouterr()
     assert "ruling on a transaction the input does not have" in said.out + said.err
+
+
+def test_adopt_exits_1_when_the_rebuild_is_busy(store_conn, store_url, monkeypatch, capsys):
+    _stale_store(store_conn)
+
+    def busy(conn, *, today):
+        raise Busy
+
+    monkeypatch.setattr("tools.rebuild_after.rebuild", busy)
+    try:
+        main(["--db", store_url])
+        code = "no exit"
+    except SystemExit as stop:
+        code = stop.code
+    except Busy:
+        code = "Busy escaped"
+    assert code == 1
+    assert "written, but the ledger was not rebuilt: another change is being saved, try again" in capsys.readouterr().err

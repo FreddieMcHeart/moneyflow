@@ -1,15 +1,18 @@
-"""Record and undo a cash edit: check, build in memory, write, rebuild."""
+"""Record and undo a cash edit, each as one change."""
 
 import dataclasses
 import datetime as dt
 import uuid
 from decimal import Decimal
 
+from pymongo.client_session import ClientSession
+
 from moneyflow.core import names
 from moneyflow.core.cash_edits import INCOME, NOT_SPENDING
 from moneyflow.core.model import BuildRefused, CashEdit, Inputs
-from moneyflow.services import queries, rebuild
-from moneyflow.services.transfers import check_build
+from moneyflow.services import queries
+from moneyflow.services.change import Proposed, change, no_check
+from moneyflow.services.transfers import plain_refusals
 from moneyflow.storage import store
 
 
@@ -73,29 +76,42 @@ def record(
     conn: store.Connection, *, counted: Decimal, expected: Decimal, kind: str, category: str | None,
     subcategory: str | None, today: dt.date, now: dt.datetime,
 ) -> CashEdit:
-    difference = _difference(conn, counted, expected, kind, today)
-    inputs = store.load_inputs(conn, today=today)
-    category = _category(conn, inputs, kind, category, subcategory)
+    edit_id = uuid.uuid4().hex
     now = now.replace(microsecond=now.microsecond // 1000 * 1000)  # the store keeps milliseconds
-    edit = CashEdit(
-        id=uuid.uuid4().hex, date=today, time=dt.datetime.combine(today, now.time()),
-        kind=kind,  # type: ignore[arg-type]
-        difference=difference, counted=counted, category=category, subcategory=subcategory, created_at=now,
-    )
-    check_build(dataclasses.replace(inputs, cash_edits=(*inputs.cash_edits, edit)))
-    store.insert_cash_edit(conn, edit)
-    rebuild.rebuild(conn, today=today)
-    return edit
+
+    def propose(inputs: Inputs) -> Proposed[CashEdit]:
+        # computed again on every try: another edit may have moved the number the page showed
+        difference = _difference(conn, counted, expected, kind, today)
+        edit = CashEdit(
+            id=edit_id, date=today, time=dt.datetime.combine(today, now.time()),
+            kind=kind,  # type: ignore[arg-type]
+            difference=difference, counted=counted, category=_category(conn, inputs, kind, category, subcategory),
+            subcategory=subcategory, created_at=now,
+        )
+
+        def write(session: ClientSession) -> CashEdit:
+            store.insert_cash_edit(conn, edit, session=session)
+            return edit
+
+        return Proposed(dataclasses.replace(inputs, cash_edits=(*inputs.cash_edits, edit)), write, no_check)
+
+    with plain_refusals():
+        return change(conn, propose, today=today)
 
 
 def undo(conn: store.Connection, edit_id: str, *, today: dt.date) -> None:
-    inputs = store.load_inputs(conn, today=today)
-    others = tuple(e for e in inputs.cash_edits if e.id != edit_id)
-    if len(others) == len(inputs.cash_edits):
-        raise NoSuchCashEdit(edit_id)
-    check_build(dataclasses.replace(inputs, cash_edits=others))
-    store.delete_cash_edit(conn, edit_id)
-    rebuild.rebuild(conn, today=today)
+    def propose(inputs: Inputs) -> Proposed[None]:
+        others = tuple(e for e in inputs.cash_edits if e.id != edit_id)
+        if len(others) == len(inputs.cash_edits):
+            raise NoSuchCashEdit(edit_id)
+        return Proposed(
+            dataclasses.replace(inputs, cash_edits=others),
+            lambda session: store.delete_cash_edit(conn, edit_id, session=session),
+            no_check,
+        )
+
+    with plain_refusals():
+        change(conn, propose, today=today)
 
 
 def listing(conn: store.Connection, *, today: dt.date) -> list[CashEdit]:

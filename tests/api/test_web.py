@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from moneyflow.api.web import create_app
 from moneyflow.core.model import BalanceRate, BankBalance, BuildRefused
 from moneyflow.services import screens
+from moneyflow.services.change import Busy
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.core._builders import TODAY as BUILD_TODAY
@@ -1906,3 +1907,20 @@ def test_transactions_answers_200_with_the_minted_row_after_a_cash_edit(cclient,
     assert made.status_code == 201, made.text
     screen = _get(cclient, "/api/transactions")
     assert f"cash-edit:{made.json()['id']}" in [i for g in screen["groups"] for i in _ids(g["rows"])]
+
+
+# --- another change at the same moment
+
+
+def test_a_busy_category_edit_is_409_with_its_text(mongo_db_url, mongo_conn, monkeypatch):
+    def busy(*args, **kwargs):
+        raise Busy
+
+    seed(mongo_conn)
+    monkeypatch.setenv("MONEYFLOW_WRITE_TOKEN", TOKEN)
+    monkeypatch.setattr("moneyflow.services.category_edit.set_category", busy)
+    client = _client(mongo_db_url, raise_server_exceptions=False)
+    response = client.put(
+        "/api/transactions/f2/category", json={"category": "Food", "subcategory": None}, headers=GOOD)
+    assert response.status_code == 409, response.text
+    assert response.json() == {"detail": "another change is being saved, try again"}

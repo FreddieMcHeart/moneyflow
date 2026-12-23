@@ -6,6 +6,7 @@ import pytest
 
 from moneyflow.__main__ import main
 from moneyflow.core.model import BuildRefused
+from moneyflow.services.change import Busy
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
@@ -228,3 +229,37 @@ def test_main_migrate_creates_the_mongo_indexes(mongo_db_url):
         store_.db.transactions.drop_indexes()
         assert main(["migrate", "--db", mongo_db_url]) == 0
         assert "transactions_date_idx" in store_.db.transactions.index_information()
+
+
+def test_rebuild_is_busy_after_five_moved_versions(store_conn, monkeypatch):
+    _seed(store_conn)
+    real, loads = store.load_inputs, []
+
+    def moving(conn, *, today):
+        inputs = real(conn, today=today)
+        loads.append(1)
+        conn.db.build_state.update_one({"_id": "ledger"}, {"$inc": {"version": 1}}, upsert=True)
+        return inputs
+
+    monkeypatch.setattr(store, "load_inputs", moving)
+    raised = None
+    try:
+        rebuild(store_conn, today=TODAY)
+    except Exception as error:
+        raised = error
+    assert isinstance(raised, Busy), f"raised {raised!r}"
+    assert len(loads) == 5
+    assert store_conn.db.ledger_entries.count_documents({}) == 0
+
+
+def test_cli_exit_1_when_busy(mongo_db_url, monkeypatch, capsys):
+    def busy(conn, *, today):
+        raise Busy
+
+    monkeypatch.setattr("moneyflow.__main__.rebuild", busy)
+    try:
+        code = main(["rebuild", "--db", mongo_db_url])
+    except Busy:
+        code = "Busy escaped"
+    assert code == 1
+    assert capsys.readouterr().err.strip() == "another change is being saved, try again"

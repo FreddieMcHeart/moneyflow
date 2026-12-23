@@ -10,6 +10,7 @@ from moneyflow.core.model import CashEdit
 from moneyflow.core.names import InUse
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
+from tests.in_transaction import in_transaction
 from tests.core._builders import TODAY, account, owner
 from tests.seed_ledger import seed_ledger
 from tests.services.test_transfers import seed
@@ -40,32 +41,32 @@ def _loaded(conn):
 
 @pytest.mark.parametrize("kind", ["spending", "income", "correction"])
 def test_a_stored_cash_edit_round_trips_through_load_inputs(seeded, kind):
-    store.insert_cash_edit(seeded, make(kind=kind))
+    in_transaction(seeded, store.insert_cash_edit, make(kind=kind))
     assert _loaded(seeded) == (make(kind=kind),)
 
 
 def test_created_by_is_the_operator(seeded):
-    store.insert_cash_edit(seeded, make())
+    in_transaction(seeded, store.insert_cash_edit, make())
     doc = seeded.db.cash_edits.find_one({"_id": "c1"})
     assert doc is not None and doc["created_by"] == "operator"
 
 
 def test_load_inputs_sorts_cash_edits_by_id(seeded):
     for edit_id in ("c3", "c1", "c2"):
-        store.insert_cash_edit(seeded, make(edit_id))
+        in_transaction(seeded, store.insert_cash_edit, make(edit_id))
     assert [e.id for e in _loaded(seeded)] == ["c1", "c2", "c3"]
 
 
 def test_delete_cash_edit_removes_exactly_that_one(seeded):
-    store.insert_cash_edit(seeded, make("c1"))
-    store.insert_cash_edit(seeded, make("c2"))
-    store.delete_cash_edit(seeded, "c1")
+    in_transaction(seeded, store.insert_cash_edit, make("c1"))
+    in_transaction(seeded, store.insert_cash_edit, make("c2"))
+    in_transaction(seeded, store.delete_cash_edit, "c1")
     assert [e.id for e in _loaded(seeded)] == ["c2"]
 
 
 def _refused(conn, constraint, edit):
     with pytest.raises(StoreRefused) as refusal:
-        store.insert_cash_edit(conn, edit)
+        in_transaction(conn, store.insert_cash_edit, edit)
     assert refusal.value.constraint == constraint
     assert conn.db.cash_edits.count_documents({}) == 0
 
@@ -96,7 +97,7 @@ def test_migrate_creates_the_date_index(mongo_db_url, mongo_conn):
 
 
 def test_the_ledger_foreign_key_accepts_a_cash_edit_id(seeded):
-    store.insert_cash_edit(seeded, make("c1"))
+    in_transaction(seeded, store.insert_cash_edit, make("c1"))
     row = entry("cash-edit:c1", account_id="cash", category="Food", subcategory="Cafe", amount="-300.00")
     try:
         seed_ledger(seeded, (row,), summaries=(), built_for=TODAY)
@@ -106,14 +107,14 @@ def test_the_ledger_foreign_key_accepts_a_cash_edit_id(seeded):
 
 
 def test_renaming_a_category_moves_the_cash_edit(seeded):
-    store.insert_cash_edit(seeded, make())
+    in_transaction(seeded, store.insert_cash_edit, make())
     assert _loaded(seeded) == (make(),)
     mongo.rename_category(seeded, "Food", "Meals")
     assert _loaded(seeded) == (make(category="Meals"),)
 
 
 def test_renaming_a_subcategory_only_a_cash_edit_uses_moves_the_cash_edit(seeded):
-    store.insert_cash_edit(seeded, make())
+    in_transaction(seeded, store.insert_cash_edit, make())
     assert _loaded(seeded) == (make(),)
     mongo.rename_subcategory(seeded, "Food", "Cafe", "Coffee")
     assert _loaded(seeded) == (make(subcategory="Coffee"),)
@@ -123,7 +124,7 @@ def test_renaming_a_subcategory_only_a_cash_edit_uses_moves_the_cash_edit(seeded
                          ids=["category", "subcategory"])
 def test_removing_a_name_a_cash_edit_uses_is_refused(seeded, remove):
     mongo.add_subcategory(seeded, "Food", "Cafe")
-    store.insert_cash_edit(seeded, make())
+    in_transaction(seeded, store.insert_cash_edit, make())
     name, *args = remove
     with pytest.raises(InUse) as refusal:
         getattr(mongo, name)(seeded, *args)
@@ -139,13 +140,13 @@ def _reimport(conn, categories):
 
 
 def test_an_import_leaves_cash_edits_in_place(seeded):
-    store.insert_cash_edit(seeded, make())
+    in_transaction(seeded, store.insert_cash_edit, make())
     _reimport(seeded, ("Debts", "Food"))
     assert _loaded(seeded) == (make(),)
 
 
 def test_an_import_cannot_drop_a_category_a_cash_edit_uses(seeded):
-    store.insert_cash_edit(seeded, make())
+    in_transaction(seeded, store.insert_cash_edit, make())
     with pytest.raises(StoreRefused) as refusal:
         _reimport(seeded, ("Debts",))
     assert refusal.value.constraint == "cash_edits_category_fkey"

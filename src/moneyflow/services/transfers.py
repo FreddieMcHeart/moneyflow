@@ -1,20 +1,24 @@
-"""Record and undo a transfer between cash and a debt or investment account: check in memory, write, rebuild.
+"""Record and undo a transfer between cash and a debt or investment account, each as one change.
 
 The check is the build itself over the inputs with the transfer added (or removed), so a refusal aborts before any
-write; an investment account's two refusals read the ledger that build returns. Like `category_edit`, the build is called through the module so a test can patch it.
+write; an investment account's two refusals read the ledger that build returns.
 """
 
 import dataclasses
 import datetime as dt
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from decimal import Decimal
 
+from pymongo.client_session import ClientSession
+
 from moneyflow.core import balances as core_balances
-from moneyflow.core import build as core_build
 from moneyflow.core.kinds import debt, investment
 from moneyflow.core.model import Account, BuildRefused, Inputs, Ledger, Transfer
 from moneyflow.core.transfers import expand
-from moneyflow.services import queries, rebuild
+from moneyflow.services import queries
+from moneyflow.services.change import Proposed, change, no_check
 from moneyflow.storage import store
 
 
@@ -42,10 +46,11 @@ def _check_request(inputs: Inputs, date: dt.date, from_account: str, to_account:
     return known
 
 
-def check_build(inputs: Inputs) -> Ledger:
-    """The check: the build over the inputs. A refusal on a minted row is worded without its internal id."""
+@contextmanager
+def plain_refusals() -> Iterator[None]:
+    """A refusal on a minted row is worded without its internal id."""
     try:
-        return core_build.build(inputs)
+        yield
     except BuildRefused as exc:
         if exc.transaction_id is not None and exc.transaction_id.startswith(("transfer:", "cash-edit:")):
             raise BuildRefused(exc.reason, None) from exc
@@ -103,30 +108,45 @@ def record(
     conn: store.Connection, *, date: dt.date, from_account: str, to_account: str, amount: Decimal, note: str | None,
     today: dt.date, now: dt.datetime,
 ) -> Transfer:
-    inputs = store.load_inputs(conn, today=today)
-    known = _check_request(inputs, date, from_account, to_account, amount, today)
-    sides = (known[from_account], known[to_account])
-    # the cash account's currency; any other pair is refused by the build below
-    currency = next((a for a in sides if a.kind == "cash"), sides[0]).currency
+    transfer_id = uuid.uuid4().hex
     now = now.replace(microsecond=now.microsecond // 1000 * 1000)  # the store keeps milliseconds
-    transfer = Transfer(
-        id=uuid.uuid4().hex, date=date, time=dt.datetime.combine(date, now.time()), from_account=from_account,
-        to_account=to_account, amount=amount, currency=currency, note=note, created_at=now,
-    )
-    ledger = check_build(dataclasses.replace(inputs, transfers=(*inputs.transfers, transfer)))
-    _check_investment(transfer, known, ledger)
-    store.insert_transfer(conn, transfer)
-    rebuild.rebuild(conn, today=today)
-    return transfer
+
+    def propose(inputs: Inputs) -> Proposed[Transfer]:
+        known = _check_request(inputs, date, from_account, to_account, amount, today)
+        sides = (known[from_account], known[to_account])
+        # the cash account's currency; any other pair is refused by the build
+        currency = next((a for a in sides if a.kind == "cash"), sides[0]).currency
+        transfer = Transfer(
+            id=transfer_id, date=date, time=dt.datetime.combine(date, now.time()), from_account=from_account,
+            to_account=to_account, amount=amount, currency=currency, note=note, created_at=now,
+        )
+
+        def write(session: ClientSession) -> Transfer:
+            store.insert_transfer(conn, transfer, session=session)
+            return transfer
+
+        return Proposed(
+            dataclasses.replace(inputs, transfers=(*inputs.transfers, transfer)), write,
+            lambda ledger: _check_investment(transfer, known, ledger),
+        )
+
+    with plain_refusals():
+        return change(conn, propose, today=today)
 
 
 def undo(conn: store.Connection, transfer_id: str, *, today: dt.date) -> None:
-    inputs = store.load_inputs(conn, today=today)
-    if transfer_id not in {t.id for t in inputs.transfers}:
-        raise NoSuchTransfer(transfer_id)
-    check_build(dataclasses.replace(inputs, transfers=tuple(t for t in inputs.transfers if t.id != transfer_id)))
-    store.delete_transfer(conn, transfer_id)
-    rebuild.rebuild(conn, today=today)
+    def propose(inputs: Inputs) -> Proposed[None]:
+        others = tuple(t for t in inputs.transfers if t.id != transfer_id)
+        if len(others) == len(inputs.transfers):
+            raise NoSuchTransfer(transfer_id)
+        return Proposed(
+            dataclasses.replace(inputs, transfers=others),
+            lambda session: store.delete_transfer(conn, transfer_id, session=session),
+            no_check,
+        )
+
+    with plain_refusals():
+        change(conn, propose, today=today)
 
 
 def _parts(position: investment.Position | None) -> dict | None:

@@ -11,6 +11,7 @@ from pymongo.errors import DuplicateKeyError, OperationFailure
 
 from moneyflow.core.names import NameTaken
 from moneyflow.storage import mongo, store
+from tests.in_transaction import in_transaction
 from tests.core._builders import account, owner, tx
 from tests.storage.test_mongo_ledger import declare, seed_names
 from tests.storage.test_transfers import make, seed
@@ -151,9 +152,9 @@ def test_a_name_edit_retries_a_write_conflict(mongo_conn, monkeypatch):
 
 def test_a_repeated_transfer_id_is_refused_by_the_id_key(store_conn):
     seed(store_conn, build=False)
-    store.insert_transfer(store_conn, make("t1"))
+    in_transaction(store_conn, store.insert_transfer, make("t1"))
     with pytest.raises(DuplicateKeyError, match="_id_"):
-        store.insert_transfer(store_conn, make("t1", amount=Decimal("5.00")))
+        in_transaction(store_conn, store.insert_transfer, make("t1", amount=Decimal("5.00")))
 
 
 _WRITES = frozenset({

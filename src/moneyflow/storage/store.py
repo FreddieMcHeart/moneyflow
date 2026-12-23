@@ -201,12 +201,14 @@ def month_summary_docs(conn) -> list[dict]:
     return mongo.month_summary_docs(conn)
 
 
-def set_category_ruling(conn, transaction_id: str, category: str, subcategory: str | None) -> RulingChange:
-    return mongo.set_category_ruling(conn, transaction_id, category, subcategory)
+def set_category_ruling(
+    conn, transaction_id: str, category: str, subcategory: str | None, *, session: ClientSession
+) -> RulingChange:
+    return mongo.set_category_ruling(conn, transaction_id, category, subcategory, session=session)
 
 
-def clear_category_ruling(conn, transaction_id: str) -> RulingChange:
-    return mongo.clear_category_ruling(conn, transaction_id)
+def clear_category_ruling(conn, transaction_id: str, *, session: ClientSession) -> RulingChange:
+    return mongo.clear_category_ruling(conn, transaction_id, session=session)
 
 
 def load_ruling_changes(conn, transaction_id: str) -> tuple[RulingChange, ...]:
@@ -234,17 +236,17 @@ def load_name_changes(conn) -> tuple[NameChange, ...]:
     return mongo.load_name_changes(conn)
 
 
-def insert_transfer(conn, transfer: Transfer) -> None:
-    mongo.insert_transfer(conn, transfer)
+def insert_transfer(conn, transfer: Transfer, *, session: ClientSession) -> None:
+    mongo.insert_transfer(conn, transfer, session=session)
 
 
-def delete_transfer(conn, transfer_id: str) -> None:
-    mongo.delete_transfer(conn, transfer_id)
+def delete_transfer(conn, transfer_id: str, *, session: ClientSession) -> None:
+    mongo.delete_transfer(conn, transfer_id, session=session)
 
 
-def insert_cash_edit(conn, edit: CashEdit) -> None:
-    mongo.insert_cash_edit(conn, edit)
+def insert_cash_edit(conn, edit: CashEdit, *, session: ClientSession) -> None:
+    mongo.insert_cash_edit(conn, edit, session=session)
 
 
-def delete_cash_edit(conn, edit_id: str) -> None:
-    mongo.delete_cash_edit(conn, edit_id)
+def delete_cash_edit(conn, edit_id: str, *, session: ClientSession) -> None:
+    mongo.delete_cash_edit(conn, edit_id, session=session)

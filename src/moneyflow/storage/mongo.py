@@ -1283,7 +1283,7 @@ def _ledger_values(db: Database, session: ClientSession, transaction_id: str) ->
 def _append_ruling_change(
     db: Database, session: ClientSession, transaction_id: str, old: dict, new: dict | None
 ) -> RulingChange:
-    # ponytail: one writer assumed; a concurrent edit that picks the same seq fails on the index.
+    # The number is picked after `save` moved the version, so two edits can't take the same one.
     top = db.ruling_changes.find_one({}, sort=[("_id", -1)], session=session)
     seq = (top["_id"] if top else 0) + 1
     now = _now()
@@ -1297,68 +1297,68 @@ def _append_ruling_change(
     return RulingChange(seq, transaction_id, old, new, "app", created_at)
 
 
-def set_category_ruling(store: MongoStore, transaction_id: str, category: str, subcategory: str | None) -> RulingChange:
-    """Replace the transaction's category rulings with an operator one and log the change, in one transaction."""
+def set_category_ruling(
+    store: MongoStore, transaction_id: str, category: str, subcategory: str | None, *, session: ClientSession
+) -> RulingChange:
+    """Replace the transaction's category rulings with an operator one and log the change, in the caller's transaction."""
     db = store.db
-    with store.client.start_session() as session, session.start_transaction():
-        _refuse_unknown_transaction(db, session, transaction_id)
-        _refuse_uncategorizable(db, session, transaction_id)
-        _refuse_unknown_names(db, session, category, subcategory)
-        old = _ledger_values(db, session, transaction_id)
-        db.rulings.delete_many({"transaction_id": transaction_id, "kind": "category"}, session=session)
-        db.rulings.insert_one(
-            _to_document("rulings", {
-                "id": f"category:{transaction_id}", "transaction_id": transaction_id, "kind": "category",
-                "payload": {"category": category, "subcategory": subcategory, "note": None},
-                "created_by": "operator", "created_at": _now(),
-            }),
-            session=session,
-        )
-        return _append_ruling_change(db, session, transaction_id, old, {"category": category, "subcategory": subcategory})
+    _refuse_unknown_transaction(db, session, transaction_id)
+    _refuse_uncategorizable(db, session, transaction_id)
+    _refuse_unknown_names(db, session, category, subcategory)
+    old = _ledger_values(db, session, transaction_id)
+    db.rulings.delete_many({"transaction_id": transaction_id, "kind": "category"}, session=session)
+    db.rulings.insert_one(
+        _to_document("rulings", {
+            "id": f"category:{transaction_id}", "transaction_id": transaction_id, "kind": "category",
+            "payload": {"category": category, "subcategory": subcategory, "note": None},
+            "created_by": "operator", "created_at": _now(),
+        }),
+        session=session,
+    )
+    return _append_ruling_change(db, session, transaction_id, old, {"category": category, "subcategory": subcategory})
 
 
-def clear_category_ruling(store: MongoStore, transaction_id: str) -> RulingChange:
+def clear_category_ruling(store: MongoStore, transaction_id: str, *, session: ClientSession) -> RulingChange:
     """Delete the transaction's operator category ruling and log it with new null; NoRuling when there is none."""
     db = store.db
-    with store.client.start_session() as session, session.start_transaction():
-        _refuse_unknown_transaction(db, session, transaction_id)
-        _refuse_uncategorizable(db, session, transaction_id)
-        if not _category_rulings(db, session, transaction_id):
-            raise NoRuling(transaction_id)
-        old = _ledger_values(db, session, transaction_id)
-        db.rulings.delete_many({"transaction_id": transaction_id, "kind": "category"}, session=session)
-        return _append_ruling_change(db, session, transaction_id, old, None)
+    _refuse_unknown_transaction(db, session, transaction_id)
+    _refuse_uncategorizable(db, session, transaction_id)
+    if not _category_rulings(db, session, transaction_id):
+        raise NoRuling(transaction_id)
+    old = _ledger_values(db, session, transaction_id)
+    db.rulings.delete_many({"transaction_id": transaction_id, "kind": "category"}, session=session)
+    return _append_ruling_change(db, session, transaction_id, old, None)
 
 
-def insert_transfer(store: MongoStore, transfer: Transfer) -> None:
-    """Store one transfer; it is checked with the owners, accounts, categories and other transfers, and a refusal aborts the write."""
+def insert_transfer(store: MongoStore, transfer: Transfer, *, session: ClientSession) -> None:
+    """Store one transfer in the caller's transaction; it is checked with the owners, accounts, categories and other
+    transfers, and a refusal aborts that transaction."""
     doc = _to_document("transfers", {
         "id": transfer.id, "date": transfer.date, "time": transfer.time, "from_account": transfer.from_account,
         "to_account": transfer.to_account, "amount": transfer.amount, "currency": transfer.currency,
         "note": transfer.note, "created_by": "operator", "created_at": transfer.created_at,
     })
-    _insert_input(store, "transfers", doc)
+    _insert_input(store, "transfers", doc, session)
 
 
-def _insert_input(store: MongoStore, collection: str, doc: dict) -> None:
-    with store.client.start_session() as session, session.start_transaction():
-        store.db[collection].insert_one(doc, session=session)
-        # The stored rows were checked when written: the new row needs only itself and what it can point to.
-        _check_stored(store, ("owners", "accounts", "categories", collection), session)
+def _insert_input(store: MongoStore, collection: str, doc: dict, session: ClientSession) -> None:
+    store.db[collection].insert_one(doc, session=session)
+    # The stored rows were checked when written: the new row needs only itself and what it can point to.
+    _check_stored(store, ("owners", "accounts", "categories", collection), session)
 
 
-def delete_transfer(store: MongoStore, transfer_id: str) -> None:
-    store.db.transfers.delete_one({"_id": transfer_id})
+def delete_transfer(store: MongoStore, transfer_id: str, *, session: ClientSession) -> None:
+    store.db.transfers.delete_one({"_id": transfer_id}, session=session)
 
 
-def insert_cash_edit(store: MongoStore, edit: CashEdit) -> None:
+def insert_cash_edit(store: MongoStore, edit: CashEdit, *, session: ClientSession) -> None:
     """Store one cash edit; checked and refused as `insert_transfer` is."""
-    _insert_input(store, "cash_edits", _to_document("cash_edits", asdict(edit) | {"created_by": "operator"}))
+    _insert_input(store, "cash_edits", _to_document("cash_edits", asdict(edit) | {"created_by": "operator"}), session)
 
 
-def delete_cash_edit(store: MongoStore, edit_id: str) -> None:
+def delete_cash_edit(store: MongoStore, edit_id: str, *, session: ClientSession) -> None:
     """Remove one cash edit."""
-    store.db.cash_edits.delete_one({"_id": edit_id})
+    store.db.cash_edits.delete_one({"_id": edit_id}, session=session)
 
 
 def transaction_exists(store: MongoStore, transaction_id: str) -> bool:
