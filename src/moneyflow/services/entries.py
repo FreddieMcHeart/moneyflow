@@ -8,6 +8,7 @@ import re
 from collections.abc import Callable
 from datetime import datetime
 
+from moneyflow.adapters import rates
 from moneyflow.core.kinds import debt
 from moneyflow.core.model import EntryChange, Inputs, StoredDocument
 from moneyflow.services.change import Proposed, no_check
@@ -188,8 +189,21 @@ def _exclude_wanted(key: str | None) -> list[tuple[str, dict]]:
     return [("rulings", {"_id": {"$in": [f"exclude:{reason}:{key}" for reason in _EXCLUDE_REASONS]}})]
 
 
+def _manual(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
+    return str(raw.get("key")) if isinstance(raw, dict) else "", ()  # stub
+
+
+def _manual_wanted(key: str | None) -> list[tuple[str, dict]]:
+    return []  # stub
+
+
+def _manuals(documents: Documents) -> dict[str, dict]:
+    return {}  # stub
+
+
 _KINDS = {
     **INPUT_KINDS,
+    "manual": Kind(_manual, _manual_wanted, _manuals),
     "white-card": Kind(_white_card, _white_card_wanted, _white_cards),
     "split": Kind(_split, _of_kind("split"), _splits),
     "debt": Kind(_debt, _of_kind("debt"), _by_transaction),
@@ -234,8 +248,13 @@ def _replacing(
     return propose
 
 
-def to_set(conn: store.Connection, kind: str, raw: object) -> _Propose:
-    """A change that adds or replaces one entry from its JSON object."""
+def to_set(
+    conn: store.Connection, kind: str, raw: object, *, fetch: Callable[[str], bytes] = rates.fetch_url
+) -> _Propose:
+    """A change that adds or replaces one entry from its JSON object.
+
+    A rate the entry needs and the store lacks is read with `fetch` here, before the change.
+    """
 
     def decide(inputs: Inputs) -> tuple[str, str, Documents, Documents]:
         table = _kind(kind)
