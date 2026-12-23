@@ -1,3 +1,9 @@
+## [0.32.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.31.0...v0.32.0) (2026-12-23)
+
+### Features
+
+* **MF-45:** the accounts API returns the balance with the credit limit ([#148](https://github.com/FreddieMcHeart/moneyflow/issues/148)) ([60ba5d9](https://github.com/FreddieMcHeart/moneyflow/commit/60ba5d96c76bb7cbc7d31bdb4eab905f9210af1e))
+
 ## [0.31.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.30.1...v0.31.0) (2026-12-23)
 
 ### Features
