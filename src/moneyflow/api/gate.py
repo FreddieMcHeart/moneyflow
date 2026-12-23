@@ -1,8 +1,13 @@
 """The gate in front of /api: who is asking, and from where."""
 
+import json
+import logging
 import re
-from typing import Protocol
+import urllib.request
+from collections.abc import Callable
+from typing import NoReturn, Protocol
 
+import jwt
 from starlette._utils import get_route_path
 from starlette.datastructures import Headers
 from starlette.requests import Request
@@ -10,6 +15,9 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 _THIS_COMPUTER = re.compile(r"(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?", re.IGNORECASE | re.ASCII)
+_KEYS_URL = "https://www.gstatic.com/iap/verify/public_key-jwk"
+_DAY = 86_400
+_log = logging.getLogger("moneyflow.api.gate")
 
 
 class Refused(Exception):
@@ -31,6 +39,85 @@ class Local:
 
     def host_ok(self, host: str | None) -> bool:
         return host is not None and _THIS_COMPUTER.fullmatch(host) is not None
+
+
+def google_keys() -> dict[str, object]:
+    with urllib.request.urlopen(_KEYS_URL, timeout=5) as answer:
+        body = answer.read()
+    try:
+        keys = jwt.PyJWKSet.from_dict(json.loads(body)).keys
+        found = {key.key_id: key.key for key in keys if key.key_type == "EC" and key.key_id}
+    except Exception:
+        found = {}
+    if not found:
+        raise ValueError("not a key set")
+    return found
+
+
+class Keys:
+    def __init__(self, load: Callable[[], dict[str, object]], now: Callable[[], float]) -> None:
+        self.load = load
+        self.now = now
+        self.keys: dict[str, object] = {}
+        self.loaded = self.tried = float("-inf")
+
+    def get(self, kid: str) -> object:
+        # no lock: who() runs on the event loop, so only one request at a time is here
+        now = self.now()
+        if (kid not in self.keys or now - self.loaded > _DAY) and now - self.tried >= 60:
+            self.tried = now
+            try:
+                self.keys, self.loaded = self.load(), now
+            except Exception:
+                _log.warning("Google's keys could not be loaded")
+        if not self.keys:
+            raise Refused(503, "sign-in can't be checked now")
+        return self.keys[kid]
+
+
+def _sign_in(reason: str) -> NoReturn:
+    _log.warning("sign-in refused: %s", reason)
+    raise Refused(401, "sign in")
+
+
+class Iap:
+    def __init__(self, audience: str, people: frozenset[str], keys: Keys) -> None:
+        self.audience = audience
+        self.people = people
+        self.keys = keys
+
+    def who(self, headers: Headers) -> str:
+        email = self._proven_email(headers)
+        if email not in self.people:
+            raise Refused(403, "no access")
+        return email
+
+    def host_ok(self, host: str | None) -> bool:
+        # the proxy owns the host
+        return True
+
+    def _proven_email(self, headers: Headers) -> str:
+        proofs = headers.getlist("x-goog-iap-jwt-assertion")
+        if len(proofs) != 1:
+            _sign_in("not exactly one proof header")
+        try:
+            claims = jwt.decode(
+                proofs[0],
+                self.keys.get(jwt.get_unverified_header(proofs[0])["kid"]),
+                algorithms=["ES256"],
+                audience=self.audience,
+                issuer="https://cloud.google.com/iap",
+                leeway=30,
+                options={"require": ["exp", "iat", "aud", "iss", "email"]},
+            )
+        except Refused:
+            raise
+        except Exception:
+            _sign_in("the proof did not pass the check")
+        email = claims["email"]
+        if not isinstance(email, str) or not email or claims.get("email_verified") is False:
+            _sign_in("no verified email in the proof")
+        return email.lower()
 
 
 class GateMiddleware:
