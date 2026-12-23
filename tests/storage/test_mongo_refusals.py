@@ -110,6 +110,8 @@ _BAD = {
     "accounts_kind_check": ("accounts", {"kind": "savings"}),
     "accounts_cash_from_check": ("accounts", {"kind": "cash"}),
     "accounts_opening_balance_check": ("accounts", {"kind": "debt"}),
+    "accounts_pull_check": ("accounts", {"pull": "sometimes"}),
+    "accounts_token_env_check": ("accounts", {"token_env": "  "}),
     "transactions_amount_check": ("transactions", {"amount": Decimal("-0.01")}),
     "transactions_direction_check": ("transactions", {"direction": "transfer"}),
     "transactions_source_check": ("transactions", {"source": "scraped"}),

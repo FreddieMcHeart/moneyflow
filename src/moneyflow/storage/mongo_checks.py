@@ -44,6 +44,7 @@ BUDGET_MONTH_PATTERN = "^[0-9]{4}-(0[1-9]|1[0-2])$"
 CATEGORY_COLOUR_PATTERN = "^#[0-9a-f]{6}$"
 
 ACCOUNTS_KIND_CHECK = frozenset({"bank", "cash", "debt", "investment"})
+ACCOUNTS_PULL_CHECK = frozenset({"always", "on-demand", "never"})
 TRANSACTIONS_DIRECTION_CHECK = frozenset({"income", "expense"})
 TRANSACTIONS_SOURCE_CHECK = frozenset({"bank", "manual"})
 CREATED_BY_CHECK = frozenset({"import", "operator", "agent"})
@@ -73,6 +74,7 @@ UNIQUE_KEYS = frozenset({"plan_lines_key", "owners_one_budget"})
 
 CHECK_VALUES = {
     "accounts_kind_check": ACCOUNTS_KIND_CHECK,
+    "accounts_pull_check": ACCOUNTS_PULL_CHECK,
     "ledger_entries_status_check": LEDGER_ENTRIES_STATUS_CHECK,
     "ledger_entries_direction_check": LEDGER_ENTRIES_DIRECTION_CHECK,
     "ledger_entries_sign_check": LEDGER_ENTRIES_SIGN_CHECK,
@@ -170,6 +172,14 @@ def _opening_balance_ok(doc: _Document) -> bool:
     return (opening is not None) == (doc.get("kind") in ("debt", "investment")) and _non_negative(opening)
 
 
+def _token_env_ok(doc: _Document) -> bool:
+    """`token_env` is missing, null or a non-blank text; an account that is pulled needs one."""
+    token_env = doc.get("token_env")
+    if token_env is None:
+        return doc.get("pull") not in ("always", "on-demand")
+    return isinstance(token_env, str) and bool(token_env.strip())
+
+
 _LEDGER_RULES = (
     ("ledger_entries_status_check", _field("status", _one_of(LEDGER_ENTRIES_STATUS_CHECK))),
     ("ledger_entries_direction_check", _field("direction", _one_of(LEDGER_ENTRIES_DIRECTION_CHECK))),
@@ -189,6 +199,9 @@ _INPUT_RULES = {
         ("accounts_kind_check", _field("kind", _one_of(ACCOUNTS_KIND_CHECK))),
         ("accounts_cash_from_check", _cash_from_ok),
         ("accounts_opening_balance_check", _opening_balance_ok),
+        # doc.get: an account written before the move has neither key
+        ("accounts_pull_check", lambda doc: _one_of(ACCOUNTS_PULL_CHECK)(doc.get("pull"))),
+        ("accounts_token_env_check", _token_env_ok),
     ),
     "transactions": (
         ("transactions_amount_check", _field("amount", _non_negative)),
