@@ -1,3 +1,15 @@
+## [0.35.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.34.0...v0.35.0) (2026-12-23)
+
+### Features
+
+* **MF-44/T2:** the operator corrects Cash in hand on the Accounts page ([#151](https://github.com/FreddieMcHeart/moneyflow/issues/151)) ([a41db41](https://github.com/FreddieMcHeart/moneyflow/commit/a41db4179cb3d1f16cf180b78351ce554799d5f2))
+
+## [0.34.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.33.0...v0.34.0) (2026-12-23)
+
+### Features
+
+* **MF-45/T2:** a credit card shows its balance with or without the credit limit ([#150](https://github.com/FreddieMcHeart/moneyflow/issues/150)) ([3908806](https://github.com/FreddieMcHeart/moneyflow/commit/39088069b146964ae1331583e8cabd6a132ac21e))
+
 ## [0.33.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.32.0...v0.33.0) (2026-12-23)
 
 ### Features

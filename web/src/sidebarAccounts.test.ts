@@ -122,3 +122,17 @@ describe('useSidebarAccounts', () => {
     expect(renderHook(() => reloaded.useSidebarAccounts()).result.current[0]).toEqual({});
   });
 });
+
+describe('useWithLimit next to useSidebarAccounts', () => {
+  it("neither touches the other's key", async () => {
+    const { useSidebarAccounts } = await fresh();
+    const { useWithLimit } = await import('./withLimit');
+    const { result } = renderHook(() => ({ shown: useSidebarAccounts(), limit: useWithLimit() }));
+    act(() => result.current.shown[1]('b-main', false));
+    act(() => result.current.limit[1]('b-every', true));
+    expect(stored()).toEqual({ 'b-main': false });
+    expect(JSON.parse(localStorage.getItem('moneyflow-with-limit') ?? 'null')).toEqual({ 'b-every': true });
+    expect(result.current.shown[0]).toEqual({ 'b-main': false });
+    expect(result.current.limit[0]).toEqual({ 'b-every': true });
+  });
+});

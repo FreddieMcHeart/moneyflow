@@ -1,3 +1,5 @@
+import { fromKopecks, toKopecks } from './format'
+
 export type Money = string
 export type Currency = 'UAH' | 'USD' | 'ALL'
 export type State = 'unplanned' | 'over' | 'near' | 'ok'
@@ -295,6 +297,7 @@ export interface AccountRow {
   currency: string
   balance: Money | null
   balance_uah: Money | null
+  available: Money | null
   read_at: string | null
   stale: boolean
   investment?: { opening: Money; contributed: Money; withdrawn: Money; over_withdrawn: Money } | null
@@ -351,6 +354,43 @@ export async function recordTransfer(
 export async function undoTransfer(id: string, token: string): Promise<void> {
   if (isMock()) return
   const res = await fetch(`/api/transfers/${enc(id)}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } })
+  if (!res.ok) return throwApiError(res)
+}
+
+export type CashEditKind = 'spending' | 'income' | 'correction'
+
+export interface CashEdit {
+  id: string
+  date: string
+  kind: CashEditKind
+  difference: Money
+  counted: Money
+  category: string | null
+  subcategory: string | null
+  created_at: string
+}
+
+export async function getCashEdits(): Promise<CashEdit[]> {
+  if (isMock()) return (await import('./mocks/cash-edits.json')).default as unknown as CashEdit[]
+  return request<CashEdit[]>('/api/cash-edits', {})
+}
+
+export async function recordCashEdit(
+  body: { counted: Money; expected: Money; kind: CashEditKind; category: string | null; subcategory: string | null },
+  token: string,
+): Promise<CashEdit> {
+  if (isMock()) {
+    const { expected, ...kept } = body
+    const now = new Date().toISOString()
+    const difference = fromKopecks(toKopecks(body.counted) - toKopecks(expected))
+    return { id: 'mock-cash-edit', date: now.slice(0, 10), ...kept, difference, created_at: now.slice(0, 19) }
+  }
+  return send<CashEdit>('/api/cash-edits', 'POST', token, body)
+}
+
+export async function undoCashEdit(id: string, token: string): Promise<void> {
+  if (isMock()) return
+  const res = await fetch(`/api/cash-edits/${enc(id)}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } })
   if (!res.ok) return throwApiError(res)
 }
 

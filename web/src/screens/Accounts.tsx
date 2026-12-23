@@ -1,31 +1,26 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { ApiError, getAccounts, getTransfers, recordTransfer, undoTransfer } from '../api';
+import { getAccounts, getTransfers, recordTransfer, undoTransfer } from '../api';
 import type { AccountRow, AccountsTotal, TransferRow } from '../api';
 import { MONTHS, approx, balance, isNegative, isZero, plain, uahExact } from '../format';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
+import { printedBalance, useWithLimit } from '../withLimit';
 import { getWriteToken } from '../writeToken';
+import { SectionHead, Segmented, UndoDialog, errorText, useRefresh } from './accountParts';
+import { CashCard } from './CashCard';
 
-const INVALIDATE = ['accounts', 'transfers', 'cycle', 'months', 'transactions'];
 const LENT = 'Lent in cash';
 const PAID = 'Paid back in cash';
 const PUT_IN = 'Put in from cash';
 const TAKEN_OUT = 'Taken out to cash';
-
-const errorText = (e: unknown): string => (e instanceof ApiError ? e.detail : e instanceof Error ? e.message : String(e));
 
 const today = (): string => {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
-
-function useRefresh() {
-  const queryClient = useQueryClient();
-  return () => Promise.all(INVALIDATE.map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
-}
 
 const day = (month: number, date: number): string => `${date} ${MONTHS[month]}`;
 
@@ -43,16 +38,6 @@ const readAt = (iso: string): string => {
 
 const kindSum = (total: AccountsTotal, kind: AccountRow['kind']): string =>
   balance(total.by_kind.find((k) => k.kind === kind)?.amount ?? '0', total.currency);
-
-function SectionHead({ id, title, count, sum }: { id: string; title: string; count?: number; sum: string }) {
-  return (
-    <div className="panel-head">
-      <h2 id={id}>{title}</h2>
-      {count === undefined ? null : <span className="chip chip-count">{count}</span>}
-      <span className="num panel-head-end acct-sum">{sum}</span>
-    </div>
-  );
-}
 
 function TotalCard({ total, accounts }: { total: AccountsTotal; accounts: AccountRow[] }) {
   const names = new Map(accounts.map((a) => [a.id, a.name]));
@@ -90,6 +75,9 @@ function TotalCard({ total, accounts }: { total: AccountsTotal; accounts: Accoun
 
 function BankRow({ row }: { row: AccountRow }) {
   const known = row.balance !== null;
+  const [choice, setWithLimit] = useWithLimit();
+  const { amount, withLimit } = printedBalance(row, choice);
+  const hryvnia = row.currency === 'UAH' ? null : row.balance_uah === null ? 'no rate, not in the total' : approx(uahExact(row.balance_uah));
   return (
     <li className="acct-row" data-testid="bank-account">
       <div className="acct-name">
@@ -99,17 +87,28 @@ function BankRow({ row }: { row: AccountRow }) {
         </div>
         <span className="stat-note">{known && row.read_at !== null ? `${row.owner} · read ${readAt(row.read_at)}` : row.owner}</span>
       </div>
+      {row.available === null ? null : (
+        <Segmented
+          label={`${row.name}: balance shown`}
+          name={`balance-shown-${row.id}`}
+          value={withLimit ? 'limit' : 'own'}
+          options={[['own', 'Own money'], ['limit', 'With limit']]}
+          onChange={(v) => setWithLimit(row.id, v === 'limit')}
+        />
+      )}
       <div className="acct-amount">
-        {row.balance === null ? (
+        {amount === null ? (
           <>
             <span className="acct-muted">No balance</span>
             <span className="stat-note">not in the total</span>
           </>
         ) : (
           <>
-            <span className={isNegative(row.balance) ? 'num acct-over' : 'num'}>{balance(row.balance, row.currency)}</span>
-            {row.currency === 'UAH' ? null : (
-              <span className="stat-note">{row.balance_uah === null ? 'no rate, not in the total' : approx(uahExact(row.balance_uah))}</span>
+            <span className={isNegative(amount) ? 'num acct-over' : 'num'}>{balance(amount, row.currency)}</span>
+            {withLimit && row.balance !== null ? (
+              <span className="stat-note">{`Own money ${balance(row.balance, row.currency)}${hryvnia === null ? '' : `, ${hryvnia}`}`}</span>
+            ) : hryvnia === null ? null : (
+              <span className="stat-note">{hryvnia}</span>
             )}
           </>
         )}
@@ -145,7 +144,7 @@ function InvestmentRow({ row }: { row: AccountRow }) {
   );
 }
 
-function Balances({ total, accounts, cash, debts }: { total: AccountsTotal; accounts: AccountRow[]; cash: AccountRow | null; debts: AccountRow[] }) {
+function Balances({ total, accounts, cash, debts, token }: { total: AccountsTotal; accounts: AccountRow[]; cash: AccountRow | null; debts: AccountRow[]; token: string | null }) {
   const banks = accounts.filter((a) => a.kind === 'bank');
   const sorted = [...debts].sort((a, b) => a.name.localeCompare(b.name));
   const investments = accounts.filter((a) => a.kind === 'investment').sort((a, b) => a.name.localeCompare(b.name));
@@ -162,15 +161,7 @@ function Balances({ total, accounts, cash, debts }: { total: AccountsTotal; acco
           </ul>
         </section>
         <div className="acct-side">
-          <section className="panel panel-plain" aria-labelledby="acct-cash">
-            <SectionHead id="acct-cash" title="Cash" sum={kindSum(total, 'cash')} />
-            <ul className="acct-list">
-              <li className="acct-row" data-testid="cash-account">
-                <span className="acct-name acct-label">Cash in hand</span>
-                <span className="num acct-amount">{cash?.balance != null ? balance(cash.balance, cash.currency) : '—'}</span>
-              </li>
-            </ul>
-          </section>
+          <CashCard cash={cash} sum={kindSum(total, 'cash')} token={token} />
           {investments.length === 0 ? null : (
             <section className="panel panel-plain" aria-labelledby="acct-invest">
               <SectionHead id="acct-invest" title="Investments" sum={kindSum(total, 'investment')} />
@@ -201,19 +192,6 @@ function Balances({ total, accounts, cash, debts }: { total: AccountsTotal; acco
         </div>
       </div>
     </>
-  );
-}
-
-function Segmented<T extends string>({ label, name, value, options, disabled = false, onChange }: { label: string; name: string; value: T; options: [T, string][]; disabled?: boolean; onChange: (value: T) => void }) {
-  return (
-    <div className="acct-seg" role="radiogroup" aria-label={label}>
-      {options.map(([v, text]) => (
-        <label key={v}>
-          <input type="radio" name={name} checked={value === v} disabled={disabled} onChange={() => onChange(v)} />
-          <span>{text}</span>
-        </label>
-      ))}
-    </div>
   );
 }
 
@@ -319,55 +297,9 @@ function TransferForm({ cash, debts, investments, token }: { cash: AccountRow | 
   );
 }
 
-function UndoDialog({ row, token, onClose }: { row: TransferRow; token: string; onClose: () => void }) {
-  const refresh = useRefresh();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const [error, setError] = useState<string | null>(null);
-  const mutation = useMutation({
-    mutationFn: () => undoTransfer(row.id, token),
-    onSuccess: async () => {
-      onClose();
-      await refresh();
-    },
-    onError: (e) => setError(errorText(e)),
-  });
-  useEffect(() => {
-    dialogRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="acct-undo-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
-        <h2 id="acct-undo-title" className="modal-title">
-          Undo transfer
-        </h2>
-        <p className="stat-note">
-          {row.date}: {row.from_name} to {row.to_name}, <span className="num">{uahExact(row.amount)}</span>
-        </p>
-        {error ? (
-          <p role="alert" className="acct-error">
-            {error}
-          </p>
-        ) : null}
-        <div className="modal-actions">
-          <button type="button" className="btn btn-ghost" disabled={mutation.isPending} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" className="btn btn-primary" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
-            Undo
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function Transfers({ rows, cash, investments, token }: { rows: TransferRow[]; cash: AccountRow | null; investments: AccountRow[]; token: string | null }) {
   const investmentIds = new Set(investments.map((a) => a.id));
+  const refresh = useRefresh();
   const [undoing, setUndoing] = useState<TransferRow | null>(null);
   const sorted = [...rows].sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   return (
@@ -425,7 +357,11 @@ function Transfers({ rows, cash, investments, token }: { rows: TransferRow[]; ca
           </table>
         </div>
       )}
-      {undoing && token ? <UndoDialog row={undoing} token={token} onClose={() => setUndoing(null)} /> : null}
+      {undoing && token ? (
+        <UndoDialog title="Undo transfer" undo={() => undoTransfer(undoing.id, token)} refresh={refresh} onClose={() => setUndoing(null)}>
+          {undoing.date}: {undoing.from_name} to {undoing.to_name}, <span className="num">{uahExact(undoing.amount)}</span>
+        </UndoDialog>
+      ) : null}
     </section>
   );
 }
@@ -449,7 +385,7 @@ export function AccountsScreen() {
           const investments = screen.accounts.filter((r) => r.kind === 'investment');
           return (
             <>
-              <Balances total={screen.total} accounts={screen.accounts} cash={cash} debts={debts} />
+              <Balances total={screen.total} accounts={screen.accounts} cash={cash} debts={debts} token={token} />
               {token ? <TransferForm cash={cash} debts={debts} investments={investments} token={token} /> : null}
               <QueryState isPending={transfers.isPending} isError={transfers.isError} error={transfers.error} data={transfers.data} refetch={transfers.refetch} isEmpty={() => false}>
                 {(rows) => <Transfers rows={rows} cash={cash} investments={investments} token={token} />}

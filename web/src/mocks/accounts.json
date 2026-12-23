@@ -40,6 +40,7 @@
       "currency": "UAH",
       "balance": "12500.00",
       "balance_uah": "12500.00",
+      "available": null,
       "read_at": "2026-12-19T18:05:00Z",
       "stale": false
     },
@@ -51,6 +52,7 @@
       "currency": "UAH",
       "balance": "-3200.00",
       "balance_uah": "-3200.00",
+      "available": "16800.00",
       "read_at": "2026-12-19T18:05:00Z",
       "stale": false
     },
@@ -62,6 +64,7 @@
       "currency": "USD",
       "balance": "985.00",
       "balance_uah": "44325.00",
+      "available": null,
       "read_at": "2026-12-19T18:05:00Z",
       "stale": false
     },
@@ -73,6 +76,7 @@
       "currency": "UAH",
       "balance": "8400.00",
       "balance_uah": "8400.00",
+      "available": null,
       "read_at": "2026-12-19T18:05:00Z",
       "stale": false
     },
@@ -84,6 +88,7 @@
       "currency": "USD",
       "balance": "1200.00",
       "balance_uah": "54000.00",
+      "available": null,
       "read_at": "2026-12-19T18:05:00Z",
       "stale": false
     },
@@ -95,6 +100,7 @@
       "currency": "UAH",
       "balance": "2100.00",
       "balance_uah": "2100.00",
+      "available": null,
       "read_at": "2026-12-12T07:10:00Z",
       "stale": true
     },
@@ -106,6 +112,7 @@
       "currency": "UAH",
       "balance": null,
       "balance_uah": null,
+      "available": null,
       "read_at": null,
       "stale": false
     },
@@ -117,6 +124,7 @@
       "currency": "UAH",
       "balance": "1250.00",
       "balance_uah": "1250.00",
+      "available": null,
       "read_at": null,
       "stale": false
     },
@@ -128,6 +136,7 @@
       "currency": "UAH",
       "balance": "18000.00",
       "balance_uah": "18000.00",
+      "available": null,
       "read_at": null,
       "stale": false,
       "investment": {
@@ -145,6 +154,7 @@
       "currency": "UAH",
       "balance": "800.00",
       "balance_uah": "800.00",
+      "available": null,
       "read_at": null,
       "stale": false
     },
@@ -156,6 +166,7 @@
       "currency": "UAH",
       "balance": "2400.00",
       "balance_uah": "2400.00",
+      "available": null,
       "read_at": null,
       "stale": false
     },
@@ -167,6 +178,7 @@
       "currency": "UAH",
       "balance": "0.00",
       "balance_uah": "0.00",
+      "available": null,
       "read_at": null,
       "stale": false
     }
