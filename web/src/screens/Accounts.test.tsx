@@ -118,6 +118,7 @@ function stubApi(opts: { post?: () => Response | Promise<Response>; accounts?: A
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
         auth: headers.authorization ?? null,
       });
+      if (method === 'GET' && url === '/api/cash-edits') return Promise.resolve(json([]));
       if (url.startsWith('/api/accounts')) return Promise.resolve(json(opts.accounts ?? ACCOUNTS));
       if (method === 'GET' && url.startsWith('/api/transfers')) return Promise.resolve(json(opts.transfers ?? TRANSFERS));
       if (method === 'POST' && url.startsWith('/api/transfers')) return Promise.resolve(opts.post ? opts.post() : json(tr('t-x', '2099-01-10'), 201));

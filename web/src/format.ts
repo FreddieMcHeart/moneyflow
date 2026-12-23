@@ -47,6 +47,18 @@ function exact(value: string): { sign: string; body: string } {
   return { sign: negative && !/^[0.]*$/.test(body) ? MINUS : '', body }
 }
 
+// Whole kopecks from the string's digits: money arithmetic never goes through a float.
+export function toKopecks(value: string): number {
+  const [int = '0', frac = ''] = value.replace('-', '').split('.')
+  const k = Number(int) * 100 + Number((frac + '00').slice(0, 2))
+  return value.startsWith('-') ? -k : k
+}
+
+export function fromKopecks(k: number): string {
+  const a = Math.abs(k)
+  return (k < 0 ? '-' : '') + Math.floor(a / 100) + '.' + String(a % 100).padStart(2, '0')
+}
+
 // The exact amount with no currency sign.
 export function plain(value: string): string {
   const { sign, body } = exact(value)

@@ -50,6 +50,7 @@ function stubFetch(accounts: Reply) {
     const url = String(input);
     if (url.startsWith('/api/accounts')) return Promise.resolve(accounts());
     if (url.startsWith('/api/transfers')) return Promise.resolve(json([]));
+    if (url === '/api/cash-edits') return Promise.resolve(json([]));
     return Promise.reject(new Error('no network in tests'));
   });
   vi.stubGlobal('fetch', fn);
@@ -402,6 +403,46 @@ describe('choosing the accounts (MF-41/T2)', () => {
     const root = await block(container);
     const person = await screen.findByTestId('debt-account');
     expect(amount(root, 'Bella').textContent).toBe(text(person, '.acct-amount'));
+  });
+
+  it('9 AC2: after a cash save the page and the sidebar both show the new amount', async () => {
+    localStorage.setItem('mf-write-token', 'tok-1');
+    let cash = '1250.00';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.startsWith('/api/accounts')) return Promise.resolve(json(data([MAIN, { ...CASH, balance: cash, balance_uah: cash }])));
+        if (url.startsWith('/api/transfers')) return Promise.resolve(json([]));
+        if (url.startsWith('/api/categories')) return Promise.resolve(json({ categories: [] }));
+        if (url === '/api/cash-edits' && init?.method === 'POST') {
+          cash = '950.00';
+          const made = { id: 'ce-1', date: '2026-12-23', kind: 'correction', difference: '-300.00', counted: cash, category: null, subcategory: null, created_at: '2026-12-23T10:00:00' };
+          return Promise.resolve(json(made, 201));
+        }
+        if (url === '/api/cash-edits') return Promise.resolve(json([]));
+        return Promise.reject(new Error('unexpected url ' + url));
+      }),
+    );
+    const { container } = render(
+      <QueryClientProvider client={newClient()}>
+        <MemoryRouter initialEntries={['/accounts']}>
+          <SidebarBalances />
+          <AccountsScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const root = await block(container);
+    const page = await screen.findByTestId('cash-account');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit cash in hand' }), 'the pencil').not.toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'Edit cash in hand' }));
+    const input = screen.getByLabelText('I have now, UAH');
+    await userEvent.clear(input);
+    await userEvent.type(input, '950');
+    await userEvent.click(screen.getByRole('radio', { name: 'Correction' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(amount(root, 'Cash in hand').textContent).toBe(balance('950.00', 'UAH')));
+    await waitFor(() => expect(text(page, '.acct-amount')).toBe(balance('950.00', 'UAH')));
   });
 
   it('a new bank account in a refetch shows, a new person does not', async () => {

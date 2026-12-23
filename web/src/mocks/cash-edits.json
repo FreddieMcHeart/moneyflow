@@ -1,0 +1,22 @@
+[
+  {
+    "id": "mock-cash-1",
+    "date": "2026-12-23",
+    "kind": "spending",
+    "difference": "-300.00",
+    "counted": "950.00",
+    "category": "Food",
+    "subcategory": "Groceries",
+    "created_at": "2026-12-23T10:00:00"
+  },
+  {
+    "id": "mock-cash-2",
+    "date": "2026-12-12",
+    "kind": "correction",
+    "difference": "40.00",
+    "counted": "1250.00",
+    "category": null,
+    "subcategory": null,
+    "created_at": "2026-12-12T10:00:00"
+  }
+]

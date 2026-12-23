@@ -934,6 +934,19 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .acct-error { margin: 0; color: var(--over); font-size: calc(var(--fs-small) * var(--fs-scale)); }
 .acct-bank-chip { margin-right: var(--s2); white-space: nowrap; }
 .acct-bank-text { display: block; margin-top: var(--s1); }
+.acct-cash-row { min-height: 50px; }
+.acct-cash-row.is-editing { background: var(--row-editing); border-color: var(--row-editing-border); }
+.acct-cash-editor { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); margin-top: var(--s4); }
+.acct-cash-editor > p { margin: 0; }
+.acct-cash-diff { font-size: calc(var(--fs-small) * var(--fs-scale)); font-weight: 600; }
+.acct-fields.acct-cash-selects > .field-box { flex: 1 1 0; }
+.acct-cash-actions { display: flex; justify-content: flex-end; align-self: stretch; gap: var(--s2); }
+.acct-cash-actions .btn { min-width: 96px; }
+.acct-cash-failed { margin-top: var(--s3); }
+.acct-cash-toggle { display: flex; align-items: center; gap: var(--s2); width: 100%; margin-top: var(--s3); padding: var(--s1) 0; border: 0; background: transparent; color: var(--ink-2); font-family: inherit; font-size: calc(var(--fs-small) * var(--fs-scale)); cursor: pointer; }
+.acct-cash-count { margin-left: auto; }
+.acct-cash-toggle[aria-expanded="true"] .glyph { transform: rotate(180deg); }
+.acct-cash-past { margin-top: var(--s2); }
 
 @media (max-width: 639px) {
   .acct-tiles { flex-basis: 100%; flex-direction: column; gap: var(--s1); }
