@@ -1,3 +1,9 @@
+## [0.37.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.36.0...v0.37.0) (2026-12-23)
+
+### Features
+
+* the Plan months row stays in view when the page scrolls down ([#154](https://github.com/FreddieMcHeart/moneyflow/issues/154)) ([0b8f3fc](https://github.com/FreddieMcHeart/moneyflow/commit/0b8f3fc05ab1758430b923ca8f6bff02a24155b6))
+
 ## [0.36.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.35.0...v0.36.0) (2026-12-23)
 
 ### Features
