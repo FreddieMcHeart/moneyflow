@@ -4,6 +4,7 @@ import argparse
 import os
 
 from moneyflow.storage import store
+from tools.rebuild_after import rebuild_or_exit
 
 
 def run(conn: store.Connection) -> int:
@@ -20,6 +21,7 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("--db or MONEYFLOW_DATABASE_URL is required")
     with store.connect(args.db) as conn:
         run(conn)
+        rebuild_or_exit(conn, "adopt_overrides")
 
 
 if __name__ == "__main__":

@@ -191,6 +191,11 @@ def set_investment_account(
     return mongo.set_investment_account(conn, id=id, name=name, opening=opening, note=note)
 
 
+def move_people_to_accounts(conn) -> dict[str, int]:
+    """See `mongo.move_people_to_accounts`."""
+    return mongo.move_people_to_accounts(conn)
+
+
 def month_summary_docs(conn) -> list[dict]:
     """Every month_summaries document without _id, money values as str(Decimal)."""
     return mongo.month_summary_docs(conn)

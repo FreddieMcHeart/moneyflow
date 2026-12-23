@@ -81,10 +81,11 @@ def test_no_difference_rebuild_writes_nothing(store_conn, monkeypatch):
     _seed(store_conn)
     ledger = rebuild(store_conn, today=TODAY)
     assert store.load_ledger(store_conn) == ledger
+    version = store.load_version(store_conn)
     calls = _record_writes(monkeypatch)
     rebuild(store_conn, today=TODAY)
     assert calls == []
-    assert store.load_version(store_conn) == 1
+    assert store.load_version(store_conn) == version
 
 
 def test_one_changed_entry_is_the_only_entry_written(store_conn, monkeypatch):

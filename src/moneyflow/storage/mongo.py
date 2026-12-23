@@ -373,6 +373,65 @@ def save[T](
     return result
 
 
+def _write_input[T](store: MongoStore, body: Callable[[ClientSession], T]) -> T:
+    """One transaction for a write of a build input, moving the version first, so a rebuild that read before it
+    cannot save over it.
+
+    After a write conflict the whole body runs again, so it changes no Python state outside itself.
+    """
+
+    def versioned(session: ClientSession) -> T:
+        store.db.build_state.update_one({"_id": "ledger"}, {"$inc": {"version": 1}}, upsert=True, session=session)
+        return body(session)
+
+    with store.client.start_session() as session:
+        return session.with_transaction(versioned)
+
+
+def _people_move(db: Database, session: ClientSession) -> tuple[list[tuple[str, str]], list[dict]]:
+    """(account id, kind) to set, and the debt account documents to insert; refuses before anything is written."""
+    accounts = list(db.accounts.find(session=session))
+    people = list(db.people.find(session=session))
+    clash = sorted({p["_id"] for p in people} & {a["_id"] for a in accounts})
+    if clash:
+        raise AccountRefused(f"a person id is an account id: {', '.join(clash)}")
+    if sum(1 for a in accounts if a.get("cash_from") is not None) > 1:
+        raise AccountRefused("more than one account has cash_from")
+    budget = [o["_id"] for o in db.owners.find({"budget": True}, session=session)]
+    if len(budget) != 1:
+        raise AccountRefused(f"expected exactly one budget owner, found {len(budget)}")
+    kinds = [(a["_id"], "cash" if a.get("cash_from") is not None else "bank") for a in accounts if a.get("kind") is None]
+    debts = [
+        {
+            "_id": p["_id"], "id": p["_id"], "name": p["display"], "currency": "UAH", "owner": budget[0], "role": "debt",
+            "include": False, "cash_from": None, "fx_income_floor_step": Decimal128("1.00"), "cash_opening": None,
+            "kind": "debt", "opening_balance": p["opening_balance"], "note": p.get("note"),
+        }
+        for p in people
+    ]
+    return kinds, debts
+
+
+def move_people_to_accounts(store: MongoStore) -> dict[str, int]:
+    """The one-off move from people to debt accounts, in one transaction; the count per step.
+
+    It reads raw documents: the store is as it was before accounts had a kind. Raises AccountRefused or StoreRefused.
+    """
+    db = store.db
+
+    def body(session: ClientSession) -> dict[str, int]:
+        kinds, debts = _people_move(db, session)
+        for account_id, kind in kinds:
+            db.accounts.update_one({"_id": account_id}, {"$set": {"kind": kind, "opening_balance": None}}, session=session)
+        if debts:
+            db.accounts.insert_many(debts, session=session)
+        removed = db.people.delete_many({}, session=session).deleted_count
+        check_stored_inputs(store, session)
+        return {"kinds set": len(kinds), "debt accounts inserted": len(debts), "people deleted": removed}
+
+    return _write_input(store, body)
+
+
 def _entry(d: dict) -> LedgerEntry:
     return LedgerEntry(
         d["transaction_id"], d["part"], _date(d["date"]), d["account_id"], d["category"], d["subcategory"] or None,
@@ -721,7 +780,8 @@ def replace_imported(
         owners=owners, accounts=accounts, transactions=transactions, rules=rules, rulings=rulings,
         categories=[(c, merged.get(c)) for c in categories], fx_rates=fx_rates, plan_lines=plan_lines,
     )
-    with store.client.start_session() as session, session.start_transaction():
+
+    def body(session: ClientSession) -> dict[str, _Outcome]:
         # R8: an app category that now arrives in categories.yaml is the import's.
         store.db.categories.update_many(
             {"_id": {"$in": list(categories)}, "created_by": {"$ne": "import"}}, {"$set": {"created_by": "import"}},
@@ -734,6 +794,9 @@ def replace_imported(
         check_inputs({c: outcomes[c].final if c in outcomes else stored[c] for c in INPUT_COLLECTIONS})
         for c, plan in plans.items():
             _write_outcome(store, plan, outcomes[c], session)
+        return outcomes
+
+    outcomes = _write_input(store, body)
     counts = {
         c: Counts(len(o.new), len(o.changed), len(o.gone), len(plans[c].rows) - len(o.new) - len(o.changed))
         for c, o in outcomes.items()
@@ -877,7 +940,8 @@ def set_investment_account(
     (before, after), in one transaction; `note` None keeps the stored note. Raises AccountRefused or StoreRefused.
     """
     db = store.db
-    with store.client.start_session() as session, session.start_transaction():
+
+    def body(session: ClientSession) -> tuple[Account | None, Account]:
         accounts = {a.id: a for a in _accounts(store, session)}
         before = accounts.get(id)
         if before is None:
@@ -892,7 +956,9 @@ def set_investment_account(
                 {"_id": id}, {"$set": {"opening_balance": _money(opening), "note": after.note}}, session=session
             )
         check_stored_inputs(store, session)
-    return before, after
+        return before, after
+
+    return _write_input(store, body)
 
 
 _DEBT_PEOPLE = "a debt subcategory is a debt account: add people in manual.yaml debt_people"
@@ -949,8 +1015,7 @@ def _append_change(
     db: Database, session: ClientSession, category: str, subcategory: str | None, new_category: str | None,
     new_subcategory: str | None,
 ) -> None:
-    # ponytail: one writer assumed (the operator); two concurrent edits can pick the same seq and one fails with a
-    # duplicate _id (500, nothing written by it). Add a retry or a counter document if the app gets more writers.
+    # Every caller moved the version first, so two edits cannot pick the same seq: one conflicts and runs again.
     top = db.name_changes.find_one({}, sort=[("_id", -1)], session=session)
     seq = (top["_id"] if top else 0) + 1
     db.name_changes.insert_one(
@@ -996,7 +1061,8 @@ def _refuse_investment_name(db: Database, session: ClientSession, category: str,
 
 
 def add_category(store: MongoStore, name: str) -> None:
-    with store.client.start_session() as session, session.start_transaction():
+
+    def body(session: ClientSession) -> None:
         if _count(store.db, session, "categories", {"_id": name}):
             raise NameTaken("already exists")
         store.db.categories.insert_one(
@@ -1006,10 +1072,13 @@ def add_category(store: MongoStore, name: str) -> None:
             {"category": name, "subcategory": None, "new_category": None}, session=session
         )
 
+    _write_input(store, body)
+
 
 def rename_category(store: MongoStore, old: str, new: str) -> None:
     db = store.db
-    with store.client.start_session() as session, session.start_transaction():
+
+    def body(session: ClientSession) -> None:
         doc = _need_category(db, session, old)
         if old in FIXED_CATEGORIES:
             raise NamedInCode("named in code")
@@ -1025,10 +1094,13 @@ def rename_category(store: MongoStore, old: str, new: str) -> None:
         _move_name_rows(db, session, old, None, new, None)
         _append_change(db, session, old, None, new, None)
 
+    _write_input(store, body)
+
 
 def remove_category(store: MongoStore, name: str) -> None:
     db = store.db
-    with store.client.start_session() as session, session.start_transaction():
+
+    def body(session: ClientSession) -> None:
         _need_category(db, session, name)
         if name in FIXED_CATEGORIES:
             raise NamedInCode("named in code")
@@ -1036,10 +1108,13 @@ def remove_category(store: MongoStore, name: str) -> None:
         db.categories.delete_one({"_id": name}, session=session)
         _append_change(db, session, name, None, None, None)
 
+    _write_input(store, body)
+
 
 def add_subcategory(store: MongoStore, category: str, name: str) -> None:
     db = store.db
-    with store.client.start_session() as session, session.start_transaction():
+
+    def body(session: ClientSession) -> None:
         _need_category(db, session, category)
         if category == debt.CATEGORY:
             raise NamedInCode(_DEBT_PEOPLE)
@@ -1049,10 +1124,13 @@ def add_subcategory(store: MongoStore, category: str, name: str) -> None:
             {"_id": f"{category}|{name}", "category": category, "name": name, "created_at": _now()}, session=session
         )
 
+    _write_input(store, body)
+
 
 def rename_subcategory(store: MongoStore, category: str, old: str, new: str) -> None:
     db = store.db
-    with store.client.start_session() as session, session.start_transaction():
+
+    def body(session: ClientSession) -> None:
         _need_category(db, session, category)
         if not _pair_exists(db, session, category, old):
             raise NoSuchName("subcategory")
@@ -1068,10 +1146,13 @@ def rename_subcategory(store: MongoStore, category: str, old: str, new: str) -> 
         _move_name_rows(db, session, category, old, category, new)
         _append_change(db, session, category, old, category, new)
 
+    _write_input(store, body)
+
 
 def remove_subcategory(store: MongoStore, category: str, name: str) -> None:
     db = store.db
-    with store.client.start_session() as session, session.start_transaction():
+
+    def body(session: ClientSession) -> None:
         _need_category(db, session, category)
         if not _pair_exists(db, session, category, name):
             raise NoSuchName("subcategory")
@@ -1080,6 +1161,8 @@ def remove_subcategory(store: MongoStore, category: str, name: str) -> None:
         _refuse_investment_name(db, session, category, name)
         _refuse_if_used(_uses(db, session, category, name))
         db.subcategories.delete_one({"_id": f"{category}|{name}"}, session=session)
+
+    _write_input(store, body)
 
 
 def load_subcategories(store: MongoStore) -> tuple[tuple[str, str, datetime], ...]:
@@ -1096,9 +1179,12 @@ def imported_override_count(store: MongoStore) -> int:
 
 
 def adopt_imported_overrides(store: MongoStore) -> int:
-    with store.client.start_session() as session, session.start_transaction():
+
+    def body(session: ClientSession) -> int:
         result = store.db.rulings.update_many(_IMPORTED_OVERRIDES, {"$set": {"created_by": "operator"}}, session=session)
         return result.modified_count
+
+    return _write_input(store, body)
 
 
 def _plain(d: dict) -> dict:
@@ -1108,9 +1194,13 @@ def _plain(d: dict) -> dict:
 
 def check_stored_inputs(store: MongoStore, session: ClientSession) -> None:
     """Raise StoreRefused when the input collections, as this session sees them, break a constraint."""
+    _check_stored(store, INPUT_COLLECTIONS, session)
+
+
+def _check_stored(store: MongoStore, collections: Iterable[str], session: ClientSession) -> None:
     check_inputs({
         c: [_from_document(c, d) | {"_id": d["_id"]} for d in store.db[c].find({}, session=session)]
-        for c in INPUT_COLLECTIONS
+        for c in collections
     })
 
 
@@ -1193,7 +1283,7 @@ def _ledger_values(db: Database, session: ClientSession, transaction_id: str) ->
 def _append_ruling_change(
     db: Database, session: ClientSession, transaction_id: str, old: dict, new: dict | None
 ) -> RulingChange:
-    # ponytail: one writer assumed, as in _append_change; a concurrent edit that picks the same seq fails on the index.
+    # ponytail: one writer assumed; a concurrent edit that picks the same seq fails on the index.
     top = db.ruling_changes.find_one({}, sort=[("_id", -1)], session=session)
     seq = (top["_id"] if top else 0) + 1
     now = _now()
@@ -1241,7 +1331,7 @@ def clear_category_ruling(store: MongoStore, transaction_id: str) -> RulingChang
 
 
 def insert_transfer(store: MongoStore, transfer: Transfer) -> None:
-    """Store one transfer; the checks run over the stored inputs plus it, and a refusal aborts the write."""
+    """Store one transfer; it is checked with the owners, accounts, categories and other transfers, and a refusal aborts the write."""
     doc = _to_document("transfers", {
         "id": transfer.id, "date": transfer.date, "time": transfer.time, "from_account": transfer.from_account,
         "to_account": transfer.to_account, "amount": transfer.amount, "currency": transfer.currency,
@@ -1253,7 +1343,8 @@ def insert_transfer(store: MongoStore, transfer: Transfer) -> None:
 def _insert_input(store: MongoStore, collection: str, doc: dict) -> None:
     with store.client.start_session() as session, session.start_transaction():
         store.db[collection].insert_one(doc, session=session)
-        check_stored_inputs(store, session)
+        # The stored rows were checked when written: the new row needs only itself and what it can point to.
+        _check_stored(store, ("owners", "accounts", "categories", collection), session)
 
 
 def delete_transfer(store: MongoStore, transfer_id: str) -> None:
