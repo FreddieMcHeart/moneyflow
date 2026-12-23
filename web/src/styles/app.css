@@ -20,14 +20,14 @@ a { color: inherit; text-decoration: none; }
 
 /* MF-38/T6: one button family. Hover only where a pointer can hover. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: var(--r-row); background: transparent; color: inherit; font-family: inherit; font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 500; white-space: nowrap; cursor: pointer; }
-.btn-primary { background: var(--accent); color: var(--on-fill-strong); }
+.btn-primary { background: var(--fill-strong); color: var(--on-fill-strong); }
 .btn-secondary { border: 1px solid var(--line); background: transparent; color: var(--ink); }
 .btn-ghost { border: 0; background: var(--btn-ghost-bg); color: var(--j-soft); transition: background-color 150ms ease, color 150ms ease; }
 .btn-icon { width: 34px; padding: 0; }
 .btn:disabled { background: var(--btn-save-disabled-bg); color: var(--btn-disabled-ink); cursor: not-allowed; }
 @media (hover: hover) {
   .btn:hover:where(:not(:disabled)) { background: var(--btn-ghost-hover-bg); }
-  .btn-primary:hover:where(:not(:disabled)) { background: var(--accent); filter: brightness(0.94); }
+  .btn-primary:hover:where(:not(:disabled)) { background: var(--fill-strong); filter: brightness(0.94); }
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -90,7 +90,20 @@ a { color: inherit; text-decoration: none; }
 .side-bal-amount { flex: none; font-weight: 500; color: var(--ink); }
 .side-bal-amount.acct-over { color: var(--over); }
 .side-bal-none { font-weight: 400; color: var(--ink-3); }
-.side-bal-last { flex: none; margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--line); line-height: 18px; color: var(--ink-3); }
+.side-bal-last { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex: none; margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--line); line-height: 18px; color: var(--ink-3); }
+.side-bal-choose { height: 18px; margin-left: auto; padding: 0; border-radius: var(--r-sm); color: var(--accent-ink); font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.side-bal-choose:hover:not(:disabled) { background: transparent; text-decoration: underline; }
+.popover-panel:has(> .side-pick) { width: 260px; }
+.side-pick { font-size: calc(var(--fs-body) * var(--fs-scale)); line-height: 18px; }
+.side-pick-title { margin-bottom: var(--s3); font-weight: 600; color: var(--ink); }
+.side-pick-group { margin-top: var(--s1); }
+.side-pick-group-title { margin-bottom: var(--s1); font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); font-weight: 600; line-height: 16px; text-transform: uppercase; color: var(--ink-3); }
+.side-pick-row { display: flex; align-items: center; gap: 10px; height: 28px; color: var(--ink); cursor: pointer; }
+.side-pick-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-pick-row input { appearance: none; flex: none; display: grid; place-content: center; width: 16px; height: 16px; margin: 0; background: var(--field-bg); border: 1px solid var(--field-border); border-radius: var(--r-sm); cursor: pointer; }
+.side-pick-row input:checked { background: var(--fill-strong); border-color: var(--fill-strong); }
+.side-pick-row input:checked::after { content: ''; width: 4px; height: 8px; margin-top: -2px; border: solid var(--on-fill-strong); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.side-pick-note { margin-top: var(--s1); font-size: calc(var(--fs-small) * var(--fs-scale)); color: var(--ink-3); }
 .sidebar-divider { height: 1px; background: var(--line); margin-bottom: 9px; }
 .sidebar[data-collapsed="true"] .sidebar-divider { width: 40px; align-self: center; }
 .sidebar[data-collapsed="true"] .sidebar-bottom .theme-toggle { margin: 0 auto 7px; }
@@ -157,6 +170,7 @@ a { color: inherit; text-decoration: none; }
 
 @media (max-width: 639px) {
   .sidebar { display: none; }
+  .popover-panel:has(> .side-pick) { display: none; }
   .main { padding: var(--s5) var(--s4) 88px; }
   .tabbar {
     display: flex;
