@@ -183,8 +183,8 @@ def test_month_summary_without_a_month_is_the_current_one_not_a_future_cycle(sto
         categories=("Cafe",), fx_rates=(), category_colours={})
     ledger = tuple(
         LedgerEntry(t.id, 0, t.date, "inc", "Cafe", None, t.amount, "UAH", "kept", None, "rule:r", "income", None,
-                    f"2026-{t.date.month:02d}", None, None, None)
+                    f"2026-{t.date.month:02d}", t.amount, None, None)
         for t in facts)
-    seed_ledger(store_conn, ledger, summaries=(), built_for=date(2026, 1, 1))
+    seed_ledger(store_conn, ledger, summaries=())
     summary = queries.month_summary(store_conn, None, today=date(2026, 1, 15))
     assert (summary.budget_month, summary.cycle_open) == ("2026-01", True)
