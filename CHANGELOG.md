@@ -1,3 +1,9 @@
+## [0.30.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.29.0...v0.30.0) (2026-12-23)
+
+### Features
+
+* **MF-42/T5:** Close and Undo buttons on This cycle ([#145](https://github.com/FreddieMcHeart/moneyflow/issues/145)) ([8f3ba4f](https://github.com/FreddieMcHeart/moneyflow/commit/8f3ba4f6b5ad08856fabac31f33e102dc82dfda8))
+
 ## [0.29.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.28.0...v0.29.0) (2026-12-22)
 
 ### Features
