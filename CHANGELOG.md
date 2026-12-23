@@ -1,3 +1,9 @@
+## [0.30.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.30.0...v0.30.1) (2026-12-23)
+
+### Bug Fixes
+
+* **MF-42:** the toast follows the Kit board ([#146](https://github.com/FreddieMcHeart/moneyflow/issues/146)) ([9018a8b](https://github.com/FreddieMcHeart/moneyflow/commit/9018a8bdf32c52b576fdd58d19a7c4ec418b2305))
+
 ## [0.30.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.29.0...v0.30.0) (2026-12-23)
 
 ### Features
