@@ -13,3 +13,10 @@ web/node_modules/
 web/dist/
 web/.vitest/
 web/*.tsbuildinfo
+.terraform/
+# The module and its example pin no lock file; each user makes their own.
+deploy/gcp/**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example

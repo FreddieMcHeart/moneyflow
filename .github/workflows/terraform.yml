@@ -1,0 +1,28 @@
+name: terraform
+
+on:
+  pull_request:
+    paths: ["deploy/gcp/**"]
+  push:
+    branches: [main]
+    paths: ["deploy/gcp/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform fmt -check -recursive deploy/gcp
+      - name: validate the module
+        run: |
+          terraform -chdir=deploy/gcp init -backend=false -input=false
+          terraform -chdir=deploy/gcp validate
+      - name: validate the example
+        run: |
+          terraform -chdir=deploy/gcp/example init -backend=false -input=false
+          terraform -chdir=deploy/gcp/example validate
