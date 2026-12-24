@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from moneyflow.core.build import build
-from moneyflow.core.kinds.investment import Position, position, same_movement
+from moneyflow.core.kinds.investment import Position, position, position_of, same_movement
 from moneyflow.core.model import BuildRefused, LedgerEntry
 from tests.core._builders import account, inputs, investment_account, ruling, tx
 
@@ -134,3 +134,12 @@ def test_t2_a_transfers_own_row_is_not_found():
 def test_t2_a_bank_row_is_found_past_a_transfers_own_row():
     row = _entry("t1", "-100.00", date=DAY)
     assert _found(_entry("transfer:t0", "-100.00", date=DAY), row) == row
+
+
+@pytest.mark.parametrize("parts,expected", [
+    (("100.00", "50.00", "30.00"), _position("100.00", "50.00", "30.00", "120.00")),
+    (("100.00", "0", "100.00"), _position("100.00", "0", "100.00", "0")),
+    (("100.00", "0", "100.01"), _position("100.00", "0", "100.01", "0", "0.01")),
+], ids=["held", "all taken out", "one cent over"])
+def test_position_of_never_goes_below_zero_and_says_by_how_much(parts, expected):
+    assert position_of(*(Decimal(p) for p in parts)) == expected

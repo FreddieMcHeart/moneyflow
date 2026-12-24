@@ -22,7 +22,7 @@ from moneyflow.core.cycles import Cycle
 from moneyflow.core.kinds import debt, investment
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.screens import Cells, StoredRow, category_flags
-from moneyflow.core.totals import TotalCell, cell_order
+from moneyflow.core.totals import AccountTotal, TotalCell, cell_order
 from moneyflow.storage.mongo_checks import (
     INPUT_COLLECTIONS, StoreRefused, check_balances, check_inputs, check_ruling_change,
 )
@@ -466,6 +466,35 @@ def load_cycles(store: MongoStore) -> tuple[Cycle, ...]:
         Cycle(d["budget_month"], _date(d["cycle_start"]), _date(d["cycle_end"])) for d in store.db.month_summaries.find()
     }
     return tuple(sorted(cycles, key=lambda c: c.start))
+
+
+def refuse_old_results(store: MongoStore) -> None:
+    """Stub."""
+
+
+def load_account_totals(store: MongoStore) -> dict[str, AccountTotal]:
+    """Stub."""
+    return {}
+
+
+def load_owner_names(store: MongoStore) -> dict[str, str]:
+    """Stub."""
+    return {}
+
+
+def load_transfers(store: MongoStore) -> tuple[Transfer, ...]:
+    """Stub."""
+    return ()
+
+
+def load_cash_edits(store: MongoStore) -> tuple[CashEdit, ...]:
+    """Stub."""
+    return ()
+
+
+def load_category_entries(store: MongoStore, category: str) -> Ledger:
+    """Stub."""
+    return ()
 
 
 def _cell(d: dict) -> TotalCell:

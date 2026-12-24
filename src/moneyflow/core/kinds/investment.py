@@ -25,6 +25,12 @@ def _counted(account: Account, ledger: Ledger) -> Iterator[LedgerEntry]:
             yield entry
 
 
+def position_of(opening: Decimal, contributed: Decimal, withdrawn: Decimal) -> Position:
+    """Stub."""
+    zero = Decimal(0)
+    return Position(zero, zero, zero, zero, zero)
+
+
 def position(account: Account, ledger: Ledger) -> Position:
     """Money put in minus money taken out, not market value; the sign of `amount_uah` decides which is which."""
     contributed = withdrawn = Decimal(0)

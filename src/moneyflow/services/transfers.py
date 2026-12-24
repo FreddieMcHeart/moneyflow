@@ -156,6 +156,11 @@ def _parts(position: investment.Position | None) -> dict | None:
     return {key: getattr(position, key) for key in ("opening", "contributed", "withdrawn", "over_withdrawn")}
 
 
+def cash_in_hand(conn: store.Connection, *, today: dt.date) -> Decimal | None:
+    """Stub."""
+    return Decimal(-1)
+
+
 def accounts(conn: store.Connection, *, today: dt.date) -> dict:
     """Every account with its balance and the total in UAH; for the page."""
     inputs = store.load_inputs(conn, today=today)

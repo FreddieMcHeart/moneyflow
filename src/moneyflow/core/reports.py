@@ -1,6 +1,6 @@
 """Read-side reports over a built ledger: category totals and the per-cycle month summary (A38, A40)."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -143,6 +143,16 @@ def cash_change(e: LedgerEntry, account: Account) -> Decimal:
     counted = e.status in ("kept", "unresolved") and e.budget_month is not None
     spend = e.amount if counted and e.account_id == account.id else Decimal(0)
     return _movement(e) + spend
+
+
+def cash_at(account: Account | None, cycle: Cycle, today: date, moves: Iterable[tuple[date, Decimal]]) -> Decimal | None:
+    """Stub."""
+    return Decimal(-1)
+
+
+def open_cycle(cycles: tuple[Cycle, ...], today: date) -> Cycle:
+    """Stub."""
+    return None  # type: ignore[return-value]
 
 
 def cash_in_hand(cycle: Cycle, ledger: Ledger, inputs: Inputs) -> Decimal | None:
