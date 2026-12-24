@@ -28,6 +28,7 @@ __all__ = [
 
 Connection = mongo.MongoStore
 RESULTS = mongo.RESULTS
+OLD_RESULTS = mongo.OLD_RESULTS
 
 _MONGO = frozenset({"mongodb", "mongodb+srv"})
 

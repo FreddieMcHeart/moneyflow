@@ -47,6 +47,8 @@ _INDEXES = (
     ("subcategories", ("category", "name"), "subcategories_key", True),
     ("transfers", ("date",), "transfers_date_idx", False),
     ("cash_edits", ("date",), "cash_edits_date_idx", False),
+    ("transactions", ("source", "date"), "transactions_source_date_idx", False),
+    ("fx_rates", ("kind",), "fx_rates_kind_idx", False),
 )
 _CENT = Decimal("0.01")
 _MAX_DIGITS = 14  # money columns are numeric(14,2): 12 integer digits, 2 decimals
@@ -453,48 +455,55 @@ def load_ledger(store: MongoStore) -> Ledger:
     return tuple(_entry(d) for d in docs)
 
 
-_OLD_RESULTS = "the stored results are from an older version, run: python -m moneyflow rebuild"
+OLD_RESULTS = "the stored results are from an older version, run: python -m moneyflow rebuild"
 
 
-def load_cycles(store: MongoStore) -> tuple[Cycle, ...]:
-    """The cycles of the stored summaries, by start. Every page starts here, so old results are refused here."""
+def refuse_old_results(store: MongoStore) -> None:
     state = store.db.build_state.find_one({"_id": "ledger"}) or {}
     # the entries are looked at only when the shape is old: an empty database has no shape and still opens
     if state.get("shape", 0) < SHAPE and store.db.ledger_entries.find_one({}, {"_id": 1}):
-        raise BuildRefused(_OLD_RESULTS, None)
+        raise BuildRefused(OLD_RESULTS, None)
+
+
+def load_cycles(store: MongoStore) -> tuple[Cycle, ...]:
+    """The cycles of the stored summaries, by start. Every page of months starts here, so old results are refused here."""
+    refuse_old_results(store)
     cycles = {
         Cycle(d["budget_month"], _date(d["cycle_start"]), _date(d["cycle_end"])) for d in store.db.month_summaries.find()
     }
     return tuple(sorted(cycles, key=lambda c: c.start))
 
 
-def refuse_old_results(store: MongoStore) -> None:
-    """Stub."""
+def _account_total(d: dict) -> AccountTotal:
+    """The kind is told by the fields present."""
+    kind = "debt" if "moved" in d else "investment" if "contributed" in d else "cash"
+    days = tuple((_date(x["date"]), _decimal(x["amount"])) for x in d["days"]) if "days" in d else None
+    return AccountTotal(
+        d["_id"], kind, moved=_decimal(d.get("moved")), contributed=_decimal(d.get("contributed")),
+        withdrawn=_decimal(d.get("withdrawn")), days=days,
+    )
 
 
 def load_account_totals(store: MongoStore) -> dict[str, AccountTotal]:
-    """Stub."""
-    return {}
+    return {d["_id"]: _account_total(d) for d in store.db.account_totals.find()}
 
 
 def load_owner_names(store: MongoStore) -> dict[str, str]:
-    """Stub."""
-    return {}
+    return {d["_id"]: d["display"] for d in store.db.owners.find({}, {"display": 1})}
 
 
 def load_transfers(store: MongoStore) -> tuple[Transfer, ...]:
-    """Stub."""
-    return ()
+    """By id."""
+    return _transfers(_read_rows(store, "transfers", None))
 
 
 def load_cash_edits(store: MongoStore) -> tuple[CashEdit, ...]:
-    """Stub."""
-    return ()
+    """By id."""
+    return _cash_edits(_read_rows(store, "cash_edits", None))
 
 
 def load_category_entries(store: MongoStore, category: str) -> Ledger:
-    """Stub."""
-    return ()
+    return tuple(_entry(d) for d in store.db.ledger_entries.find({"category": category}))
 
 
 def _cell(d: dict) -> TotalCell:
@@ -644,6 +653,26 @@ def _fx_rate(r: dict) -> FxRate:
     return FxRate(r["id"], r["date"], r["rate"], r["kind"], r["method"])
 
 
+def _transfers(rows: Iterable[dict]) -> tuple[Transfer, ...]:
+    return tuple(
+        Transfer(
+            r["id"], r["date"], r["time"], r["from_account"], r["to_account"], r["amount"], r["currency"],
+            r["note"], r["created_at"],
+        )
+        for r in _sorted_by(rows, "id")
+    )
+
+
+def _cash_edits(rows: Iterable[dict]) -> tuple[CashEdit, ...]:
+    return tuple(
+        CashEdit(
+            r["id"], r["date"], r["time"], r["kind"], r["difference"], r["counted"], r["category"],
+            r["subcategory"], r["created_at"],
+        )
+        for r in _sorted_by(rows, "id")
+    )
+
+
 def load_inputs(store: MongoStore, *, today: date) -> Inputs:
     """Everything the core needs, read without a transaction; only active rules, sorted by binary order.
 
@@ -660,20 +689,8 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
         categories=frozenset(r["name"] for r in rows["categories"]),
         fx_rates=tuple(_fx_rate(r) for r in _sorted_by(rows["fx_rates"], "id")),
         today=today,
-        transfers=tuple(
-            Transfer(
-                r["id"], r["date"], r["time"], r["from_account"], r["to_account"], r["amount"], r["currency"],
-                r["note"], r["created_at"],
-            )
-            for r in _sorted_by(rows["transfers"], "id")
-        ),
-        cash_edits=tuple(
-            CashEdit(
-                r["id"], r["date"], r["time"], r["kind"], r["difference"], r["counted"], r["category"],
-                r["subcategory"], r["created_at"],
-            )
-            for r in _sorted_by(rows["cash_edits"], "id")
-        ),
+        transfers=_transfers(rows["transfers"]),
+        cash_edits=_cash_edits(rows["cash_edits"]),
     )
 
 

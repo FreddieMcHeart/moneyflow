@@ -512,6 +512,15 @@ def test_accounts_gives_the_numbers_of_the_full_build(store_conn):
     assert got["fund"] == inv_position(store_conn).balance
 
 
+def test_an_atm_withdrawal_and_a_correction_are_in_the_cash_balance(store_conn):
+    seed_inv(store_conn, (dataclasses.replace(tx("atm", amount="300.00", day=14), mcc=6011), None, None))
+    assert _balances(store_conn)["cash"] == D("1300.00")
+    cash_edits.record(
+        store_conn, counted=D("1250.00"), expected=D("1300.00"), kind="correction", category=None, subcategory=None,
+        today=TODAY, now=NOW)
+    assert _balances(store_conn)["cash"] == D("1250.00")
+
+
 def test_a_cash_movement_dated_after_today_counts_only_from_its_day(store_conn):
     later = tx("later", account_id="cash", amount="50.00", day=3, month=2)
     seed_inv(store_conn, (later, "Food", None))
