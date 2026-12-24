@@ -6,12 +6,14 @@ from decimal import Decimal
 
 from pymongo.client_session import ClientSession
 
+from moneyflow.core.cycles import Cycle
 from moneyflow.core.model import (
-    Account, BalanceRate, BankBalance, CashEdit, EntryChange, Inputs, Ledger, PlanLine, RulingChange, StoredDocument,
-    Transfer,
+    Account, BalanceRate, BankBalance, CashEdit, EntryChange, FxRate, Inputs, Ledger, PlanLine, RulingChange,
+    StoredDocument, Transfer,
 )
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
+from moneyflow.core.screens import Cells, StoredRow
 from moneyflow.storage import mongo, result_docs
 from moneyflow.storage.mongo import (
     AccountRefused, Counts, FilesMoved, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
@@ -118,8 +120,40 @@ def set_line_closed(conn, month: str, category: str, subcategory: str, closed: b
     return mongo.set_line_closed(conn, month, category, subcategory, closed)
 
 
-def load_plan_lines(conn) -> tuple[PlanLine, ...]:
-    return mongo.load_plan_lines(conn)
+def load_plan_lines(conn, *, first: str | None = None, last: str | None = None) -> tuple[PlanLine, ...]:
+    return mongo.load_plan_lines(conn, first=first, last=last)
+
+
+def load_cycles(conn) -> tuple[Cycle, ...]:
+    return mongo.load_cycles(conn)
+
+
+def load_month_cells(conn, month: str) -> Cells:
+    return mongo.load_month_cells(conn, month)
+
+
+def load_all_cells(conn) -> dict[str | None, Cells]:
+    return mongo.load_all_cells(conn)
+
+
+def load_rows(conn, month: str, statuses: tuple[str, ...]) -> tuple[StoredRow, ...]:
+    return mongo.load_rows(conn, month, statuses)
+
+
+def count_unresolved(conn) -> int:
+    return mongo.count_unresolved(conn)
+
+
+def load_official_rates(conn) -> tuple[FxRate, ...]:
+    return mongo.load_official_rates(conn)
+
+
+def load_account_names(conn) -> dict[str, str]:
+    return mongo.load_account_names(conn)
+
+
+def latest_bank_day(conn) -> date | None:
+    return mongo.latest_bank_day(conn)
 
 
 def find_transactions(conn, **kw) -> list[dict]:
@@ -222,11 +256,6 @@ def clear_category_ruling(conn, transaction_id: str, *, session: ClientSession) 
 
 def load_ruling_changes(conn, transaction_id: str) -> tuple[RulingChange, ...]:
     return mongo.load_ruling_changes(conn, transaction_id)
-
-
-def load_category_ruling_owner(conn) -> dict[str, str]:
-    """Transaction id to the created_by of its category ruling."""
-    return mongo.load_category_ruling_owner(conn)
 
 
 def now_ms() -> datetime:

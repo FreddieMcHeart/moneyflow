@@ -315,7 +315,7 @@ def test_no_open_month_on_an_empty_store_is_404(empty_client):
 def test_build_refused_from_an_all_view_is_409_with_its_message(mongo_db_url, mongo_conn):
     seed(mongo_conn, ledger=_ledger() + (_e("f8", "Food", "Cafe", "-2.00", 9, 2, currency="USD", account_id="acc_usd", uah="-80.00"),))
     unconvert(mongo_conn, "f8|0")
-    response = _client(mongo_db_url).get("/api/cycle", params={"currency": "ALL"})
+    response = _client(mongo_db_url).get("/api/transactions", params={"currency": "ALL"})
     assert response.status_code == 409
     assert "not converted to UAH" in response.json()["detail"]
 
@@ -325,6 +325,47 @@ def test_missing_official_rate_is_409(mongo_db_url, mongo_conn):
     response = _client(mongo_db_url).get("/api/cycle", params={"currency": "ALL"})
     assert response.status_code == 409
     assert "no official rate" in response.json()["detail"]
+
+
+OLD_RESULTS = "the stored results are from an older version, run: python -m moneyflow rebuild"
+
+
+def _old_results(mongo_db_url, mongo_conn):
+    seed(mongo_conn)
+    assert mongo_conn.db.build_state.update_one({"_id": "ledger"}, {"$set": {"shape": 1}}).modified_count == 1
+    return _client(mongo_db_url)
+
+
+@pytest.mark.parametrize("path", ALL_ROUTES)
+def test_results_of_an_older_version_are_409_with_the_command_to_run(mongo_db_url, mongo_conn, path):
+    response = _old_results(mongo_db_url, mongo_conn).get(path)
+    assert (response.status_code, response.json()) == (409, {"detail": OLD_RESULTS})
+
+
+def test_a_plan_amount_on_results_of_an_older_version_is_409_and_writes_nothing(mongo_db_url, mongo_conn):
+    client = _old_results(mongo_db_url, mongo_conn)
+    lines = store.load_plan_lines(mongo_conn)
+    response = client.put("/api/plan", json={
+        "month": "2026-02", "category": "Food", "subcategory": "Groceries", "currency": "UAH", "amount": "75.00"})
+    assert (response.status_code, response.json()) == (409, {"detail": OLD_RESULTS})
+    assert store.load_plan_lines(mongo_conn) == lines
+
+
+def test_an_empty_database_is_not_taken_for_old_results(empty_client):
+    for path in ("/api/meta", "/api/months", "/api/plan", "/api/categories"):
+        assert empty_client.get(path).status_code == 200, path
+    for path in MONTH_ROUTES:  # no cycle, so no month to open
+        response = empty_client.get(path)
+        assert (response.status_code, response.json()) == (404, {"detail": "no such month"}), path
+
+
+def test_a_subcategory_kept_only_outside_every_cycle_can_be_planned(mongo_db_url, mongo_conn):
+    stray = dataclasses.replace(_e("g2", "Food", "Stray", "-1.00", 21), budget_month=None)
+    seed(mongo_conn, ledger=_ledger() + (stray,))
+    assert mongo_conn.db.month_totals.count_documents({"_id": "none"}) == 1
+    body = {"month": "2026-02", "category": "Food", "subcategory": "Stray", "currency": "UAH", "amount": "75.00"}
+    response = _client(mongo_db_url).put("/api/plan", json=body)
+    assert (response.status_code, response.json()) == (200, body)
 
 
 def test_a_mongo_url_serves_the_seeded_data(mongo_db_url, mongo_conn):
@@ -356,7 +397,8 @@ def test_only_an_unknown_month_is_404_any_other_lookup_error_is_500(mongo_db_url
     def broken(*args, **kwargs):
         raise error
 
-    monkeypatch.setattr(screens, "load", broken)
+    for name in ("meta", "cycle", "months", "transactions", "plan", "categories"):
+        monkeypatch.setattr(screens, name, broken)
     for path in ALL_ROUTES:
         response = healthy.get(path)
         assert response.status_code == 500, path
@@ -639,7 +681,7 @@ def _writer(mongo_db_url, mongo_conn, **seed_kw):
 
 
 def _known(mongo_conn, category):
-    return screens.known_subcategories(mongo_conn, today=TODAY).get(category, set())
+    return screens.known_subcategories(mongo_conn).get(category, set())
 
 
 def test_plan_put_of_a_known_subcategory_with_no_line_is_readable_on_plan_cycle_and_months(

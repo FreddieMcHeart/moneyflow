@@ -18,10 +18,11 @@ from moneyflow.core.model import (
     Account, BalanceRate, BankBalance, BuildRefused, CashEdit, EntryChange, FxRate, Inputs, Ledger, LedgerEntry, Owner,
     PlanLine, Rule, Ruling, RulingChange, StoredDocument, Transaction, Transfer,
 )
+from moneyflow.core.cycles import Cycle
 from moneyflow.core.kinds import debt, investment
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
-from moneyflow.core.screens import category_flags
-from moneyflow.core.totals import cell_order
+from moneyflow.core.screens import Cells, StoredRow, category_flags
+from moneyflow.core.totals import TotalCell, cell_order
 from moneyflow.storage.mongo_checks import (
     INPUT_COLLECTIONS, StoreRefused, check_balances, check_entry_change, check_inputs, check_ruling_change,
 )
@@ -452,6 +453,80 @@ def load_ledger(store: MongoStore) -> Ledger:
     return tuple(_entry(d) for d in docs)
 
 
+_OLD_RESULTS = "the stored results are from an older version, run: python -m moneyflow rebuild"
+
+
+def load_cycles(store: MongoStore) -> tuple[Cycle, ...]:
+    """The cycles of the stored summaries, by start. Every page starts here, so old results are refused here."""
+    state = store.db.build_state.find_one({"_id": "ledger"}) or {}
+    # the entries are looked at only when the shape is old: an empty database has no shape and still opens
+    if state.get("shape", 0) < SHAPE and store.db.ledger_entries.find_one({}, {"_id": 1}):
+        raise BuildRefused(_OLD_RESULTS, None)
+    cycles = {
+        Cycle(d["budget_month"], _date(d["cycle_start"]), _date(d["cycle_end"])) for d in store.db.month_summaries.find()
+    }
+    return tuple(sorted(cycles, key=lambda c: c.start))
+
+
+def _cell(d: dict) -> TotalCell:
+    """One stored cell of `month_totals`, the way back from `result_docs._cell_doc`."""
+    return TotalCell(
+        category=d["category"], subcategory=d["subcategory"] or None, currency=d["currency"],
+        spent=_decimal(d["spent"]), spent_uah=_decimal(d["spent_uah"]), spent_count=d["spent_count"],
+        income=_decimal(d["income"]), income_uah=_decimal(d["income_uah"]), income_count=d["income_count"],
+        last_kept=_date(d["last_kept"]),
+    )
+
+
+def _cells(doc: dict) -> Cells:
+    return tuple(_cell(d) for d in doc["cells"])
+
+
+def load_month_cells(store: MongoStore, month: str) -> Cells:
+    doc = store.db.month_totals.find_one({"_id": month})
+    return _cells(doc) if doc else ()
+
+
+def load_all_cells(store: MongoStore) -> dict[str | None, Cells]:
+    """Every month's cells; the rows of no month are stored under "none"."""
+    return {None if d["_id"] == "none" else d["_id"]: _cells(d) for d in store.db.month_totals.find()}
+
+
+def _stored_row(d: dict) -> StoredRow:
+    """One ledger entry with its copies, as `result_docs._entry_docs` wrote them."""
+    return StoredRow(
+        entry=_entry(d), description=d["description"], comment=d["comment"], mcc=d["mcc"],
+        whole_row=d["whole_row"], ruling_owner=d["ruling_owner"],
+    )
+
+
+def load_rows(store: MongoStore, month: str, statuses: tuple[str, ...]) -> tuple[StoredRow, ...]:
+    """The rows of one month in the given statuses; no page shows the time, so it is not read."""
+    query = {"budget_month": month, "status": {"$in": list(statuses)}}
+    return tuple(_stored_row(d) for d in store.db.ledger_entries.find(query, {"time": 0}))
+
+
+def count_unresolved(store: MongoStore) -> int:
+    """Every unresolved row, outside every cycle too."""
+    return store.db.ledger_entries.count_documents({"status": "unresolved"})
+
+
+def load_official_rates(store: MongoStore) -> tuple[FxRate, ...]:
+    """The official rates, sorted by id as `load_inputs` has them."""
+    rows = (_from_document("fx_rates", d) for d in store.db.fx_rates.find({"kind": "official"}))
+    return tuple(_fx_rate(r) for r in _sorted_by(rows, "id"))
+
+
+def load_account_names(store: MongoStore) -> dict[str, str]:
+    return {d["_id"]: d["name"] for d in store.db.accounts.find({}, {"name": 1})}
+
+
+def latest_bank_day(store: MongoStore) -> date | None:
+    """The day of the newest bank transaction: how far the statements reach."""
+    doc = store.db.transactions.find_one({"source": "bank"}, {"date": 1}, sort=[("date", -1)])
+    return _date(doc["date"]) if doc else None
+
+
 def _read_rows(store: MongoStore, collection: str, session: ClientSession | None) -> list[dict]:
     return [_from_document(collection, d) for d in store.db[collection].find({}, session=session)]
 
@@ -474,9 +549,14 @@ def _plan_line(doc: dict) -> PlanLine:
     )
 
 
-def load_plan_lines(store: MongoStore) -> tuple[PlanLine, ...]:
-    """Every stored plan line, sorted by binary id (compared as bytes)."""
-    return tuple(_plan_line(d) for d in sorted(store.db.plan_lines.find(), key=lambda d: d["id"]))
+def load_plan_lines(store: MongoStore, *, first: str | None = None, last: str | None = None) -> tuple[PlanLine, ...]:
+    """The stored plan lines of the months from `first` to `last`, both included, sorted by binary id (compared as bytes).
+
+    None is no limit on that side.
+    """
+    limits = {op: month for op, month in (("$gte", first), ("$lte", last)) if month is not None}
+    query = {"budget_month": limits} if limits else {}
+    return tuple(_plan_line(d) for d in sorted(store.db.plan_lines.find(query), key=lambda d: d["id"]))
 
 
 def _sorted_by(rows: Iterable[dict], *keys: str) -> list[dict]:
@@ -531,6 +611,10 @@ def _loaded(collection: str, rows: Iterable[dict]) -> tuple:
     return _ordered(collection, map(_LOADERS[collection][0], rows))
 
 
+def _fx_rate(r: dict) -> FxRate:
+    return FxRate(r["id"], r["date"], r["rate"], r["kind"], r["method"])
+
+
 def load_inputs(store: MongoStore, *, today: date) -> Inputs:
     """Everything the core needs, read without a transaction; only active rules, sorted by binary order.
 
@@ -545,9 +629,7 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
     return Inputs(
         **{c: _loaded(c, rows[c]) for c in _LOADERS},
         categories=frozenset(r["name"] for r in rows["categories"]),
-        fx_rates=tuple(
-            FxRate(r["id"], r["date"], r["rate"], r["kind"], r["method"]) for r in _sorted_by(rows["fx_rates"], "id")
-        ),
+        fx_rates=tuple(_fx_rate(r) for r in _sorted_by(rows["fx_rates"], "id")),
         today=today,
         transfers=tuple(
             Transfer(
@@ -1411,15 +1493,6 @@ def load_ruling_changes(store: MongoStore, transaction_id: str) -> tuple[RulingC
         RulingChange(d["_id"], d["transaction_id"], d["old"], d["new"], d["source"], d["created_at"])
         for d in store.db.ruling_changes.find({"transaction_id": transaction_id}).sort("_id", ASCENDING)
     )
-
-
-def load_category_ruling_owner(store: MongoStore) -> dict[str, str]:
-    """Transaction id to the created_by of its category ruling; "import" wins when a transaction has both."""
-    owners: dict[str, str] = {}
-    for d in store.db.rulings.find({"kind": "category"}, {"transaction_id": 1, "created_by": 1}):
-        if owners.get(d["transaction_id"]) != "import":
-            owners[d["transaction_id"]] = d["created_by"]
-    return owners
 
 
 def load_name_changes(store: MongoStore) -> tuple[NameChange, ...]:

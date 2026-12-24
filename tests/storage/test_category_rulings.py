@@ -12,14 +12,12 @@ import pytest
 
 from moneyflow.core.model import BuildRefused, RulingChange
 from moneyflow.core.names import NoSuchName
-from moneyflow.core.screens import transactions_screen
 from moneyflow.services import category_edit
-from moneyflow.services import screens as screen_service
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.in_transaction import in_transaction
 from tests.core._builders import TODAY, account, owner, rule, ruling, tx
-from tests.core.test_screens import entry, jan, make_data
+from tests.core.test_screens import entry, jan, make_data, transactions_screen
 from tests.store_rows import insert_row, read_rows
 
 
@@ -159,10 +157,6 @@ def test_ruling_changes_seq_is_unique(mongo_conn):
         mongo_conn.db.ruling_changes.insert_one({"_id": 2, "seq": 1, **doc})
 
 
-def test_ruling_owner_maps_transaction_to_created_by(seeded):
-    assert store.load_category_ruling_owner(seeded) == {"t4": "import", "t5": "operator"}
-
-
 # ---------------------------------------------------------------- service
 
 
@@ -220,7 +214,3 @@ def test_tx_row_editable_and_ruled():
     assert {(r.transaction_id, r.part): (r.editable, r.ruled) for r in rows} == {
         ("u1", 0): (True, False), ("r1", 0): (True, False), ("o1", 0): (True, True), ("i1", 0): (False, False),
         ("s1", 0): (False, False), ("s1", 1): (False, False)}
-
-
-def test_screen_data_carries_the_category_ruling_owners(seeded):
-    assert screen_service.load(seeded, today=TODAY).category_ruling_owner == {"t4": "import", "t5": "operator"}
