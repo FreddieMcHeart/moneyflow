@@ -26,7 +26,7 @@ git clone https://github.com/FreddieMcHeart/moneyflow.git
 cd moneyflow
 uv sync
 
-./local.sh up    # needs MF_OLD_REPO in .env, see "Local environment" below
+./local.sh up    # needs MF_OLD_REPO in .env until the files are moved, see "Local environment" below
 export MONEYFLOW_DATABASE_URL="mongodb://127.0.0.1:27018/moneyflow_dev?directConnection=true"
 
 uv run python -m moneyflow rebuild --db "$MONEYFLOW_DATABASE_URL"
@@ -43,7 +43,7 @@ Needs Node 22 with npm, uv, and Docker or Podman. Run from the repo root.
 ./local.sh up
 ```
 
-It brings up MongoDB, imports the old repo, builds the UI and serves the app on `http://127.0.0.1:8765` over MongoDB (see "Local environment" below). The database URL comes from `.env`. `Ctrl+C` stops it.
+It brings up MongoDB, imports the old repo until its files are moved into the database, builds the UI and serves the app on `http://127.0.0.1:8765` over MongoDB (see "Local environment" below). The database URL comes from `.env`. `Ctrl+C` stops it.
 
 To serve again without the import:
 
@@ -88,9 +88,27 @@ uv run python -m moneyflow serve --db "$MONEYFLOW_DATABASE_URL" --host 0.0.0.0
 | `MONEYFLOW_IAP_AUDIENCE` | `iap` only: the audience the proof must be made for, as in `/projects/<number>/locations/<region>/services/<name>` |
 | `MONEYFLOW_PEOPLE` | `iap` only: the emails that may use the app, separated by commas |
 
+## Loading bank rows
+
+For a database whose files are moved (`python -m tools.move_files`). `pull-list` prints the accounts for the download script as JSON, `bank-import` loads what it wrote: one CSV per account and `balances.json`.
+
+```
+uv run python -m moneyflow pull-list --db "$MONEYFLOW_DATABASE_URL"
+uv run python -m moneyflow bank-import --db "$MONEYFLOW_DATABASE_URL" --files DIR
+```
+
+New and changed rows, the rates they need and the options below are saved in one change, or nothing is. A row the command can't place stops it and names the option to add. Options can repeat; write them with `=`, an id can start with `-`.
+
+| Option | When |
+|---|---|
+| `--month=ID=YYYY-MM` | the budget month a salary starts |
+| `--counted-on=ID=YYYY-MM-DD` | the day a row counts from; a salary that came before its month starts needs it |
+| `--exclude=ID=REASON` | leave a row out; the reason is `cross-owner-unpaired`, `internal-transfer` or `credit-drawdown` |
+| `--white-card=ID=CATEGORY[/SUBCATEGORY]` | a transfer to the other owner's card that is spending |
+
 ## Local environment
 
-A MongoDB in a container, filled from the old repo. Everything it stores lives in the main checkout's `.local/mongo` (gitignored), shared by every worktree.
+A MongoDB in a container, filled from the old repo until `python -m tools.move_files` has run on it. After that the database holds everything and only new bank rows are loaded. Everything it stores lives in the main checkout's `.local/mongo` (gitignored), shared by every worktree.
 
 Prerequisites: `docker` (or `podman`; set `MF_COMPOSE="podman compose"`) and [uv](https://docs.astral.sh/uv/).
 
@@ -99,13 +117,13 @@ cp .env.example .env     # optional: `./local.sh up` creates .env from .env.exam
 ./local.sh up
 ```
 
-1. In `.env`, set `MF_OLD_REPO` to the path of the old repo (it is only read, never copied or changed). local.sh refuses to run without it.
-2. `./local.sh up` starts the container, migrates MongoDB, imports and rebuilds into it, builds the UI and serves the app. Run it again at any time: the import is incremental and prints inserted / updated / deleted / unchanged counts per table.
+1. In `.env`, set `MF_OLD_REPO` to the path of the old repo (it is only read, never copied or changed). local.sh refuses to import without it. Once the files are moved, set `MF_BANK_FILES` instead: the directory with the files of the bank pull.
+2. `./local.sh up` starts the container, migrates MongoDB, imports and rebuilds into it, builds the UI and serves the app. Run it again at any time: the import is incremental and prints inserted / updated / deleted / unchanged counts per table. Once the files are moved, `up` imports nothing.
 
 | Command | What it does |
 |---|---|
-| `./local.sh up` | start everything, migrate, import and rebuild into MongoDB, build and serve the app |
-| `./local.sh refresh` | import and rebuild into MongoDB only (the container must be running) |
+| `./local.sh up` | start everything, migrate, import and rebuild until the files are moved, build and serve the app |
+| `./local.sh refresh` | load the files of the bank pull (the container must be running); options go to `bank-import`, see "Loading bank rows" above. Until the files are moved: import and rebuild, no options |
 | `./local.sh status` | containers, MongoDB collection counts, `saved_at` |
 | `./local.sh stop` | stop the containers; data stays in the main checkout's `.local/mongo` |
 | `./local.sh web` | build the web UI and serve it with the JSON API on `127.0.0.1:8765`, over the local MongoDB (`MF_MONGO_URL` in `.env`); it runs `serve` with `MONEYFLOW_AUTH=local`, see "Starting the app" above; a colour saved in the app is kept by later imports, `categories.yaml` only seeds a category with no colour |

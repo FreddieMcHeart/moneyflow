@@ -79,11 +79,11 @@ def test_up_stops_at_first_non_zero(tmp_path, fail_at, expected):
     assert _kinds(r) == expected
 
 
-def test_up_without_old_repo_refuses_before_any_container_call(tmp_path):
+def test_up_not_moved_without_old_repo_refuses_after_containers_and_migrate(tmp_path):
     r, lines = Runner(), []
     root = _root(tmp_path, old_repo=False)
-    assert local.up(root, r, which=_which("docker"), out=lines.append) == 2
-    assert _kinds(r) == []
+    assert local.up(root, r, which=_which("docker"), out=lines.append, moved=lambda url: False) == 2
+    assert _kinds(r) == ["compose", "migrate"]
     assert any("MF_OLD_REPO" in line for line in lines)
 
 
@@ -457,3 +457,162 @@ def test_up_does_not_pass_an_old_write_token_to_serve(tmp_path):
     _with_token(root)
     assert local.up(root, r, which=_which("docker"), out=lambda s: None) == 0
     assert [e for cmd, e in r.calls if "serve" in cmd] == [_serve_env(root)]
+
+
+# ---------------------------------------------------------------- after the files moved: up and refresh
+
+
+BANK_FILES = "/nowhere/synthetic-bank-files"
+EXTRA = ["--month=-a=2026-01", "--exclude", "tx-b=synthetic reason", "--counted-on=tx-c=2026-02-01"]
+
+
+@pytest.fixture(autouse=True)
+def _no_real_moved_question(monkeypatch):
+    """A test that passes no `moved` must never ask the database from .env."""
+    for function in (local.up, local.refresh, local.main):
+        monkeypatch.setitem(function.__kwdefaults__, "moved", lambda url: False)
+    for name in ("MF_MONGO_URL", "MF_OLD_REPO", "MF_BANK_FILES"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def _asked(answer):
+    urls = []
+
+    def moved(url):
+        urls.append(url)
+        return answer
+
+    return moved, urls
+
+
+def _moved_root(tmp_path, bank_files=True, extra=""):
+    """A .env with no MF_OLD_REPO, as it may be after the move."""
+    (tmp_path / ".env.example").write_text(EXAMPLE)
+    (tmp_path / ".env").write_text((f"MF_BANK_FILES={BANK_FILES}\n" if bank_files else "") + extra)
+    return tmp_path
+
+
+def _bank_import_call(root, *extra):
+    """The URL goes by the environment: a password in the arguments shows in the process list."""
+    env = {"MONEYFLOW_DATABASE_URL": local.mongo_url(read_env(root / ".env"))}
+    return [sys.executable, "-m", "moneyflow", "bank-import", "--files", BANK_FILES, *extra], env
+
+
+def _main(root, runner, moved, *extra):
+    try:
+        return local.main(["refresh", *extra], root=root, runner=runner, moved=moved)
+    except SystemExit as stop:
+        return stop.code
+
+
+def test_up_moved_starts_with_no_import(tmp_path):
+    root, r = _built_root(tmp_path), Runner()
+    assert local.up(root, r, which=_which("docker"), out=lambda s: None, moved=lambda url: True) == 0
+    assert _kinds(r) == ["compose", "migrate", "build", "serve"]
+
+
+def test_up_moved_needs_no_old_repo(tmp_path):
+    root, r = _moved_root(tmp_path), Runner()
+    (root / "web" / "node_modules").mkdir(parents=True)
+    assert local.up(root, r, which=_which("docker"), out=lambda s: None, moved=lambda url: True) == 0
+    assert _kinds(r) == ["compose", "migrate", "build", "serve"]
+
+
+def test_up_asks_whether_the_files_moved_only_after_containers_and_migrate(tmp_path):
+    root, r, seen = _built_root(tmp_path), Runner(), []
+
+    def moved(url):
+        seen.append((url, _kinds(r)))
+        return False
+
+    local.up(root, r, which=_which("docker"), out=lambda s: None, moved=moved)
+    assert seen == [(local.mongo_url(read_env(root / ".env")), ["compose", "migrate"])]
+
+
+def test_up_asks_about_the_environment_mongo_url(tmp_path):
+    moved, urls = _asked(False)
+    override = "mongodb://override.invalid:9/x"
+    local.up(_built_root(tmp_path), Runner(), which=_which("docker"), environ={"MF_MONGO_URL": override}, out=lambda s: None, moved=moved)
+    assert urls == [override]
+
+
+def test_refresh_not_moved_asks_and_imports_as_before(tmp_path):
+    root, r = _root(tmp_path), Runner()
+    moved, urls = _asked(False)
+    assert _main(root, r, moved) == 0
+    assert urls == [local.mongo_url(read_env(root / ".env"))]
+    assert _kinds(r) == ["import", "rebuild"]
+
+
+def test_refresh_moved_runs_bank_import_on_the_bank_files(tmp_path):
+    root, r = _moved_root(tmp_path), Runner()
+    assert _main(root, r, lambda url: True) == 0
+    assert r.calls == [_bank_import_call(root)]
+
+
+def test_refresh_moved_hands_its_other_arguments_to_bank_import_in_order(tmp_path):
+    root, r = _moved_root(tmp_path), Runner()
+    assert _main(root, r, lambda url: True, *EXTRA) == 0
+    assert r.calls == [_bank_import_call(root, *EXTRA)]
+
+
+def test_refresh_moved_returns_the_exit_code_of_bank_import(tmp_path):
+    r = Runner(fail_at=1)
+    assert _main(_moved_root(tmp_path), r, lambda url: True) == 7
+
+
+def test_refresh_moved_without_bank_files_refuses_and_runs_nothing(tmp_path, capsys):
+    r = Runner()
+    assert _main(_moved_root(tmp_path, bank_files=False), r, lambda url: True) == 2
+    assert "MF_BANK_FILES" in capsys.readouterr().out
+    assert r.calls == []
+
+
+def test_refresh_moved_never_prints_the_database_url(tmp_path, capsys):
+    root = _moved_root(tmp_path, extra="MF_MONGO_URL=mongodb://u:s3cretpw@h.invalid:9/d\n")
+    _main(root, Runner(), lambda url: True)
+    printed = capsys.readouterr()
+    assert "s3cretpw" not in printed.out + printed.err
+
+
+def test_refresh_not_moved_with_extra_arguments_is_refused_and_imports_nothing(tmp_path):
+    r = Runner()
+    moved, urls = _asked(False)
+    assert _main(_root(tmp_path), r, moved, *EXTRA) == 2
+    assert len(urls) == 1
+    assert r.calls == []
+
+
+@pytest.mark.parametrize("state, expected", [
+    (None, False), ({}, False), ({"files_moved_at": datetime(2026, 2, 1)}, True)])
+def test_whether_the_files_moved_is_read_from_the_build_state(mongo_conn, mongo_db_url, state, expected):
+    mongo_conn.db.build_state.delete_many({})
+    if state is not None:
+        mongo_conn.db.build_state.insert_one({"_id": "inputs", **state})
+    assert local._files_moved(mongo_db_url) is expected
+
+
+def test_up_from_the_command_line_asks_whether_the_files_moved(tmp_path, monkeypatch):
+    monkeypatch.setenv("MF_COMPOSE", "docker compose")
+    root, r = _built_root(tmp_path), Runner()
+    assert local.main(["up"], root=root, runner=r, moved=lambda url: True) == 0
+    assert _kinds(r) == ["compose", "migrate", "build", "serve"]
+
+
+@pytest.mark.parametrize("command", ["up", "stop", "status", "web"])
+def test_only_refresh_takes_options_it_does_not_know(tmp_path, command):
+    r = Runner()
+    with pytest.raises(SystemExit) as stop:
+        local.main([command, "--month=-a=2026-01"], root=_root(tmp_path), runner=r)
+    assert stop.value.code == 2
+    assert r.calls == []
+
+
+def test_refresh_with_a_database_that_does_not_answer_imports_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(local, "_short_timeout", lambda url: url + "?serverSelectionTimeoutMS=100")
+    r = Runner()
+    root = _moved_root(tmp_path, extra="MF_MONGO_URL=mongodb://u:s3cretpw@127.0.0.1:1/d\n")
+    assert _main(root, r, local._files_moved) == 2
+    printed = capsys.readouterr().out
+    assert "unreachable" in printed and "s3cretpw" not in printed
+    assert r.calls == []

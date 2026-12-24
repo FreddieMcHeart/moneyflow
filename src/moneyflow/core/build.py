@@ -32,14 +32,25 @@ def _refuse_manual_not_kept(inputs: Inputs, entries: list[LedgerEntry]) -> None:
         raise BuildRefused(f"manual transaction {tx.id} did not end kept", None)
 
 
-def build(inputs: Inputs) -> Ledger:
-    inputs = expand(inputs)
+def _fold(stages: list[Stage], inputs: Inputs) -> list[LedgerEntry]:
+    """Run `stages` over already expanded inputs, after refusing stray rulings."""
     known = {t.id for t in inputs.transactions}
     for ruling in inputs.rulings:
         if ruling.transaction_id not in known:
             raise BuildRefused("ruling on a transaction the input does not have", ruling.transaction_id)
     entries: list[LedgerEntry] = []
-    for stage in STAGES:
+    for stage in stages:
         entries = stage(entries, inputs)
+    return entries
+
+
+def entries_before(stage: Stage, inputs: Inputs) -> list[LedgerEntry]:
+    """The entries as `stage` would get them."""
+    return _fold(STAGES[: STAGES.index(stage)], expand(inputs))
+
+
+def build(inputs: Inputs) -> Ledger:
+    inputs = expand(inputs)
+    entries = _fold(STAGES, inputs)
     _refuse_manual_not_kept(inputs, entries)
     return tuple(sorted(entries, key=lambda e: (e.date, e.transaction_id, e.part)))

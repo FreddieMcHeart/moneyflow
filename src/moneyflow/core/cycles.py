@@ -84,6 +84,11 @@ def _attribution(inputs: Inputs) -> dict[str, str]:
     return {r.transaction_id: _month_of(r) for r in inputs.rulings if r.kind == "attribute"}
 
 
+def salaries_without_month(entries: list[LedgerEntry], inputs: Inputs) -> tuple[str, ...]:
+    """The ids, sorted, of the counted income rows on an income account that no attribute ruling gives a month."""
+    return tuple(sorted(_anchor_dates(entries, inputs).keys() - _attribution(inputs).keys()))
+
+
 def _anchors(entries: list[LedgerEntry], inputs: Inputs) -> dict[str, date]:
     """Budget month -> start date, refusing a candidate with no attribution and an attribution on a non-candidate."""
     candidates = _anchor_dates(entries, inputs)
@@ -91,9 +96,8 @@ def _anchors(entries: list[LedgerEntry], inputs: Inputs) -> dict[str, date]:
     for transaction_id in sorted(attribution):
         if transaction_id not in candidates:
             raise BuildRefused(f"attribute ruling {transaction_id} is not on an income-account income row", transaction_id)
-    for transaction_id in sorted(candidates):
-        if transaction_id not in attribution:
-            raise BuildRefused(f"income {transaction_id} on an income account has no attribute ruling", transaction_id)
+    for transaction_id in salaries_without_month(entries, inputs):
+        raise BuildRefused(f"income {transaction_id} on an income account has no attribute ruling", transaction_id)
     starts: dict[str, date] = {}
     for transaction_id, day in candidates.items():
         month = attribution[transaction_id]

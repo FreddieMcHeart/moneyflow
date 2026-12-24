@@ -832,6 +832,9 @@ def _incoming_rows(collection: str, objects: Iterable[object]) -> dict[str, dict
             row["counterparty_strings"] = list(row["counterparty_strings"])
         if collection in ("rules", "rulings"):
             row |= {f: dict(row[f]) for f in ("match", "result", "payload") if f in row}
+        if collection == "accounts" and (obj.pull, obj.token_env) != ("never", None):
+            # written when the account is inserted and never compared: after that only the app changes them
+            row |= {"pull": obj.pull, "token_env": obj.token_env}
         if collection == "transactions":
             row["time"] = _instant(row["time"])
         rows[row[key]] = _rounded(row, _MONEY_COLUMNS.get(collection, ()))

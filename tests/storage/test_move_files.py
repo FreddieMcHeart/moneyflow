@@ -1,5 +1,6 @@
 """The one-off move of the account fields from the files to the store. Synthetic data only."""
 
+import dataclasses
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -122,3 +123,14 @@ def test_an_import_that_changes_an_account_leaves_its_fields(accounts):
     _import(accounts)
     assert accounts.db.accounts.find_one({"_id": "a-always"})["name"] == "a-always"
     assert _raw(accounts) == MOVED
+
+
+def test_an_import_gives_a_new_account_its_fields_and_leaves_a_stored_one(store_conn):
+    def load(*accounts):
+        store.replace_imported(store_conn, owners=(owner(),), accounts=accounts, transactions=(), rules=(), rulings=(),
+                               categories=(), fx_rates=(), category_colours={})
+
+    stored = dataclasses.replace(account("a"), pull="always", token_env="TOKEN_A")
+    load(stored)
+    load(dataclasses.replace(stored, pull="never", token_env="OTHER"), dataclasses.replace(stored, id="b", name="b"))
+    assert _raw(store_conn) == {"a": ("always", "TOKEN_A"), "b": ("always", "TOKEN_A")}
