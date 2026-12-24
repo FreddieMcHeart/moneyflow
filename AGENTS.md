@@ -54,7 +54,7 @@ No fallback (lizard, jscpd, mutmut) was needed, so none is installed.
 Notes from the probe:
 
 - The probe complexity is 10, not the 6 the plan sketched. The gate only needs a function above the threshold, and 110.0 is far above 10.
-- crapper installs `coverage` into the project's interpreter with `pip`. A uv-created venv has no `pip`, so `coverage` and `pytest` must be in the dev dependency group (they are). Without them crapper prints `coverage is missing ... will score 0%` and still exits 0.
+- `check.sh` runs the tests once, under `coverage` (gate 1), and crapper reads that report with `--use-existing-coverage` (gate 3). `coverage` and `pytest` must be in the dev dependency group (they are). With no report every function scores 0%, and the gate fails.
 - crapper `--threshold N` exits 2 when the worst score is higher than N. `check.sh` passes 9.99 so a score of exactly 10 fails.
 - dryer exits 0 after printing a report, so `check.sh` fails when its output holds a `DUPLICATE` line.
 - mutator exits 3 when a mutant survives and 2 when the baseline tests fail. It exits 0 when it ran no mutant, so `check.sh` also fails when 0 mutants were killed.
