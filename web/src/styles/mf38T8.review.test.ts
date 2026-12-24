@@ -17,9 +17,6 @@ describe('review 9: no wrapper rule can reach an input.field', () => {
 });
 
 describe('review 8: pins kept for values that still live in app.css', () => {
-  it('R8: .cat-token input shares the one input padding (T7c C13)', () => {
-    expect(body('.cat-token input')).toMatch(/padding:\s*0 var\(--s3\)/);
-  });
   it('R8: the toolbar search input sits inside its wrapper: height auto, no padding', () => {
     expect(body('.tx-toolbar input.field')).toMatch(/height:\s*auto/);
     expect(body('.tx-toolbar input.field')).toMatch(/padding:\s*0\b/);

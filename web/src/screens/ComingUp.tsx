@@ -89,9 +89,9 @@ export function ComingUp({ data, view }: ComingUpProps) {
                   type="button"
                   className="btn btn-icon tick"
                   aria-label={'Close ' + (item.subcategory ?? item.category)}
-                  onClick={(e) => {
+                  onClick={() => {
                     const body = { month: data.headline.month, category: item.category, subcategory: item.subcategory ?? '', closed: true };
-                    void close.send({ body, place: 'coming', announce: true }, e.currentTarget);
+                    void close.send({ body, announce: true });
                   }}
                 >
                   <CheckCircleIcon size={16} />

@@ -16,7 +16,6 @@ import { AccountsScreen } from './Accounts';
 // fields "Person", "Amount UAH", "Date", "Note"; buttons "Record transfer" and "Undo".
 // Undo asks through the kit modal (role=dialog "Undo transfer" in .modal-backdrop), not window.confirm.
 
-const TOKEN_KEY = 'mf-write-token';
 const MSG = 'repaid 300.00 is more than Chris owes (0.00 before this row)';
 
 const json = (body: unknown, status = 200) =>
@@ -195,7 +194,6 @@ describe('Accounts page: record a transfer', () => {
   const posts = (calls: Call[]) => calls.filter((c) => c.method === 'POST');
 
   it('"Lent in cash" posts from the cash id to the person id; amount and note as typed', async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     const calls = stubApi();
     renderScreen();
     await screen.findByText('Record a transfer');
@@ -205,12 +203,11 @@ describe('Accounts page: record a transfer', () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1));
     const p = posts(calls)[0];
     expect(p.url).toBe('/api/transfers');
-    expect(p.auth).toBe('Bearer tok-1');
+    expect(p.auth).toBeNull();
     expect(p.body).toEqual({ date: today(), from_account: 'cash-1', to_account: 'p-alex', amount: '300.00', note: 'for rent' });
   });
 
   it('"Paid back in cash" posts from the person id to the cash id', async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     const calls = stubApi();
     renderScreen();
     await screen.findByText('Record a transfer');
@@ -222,14 +219,12 @@ describe('Accounts page: record a transfer', () => {
   });
 
   it('the date field defaults to today', async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     stubApi();
     renderScreen();
     expect(await screen.findByLabelText('Date')).toHaveValue(today());
   });
 
   it('after a 201 it invalidates accounts, transfers, cycle, months and transactions', async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     const calls = stubApi();
     const { invalidated } = renderScreen();
     await screen.findByText('Record a transfer');
@@ -243,7 +238,6 @@ describe('Accounts page: record a transfer', () => {
   });
 
   it('a 409 shows the server message next to the form and invalidates nothing', async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     const calls = stubApi({ post: () => json({ detail: MSG }, 409) });
     const { invalidated } = renderScreen();
     await screen.findByText('Record a transfer');
@@ -258,7 +252,6 @@ describe('Accounts page: record a transfer', () => {
 
 describe('Accounts page: transfers list and Undo', () => {
   it('lists transfers newest first, each with an Undo button', async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     stubApi();
     renderScreen();
     expect(await screen.findByRole('heading', { name: 'Transfers' })).toBeInTheDocument();
@@ -273,7 +266,6 @@ describe('Accounts page: transfers list and Undo', () => {
   const dialog = () => screen.queryByRole('dialog', { name: 'Undo transfer' });
 
   it('Undo opens the kit modal "Undo transfer" with Cancel and Undo; no DELETE yet', async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     const calls = stubApi();
     renderScreen();
     const rows = await screen.findAllByTestId('transfer-row');
@@ -288,7 +280,6 @@ describe('Accounts page: transfers list and Undo', () => {
   });
 
   it("the dialog's Undo sends DELETE for that row's id once and closes the dialog", async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     const calls = stubApi();
     renderScreen();
     const rows = await screen.findAllByTestId('transfer-row');
@@ -299,12 +290,11 @@ describe('Accounts page: transfers list and Undo', () => {
     await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1));
     const del = calls.filter((c) => c.method === 'DELETE')[0];
     expect(del.url).toBe('/api/transfers/t-mid');
-    expect(del.auth).toBe('Bearer tok-1');
+    expect(del.auth).toBeNull();
     await waitFor(() => expect(dialog()).toBeNull());
   });
 
   it('Cancel closes the dialog and sends nothing', async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     const calls = stubApi();
     renderScreen();
     const rows = await screen.findAllByTestId('transfer-row');
@@ -314,27 +304,6 @@ describe('Accounts page: transfers list and Undo', () => {
     await userEvent.click(within(d!).getByRole('button', { name: 'Cancel' }));
     expect(dialog()).toBeNull();
     expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
-  });
-});
-
-describe('Accounts page: no write token', () => {
-  it('shows balances and the list, but no form and no Undo', async () => {
-    const calls = stubApi();
-    const { container } = render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={['/accounts']}>
-          <AccountsScreen />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-    expect(await screen.findByText('Cash in hand')).toBeInTheDocument();
-    expect(await screen.findAllByTestId('debt-account')).toHaveLength(3);
-    expect(await screen.findAllByTestId('transfer-row')).toHaveLength(3);
-    expect(screen.queryByText('Record a transfer')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Record transfer' })).toBeNull();
-    expect(screen.queryAllByRole('button', { name: 'Undo' })).toHaveLength(0);
-    expect(container.querySelector('form')).toBeNull();
-    expect(calls.some((c) => c.method !== 'GET')).toBe(false);
   });
 });
 
@@ -404,7 +373,6 @@ describe('Accounts page: header and sections', () => {
   });
 
   it('draws Total, Bank accounts, Cash, People, the form and the list in that order', async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     await show();
     const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
     expect(names).toEqual(['Total', 'Bank accounts', 'Cash', 'People who owe me', 'Record a transfer', 'Transfers']);
@@ -631,7 +599,7 @@ describe('Accounts page: t3 investments section', () => {
   it('t3 section: between Cash and People, subtotal from by_kind, with its note', async () => {
     await show(withInvestments());
     const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(names).toEqual(['Total', 'Bank accounts', 'Cash', 'Investments', 'People who owe me', 'Transfers']);
+    expect(names).toEqual(['Total', 'Bank accounts', 'Cash', 'Investments', 'People who owe me', 'Record a transfer', 'Transfers']);
     const r = region('Investments');
     expect(r.getAttribute('aria-labelledby')).toBe('acct-invest');
     expect(leaves(r)).toContain(uahText('18 700'));
@@ -692,7 +660,6 @@ describe('Accounts page: t3 investment transfer form', () => {
   const group = (name: string) => screen.queryByRole('radiogroup', { name });
 
   async function open(opts: Parameters<typeof stubApi>[0] = {}) {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     const calls = stubApi({ accounts: withInvestments(), ...opts });
     renderScreen();
     await screen.findAllByTestId('transfer-row');
@@ -836,7 +803,6 @@ describe('Accounts page: t3 transfers list', () => {
   ];
 
   async function list(transfers: TransferRow[] = LIST) {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
     stubApi({ accounts: withInvestments(), transfers });
     renderScreen();
     return screen.findAllByTestId('transfer-row');
@@ -1007,7 +973,7 @@ describe('Accounts page: card with a credit limit', () => {
   });
 
   it('localStorage that throws: own money at first, and the switch still works', async () => {
-    // only this key: the write token read elsewhere on the page is not what is tested here
+    // only this key: other storage reads on the page are not what is tested here
     const boom = vi.fn((key: string) => {
       if (key === KEY) throw new Error('storage blocked');
       return null;

@@ -16,7 +16,6 @@ import { TransactionsScreen } from './Transactions';
 // "Subcategory" select.
 
 const META = metaMock as unknown as Meta;
-const TOKEN_KEY = 'mf-write-token';
 const EMPTY = 'No changes yet. The category comes from the rules.';
 
 const json = (body: unknown, status = 200) =>
@@ -191,8 +190,7 @@ describe('MF-31/T5 Transactions category editor', () => {
     expect(within(editor).getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
-  it('6: Save sends PUT with the token, invalidates the five queries and closes the editor; a ruled row shows "Edited"', async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
+  it('6: Save sends PUT without an authorization header, invalidates the five queries and closes the editor; a ruled row shows "Edited"', async () => {
     const calls = stubFetch();
     const { invalidated } = renderScreen();
     expect(within(await rowEl('tx-2')).getByText('Edited')).toBeInTheDocument();
@@ -204,14 +202,13 @@ describe('MF-31/T5 Transactions category editor', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     const put = calls.find((c) => c.method === 'PUT') as Call;
     expect(put.url).toBe('/api/transactions/tx-1/category');
-    expect(put.headers.authorization).toBe('Bearer tok-1');
+    expect(put.headers).not.toHaveProperty('authorization');
     expect(put.body).toEqual({ category: 'Fun', subcategory: 'Cinema' });
     await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
   });
 
-  it('7: after a save the toast shows Undo; Undo sends DELETE with the token and invalidates the five queries; history lines render old → new', async () => {
-    localStorage.setItem(TOKEN_KEY, 'tok-1');
+  it('7: after a save the toast shows Undo; Undo sends DELETE without an authorization header and invalidates the five queries; history lines render old → new', async () => {
     const calls = stubFetch({ history: HISTORY });
     const { invalidated, reset } = renderScreen();
     const editor = await openEditor('tx-2');
@@ -228,42 +225,8 @@ describe('MF-31/T5 Transactions category editor', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
     const del = calls.find((c) => c.method === 'DELETE') as Call;
     expect(del.url).toBe('/api/transactions/tx-2/category');
-    expect(del.headers.authorization).toBe('Bearer tok-1');
+    expect(del.headers).not.toHaveProperty('authorization');
     await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
   });
 
-  it('8a: a 401 from Save clears the write token and asks for it again through the token field', async () => {
-    localStorage.setItem(TOKEN_KEY, 'bad');
-    const calls = stubFetch({ write: () => json({ detail: 'write token missing or wrong' }, 401) });
-    renderScreen();
-    const editor = await openEditor('tx-1');
-    await pickOption(userEvent, within(editor).getByLabelText('Category'), 'Fun');
-    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
-    await waitFor(() => expect(localStorage.getItem(TOKEN_KEY)).toBeNull());
-    expect(await screen.findByLabelText('Write token')).toBeInTheDocument();
-  });
-
-  it('8b: a 401 from Undo clears the write token', async () => {
-    localStorage.setItem(TOKEN_KEY, 'bad');
-    const calls = stubFetch({ history: HISTORY, write: (m) => (m === 'DELETE' ? json({ detail: 'write token missing or wrong' }, 401) : json({})) });
-    renderScreen();
-    const editor = await openEditor('tx-2');
-    await pickOption(userEvent, within(editor).getByLabelText('Category'), 'Fun');
-    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
-    await userEvent.click(within(await screen.findByRole('status')).getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
-    await waitFor(() => expect(localStorage.getItem(TOKEN_KEY)).toBeNull());
-  });
-
-  it('8c: with no token the editor shows the Write token field and Save sends nothing', async () => {
-    const calls = stubFetch();
-    renderScreen();
-    const editor = await openEditor('tx-1');
-    expect(within(editor).getByLabelText('Write token')).toBeInTheDocument();
-    expect(within(editor).getByRole('button', { name: 'Keep token' })).toBeInTheDocument();
-    await pickOption(userEvent, within(editor).getByLabelText('Category'), 'Fun');
-    await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
-    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
-  });
 });

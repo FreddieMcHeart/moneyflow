@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCategoryColour } from '../categoryColour';
 import { catVars } from '../palette';
-import { ApiError, clearTransactionCategory, getMeta, getTransactions, type Meta, type TxGroup, type TxRow } from '../api';
+import { clearTransactionCategory, getMeta, getTransactions, type Meta, type TxGroup, type TxRow } from '../api';
 import { CategorySelect } from '../components/CategorySelect';
 import { DataTable, type Column } from '../components/DataTable';
 import { ChevronRight, PencilIcon } from '../components/Icons';
@@ -12,7 +12,6 @@ import { MonthSelect } from '../components/MonthSelect';
 import { SearchBox } from '../components/SearchBox';
 import { money, type View } from '../format';
 import { QueryState } from '../QueryState';
-import { clearWriteToken, getWriteToken } from '../writeToken';
 import { TransactionEditor } from './TransactionEditor';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 
@@ -111,19 +110,15 @@ export function TransactionsScreen() {
   const queryClient = useQueryClient();
   const dismiss = useCallback(() => setSaved(null), []);
   const undo = async () => {
-    const token = getWriteToken();
-    if (!saved || !token) return;
+    if (!saved) return;
     setUndoing(true);
     setUndoFailed(false);
     try {
-      await clearTransactionCategory(saved.id, token);
+      await clearTransactionCategory(saved.id);
       void Promise.all(['transactions', 'cycle', 'months', 'plan', 'accounts'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
       setSaved(null);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        clearWriteToken();
-        setSaved(null);
-      } else setUndoFailed(true);
+    } catch {
+      setUndoFailed(true);
     } finally {
       setUndoing(false);
     }

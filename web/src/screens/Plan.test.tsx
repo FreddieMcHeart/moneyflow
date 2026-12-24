@@ -404,13 +404,10 @@ const EDIT: PlanData = {
   total: [cell('2099-01', '1000.00'), cell('2099-02', '1100.50'), cell('2099-03', '1200.00')],
 };
 
-const TOKEN_KEY = 'mf-write-token';
-const NO_TOKEN_MSG = 'Enter the write token to save';
 
 type Put = { month: string; category: string; subcategory: string; currency: string; amount: string };
 
-function renderEdit(opts: { data?: PlanData; token?: string | null; put?: () => Response } = {}) {
-  if (opts.token !== null) localStorage.setItem(TOKEN_KEY, opts.token ?? 'tok-1');
+function renderEdit(opts: { data?: PlanData; put?: () => Response } = {}) {
   const puts: { init: RequestInit; body: Put }[] = [];
   const fetchFn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -511,7 +508,7 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     expect(puts).toHaveLength(0);
   });
 
-  it('Enter in the input saves: PUT /api/plan with the bearer token and the line', async () => {
+  it('Enter in the input saves: PUT /api/plan with the line and no authorization header', async () => {
     const { puts } = renderEdit();
     const g = await grid();
     await expandFood(g);
@@ -520,7 +517,7 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     await userEvent.clear(input);
     await userEvent.type(input, '12.5{Enter}');
     await waitFor(() => expect(puts).toHaveLength(1));
-    expect((puts[0].init.headers as Record<string, string>).authorization).toBe('Bearer tok-1');
+    expect(puts[0].init.headers).not.toHaveProperty('authorization');
     expect(puts[0].body).toEqual({ month: '2099-02', category: 'Food', subcategory: 'Markets', currency: 'USD', amount: '12.5' });
   });
 
@@ -547,17 +544,6 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     expect(puts[0].body.subcategory).toBe('');
   });
 
-  it('with no token stored shows the message, disables Save and sends nothing', async () => {
-    const { puts } = renderEdit({ token: null });
-    const g = await grid();
-    await expandFood(g);
-    const td = await openEditor(g, 'Groceries', '2099-02');
-    expect(within(td).getByText(NO_TOKEN_MSG)).toBeInTheDocument();
-    expect(within(td).getByRole('button', { name: 'Save' })).toBeDisabled();
-    await userEvent.type(within(td).getByRole('textbox'), '{Enter}');
-    expect(puts).toHaveLength(0);
-  });
-
   it('on success invalidates plan, cycle and months and closes the editor', async () => {
     const { puts, invalidate } = renderEdit();
     const g = await grid();
@@ -579,19 +565,7 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(await screen.findByRole('alert')).toHaveTextContent('amount must be a positive number');
     expect(screen.getByRole('textbox')).toBeInTheDocument();
-    expect(localStorage.getItem(TOKEN_KEY)).toBe('tok-1');
     expect(invalidate).not.toHaveBeenCalled();
-  });
-
-  it('on 401 clears the stored token and shows the 401 detail', async () => {
-    const { puts } = renderEdit({ put: () => json({ detail: 'write token missing or wrong' }, 401) });
-    const g = await grid();
-    await expandFood(g);
-    const td = await openEditor(g, 'Groceries', '2099-02');
-    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(puts).toHaveLength(1));
-    expect(await screen.findByRole('alert')).toHaveTextContent('write token missing or wrong');
-    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
   it('the amount button names its subcategory and month', async () => {
@@ -626,17 +600,6 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     expect(puts).toHaveLength(0);
   });
 
-  it('Save reads the token at save time', async () => {
-    const { puts } = renderEdit({ token: 'token-A' });
-    const g = await grid();
-    await expandFood(g);
-    const td = await openEditor(g, 'Groceries', '2099-02');
-    localStorage.setItem(TOKEN_KEY, 'token-B');
-    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(puts).toHaveLength(1));
-    expect((puts[0].init.headers as Record<string, string>).authorization).toBe('Bearer token-B');
-  });
-
   it('the editor closes on success without waiting for the refetch', async () => {
     const { puts, invalidate } = renderEdit();
     const g = await grid();
@@ -661,82 +624,20 @@ describe('MF-19/T3 editor token field and layout', () => {
     return { ...r, g, td };
   };
 
-  it('1: with no token the editor shows a password "Write token" input and a Keep token button, Save disabled', async () => {
-    const { td } = await open({ token: null });
-    const field = within(td).getByLabelText('Write token');
-    expect(field).toHaveAttribute('type', 'password');
-    expect(td.querySelector('.plan-editor')).toContainElement(field);
-    expect(within(td).getByRole('button', { name: 'Keep token' })).toBeInTheDocument();
-    expect(within(td).getByRole('button', { name: 'Save' })).toBeDisabled();
-  });
-
-  it('2: with a token stored the editor shows no Write token input', async () => {
+  it('MF-47: there is no element labelled "Write token" and Save is enabled at once', async () => {
     const { td } = await open();
-    expect(within(td).queryByLabelText('Write token')).toBeNull();
-    expect(within(td).queryByRole('button', { name: 'Keep token' })).toBeNull();
-  });
-
-  it('3a: typing a token and clicking Keep token stores it trimmed, hides the field, enables Save, and the PUT carries it', async () => {
-    const { td, puts } = await open({ token: null });
-    await userEvent.type(within(td).getByLabelText('Write token'), '  typed-tok  ');
-    await userEvent.click(within(td).getByRole('button', { name: 'Keep token' }));
-    expect(localStorage.getItem(TOKEN_KEY)).toBe('typed-tok');
-    expect(within(td).queryByLabelText('Write token')).toBeNull();
-    const save = within(td).getByRole('button', { name: 'Save' });
-    expect(save).toBeEnabled();
-    await userEvent.click(save);
-    await waitFor(() => expect(puts).toHaveLength(1));
-    expect((puts[0].init.headers as Record<string, string>).authorization).toBe('Bearer typed-tok');
-  });
-
-  it('3b: Enter in the token input keeps the token', async () => {
-    const { td } = await open({ token: null });
-    await userEvent.type(within(td).getByLabelText('Write token'), 'enter-tok{Enter}');
-    expect(localStorage.getItem(TOKEN_KEY)).toBe('enter-tok');
-    expect(within(td).queryByLabelText('Write token')).toBeNull();
+    expect(screen.queryByLabelText('Write token')).toBeNull();
     expect(within(td).getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
-  it('3c: an empty or blank token does nothing', async () => {
-    const { td } = await open({ token: null });
-    await userEvent.type(within(td).getByLabelText('Write token'), '   ');
-    await userEvent.click(within(td).getByRole('button', { name: 'Keep token' }));
-    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
-    expect(within(td).getByLabelText('Write token')).toBeInTheDocument();
-    expect(within(td).getByRole('button', { name: 'Save' })).toBeDisabled();
-  });
-
-  it('4: after a 401 the token is cleared, the detail shows, and the token field shows again', async () => {
-    const { td, puts } = await open({ put: () => json({ detail: 'write token missing or wrong' }, 401) });
-    expect(within(td).queryByLabelText('Write token')).toBeNull();
-    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(puts).toHaveLength(1));
-    expect(await screen.findByRole('alert')).toHaveTextContent('write token missing or wrong');
-    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
-    expect(within(td).getByLabelText('Write token')).toBeInTheDocument();
-  });
-
-  it('5: the no-token hint reads "Enter the write token to save", sits in the token row as plan-editor-note, not under the buttons', async () => {
-    const { td } = await open({ token: null });
-    const hint = within(td).getByText('Enter the write token to save');
-    expect(hint).toHaveClass('plan-editor-note');
-    const tokenRow = within(td).getByLabelText('Write token').closest('.plan-editor-row-token, .plan-editor-row, div') as HTMLElement;
-    expect(tokenRow).toContainElement(hint);
-    expect(tokenRow).toContainElement(within(td).getByRole('button', { name: 'Keep token' }));
-    expect(tokenRow).not.toContainElement(within(td).getByRole('button', { name: 'Save' }));
-  });
-
-  it('6: amount input, currency label, Save and Cancel share one .plan-editor-row; token row and error are separate rows', async () => {
-    const { td } = await open({ token: null });
+  it('6: amount input, currency label, Save and Cancel share one .plan-editor-row', async () => {
+    const { td } = await open();
     const amount = within(td).getByRole('textbox');
     const row = amount.closest('.plan-editor-row') as HTMLElement;
     expect(row).not.toBeNull();
     expect(within(row).getByText('UAH')).toBeInTheDocument();
     expect(within(row).getByRole('button', { name: 'Save' }).closest('.plan-editor-row')).toBe(row);
     expect(within(row).getByRole('button', { name: 'Cancel' }).closest('.plan-editor-row')).toBe(row);
-    expect(within(row).queryByLabelText('Write token')).toBeNull();
-    expect(within(row).queryByRole('button', { name: 'Keep token' })).toBeNull();
-    expect(td.querySelectorAll('.plan-editor-row').length).toBeGreaterThanOrEqual(2);
   });
 
   it('6b: the error note is its own row, outside the amount row', async () => {
@@ -749,12 +650,11 @@ describe('MF-19/T3 editor token field and layout', () => {
     expect(amountRow).not.toContainElement(alert);
   });
 
-  it('7: Save, Cancel and Keep token carry btn; Save also btn-primary', async () => {
-    const { td } = await open({ token: null });
+  it('7: Save and Cancel carry btn; Save also btn-primary', async () => {
+    const { td } = await open();
     const save = within(td).getByRole('button', { name: 'Save' });
     expect(save.className).toBe('btn btn-primary');
     expect(within(td).getByRole('button', { name: 'Cancel' }).className).toBe('btn btn-ghost');
-    expect(within(td).getByRole('button', { name: 'Keep token' }).className).toBe('btn btn-secondary');
   });
 });
 
@@ -790,31 +690,6 @@ describe('MF-19/T3 Juice port markup', () => {
     expect(td.querySelector('.plan-editor-amount')).toHaveClass('has-error');
   });
 
-  it('c: with no token there is exactly one .plan-editor-token, also a .plan-editor-row, with the input and Keep token as direct children', async () => {
-    const { td } = await open({ token: null });
-    const all = td.querySelectorAll('.plan-editor-token');
-    expect(all).toHaveLength(1);
-    const tok = all[0] as HTMLElement;
-    expect(tok).toHaveClass('plan-editor-row');
-    const input = within(td).getByLabelText('Write token');
-    expect(input).toHaveAttribute('type', 'password');
-    expect(input).toHaveAttribute('placeholder', 'Write token');
-    expect(input.parentElement).toBe(tok);
-    expect(within(td).getByRole('button', { name: 'Keep token' }).parentElement).toBe(tok);
-  });
-
-  it('d: with no token the hint is a direct child of .plan-editor-token', async () => {
-    const { td } = await open({ token: null });
-    const tok = td.querySelector('.plan-editor-token') as HTMLElement;
-    expect(tok).not.toBeNull();
-    expect(within(td).getByText('Enter the write token to save').parentElement).toBe(tok);
-  });
-
-  it('e: with a stored token there is no .plan-editor-token', async () => {
-    const { td } = await open();
-    expect(td.querySelector('.plan-editor')).not.toBeNull();
-    expect(td.querySelector('.plan-editor-token')).toBeNull();
-  });
 });
 
 
@@ -830,9 +705,8 @@ const ADD_CATS = {
 
 // Fetch-level stub: GET /api/categories, GET /api/plan (state moves after a successful PUT), PUT /api/plan.
 function renderAdd(
-  opts: { data?: PlanData; token?: string | null; put?: (n: number, body: Put) => Response; afterPut?: PlanData } = {},
+  opts: { data?: PlanData; put?: (n: number, body: Put) => Response; afterPut?: PlanData } = {},
 ) {
-  if (opts.token !== null) localStorage.setItem(TOKEN_KEY, opts.token ?? 'tok-1');
   const puts: AddPut[] = [];
   let current: PlanData = opts.data ?? EDIT;
   const fetchFn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -902,17 +776,6 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
     expect(save).toBeDisabled();
     await pickCategory(g, 'Food');
     expect(save).toBeEnabled();
-  });
-
-  it('Save is disabled while no token is stored, and the field shows the hint', async () => {
-    const { puts } = renderAdd({ token: null });
-    const g = await openAdd();
-    await pickCategory(g, 'Food');
-    expect(within(g).getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(within(g).getByLabelText('Write token')).toBeInTheDocument();
-    expect(within(g).getByRole('button', { name: 'Keep token' })).toBeInTheDocument();
-    expect(within(g).getByText(NO_TOKEN_MSG)).toBeInTheDocument();
-    expect(puts).toHaveLength(0);
   });
 
   it('Only this month sends one PUT with the exact body', async () => {
@@ -1023,19 +886,6 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
     expect(alerts[0]).toHaveTextContent("subcategory is not in the category's list");
     expect(within(g).getByLabelText('Amount')).toHaveValue('500');
     expect(within(g).getByLabelText('Category')).toHaveTextContent(/^\s*Food\s*$/);
-  });
-
-  it('a 401 clears the token', async () => {
-    const { puts } = renderAdd({ put: () => json({ detail: 'write token missing or wrong' }, 401) });
-    const g = await openAdd();
-    await pickCategory(g, 'Food');
-    await userEvent.type(within(g).getByLabelText('Amount'), '500');
-    await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
-    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(puts).toHaveLength(1));
-    expect(await screen.findByRole('alert')).toHaveTextContent('write token missing or wrong');
-    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
-    expect(within(g).getByLabelText('Write token')).toBeInTheDocument();
   });
 
   it('Every month from this one stops at the first failed PUT and shows its detail', async () => {
@@ -1275,19 +1125,6 @@ describe('MF-26 every month from this one', () => {
     expect(puts).toHaveLength(2);
   });
 
-  it('a 401 mid-run clears the token', async () => {
-    let n = 0;
-    const { puts, td } = await openFwd('Cafe', '2099-02', {
-      put: () => (++n === 2 ? json({ detail: 'write token missing or wrong' }, 401) : json({ month: '2099-02', category: 'Food', subcategory: 'Cafe', currency: 'UAH', amount: '1.00' })),
-    });
-    await setAmount(td(), '250');
-    await chooseEvery(td());
-    await save(td());
-    await waitFor(() => expect(puts).toHaveLength(2));
-    await waitFor(() => expect(localStorage.getItem(TOKEN_KEY)).toBeNull());
-    expect(puts).toHaveLength(2);
-  });
-
   it('on success the editor closes and invalidateQueries runs 3 times, once per key', async () => {
     const { puts, invalidate, g, td } = await openFwd('Cafe', '2099-02');
     await setAmount(td(), '250');
@@ -1360,8 +1197,7 @@ const DUE: PlanData = {
 
 type DuePut = { url: string; init: RequestInit; body: unknown };
 
-function renderDue(opts: { token?: null; put?: () => Response | Promise<Response> } = {}) {
-  if (opts.token !== null) localStorage.setItem(TOKEN_KEY, 'tok-1');
+function renderDue(opts: { put?: () => Response | Promise<Response> } = {}) {
   const puts: DuePut[] = [];
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -1619,31 +1455,6 @@ describe('PlanScreen due day saving (MF-42/T2)', () => {
     await userEvent.click(saveButton(d));
     expect(await within(d).findByRole('alert')).toHaveTextContent('no plan line for this subcategory');
     expect(screen.getByRole('dialog', { name: dueDialogName('Music') })).toBeInTheDocument();
-  });
-
-  it('with no token stored it asks for the token and Save is disabled', async () => {
-    renderDue({ token: null });
-    const d = await openDue('Music');
-    expect(within(d).getByLabelText('Write token')).toBeInTheDocument();
-    expect(within(d).getByText(NO_TOKEN_MSG)).toBeInTheDocument();
-    expect(saveButton(d)).toBeDisabled();
-  });
-
-  it('after Keep token, Save sends with that token', async () => {
-    const { puts } = renderDue({ token: null });
-    const d = await openDue('Music');
-    await userEvent.type(within(d).getByLabelText('Write token'), 'tok-9');
-    await userEvent.click(within(d).getByRole('button', { name: 'Keep token' }));
-    await userEvent.click(saveButton(d));
-    expect(puts.map((p) => (p.init.headers as Record<string, string>).authorization)).toEqual(['Bearer tok-9']);
-  });
-
-  it('a 401 answer drops the stored token and asks for it again', async () => {
-    renderDue({ put: () => json({ detail: 'write token missing or wrong' }, 401) });
-    const d = await openDue('Music');
-    await userEvent.click(saveButton(d));
-    expect(await within(d).findByLabelText('Write token')).toBeInTheDocument();
-    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
   // Keyboard only: a mouse press outside would dismiss the first popover by itself.

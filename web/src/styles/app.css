@@ -396,7 +396,7 @@ a { color: inherit; text-decoration: none; }
 .data-table tr.row-click { cursor: pointer; }
 .data-table tr.row-detail td { padding: 6px 8px; text-align: left; white-space: normal; background: var(--row-editing); }
 .tx-editor { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 5px; border-radius: var(--r-card); background: var(--row-editing); border: 1px solid var(--row-editing-border); padding: var(--s3); }
-.tx-editor .plan-editor-token, .tx-editor .tx-history, .tx-editor .plan-editor-error { flex-basis: 100%; }
+.tx-editor .tx-history, .tx-editor .plan-editor-error { flex-basis: 100%; }
 .tx-edited { margin-left: var(--s2); }
 /* one row height: a fixed line in every cell, and nothing inside it may stretch that line */
 [aria-labelledby="tx-review"] .data-table tr:not(.row-detail) > td, [aria-labelledby^="tx-group-"] .data-table tr:not(.row-detail) > td { line-height: 16px; }
@@ -465,7 +465,7 @@ a { color: inherit; text-decoration: none; }
     .cycle-cols { grid-template-columns: minmax(0, 1fr); }
   }
 }
-/* MF-18/T4: the Categories page, ported 1:1 from design/juice-categories-light.html. Deviations: D1 app font, D5 token bar untouched, D7 no swatches in the add form. */
+/* MF-18/T4: the Categories page, ported 1:1 from design/juice-categories-light.html. Deviations: D1 app font, D7 no swatches in the add form. */
 .cat-page {
   max-width: none;
   margin: 0 auto;
@@ -555,7 +555,7 @@ a { color: inherit; text-decoration: none; }
 
 /* MF-19/T2: inline plan-cell editor; stays inside the cell column at 390 and 1440 px */
 .plan-amount { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted; }
-/* MF-19/T3: Juice port of the inline plan-cell editor and the token field (spec 7a) */
+/* MF-19/T3: Juice port of the inline plan-cell editor (spec 7a) */
 .data-table tbody tr:has(.plan-editor) { background: var(--row-editing); }
 .data-table tbody tr:has(.plan-editor) td { border-top-color: var(--row-editing-border); border-bottom-color: var(--row-editing-border); padding-top: 8px; padding-bottom: 8px; }
 .data-table tbody tr:has(.plan-editor) td:first-child { border-left-color: var(--row-editing-border); font-weight: 500; color: var(--ink); }
@@ -571,25 +571,10 @@ a { color: inherit; text-decoration: none; }
 .plan-editor-amount.has-error .field { border-color: var(--field-error-border); }
 .plan-editor-amount input { width: 96px; font-family: inherit; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
 .plan-editor-cur { font-family: var(--f-num); font-size: calc(var(--fs-small) * var(--fs-scale)); line-height: 14px; color: var(--ctl-ink-muted); font-weight: 500; user-select: none; }
-.plan-editor-token { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 5px; row-gap: 3px; }
-.plan-editor-token .plan-editor-note { grid-column: 1 / -1; }
-.plan-editor-token input, .cat-token input { width: 132px; padding: 0 var(--s3); border: 1px solid var(--field-border); background: var(--field-bg); color: var(--field-ink); font-family: inherit; transition: border-color 150ms ease; }
-.cat-token input { padding: 0 var(--s3); }
-.plan-editor-token input::placeholder, .cat-token input::placeholder { color: var(--placeholder-ink); }
-.plan-editor-token input:focus, .cat-token input:focus { border-color: var(--ink); }
 .plan-editor .al-scope { align-self: flex-start; max-width: 100%; }
 .plan-editor .al-scope button { white-space: normal; }
 .plan-editor-note { font-size: calc(var(--fs-small) * var(--fs-scale)); line-height: 14px; color: var(--note-ink); }
 .plan-editor-error { color: var(--error-ink); font-weight: 500; }
-.cat-token { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--bg); border: 1px solid var(--cat-token-border); border-radius: var(--r-row); padding: 10px 14px; margin-bottom: 14px; }
-.cat-token { border-radius: var(--r-card); padding: 9px 11px; gap: 8px; border: 1px solid var(--line); margin-bottom: 13px; }
-.cat-token-field { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.cat-token-row { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
-.cat-token-hint { font-size: calc(var(--fs-small) * var(--fs-scale)); line-height: 14px; color: var(--note-ink); }
-.cat-token-kept { display: inline-flex; align-items: center; gap: 8px; font-size: calc(var(--fs-body) * var(--fs-scale)); color: var(--ctl-ink-muted); }
-.cat-token-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--kept-dot); }
-.cat-token .btn-link-muted { height: auto; padding: 0; border: 0; background: transparent; color: var(--note-ink); font-size: calc(var(--fs-small) * var(--fs-scale)); text-decoration: underline; cursor: pointer; }
-.cat-token .btn-link-muted:hover { color: var(--ink); background: transparent; }
 
 /* MF-22/T2: add a plan line */
 .al-wrap { margin-bottom: 12px; font-family: var(--f-ui); }
@@ -607,12 +592,6 @@ a { color: inherit; text-decoration: none; }
 .al-scope button:hover { color: var(--ink); }
 .al-scope button.active { background: var(--fill-strong); color: var(--on-fill-strong); }
 .al-actions { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; }
-.al-token { display: flex; flex-direction: column; gap: 3px; }
-.al-token-row { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
-.al-token-row input { width: 132px; padding: 0 var(--s3); border: 1px solid var(--field-border); background: var(--field-bg); color: var(--field-ink); font-family: inherit; transition: border-color 150ms ease; }
-.al-token-row input::placeholder { color: var(--placeholder-ink); }
-.al-token-row input:focus { border-color: var(--ink); }
-.al-hint { font-size: calc(var(--fs-small) * var(--fs-scale)); line-height: 14px; color: var(--note-ink); }
 .al-error { font-size: calc(var(--fs-small) * var(--fs-scale)); line-height: 14px; color: var(--error-ink); font-weight: 500; }
 @media (max-width: 640px) {
   .al-select { flex: 1 1 130px; min-width: 0; }
@@ -846,7 +825,6 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .tx-editor .field-box:focus-within { border-color: var(--sky-b); }
 .tx-editor select { border: 0; background: transparent; font: inherit; color: var(--ink); font-weight: 500; min-width: 0; font-size: calc(var(--fs-small) * var(--fs-scale)); height: auto; padding: 0; }
 .tx-editor .btn { height: 34px; padding: 0 14px; border-radius: var(--r-row); }
-.tx-editor .plan-editor-token { flex-basis: auto; }
 .tx-editor .field-box { max-width: 100%; }
 .tx-editor .field-box .select { min-width: 0; }
 .tx-history { gap: 4px; }
@@ -863,8 +841,6 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
   /* the dialog is in document.body and stacks in a column: no pinning, and a 100% basis would squash the fields */
   .modal.tx-editor { position: static; width: min(440px, 100%); }
   .modal.tx-editor .field-box { flex: none; }
-  .tx-editor .plan-editor-token { flex-basis: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .tx-editor .plan-editor-token input { width: 100%; min-width: 0; }
   .tx-history-line { grid-template-columns: auto minmax(0, 1fr); }
   .tx-history-line span:nth-child(3) { display: none; }
 }

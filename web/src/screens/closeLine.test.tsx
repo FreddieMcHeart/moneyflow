@@ -16,7 +16,6 @@ import { ThisCycleScreen } from './ThisCycle';
 // MF-42/T5: Close and Undo on This cycle (spec section 6a, "Screen (T5)").
 
 const BASE = cycleMock as unknown as CycleScreen;
-const TOKEN_KEY = 'mf-write-token';
 const MONTH = '2099-01';
 
 const sub = (subcategory: string | null, over: Partial<SubLine> = {}): SubLine => ({
@@ -172,7 +171,6 @@ const FAILED = /fail|could ?n.t|not /i;
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem(TOKEN_KEY, 'tok-1');
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -188,13 +186,13 @@ describe('Coming up: the tick button (MF-42/T5)', () => {
     expect(within(rows[1] as HTMLElement).queryByRole('button', { name: 'Close Groceries' })).toBeInTheDocument();
   });
 
-  it('a click sends closed true for the open month, an empty string for no subcategory, with the token', async () => {
+  it('a click sends closed true for the open month, an empty string for no subcategory, without an authorization header', async () => {
     const { writes } = stubServer();
     await show();
     await click(within(comingPanel()).getByRole('button', { name: 'Close Rent' }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.method).toBe('PUT');
-    expect(writes[0]?.headers.authorization).toBe('Bearer tok-1');
+    expect(writes[0]?.headers ?? {}).not.toHaveProperty('authorization');
     expect(writes[0]?.body).toEqual({ month: MONTH, category: 'Rent', subcategory: '', closed: true });
   });
 
@@ -226,7 +224,7 @@ describe('Coming up: the tick button (MF-42/T5)', () => {
     await click(within(box).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(writes).toHaveLength(2));
     expect(writes[1]?.body).toEqual({ month: MONTH, category: 'Rent', subcategory: '', closed: false });
-    expect(writes[1]?.headers.authorization).toBe('Bearer tok-1');
+    expect(writes[1]?.headers ?? {}).not.toHaveProperty('authorization');
     await waitFor(() => expect(comingNames()).toContain('Rent'));
   });
 
@@ -238,32 +236,6 @@ describe('Coming up: the tick button (MF-42/T5)', () => {
     expect(writes).toHaveLength(1);
     expect(statusTexts().join(' ')).not.toMatch(/is closed/);
     expect(comingNames()).toEqual(['Rent', 'Groceries']);
-  });
-
-  it('without a token a click writes nothing and asks for it; with the token kept the write goes out', async () => {
-    localStorage.clear();
-    const { writes } = stubServer();
-    await show();
-    await click(within(comingPanel()).getByRole('button', { name: 'Close Rent' }));
-    const field = await screen.findByLabelText('Write token');
-    expect(writes).toHaveLength(0);
-    expect(comingNames()).toContain('Rent');
-    await userEvent.type(field, 'tok-new');
-    await click(screen.getByRole('button', { name: 'Keep token' }));
-    expect(localStorage.getItem(TOKEN_KEY)).toBe('tok-new');
-    // the spec does not say whether keeping the token sends the pending close; click again only if it did not
-    if (writes.length === 0) await click(within(comingPanel()).getByRole('button', { name: 'Close Rent' }));
-    await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]?.headers.authorization).toBe('Bearer tok-new');
-  });
-
-  it('a 401 drops the stored token and asks for it again', async () => {
-    stubServer({ refuse: () => json({ detail: 'bad token' }, 401) });
-    await show();
-    await click(within(comingPanel()).getByRole('button', { name: 'Close Rent' }));
-    expect(await screen.findByLabelText('Write token')).toBeInTheDocument();
-    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
-    expect(comingNames()).toContain('Rent');
   });
 
   it('a past cycle has no close buttons, even if the server still lists a row', async () => {
@@ -369,15 +341,6 @@ describe('Plan vs actual: a subcategory row (MF-42/T5)', () => {
     await toast(FAILED);
     expect(chipText(lineRow('Coffee'))).toBe('closed');
     expect(undoIn(lineRow('Coffee'))).toBeInTheDocument();
-  });
-
-  it('without a token Close writes nothing and asks for it', async () => {
-    localStorage.clear();
-    const { writes } = stubServer();
-    await show();
-    await click(within(lineRow('Groceries')).getByRole('button', { name: /^Close\b/ }));
-    expect(await screen.findByLabelText('Write token')).toBeInTheDocument();
-    expect(writes).toHaveLength(0);
   });
 
   it('a past cycle shows the chip closed and no button', async () => {

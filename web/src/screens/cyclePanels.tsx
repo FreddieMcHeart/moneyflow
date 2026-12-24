@@ -6,7 +6,7 @@ import { CheckCircleIcon } from '../components/Icons';
 import { CardIcon, type CardIconName } from '../shell/icons';
 import { useCategoryColour } from '../categoryColour';
 import { catVars } from '../palette';
-import { CloseTokenPrompt, lineKind, useCloseLine } from './closeLine';
+import { lineKind, useCloseLine } from './closeLine';
 import { ComingUp } from './ComingUp';
 import { EmptyState } from '../components/EmptyState';
 
@@ -154,7 +154,7 @@ function LineButton({ data, category, sub }: Pick<SubProps, 'data' | 'category' 
       type="button"
       className={'btn btn-secondary line-btn' + (sub.closed ? '' : ' line-close')}
       aria-label={text + ' ' + (sub.subcategory ?? 'Other')}
-      onClick={(e) => void close.send({ body, place: 'plan', announce: true }, e.currentTarget)}
+      onClick={() => void close.send({ body, announce: true })}
     >
       {text}
     </button>
@@ -291,7 +291,6 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
           Show {more} more categories
         </button>
       ) : null}
-      <CloseTokenPrompt place="plan" />
     </section>
   );
 }
@@ -389,7 +388,6 @@ export function ComingUpPanel({ data, view }: Props) {
         right={data.coming_up.length ? planText(data.due_left, view) + ' to pay' : undefined}
       />
       <ComingUp data={data} view={view} />
-      <CloseTokenPrompt place="coming" />
     </section>
   );
 }

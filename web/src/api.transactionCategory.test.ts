@@ -18,32 +18,32 @@ afterEach(() => {
 
 // MF-31/T5 item 1
 describe('transaction category api', () => {
-  it('putTransactionCategory sends PUT /api/transactions/{id}/category with the bearer token and the JSON body', async () => {
+  it('putTransactionCategory sends PUT /api/transactions/{id}/category with the JSON body and no authorization header', async () => {
     const fetchMock = stubFetch({})
-    await putTransactionCategory('tx-2', { category: 'Fun', subcategory: 'Cinema' }, 'tok-1')
+    await putTransactionCategory('tx-2', { category: 'Fun', subcategory: 'Cinema' })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
     expect(String(url)).toBe('/api/transactions/tx-2/category')
     expect(init?.method).toBe('PUT')
-    expect((init?.headers as Record<string, string>).authorization).toBe('Bearer tok-1')
+    expect(init?.headers ?? {}).not.toHaveProperty('authorization')
     expect(JSON.parse(String(init?.body))).toEqual({ category: 'Fun', subcategory: 'Cinema' })
   })
 
   it('putTransactionCategory sends subcategory null for "none"', async () => {
     const fetchMock = stubFetch({})
-    await putTransactionCategory('tx-2', { category: 'Eating out', subcategory: null }, 'tok-1')
+    await putTransactionCategory('tx-2', { category: 'Eating out', subcategory: null })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ category: 'Eating out', subcategory: null })
   })
 
-  it('clearTransactionCategory sends DELETE /api/transactions/{id}/category with the bearer token', async () => {
+  it('clearTransactionCategory sends DELETE /api/transactions/{id}/category without an authorization header', async () => {
     const fetchMock = stubFetch({})
-    await clearTransactionCategory('tx-2', 'tok-2')
+    await clearTransactionCategory('tx-2')
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
     expect(String(url)).toBe('/api/transactions/tx-2/category')
     expect(init?.method).toBe('DELETE')
-    expect((init?.headers as Record<string, string>).authorization).toBe('Bearer tok-2')
+    expect(init?.headers ?? {}).not.toHaveProperty('authorization')
   })
 
   it('getTransactionHistory reads GET /api/transactions/{id}/history', async () => {
@@ -59,11 +59,11 @@ describe('transaction category api', () => {
     vi.stubEnv('VITE_MOCK', '1')
     const fetchMock = stubFetch({})
     expect(await getTransactionHistory('tx-2')).toEqual([])
-    await putTransactionCategory('tx-2', { category: 'Fun', subcategory: 'Cinema' }, 't')
+    await putTransactionCategory('tx-2', { category: 'Fun', subcategory: 'Cinema' })
     const afterPut = await getTransactionHistory('tx-2')
     expect(afterPut).toHaveLength(1)
     expect(afterPut[0].new).toMatchObject({ category: 'Fun', subcategory: 'Cinema' })
-    await clearTransactionCategory('tx-2', 't')
+    await clearTransactionCategory('tx-2')
     expect(await getTransactionHistory('tx-2')).toHaveLength(2)
     expect(await getTransactionHistory('tx-other')).toEqual([])
     resetMockTransactions()

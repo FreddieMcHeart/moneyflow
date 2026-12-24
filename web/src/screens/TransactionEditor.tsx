@@ -2,7 +2,6 @@ import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import {
-  ApiError,
   getCategories,
   getTransactionHistory,
   putTransactionCategory,
@@ -12,7 +11,6 @@ import {
 import { useCategoryColour } from "../categoryColour";
 import { ArrowRight, ChevronRight } from "../components/Icons";
 import { Select } from "../components/Select";
-import { useWriteTokenState } from "./Plan";
 
 const NONE = "";
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"]):not([role="dialog"])';
@@ -72,7 +70,6 @@ export function TransactionEditor({
   const opener = useRef<Element | null>(typeof document === "undefined" ? null : document.activeElement);
   const queryClient = useQueryClient();
   const colourOf = useCategoryColour();
-  const tokenState = useWriteTokenState();
   const cats = useQuery({ queryKey: ["categories"], queryFn: getCategories });
   const [category, setCategory] = useState(row.category ?? "");
   const [sub, setSub] = useState(row.subcategory ?? NONE);
@@ -126,30 +123,28 @@ export function TransactionEditor({
   const changed =
     category !== (row.category ?? "") || sub !== (row.subcategory ?? NONE);
 
-  async function run(write: (token: string) => Promise<unknown>, done?: () => void) {
-    if (!tokenState.token || pending) return;
+  async function run(write: () => Promise<unknown>, done?: () => void) {
+    if (pending) return;
     setPending(true);
     setError(null);
     try {
-      await write(tokenState.token);
+      await write();
       onClose();
       done?.();
       void Promise.all(
         INVALIDATE.map((k) => queryClient.invalidateQueries({ queryKey: [k] })),
       );
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) tokenState.drop();
-      else setError(e instanceof Error ? e.message : "Save failed");
+      setError(e instanceof Error ? e.message : "Save failed");
       setPending(false);
     }
   }
 
   const save = () =>
-    run((token) =>
+    run(() =>
       putTransactionCategory(
         row.transaction_id,
         { category, subcategory: sub === NONE ? null : sub },
-        token,
       ),
       () => onSaved?.(row),
     );
@@ -181,29 +176,6 @@ export function TransactionEditor({
         onChange={setSub}
       />
       </div>
-      {!tokenState.token ? (
-        <div className="plan-editor-token">
-          <input
-            type="password"
-            className="field"
-            placeholder="Write token"
-            aria-label="Write token"
-            value={tokenState.tokenDraft}
-            onChange={(e) => tokenState.setTokenDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault();
-              tokenState.keep();
-            }}
-          />
-          <button type="button" className="btn btn-secondary" onClick={tokenState.keep}>
-            Keep token
-          </button>
-          <span className="plan-editor-note">
-            Enter the write token to save changes.
-          </span>
-        </div>
-      ) : null}
       {error ? (
         <span className="plan-editor-note plan-editor-error">{error}</span>
       ) : null}

@@ -45,7 +45,6 @@ function mount() {
 }
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem('mf-write-token', 'tok-1');
   vi.stubGlobal('matchMedia', () => ({ matches: false, media: '', onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false }));
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });

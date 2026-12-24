@@ -41,35 +41,35 @@ describe('cash edit api (MF-44/T2)', () => {
     await expect(getCashEdits()).rejects.toMatchObject({ status: 500, detail: 'boom' })
   })
 
-  it('api: recordCashEdit posts the body with the bearer token', async () => {
+  it('api: recordCashEdit posts the body without an authorization header', async () => {
     const fetchMock = stubFetch(() => json(EDIT, 201))
-    await expect(recordCashEdit(BODY, 'tok-1')).resolves.toEqual(EDIT)
+    await expect(recordCashEdit(BODY)).resolves.toEqual(EDIT)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
     expect(String(url)).toBe('/api/cash-edits')
     expect(init?.method).toBe('POST')
-    expect((init?.headers as Record<string, string>).authorization).toBe('Bearer tok-1')
+    expect(init?.headers ?? {}).not.toHaveProperty('authorization')
     expect((init?.headers as Record<string, string>)['content-type']).toBe('application/json')
     expect(JSON.parse(String(init?.body))).toEqual(BODY)
   })
 
   it('api: recordCashEdit rejects with the server detail', async () => {
     stubFetch(() => json({ detail: 'cash in hand is now 1100.00' }, 409))
-    await expect(recordCashEdit(BODY, 'tok-1')).rejects.toMatchObject({ status: 409, detail: 'cash in hand is now 1100.00' })
+    await expect(recordCashEdit(BODY)).rejects.toMatchObject({ status: 409, detail: 'cash in hand is now 1100.00' })
   })
 
-  it('api: undoCashEdit sends DELETE with an encoded id and the bearer token', async () => {
+  it('api: undoCashEdit sends DELETE with an encoded id without an authorization header', async () => {
     const fetchMock = stubFetch(() => new Response(null, { status: 204 }))
-    await expect(undoCashEdit('ce/1 ?', 'tok-2')).resolves.toBeUndefined()
+    await expect(undoCashEdit('ce/1 ?')).resolves.toBeUndefined()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
     expect(String(url)).toBe('/api/cash-edits/ce%2F1%20%3F')
     expect(init?.method).toBe('DELETE')
-    expect((init?.headers as Record<string, string>).authorization).toBe('Bearer tok-2')
+    expect(init?.headers ?? {}).not.toHaveProperty('authorization')
   })
 
   it('api: undoCashEdit rejects with the server detail', async () => {
     stubFetch(() => json({ detail: 'no such edit' }, 404))
-    await expect(undoCashEdit('ce-1', 'tok-2')).rejects.toMatchObject({ status: 404, detail: 'no such edit' })
+    await expect(undoCashEdit('ce-1')).rejects.toMatchObject({ status: 404, detail: 'no such edit' })
   })
 })

@@ -271,9 +271,8 @@ function MetaProbe() {
   return null;
 }
 
-function renderEdit(opts: { token?: string | null; meta?: Meta } = {}) {
+function renderEdit(opts: { meta?: Meta } = {}) {
   localStorage.clear();
-  if (opts.token !== null) localStorage.setItem('mf-write-token', opts.token ?? 'tok-1');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['meta'], opts.meta ?? META);
   render(
@@ -327,7 +326,7 @@ describe('CategoriesScreen colour editing (MF-17)', () => {
     expect(save).toBeDisabled();
   });
 
-  it('on success sends the PUT with the token, refetches meta and shows Saved in the row', async () => {
+  it('on success sends the PUT without an authorization header, refetches meta and shows Saved in the row', async () => {
     const fetchFn = stubFetch((u) => {
       if (u.startsWith('/api/categories/Food/colour')) return json({ category: 'Food', colour: '#112233' });
       if (u.startsWith('/api/meta')) return json({ ...META, category_colours: { ...META.category_colours, Food: '#112233' } });
@@ -342,14 +341,14 @@ describe('CategoriesScreen colour editing (MF-17)', () => {
     const puts = putCalls(fetchFn);
     expect(puts).toHaveLength(1);
     expect(String(puts[0][0])).toBe('/api/categories/Food/colour');
-    expect(puts[0][1]?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(puts[0][1]?.headers).not.toHaveProperty('authorization');
     await waitFor(() => expect(metaCalls(fetchFn).length).toBeGreaterThan(0));
   });
 
   it.each([
     [400, 'colour must be #rrggbb'],
     [403, 'writes are off'],
-  ])('on %i shows the detail in the row as an alert and keeps the stored colour', async (status, detail) => {
+  ])('on %i shows the detail in the row as an alert', async (status, detail) => {
     const fetchFn = stubFetch((u) =>
       u.includes('/colour') ? json({ detail }, status) : u.startsWith('/api/categories') ? json(DATA) : json({}, 404),
     );
@@ -360,93 +359,19 @@ describe('CategoriesScreen colour editing (MF-17)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await within(await entry('Food')).findByRole('alert')).toHaveTextContent(detail);
     expect(metaCalls(fetchFn)).toHaveLength(0);
-    expect(localStorage.getItem('mf-write-token')).toBe('tok-1');
   });
 
-  it('on 401 clears the stored token and brings the token field back', async () => {
-    stubFetch((u) =>
-      u.includes('/colour') ? json({ detail: 'bad token' }, 401) : u.startsWith('/api/categories') ? json(DATA) : json({}, 404),
-    );
-    renderEdit();
-    await region();
-    expect(screen.queryByLabelText('Write token')).toBeNull();
-    await openDot('Food');
-    setColour(screen.getByLabelText('Colour of Food'), '#112233');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByLabelText('Write token')).toBeInTheDocument();
-    expect(localStorage.getItem('mf-write-token')).toBeNull();
-  });
-
-  it('with no token stored shows the token field, disables every Save, says so in the row and sends nothing', async () => {
-    const fetchFn = ok();
-    renderEdit({ token: null });
-    await region();
-    const field = screen.getByLabelText('Write token');
-    expect(field).toHaveAttribute('type', 'password');
-    expect(screen.getByRole('button', { name: 'Keep token' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Clear token' })).toBeNull();
-    await openDot('Food');
-    setColour(screen.getByLabelText('Colour of Food'), '#112233');
-    for (const b of screen.getAllByRole('button', { name: 'Save' })) expect(b).toBeDisabled();
-    for (const li of (await region()).querySelectorAll('li.cat-entry')) expect(within(li as HTMLElement).queryByText('Enter the write token to save')).toBeNull();
-    expect(putCalls(fetchFn)).toHaveLength(0);
-  });
-
-  it('MF-19/T4 test 1: with no token the bar has the placeholder, the row, the field and the hint', async () => {
-    ok();
-    renderEdit({ token: null });
-    await region();
-    const bar = document.querySelector('.cat-token') as HTMLElement;
-    expect(bar).not.toBeNull();
-    const input = within(bar).getByLabelText('Write token');
-    expect(input).toHaveAttribute('placeholder', 'Write token');
-    const keep = within(bar).getByRole('button', { name: 'Keep token' });
-    expect(input.parentElement).toBe(keep.parentElement);
-    expect(input.parentElement).toHaveClass('cat-token-row');
-    const field = input.parentElement?.parentElement as HTMLElement;
-    expect(field).toHaveClass('cat-token-field');
-    const hint = within(bar).getByText('Enter the write token to save');
-    expect(hint).toHaveClass('cat-token-hint');
-    expect(hint.parentElement).toBe(field);
-  });
-
-  it('MF-19/T4 test 2: with a token stored the bar shows the kept pill and Clear token', async () => {
-    ok();
-    renderEdit();
-    await region();
-    const bar = document.querySelector('.cat-token') as HTMLElement;
-    expect(bar).not.toBeNull();
-    expect(within(bar).getByText('Write token kept in this browser')).toBeInTheDocument();
-    expect(within(bar).getByRole('button', { name: 'Clear token' })).toHaveClass('btn-link-muted');
-    expect(within(bar).queryByRole('button', { name: 'Forget token' })).toBeNull();
-    const dot = bar.querySelector('.cat-token-dot');
-    expect(dot).not.toBeNull();
-    expect(dot).toHaveAttribute('aria-hidden', 'true');
-  });
-
-  it('MF-19/T4 test 3: Clear token removes the stored token and shows the field again', async () => {
+  it('MF-47: there is no element labelled "Write token" and Add category is enabled at once', async () => {
     ok();
     renderEdit();
     await region();
     expect(screen.queryByLabelText('Write token')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Clear token' }));
-    expect(localStorage.getItem('mf-write-token')).toBeNull();
-    expect(await screen.findByLabelText('Write token')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add category' })).toBeEnabled();
   });
 
-  it('Keep token stores the typed token and hides the field', async () => {
-    ok();
-    renderEdit({ token: null });
-    await region();
-    await userEvent.type(screen.getByLabelText('Write token'), 'tok-new');
-    await userEvent.click(screen.getByRole('button', { name: 'Keep token' }));
-    expect(localStorage.getItem('mf-write-token')).toBe('tok-new');
-    await waitFor(() => expect(screen.queryByLabelText('Write token')).toBeNull());
-  });
   it('starts the picker at the stored colour when meta arrives after the rows', async () => {
     ok();
     localStorage.clear();
-    localStorage.setItem('mf-write-token', 'tok-1');
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     render(
       <QueryClientProvider client={client}>
@@ -465,14 +390,6 @@ describe('CategoriesScreen colour editing (MF-17)', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
-  it('trims the typed token before keeping it', async () => {
-    ok();
-    renderEdit({ token: null });
-    await region();
-    await userEvent.type(screen.getByLabelText('Write token'), ' tok-new ');
-    await userEvent.click(screen.getByRole('button', { name: 'Keep token' }));
-    expect(localStorage.getItem('mf-write-token')).toBe('tok-new');
-  });
 });
 
 // --- MF-18/T3: add, rename and remove ---
@@ -561,24 +478,7 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     expect(renameBtn(await rowOf('Rent'), 'Rent')).toBeEnabled(); // positive control
   });
 
-  it('with no token every MF-18 write control is disabled and nothing is sent', async () => {
-    const fetchFn = editFetch(() => json({}));
-    renderEdit({ token: null });
-    await region();
-    const adds = screen.getAllByRole('button', { name: 'Add category' });
-    const openers = screen.getAllByRole('button', { name: /^Add subcategory to / });
-    const renames = screen.getAllByRole('button', { name: /^Rename / });
-    const removes = screen.getAllByRole('button', { name: /^Remove / });
-    expect(adds).toHaveLength(1);
-    expect(openers).toHaveLength(5); // every card but Debts
-    expect(renames).toHaveLength(6); // 3 categories + 3 subcategories
-    expect(removes).toHaveLength(6);
-    for (const b of [...adds, ...openers, ...renames, ...removes]) expect(b).toBeDisabled();
-    for (const b of [...adds, ...openers, ...renames, ...removes]) await userEvent.click(b);
-    expect(writes(fetchFn)).toHaveLength(0);
-  });
-
-  it('Add category sends POST /api/categories with the name and the token, then refetches categories and meta', async () => {
+  it('Add category sends POST /api/categories with the name and no authorization header, then refetches categories and meta', async () => {
     const state = { data: DATA_EDIT };
     const fetchFn = editFetch(() => {
       state.data = { categories: [...DATA_EDIT.categories, { category: 'Pets', subcategories: [] }] };
@@ -595,7 +495,7 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     const [url, init] = writes(fetchFn)[0];
     expect(url).toBe('/api/categories');
     expect(init?.method).toBe('POST');
-    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(init?.headers).not.toHaveProperty('authorization');
     expect(JSON.parse(String(init?.body))).toEqual({ name: 'Pets' });
     await waitFor(() => expect(reads(fetchFn).length).toBeGreaterThan(readsBefore));
     await waitFor(() => expect(metaCalls(fetchFn).length).toBeGreaterThan(metaBefore));
@@ -627,7 +527,7 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     const [url, init] = writes(fetchFn)[0];
     expect(url).toBe('/api/categories/' + encodeURIComponent('Home & utilities') + '/subcategories');
     expect(init?.method).toBe('POST');
-    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(init?.headers).not.toHaveProperty('authorization');
     expect(JSON.parse(String(init?.body))).toEqual({ name: 'Gas' });
   });
 
@@ -662,7 +562,7 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     const [url, init] = writes(fetchFn)[0];
     expect(url).toBe('/api/categories/' + encodeURIComponent('Home & utilities'));
     expect(init?.method).toBe('PATCH');
-    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(init?.headers).not.toHaveProperty('authorization');
     expect(JSON.parse(String(init?.body))).toEqual({ name: 'Housing' });
     await waitFor(() => expect(reads(fetchFn).length).toBeGreaterThan(readsBefore));
     await waitFor(() => expect(metaCalls(fetchFn).length).toBeGreaterThan(metaBefore));
@@ -682,7 +582,7 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     const [url, init] = writes(fetchFn)[0];
     expect(url).toBe('/api/categories/Food/subcategories/Groceries');
     expect(init?.method).toBe('PATCH');
-    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(init?.headers).not.toHaveProperty('authorization');
     expect(JSON.parse(String(init?.body))).toEqual({ name: 'Veg' });
   });
 
@@ -713,7 +613,7 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     expect(writes(fetchFn)).toHaveLength(0);
   });
 
-  it('Confirm remove on a category sends DELETE /api/categories/<name> with the token, then refetches', async () => {
+  it('Confirm remove on a category sends DELETE /api/categories/<name> without an authorization header, then refetches', async () => {
     const fetchFn = editFetch(() => json({ removed: 'Home & utilities' }));
     renderEdit();
     await region();
@@ -725,7 +625,7 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     const [url, init] = writes(fetchFn)[0];
     expect(url).toBe('/api/categories/' + encodeURIComponent('Home & utilities'));
     expect(init?.method).toBe('DELETE');
-    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(init?.headers).not.toHaveProperty('authorization');
     await waitFor(() => expect(reads(fetchFn).length).toBeGreaterThan(readsBefore));
   });
 
@@ -741,7 +641,7 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     const [url, init] = writes(fetchFn)[0];
     expect(url).toBe('/api/categories/Food/subcategories/Markets');
     expect(init?.method).toBe('DELETE');
-    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(init?.headers).not.toHaveProperty('authorization');
   });
 
   it.each([
@@ -761,7 +661,6 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     await userEvent.click(renameSave(row));
     expect(await within(row).findByRole('alert')).toHaveTextContent(detail);
     expect(reads(fetchFn)).toHaveLength(readsBefore);
-    expect(localStorage.getItem('mf-write-token')).toBe('tok-1');
   });
 
   it('a 409 used by: ... on Confirm remove is shown as it comes, in the row', async () => {
@@ -797,30 +696,6 @@ describe('CategoriesScreen category and subcategory edits (MF-18)', () => {
     await userEvent.type(within(row).getByLabelText('New subcategory of Food'), 'Groceries');
     await userEvent.click(within(row).getByRole('button', { name: 'Create' }));
     expect(await within(row).findByRole('alert')).toHaveTextContent('already exists');
-  });
-
-  it.each(['rename', 'remove', 'add'])('a 401 on %s clears the stored token and brings the token field back', async (kind) => {
-    editFetch(() => json({ detail: 'bad token' }, 401));
-    renderEdit();
-    await region();
-    const row = await rowOf('Rent');
-    expect(screen.queryByLabelText('Write token')).toBeNull();
-    if (kind === 'rename') {
-      await userEvent.click(renameBtn(row, 'Rent'));
-      const input = within(row).getByDisplayValue('Rent');
-      await userEvent.clear(input);
-      await userEvent.type(input, 'Lease');
-      await userEvent.click(renameSave(row));
-    } else if (kind === 'remove') {
-      await userEvent.click(removeBtn(row, 'Rent'));
-      await userEvent.click(within(row).getByRole('button', { name: 'Confirm remove' }));
-    } else {
-      await userEvent.click(screen.getByRole('button', { name: 'Add category' }));
-      await userEvent.type(screen.getByLabelText('New category'), 'Pets');
-      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
-    }
-    expect(await screen.findByLabelText('Write token')).toBeInTheDocument();
-    expect(localStorage.getItem('mf-write-token')).toBeNull();
   });
 
   it('keeps MF-17 colour Save separate: a rename in progress does not send a colour PUT', async () => {
@@ -1018,32 +893,9 @@ describe('CategoriesScreen Juice light (MF-18/T4)', () => {
     expect(screen.getByLabelText('New category')).toHaveValue('Rent');
   });
 
-  it('B5: with no token no card shows "Enter the write token to save"', async () => {
-    editFetch(() => json({}));
-    renderEdit({ token: null });
-    const r = await region();
-    const cards = r.querySelectorAll('li.cat-entry');
-    expect(cards).toHaveLength(6);
-    for (const li of cards) expect(li.textContent).not.toContain('Enter the write token to save');
-    expect(within(r).getAllByRole('button', { name: /^Add subcategory to / })).toHaveLength(5); // positive control: the cards render the new controls
-  });
-
-  it('B5: with no token the colour swatches are disabled and click sends nothing', async () => {
-    const fetchFn = editFetch(() => json({}));
-    renderEdit({ token: null });
-    await region();
-    await openDot('Food');
-    const swatches = screen.getAllByRole('button', { name: /^Set colour / });
-    expect(swatches).toHaveLength(20);
-    for (const b of swatches) expect(b).toBeDisabled();
-    for (const b of swatches) await userEvent.click(b);
-    expect(putCalls(fetchFn as unknown as ReturnType<typeof stubFetch>)).toHaveLength(0);
-  });
-
   it('B5: when meta is not loaded the page shows no write controls', async () => {
     stubFetch((u) => (u.startsWith('/api/categories') ? json(DATA_EDIT) : json({}, 404)));
     localStorage.clear();
-    localStorage.setItem('mf-write-token', 'tok-1');
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
@@ -1077,7 +929,7 @@ describe('CategoriesScreen Juice light (MF-18/T4)', () => {
     const [url, init] = writes(fetchFn)[0];
     expect(url).toBe('/api/categories/Food/colour');
     expect(init?.method).toBe('PUT');
-    expect(init?.headers).toMatchObject({ authorization: 'Bearer tok-1' });
+    expect(init?.headers).not.toHaveProperty('authorization');
     expect(JSON.parse(String(init?.body))).toEqual({ colour: '#1abcb8' });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Set colour #1abcb8' })).toBeNull());
   });
