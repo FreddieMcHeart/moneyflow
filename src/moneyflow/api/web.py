@@ -446,13 +446,13 @@ def _note(body: object) -> str | None:
 
 
 def _not_counted_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
-    def edit(transaction_id: str, note: str | None, run: Callable[[store.Connection], object]):
+    def edit(request: Request, transaction_id: str, note: str | None, run: Callable[[store.Connection], object]):
         def answer():
             run(conn)
             return {"transaction_id": transaction_id, "note": note}
 
         # ponytail: synchronous store calls inside an async route, as in _set_colour.
-        with store.connect(url) as conn:
+        with _editing(url, request) as conn:
             return _category_edit(answer)
 
     @app.put("/api/transactions/{transaction_id}/not-counted", response_model=m.NotCountedOut)
@@ -460,11 +460,15 @@ def _not_counted_routes(app: FastAPI, url: str, today: Callable[[], date]) -> No
         note = _note(await _json_body(request))
         if note is None:
             return _refusal("the reason must be 1 to 200 characters")
-        return edit(transaction_id, note, lambda conn: not_counted.leave_out(conn, transaction_id, note, today=today()))
+        return edit(
+            request, transaction_id, note,
+            lambda conn: not_counted.leave_out(conn, transaction_id, note, today=today()))
 
     @app.delete("/api/transactions/{transaction_id}/not-counted", response_model=m.NotCountedOut)
-    async def count_transaction_again(transaction_id: str):
-        return edit(transaction_id, None, lambda conn: not_counted.count_again(conn, transaction_id, today=today()))
+    async def count_transaction_again(transaction_id: str, request: Request):
+        return edit(
+            request, transaction_id, None,
+            lambda conn: not_counted.count_again(conn, transaction_id, today=today()))
 
 
 def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> FastAPI:

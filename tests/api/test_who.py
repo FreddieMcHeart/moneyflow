@@ -74,6 +74,7 @@ def _new_records(conn, call):
 
 
 TX = "/api/transactions/t1/category"
+MARK = "/api/transactions/t1/not-counted"
 TRANSFER = {"date": "2026-01-20", "from_account": "alice", "to_account": "cash", "amount": "200.00", "note": None}
 CASH_EDIT = {"counted": "700.00", "expected": "1000.00", "kind": "correction"}
 KEY = {"month": "2026-01", "category": "Food", "subcategory": "Cafe"}
@@ -85,6 +86,10 @@ def _nothing(client):
 
 def _a_ruling(client):
     _ok(client.put(TX, json={"category": "Misc", "subcategory": None}))
+
+
+def _a_mark(client):
+    _ok(client.put(MARK, json={"note": "mine"}))
 
 
 def _a_transfer(client):
@@ -145,6 +150,12 @@ WRITES = {
     ("DELETE", "/api/transactions/{transaction_id}/category"): (
         _a_ruling, lambda c, i: c.delete(TX),
         "transaction.category", _fixed("t1")),
+    ("PUT", "/api/transactions/{transaction_id}/not-counted"): (
+        _nothing, lambda c, i: c.put(MARK, json={"note": "mine"}),
+        "transaction.not_counted", _fixed("t1")),
+    ("DELETE", "/api/transactions/{transaction_id}/not-counted"): (
+        _a_mark, lambda c, i: c.delete(MARK),
+        "transaction.not_counted", _fixed("t1")),
     ("POST", "/api/transfers"): (
         _nothing, lambda c, i: c.post("/api/transfers", json=TRANSFER),
         "transfer.add", _id_of_the_answer),
@@ -192,6 +203,8 @@ REFUSED = {
         "/api/plan/closed", json={**KEY, "subcategory": "Nope", "closed": True})),
     "409 name taken": (409, lambda c: c.post("/api/categories", json={"name": "Food"})),
     "404 no app ruling": (404, lambda c: c.delete(TX)),
+    "404 nothing to count again": (404, lambda c: c.delete(MARK)),
+    "409 an income with a month": (409, lambda c: c.put("/api/transactions/salary/not-counted", json={"note": "mine"})),
     "404 no such transfer": (404, lambda c: c.delete("/api/transfers/nope")),
     "404 no such cash edit": (404, lambda c: c.delete("/api/cash-edits/nope")),
     "409 stale cash": (409, lambda c: c.post("/api/cash-edits", json={**CASH_EDIT, "expected": "5.00"})),

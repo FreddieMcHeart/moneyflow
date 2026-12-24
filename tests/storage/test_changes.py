@@ -279,6 +279,13 @@ def test_confirming_what_a_rule_decided_is_recorded(ruled):
     assert _records(ruled) == [_record("transaction.category", "t2", same, same)]
 
 
+def test_a_mark_and_its_undo_record_the_note(ruled):
+    in_transaction(ruled, store.set_not_counted, "t2", "mine")
+    in_transaction(ruled, store.clear_not_counted, "t2")
+    assert _records(ruled) == [
+        _record("transaction.not_counted", "t2", None, "mine"), _record("transaction.not_counted", "t2", "mine", None)]
+
+
 def test_a_ruling_change_carries_the_person(ruled):
     made = _set(ruled, "t2", "misc", None)
     assert made.who == OWNER

@@ -1670,6 +1670,7 @@ def set_not_counted(store: MongoStore, transaction_id: str, note: str, *, sessio
         }),
         session=session,
     )
+    _record(store, session, "transaction.not_counted", transaction_id, None, note)
     return _append_ruling_change(store, session, transaction_id, old, {"not_counted": True, "note": note})
 
 
@@ -1679,6 +1680,7 @@ def clear_not_counted(store: MongoStore, transaction_id: str, *, session: Client
     mark = _need_mark(db, session, transaction_id)
     db.rulings.delete_one({"_id": mark["_id"]}, session=session)
     old = {"not_counted": True, "note": mark["payload"]["note"]}
+    _record(store, session, "transaction.not_counted", transaction_id, old["note"], None)
     return _append_ruling_change(store, session, transaction_id, old, None)
 
 
