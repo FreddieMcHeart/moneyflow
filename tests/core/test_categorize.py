@@ -148,8 +148,9 @@ def test_category_ruling_on_a_marked_row_is_skipped():
         "excluded", "not-counted", None, "ruling:exclude:operator:t1")
 
 
-def test_category_ruling_on_a_row_excluded_as_not_counted_by_another_ruling_still_refuses():
-    rulings = (exclude_ruling("x1", "t1", "not-counted"), ruling("g1", "t1", "food"))
+@pytest.mark.parametrize("other", ["x1", "exclude:t1"])
+def test_category_ruling_on_a_row_excluded_as_not_counted_by_another_ruling_still_refuses(other):
+    rulings = (exclude_ruling(other, "t1", "not-counted"), ruling("g1", "t1", "food"))
     with pytest.raises(BuildRefused, match="ruling on an excluded entry"):
         build(inputs(transactions=(tx(),), rulings=rulings))
 

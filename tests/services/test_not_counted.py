@@ -115,6 +115,21 @@ def test_the_kinds_come_before_the_month(seeded):
     _refused(seeded, "salary", _entry_text("counted-on"))
 
 
+def test_a_transaction_with_one_part_excluded_is_not_already_not_counted(seeded):
+    _plant_kind(seeded, "t2", "split")
+    part = seeded.db.ledger_entries.find_one({"transaction_id": "t2"})
+    seeded.db.ledger_entries.insert_one({**part, "_id": "t2#gift", "part": "gift", "status": "excluded", "reason": "hold"})
+    _refused(seeded, "t2", _entry_text("split"))
+
+
+def test_the_write_refuses_a_row_that_changed_since_the_check(seeded):
+    _plant_mark(seeded, "t2")
+    before = written(seeded)
+    with pytest.raises(store.CannotLeaveOut, match=ALREADY), seeded.client.start_session() as session, session.start_transaction():
+        store.set_not_counted(seeded, "t2", "mine", session=session)
+    assert written(seeded) == before
+
+
 # ---------------------------------------------------------------- the build and the undo
 
 
@@ -127,6 +142,11 @@ def test_a_refusal_of_the_build_passes_its_reason_through(seeded, monkeypatch):
     with pytest.raises(BuildRefused, match="mock refusal"):
         not_counted.leave_out(seeded, "t2", "mine", today=TODAY)
     assert written(seeded) == before
+
+
+def test_undo_on_an_unknown_transaction_is_refused(seeded):
+    with pytest.raises(store.NoSuchTransaction):
+        not_counted.count_again(seeded, "nope", today=TODAY)
 
 
 @pytest.mark.parametrize("transaction_id", ["t2", "t3"], ids=["kept", "excluded-by-another-ruling"])
