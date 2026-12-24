@@ -21,6 +21,12 @@ class EntryRefused(ValueError):
     """An entry or a change of it that is not accepted."""
 
 
+def refuse_unmoved(conn: store.Connection) -> None:
+    """Until the move the files are the source, and an import would put back what was changed here."""
+    if store.files_moved_at(conn) is None:
+        raise EntryRefused("the account fields are not moved yet, run python -m tools.move_files first")
+
+
 def _anything(before: Documents, after: Documents, inputs: Inputs, conn: store.Connection) -> None:
     """For a kind that leaves every refusal of a change to the build and the store."""
 

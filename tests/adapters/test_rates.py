@@ -124,3 +124,65 @@ def test_the_default_fetch_with_no_network_is_no_rate(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
     with pytest.raises(rates.NoRate, match="2026-02-10"):
         rates.official_usd(DAY)
+
+
+SELL_URL = "https://api.monobank.ua/bank/currency"
+
+
+def mono_row(sell="41.2500", a=840, b=980, buy="40.7500") -> str:
+    """One row of Monobank's answer; `sell` and `buy` are the JSON text of the numbers, None leaves the key out."""
+    fields = [f'"currencyCodeA": {a}', f'"currencyCodeB": {b}', '"date": 1770000000']
+    fields += [f'"{name}": {value}' for name, value in (("rateBuy", buy), ("rateSell", sell)) if value is not None]
+    return "{" + ", ".join(fields) + "}"
+
+
+def test_the_sell_rate_of_the_usd_row_is_read_from_the_monobank_address():
+    fetch, asked = answer(mono_row("45.0", a=978), mono_row())
+    found = rates.monobank_sell(DAY, fetch)
+    assert found == FxRate("sell-2026-02-10", DAY, Decimal("41.2500"), "sell", "bank-currency")
+    assert asked == [SELL_URL]
+
+
+def test_the_sell_number_is_kept_exactly_as_written():
+    fetch, _ = answer(mono_row("41.123456789012345678"))
+    assert str(rates.monobank_sell(DAY, fetch).rate) == "41.123456789012345678"
+
+
+def assert_no_sell(body: bytes):
+    with pytest.raises(rates.NoRate) as refused:
+        rates.monobank_sell(DAY, lambda url: body)
+    assert "2026-02-10" in str(refused.value)
+
+
+@pytest.mark.parametrize("row", [
+    mono_row(a=978),
+    mono_row(a=980, b=840),
+    mono_row(sell=None),
+    mono_row(sell=None).replace("}", ', "rateCross": 41.5}'),
+    mono_row("0"),
+    mono_row("-41.25"),
+    mono_row("NaN"),
+    mono_row('"41.25"'),
+], ids=["no-usd-row", "reverse-pair", "buy-only", "cross-only", "zero", "negative", "nan", "text"])
+def test_a_bad_monobank_row_is_no_rate(row):
+    assert_no_sell(f"[{row}]".encode())
+
+
+@pytest.mark.parametrize("body", [b'{"errorDescription": "Too many requests"}', b"not json"], ids=["object", "broken"])
+def test_a_bad_monobank_answer_is_no_rate(body):
+    assert_no_sell(body)
+
+
+@pytest.mark.parametrize("error", [OSError("down"), IncompleteRead(b"")], ids=lambda e: type(e).__name__)
+def test_a_monobank_network_error_is_no_rate(error):
+    def fetch(url: str) -> bytes:
+        raise error
+
+    with pytest.raises(rates.NoRate, match="2026-02-10"):
+        rates.monobank_sell(DAY, fetch)
+
+
+def test_nothing_from_the_monobank_answer_is_in_the_message():
+    with pytest.raises(rates.NoRate) as refused:
+        rates.monobank_sell(DAY, lambda url: b'{"errorDescription": "synthetic-marker"}')
+    assert "synthetic-marker" not in str(refused.value)
