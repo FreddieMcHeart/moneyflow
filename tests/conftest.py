@@ -2,6 +2,7 @@
 
 import os
 import re
+import time
 from urllib.parse import urlsplit
 
 import pytest
@@ -9,11 +10,27 @@ from pymongo.uri_parser import parse_uri
 
 from moneyflow.storage import mongo
 
+def is_firestore(url: str) -> bool:
+    return (urlsplit(url).hostname or "").endswith(".firestore.goog")
+
+
 def require_test_mongo(url: str) -> None:
-    """The fixture drops collections of this database: refuse any database whose name does not end in "_test"."""
+    """The fixture drops collections of this database: refuse a name that does not end in "_test" or "-test"."""
     name = parse_uri(url)["database"] or ""
-    if not name.endswith("_test"):
-        pytest.fail(f"refusing to run tests on mongo database {name!r}: its name does not end in '_test'")
+    if not name.endswith(("_test", "-test")):  # a Firestore name can't have "_"
+        pytest.fail(f"refusing to run tests on mongo database {name!r}: its name does not end in '_test' or '-test'")
+
+
+def wait_for_indexes(collection, names) -> dict:
+    """`index_information()` of the collection; on Firestore, read again until it lists `names` (10 minutes at most)."""
+    deadline = time.monotonic() + 600
+    while True:
+        indexes = collection.index_information()
+        if set(names) <= set(indexes) or time.monotonic() > deadline:
+            return indexes
+        if not is_firestore(os.environ["MONEYFLOW_TEST_MONGO_URL"]):
+            return indexes
+        time.sleep(10)
 
 
 def _pid_alive(pid: int) -> bool:
@@ -58,20 +75,30 @@ def _drop_collections(url: str) -> None:
             store.db.drop_collection(name)
 
 
+def run_database(url: str) -> str:
+    """The URL of this run's database. MongoDB: `<base>_<pid>_test`, after dropping those of dead processes.
+
+    Firestore: the one database of the URL, and no database is dropped.
+    """
+    if is_firestore(url):
+        return url
+    base = str(parse_uri(url)["database"])
+    name = f"{base.removesuffix('_test')}_{os.getpid()}_test"
+    with mongo.connect(url) as admin:
+        drop_stale_mongo_databases(admin.client, base.removesuffix("_test"))
+    return urlsplit(url)._replace(path=f"/{name}").geturl()  # the query (directConnection) stays
+
+
 @pytest.fixture(scope="session")
 def mongo_db_url():
-    """One MongoDB database per pytest process, named `<base>_<pid>_test`; its collections are dropped before and after."""
+    """One database per pytest process (see `run_database`); its collections are dropped before and after."""
     from moneyflow.storage import mongo
 
     url = os.environ.get("MONEYFLOW_TEST_MONGO_URL")
     if not url:
         pytest.fail("MONEYFLOW_TEST_MONGO_URL is not set: Mongo tests need a real MongoDB, they never skip")
     require_test_mongo(url)
-    base = str(parse_uri(url)["database"])
-    name = f"{base.removesuffix('_test')}_{os.getpid()}_test"
-    own = urlsplit(url)._replace(path=f"/{name}").geturl()  # the query (directConnection) stays
-    with mongo.connect(url) as admin:
-        drop_stale_mongo_databases(admin.client, base.removesuffix("_test"))
+    own = run_database(url)
     _drop_collections(own)
     mongo.migrate(own)
     yield own

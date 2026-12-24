@@ -19,8 +19,9 @@ The ub tools are read from `UB_TOOLS` (default `~/dev/ub-tools`) and are not par
 ## Local MongoDB
 
 Mongo tests need a real MongoDB replica set (transactions need one). They fail (never skip) when
-`MONEYFLOW_TEST_MONGO_URL` is unset, and they refuse a database whose name does not end in `_test`.
+`MONEYFLOW_TEST_MONGO_URL` is unset, and they refuse a database whose name does not end in `_test` or `-test`.
 Each pytest process uses its own `<name>_<pid>_test` database and drops its collections at the end.
+On Firestore (a `*.firestore.goog` host) every run uses the one database of the URL, so run one at a time.
 
 ```
 docker run -d --name mf-mongo -p 127.0.0.1:27019:27017 mongo:8.0.38 --replSet rs0
