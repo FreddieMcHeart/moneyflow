@@ -1,3 +1,9 @@
+## [0.48.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.47.0...v0.48.0) (2026-12-24)
+
+### Features
+
+* **MF-47:** every change made in the app records who made it ([#166](https://github.com/FreddieMcHeart/moneyflow/issues/166)) ([f5eef5c](https://github.com/FreddieMcHeart/moneyflow/commit/f5eef5c000085dd811390b34db67a5db57bc054f))
+
 ## [0.47.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.46.0...v0.47.0) (2026-12-24)
 
 ### Features
