@@ -237,6 +237,7 @@ class RulingChangeOut(BaseModel):
     new: dict | None
     source: str
     created_at: datetime
+    who: str | None = None
 
 
 class ColourOut(BaseModel):

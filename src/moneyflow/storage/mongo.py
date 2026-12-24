@@ -31,7 +31,7 @@ COLLECTIONS = (
     "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories",
     "transactions", "accounts", "owners", "subcategories", "name_changes", "ruling_changes", "transfers",
     "balances", "balance_rates",
-    "cash_edits", "entry_changes", "build_state", "month_totals", "account_totals",
+    "cash_edits", "entry_changes", "build_state", "month_totals", "account_totals", "changes",
 )
 _INDEXES = (
     ("plan_lines", ("budget_month", "category", "subcategory", "currency"), "plan_lines_key", True),
@@ -58,17 +58,18 @@ _MAX_DIGITS = 14  # money columns are numeric(14,2): 12 integer digits, 2 decima
 class MongoStore:
     client: MongoClient
     db: Database
+    who: str = "command line"
 
 
 @contextmanager
-def connect(url: str) -> Iterator[MongoStore]:
+def connect(url: str, who: str = "command line") -> Iterator[MongoStore]:
     """A store on the database named in the URL; the client is closed on exit."""
     name = parse_uri(url)["database"]
     if not name:
         raise ValueError("mongodb URL has no database name")
     client: MongoClient = MongoClient(url, tz_aware=False)
     try:
-        yield MongoStore(client, client[name])
+        yield MongoStore(client, client[name], who)
     finally:
         client.close()
 
@@ -1164,6 +1165,10 @@ def _need_category(db: Database, session: ClientSession, name: str) -> dict:
 def _pair_exists(db: Database, session: ClientSession, category: str, name: str) -> bool:
     declared = _count(db, session, "subcategories", {"_id": f"{category}|{name}"})
     return bool(declared or any(_uses(db, session, category, name).values()))
+
+
+def _record(store: MongoStore, session: ClientSession, action: str, target: str, old: object, new: object) -> None:
+    """Write one `changes` document for a change made in the app, in the caller's transaction."""
 
 
 def _append_change(

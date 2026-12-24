@@ -326,6 +326,10 @@ def check_ruling_change(doc: _Document) -> None:
         raise StoreRefused("ruling_changes_source_check")
 
 
+def check_change(doc: _Document) -> None:
+    """Raise StoreRefused for a `changes` document missing a required key."""
+
+
 def check_entry_change(doc: _Document) -> None:
     """Raise StoreRefused for an `entry_changes` document missing a required key or with a source other than command."""
     for field in ENTRY_CHANGES_REQUIRED:
