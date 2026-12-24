@@ -1,3 +1,9 @@
+## [0.43.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.42.0...v0.43.0) (2026-12-24)
+
+### Features
+
+* the browser keeps no token, and an ended session gets a clear screen ([#161](https://github.com/FreddieMcHeart/moneyflow/issues/161)) ([6d3a71d](https://github.com/FreddieMcHeart/moneyflow/commit/6d3a71d85f54e53560d4d9b24ee63430cb830b37))
+
 ## [0.42.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.41.0...v0.42.0) (2026-12-24)
 
 ### Features
