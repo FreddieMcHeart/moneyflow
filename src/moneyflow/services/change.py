@@ -76,17 +76,17 @@ def builds[T](conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], 
 
 def apply_change[T](
     conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], *, today: date, only_if_different: bool
-) -> tuple[Ledger, T | None]:
-    """The loop behind `change` and `rebuild`: the built ledger and what `write` returned.
+) -> tuple[Built[T], T | None]:
+    """The loop behind `change` and `rebuild`: what was built and what `write` returned.
 
     A save over a version that moved builds again. With `only_if_different` nothing is written, `write` included,
     when the results are the stored ones.
     """
     for built in builds(conn, propose, today=today):
         if only_if_different and store.same_results(built.stored, built.derived):
-            return built.ledger, None
+            return built, None
         try:
-            return built.ledger, store.save(
+            return built, store.save(
                 conn, version=built.version, write=built.proposed.write, stored=built.stored, derived=built.derived
             )
         except store.VersionMoved:
@@ -106,12 +106,13 @@ def preview[T](conn: store.Connection, propose: Callable[[Inputs], Proposed[T]],
     """What `change` would do to the ledger with the same `propose`; writes nothing."""
     for built in builds(conn, propose, today=today):
         if store.load_version(conn) == built.version:
-            return _difference(built.stored["ledger_entries"], built.derived["ledger_entries"])
+            return difference(built)
     raise AssertionError("unreachable: builds ends with Busy")
 
 
-def _difference(stored: list[dict], derived: list[dict]) -> Preview:
-    old, new = ({d["_id"]: d for d in docs} for docs in (stored, derived))
+def difference[T](built: Built[T]) -> Preview:
+    """The ledger entries the build changes, against the ones stored when it read."""
+    old, new = ({d["_id"]: d for d in results["ledger_entries"]} for results in (built.stored, built.derived))
     moved = [i for i in old.keys() | new.keys() if old.get(i) != new.get(i)]
     months = {side[i]["budget_month"] for side in (old, new) for i in moved if i in side}
     return Preview(len(moved), tuple(sorted(months - {None})))

@@ -1,5 +1,6 @@
 """Command line: `python -m moneyflow serve --db URL [--host H] [--port N]`, `python -m moneyflow rebuild --db URL`,
-`python -m moneyflow check --db URL`, `python -m moneyflow migrate --db URL`, `python -m moneyflow mcp --db URL`.
+`python -m moneyflow check --db URL`, `python -m moneyflow migrate --db URL`, `python -m moneyflow mcp --db URL`,
+`python -m moneyflow entries ACTION --db URL` (entries_cli.py).
 
 `serve` is the only way to start the app. It reads MONEYFLOW_AUTH (`local` or `iap`) and, for `iap`,
 MONEYFLOW_IAP_AUDIENCE and MONEYFLOW_PEOPLE; a wrong setting is one line on stderr and exit 2."""
@@ -11,12 +12,16 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import date
 
+from moneyflow import entries_cli
+from moneyflow.adapters import rates
 from moneyflow.api.gate import Local, gate_from_env
 from moneyflow.core.model import BuildRefused
 from moneyflow.services.change import Busy
 from moneyflow.services.check import Difference, check
+from moneyflow.services.entry_checks import EntryRefused
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
+from moneyflow.storage.mongo_checks import StoreRefused
 
 
 _THIS_COMPUTER = ("127.0.0.1", "::1", "localhost")
@@ -34,10 +39,7 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--db", default=default)
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
-    entries = sub.add_parser("entries", help="change the entries that have no screen")
-    entries.add_argument("words", nargs="*")
-    entries.add_argument("--db", default=default)
-    entries.add_argument("--dry-run", action="store_true")
+    entries_cli.add_parser(sub, default)
     return parser
 
 
@@ -82,14 +84,15 @@ def _check(conn: store.Connection) -> int:
 
 
 def _build(command: Callable[[store.Connection], int], url: str) -> int:
-    """Run a command that builds the ledger; a refused build and a busy database are exit 1 with the reason."""
+    """Run a command that builds the ledger; a refused build or change and a busy database are exit 1 with the reason."""
     try:
         with store.connect(url) as conn:
             return command(conn)
     except BuildRefused as refusal:
-        print(f"refused: {refusal.reason}, transaction {refusal.transaction_id}", file=sys.stderr)
-    except Busy as busy:
-        print(busy, file=sys.stderr)
+        reason = f"refused: {refusal.reason}, transaction {refusal.transaction_id}"
+    except (Busy, EntryRefused, StoreRefused, rates.NoRate) as refusal:
+        reason = str(refusal)
+    print(entries_cli.one_line(reason), file=sys.stderr)
     return 1
 
 
@@ -110,7 +113,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         create_server(args.db).run(transport="stdio")
         return 0
     if args.command == "entries":
-        return 0
+        return _build(lambda conn: entries_cli.run(conn, args, today=date.today()), args.db)
     return _build(_check if args.command == "check" else _rebuild, args.db)
 
 

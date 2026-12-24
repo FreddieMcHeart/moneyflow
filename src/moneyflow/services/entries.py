@@ -6,7 +6,7 @@ way back to JSON; everything else is the same for all kinds.
 
 import re
 from collections.abc import Callable
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 
 from moneyflow.adapters import rates
@@ -20,7 +20,17 @@ from moneyflow.services.entry_inputs import INPUT_KINDS
 from moneyflow.services.entry_manual import MANUAL
 from moneyflow.storage import store
 
-_Propose = Callable[[Inputs], Proposed[EntryChange]]
+
+
+@dataclass(frozen=True)
+class EntryProposed(Proposed[EntryChange]):
+    """A change of one entry that also says which, for a run that saves nothing."""
+
+    kind: str
+    key: str
+
+
+_Propose = Callable[[Inputs], EntryProposed]
 _EXCLUDE_REASONS = ("cross-owner-unpaired", "internal-transfer", "credit-drawdown")  # not the app's own mark
 _MONTH = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
 
@@ -227,7 +237,7 @@ def _replacing(
     It reads the store inside `propose`, so a second try sees what was saved meanwhile.
     """
 
-    def propose(inputs: Inputs) -> Proposed[EntryChange]:
+    def propose(inputs: Inputs) -> EntryProposed:
         if store.files_moved_at(conn) is None:
             raise EntryRefused("the account fields are not moved yet, run python -m tools.move_files first")
         kind, key, before, after = decide(inputs)
@@ -238,7 +248,7 @@ def _replacing(
             store.replace_documents(conn, before, (*after, *added), session=session)
             return store.append_entry_change(conn, kind=kind, key=key, before=before, after=after, session=session)
 
-        return Proposed(store.with_documents(rated, before, after), write, no_check)
+        return EntryProposed(store.with_documents(rated, before, after), write, no_check, kind, key)
 
     return propose
 

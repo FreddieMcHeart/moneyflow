@@ -12,5 +12,5 @@ def rebuild(conn: store.Connection, *, today: date) -> Ledger:
 
     `today` is required: the caller owns the clock (the CLI passes `date.today()`).
     """
-    ledger, _ = apply_change(conn, unchanged, today=today, only_if_different=True)
-    return ledger
+    built, _ = apply_change(conn, unchanged, today=today, only_if_different=True)
+    return built.ledger
