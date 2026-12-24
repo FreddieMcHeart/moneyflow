@@ -7,9 +7,9 @@ from decimal import Decimal as D
 import pytest
 
 from moneyflow.core.model import BuildRefused, CashEdit, LedgerEntry, Transfer
-from moneyflow.core.screens import income_rows, spent_rows
 from moneyflow.core.totals import AccountTotal, TotalCell, account_totals, month_totals
 from tests.core._builders import account, debt_account, debt_ruling, inputs, investment_account, tx
+from tests.core.ledger_sums import income_rows, spent_rows
 
 _SAME = object()
 
@@ -103,6 +103,11 @@ def test_unresolved_income_is_income_without_a_last_kept_date():
 def test_unresolved_expense_gives_a_cell_with_zeros_and_no_last_kept_date():
     ledger = (entry(amount="-40.00", category=None, status="unresolved"),)
     assert month_totals(ledger) == {"2026-01": (cell(None, last_kept=None),)}
+
+
+def test_a_kept_expense_without_a_category_is_not_spent():
+    (only,) = month_totals((entry(category=None),))["2026-01"]
+    assert (only.spent, only.spent_count) == (D(0), 0)
 
 
 def test_excluded_and_outside_cycle_rows_give_no_cell():

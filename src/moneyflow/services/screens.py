@@ -1,63 +1,84 @@
-"""Screen read service (MF-10/T1): load one snapshot per request and hand it to the pure screen builders in core."""
+"""Screen read service (MF-10/T1): read what one page shows and hand it to the pure screen builders in core."""
 
 from datetime import UTC, date
 
 from moneyflow.core import screens
-from moneyflow.core.cycles import build_cycles
-from moneyflow.core.reports import month_summaries
-from moneyflow.core.transfers import expand
+from moneyflow.core.reports import CycleDays, cycle_days
 from moneyflow.storage import store
 
 NoSuchMonth = screens.NoSuchMonth
 
 
-def load(conn: store.Connection, *, today: date) -> screens.Data:
-    inputs = expand(store.load_inputs(conn, today=today))
-    ledger = store.load_ledger(conn)
-    return screens.Data(
-        ledger=ledger,
-        plan_lines=store.load_plan_lines(conn),
-        fx_rates=inputs.fx_rates,
-        transactions={t.id: t for t in inputs.transactions},
-        account_names={a.id: a.name for a in inputs.accounts},
-        summaries=tuple(month_summaries(ledger, build_cycles(list(ledger), inputs), inputs)),
-        categories=tuple(sorted(inputs.categories)),
-        category_colours=store.load_category_colours(conn),
-        subcategories=tuple((c, s, created.replace(tzinfo=UTC).astimezone().date()) for c, s, created in store.load_subcategories(conn)),
-        category_ruling_owner=store.load_category_ruling_owner(conn),
-        today=today,
-    )
+def _summaries(conn: store.Connection, today: date) -> tuple[CycleDays, ...]:
+    """The stored cycles as of today. Every page starts here: old results are refused before anything else is read."""
+    return cycle_days(store.load_cycles(conn), today)
+
+
+def _budget(
+    conn: store.Connection, summaries: tuple[CycleDays, ...], today: date, *, first: str | None, last: str | None,
+) -> screens.Budget:
+    """The money inputs with the plan lines of the months from `first` to `last`; None is no limit on that side."""
+    return screens.Budget(
+        summaries=summaries, plan_lines=store.load_plan_lines(conn, first=first, last=last),
+        fx_rates=store.load_official_rates(conn), today=today)
+
+
+def _subcategories(conn: store.Connection) -> tuple[tuple[str, str, date], ...]:
+    """The declared subcategories with the local day each was created."""
+    return tuple((c, s, created.replace(tzinfo=UTC).astimezone().date()) for c, s, created in store.load_subcategories(conn))
 
 
 def meta(conn: store.Connection, *, today: date) -> screens.Meta:
-    return screens.meta(load(conn, today=today))
+    summaries = _summaries(conn, today)
+    return screens.meta(
+        summaries, categories=tuple(sorted(store.load_category_names(conn))),
+        category_colours=store.load_category_colours(conn), to_review_count=store.count_unresolved(conn), today=today)
 
 
 def cycle(conn: store.Connection, *, today: date, month: str | None, view: screens.View) -> screens.CycleScreen:
-    data = load(conn, today=today)
-    return screens.cycle_screen(data, screens.resolve_month(data, month), view)
+    summaries = _summaries(conn, today)
+    month = screens.resolve_month(summaries, month)
+    return screens.cycle_screen(
+        _budget(conn, summaries, today, first=month, last=month), store.load_month_cells(conn, month), month, view,
+        unresolved=store.load_rows(conn, month, ("unresolved",)),
+        account_names=store.load_account_names(conn),
+        bank_to=store.latest_bank_day(conn))
 
 
 def months(conn: store.Connection, *, today: date, view: screens.View) -> screens.MonthsScreen:
-    return screens.months_screen(load(conn, today=today), view)
+    summaries = _summaries(conn, today)
+    # up to the newest cycle, not the open one: a cycle that starts later has a row too
+    newest = max((s.budget_month for s in summaries), default=None)
+    return screens.months_screen(
+        _budget(conn, summaries, today, first=None, last=newest), store.load_all_cells(conn), view)
 
 
 def transactions(
     conn: store.Connection, *, today: date, month: str | None, view: screens.View, category: str | None,
     text: str | None,
 ) -> screens.TransactionsScreen:
-    data = load(conn, today=today)
-    return screens.transactions_screen(data, screens.resolve_month(data, month), view, category, text)
+    month = screens.resolve_month(_summaries(conn, today), month)
+    return screens.transactions_screen(
+        store.load_rows(conn, month, ("kept", "unresolved")), month, view, category, text,
+        account_names=store.load_account_names(conn))
 
 
 def plan(conn: store.Connection, *, today: date, view: screens.View) -> screens.PlanScreen:
-    return screens.plan_screen(load(conn, today=today), view)
+    return screens.plan_screen(_budget(conn, _summaries(conn, today), today, first=None, last=None), view)
 
 
-def known_subcategories(conn: store.Connection, *, today: date) -> dict[str, set[str | None]]:
-    """The subcategories each category knows, read from one snapshot."""
-    return screens.known_subcategories(load(conn, today=today))
+def known_subcategories(conn: store.Connection) -> dict[str, set[str | None]]:
+    """The subcategories each category knows, from the stored totals, plan lines and declared ones."""
+    store.load_cycles(conn)  # nothing here depends on the cycles, but old results have to be refused
+    return screens.known_subcategories(
+        store.load_all_cells(conn), plan_lines=store.load_plan_lines(conn),
+        categories=store.load_category_names(conn), subcategories=_subcategories(conn))
 
 
 def categories(conn: store.Connection, *, today: date) -> screens.CategoriesScreen:
-    return screens.categories_screen(load(conn, today=today))
+    # no amount of the plan is converted here, so no rates are read
+    budget = screens.Budget(
+        summaries=_summaries(conn, today), plan_lines=store.load_plan_lines(conn), fx_rates=(), today=today)
+    return screens.categories_screen(
+        budget, store.load_all_cells(conn), categories=store.load_category_names(conn),
+        subcategories=_subcategories(conn))

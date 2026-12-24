@@ -4,39 +4,49 @@ Mock data only. Money is compared as Decimal; the core never rounds money.
 """
 
 import dataclasses
+from collections import Counter
+from collections.abc import Mapping
 from datetime import date, timedelta
 from decimal import Decimal as D
 
 import pytest
 
-from moneyflow.core.model import BuildRefused, FxRate, LedgerEntry, PlanLine
+from moneyflow.core import screens
+from moneyflow.core.model import BuildRefused, FxRate, Ledger, LedgerEntry, PlanLine, Transaction
 from moneyflow.core.reports import MonthSummary
 from moneyflow.core.screens import (
-    Data,
     NoSuchMonth,
     TxRow,
-    categories_screen,
-    known_subcategories,
-    cycle_screen,
-    income_rows,
-    meta,
-    months_screen,
     per_day_left,
     percent,
     plan_cells,
     PlanRate,
-    plan_screen,
     plan_total,
     plan_value,
-    resolve_month,
-    spent_rows,
     state,
-    transactions_screen,
     value,
 )
+from moneyflow.core.totals import month_totals
 from tests.core._builders import fx_rate, tx
 
 _SAME = object()
+
+
+@dataclasses.dataclass(frozen=True)
+class Data:
+    """One test ledger with everything around it; the wrappers below turn it into what each builder takes."""
+
+    ledger: Ledger
+    plan_lines: tuple[PlanLine, ...]
+    fx_rates: tuple[FxRate, ...]
+    transactions: Mapping[str, Transaction]
+    account_names: Mapping[str, str]
+    summaries: tuple[MonthSummary, ...]
+    categories: tuple[str, ...]
+    category_colours: Mapping[str, str]
+    subcategories: tuple[tuple[str, str, date], ...]
+    category_ruling_owner: Mapping[str, str]
+    today: date
 
 
 def entry(
@@ -96,11 +106,71 @@ def make_data(ledger=(), plan=(), fx=(), summaries=(), categories=(), transactio
                 categories=tuple(categories), category_colours={}, subcategories=tuple(subcategories), category_ruling_owner={}, today=today)
 
 
-def ids(pairs) -> list[str]:
-    return sorted(e.transaction_id for e, _ in pairs)
+# ---------------------------------------------------------------- the builders, called on a whole test ledger
 
 
-# ---------------------------------------------------------------- value, spent_rows, income_rows
+def _budget(data: Data) -> screens.Budget:
+    return screens.Budget(summaries=data.summaries, plan_lines=data.plan_lines, fx_rates=data.fx_rates, today=data.today)
+
+
+def _rows(data: Data, month: str, statuses: tuple[str, ...]) -> list[screens.StoredRow]:
+    parts = Counter(e.transaction_id for e in data.ledger)
+    return [
+        screens.StoredRow(
+            entry=e, description=data.transactions[e.transaction_id].description,
+            comment=data.transactions[e.transaction_id].comment, mcc=data.transactions[e.transaction_id].mcc,
+            whole_row=parts[e.transaction_id] == 1 and e.part == 0,
+            ruling_owner=data.category_ruling_owner.get(e.transaction_id))
+        for e in data.ledger if e.budget_month == month and e.status in statuses
+    ]
+
+
+def resolve_month(data: Data, month: str | None) -> str:
+    return screens.resolve_month(data.summaries, month)
+
+
+def meta(data: Data) -> screens.Meta:
+    return screens.meta(
+        data.summaries, categories=data.categories, category_colours=data.category_colours,
+        to_review_count=sum(1 for e in data.ledger if e.status == "unresolved"), today=data.today)
+
+
+def cycle_screen(data: Data, month: str, view: str) -> screens.CycleScreen:
+    month = resolve_month(data, month)
+    return screens.cycle_screen(
+        _budget(data), month_totals(data.ledger).get(month, ()), month, view,
+        unresolved=_rows(data, month, ("unresolved",)), account_names=data.account_names,
+        bank_to=max((t.date for t in data.transactions.values() if t.source == "bank"), default=None))
+
+
+def months_screen(data: Data, view: str) -> screens.MonthsScreen:
+    return screens.months_screen(_budget(data), month_totals(data.ledger), view)
+
+
+def transactions_screen(
+    data: Data, month: str, view: str, category: str | None, text: str | None
+) -> screens.TransactionsScreen:
+    month = resolve_month(data, month)
+    return screens.transactions_screen(
+        _rows(data, month, ("kept", "unresolved")), month, view, category, text, account_names=data.account_names)
+
+
+def plan_screen(data: Data, view: str) -> screens.PlanScreen:
+    return screens.plan_screen(_budget(data), view)
+
+
+def known_subcategories(data: Data) -> dict[str, set[str | None]]:
+    return screens.known_subcategories(
+        month_totals(data.ledger), plan_lines=data.plan_lines, categories=data.categories,
+        subcategories=data.subcategories)
+
+
+def categories_screen(data: Data) -> screens.CategoriesScreen:
+    return screens.categories_screen(
+        _budget(data), month_totals(data.ledger), categories=data.categories, subcategories=data.subcategories)
+
+
+# ---------------------------------------------------------------- value
 
 
 def test_value_uah_and_usd_views_take_only_their_own_currency_at_the_original_amount():
@@ -126,100 +196,6 @@ def test_value_all_view_without_amount_uah_raises_naming_the_transaction():
     assert caught.value.reason == "not converted to UAH"
     assert caught.value.transaction_id == "t9"
     assert "t9" in str(caught.value)
-
-
-def test_spent_rows_takes_kept_categorised_expense_rows_of_the_month():
-    ledger = (entry("ok1"), entry("ok2", part=1))
-    assert ids(spent_rows(ledger, "2026-01", "UAH")) == ["ok1", "ok2"]
-
-
-def test_spent_rows_leaves_out_an_unresolved_row():
-    ledger = (entry("kept"), entry("pending", status="unresolved"))
-    assert ids(spent_rows(ledger, "2026-01", "UAH")) == ["kept"]
-
-
-def test_spent_rows_leaves_out_an_uncategorised_row():
-    ledger = (entry("kept"), entry("nocat", category=None))
-    assert ids(spent_rows(ledger, "2026-01", "UAH")) == ["kept"]
-
-
-def test_spent_rows_leaves_out_income_direction_even_with_a_category():
-    ledger = (entry("kept"), entry("pay", amount="300.00", direction="income"))
-    assert ids(spent_rows(ledger, "2026-01", "UAH")) == ["kept"]
-
-
-def test_spent_rows_keeps_a_reimbursement_row():
-    ledger = (entry("kept"), entry("back", amount="20.00", direction="reimbursement"))
-    assert ids(spent_rows(ledger, "2026-01", "UAH")) == ["back", "kept"]
-
-
-def test_spent_rows_leaves_out_excluded_outside_cycle_and_other_months():
-    ledger = (
-        entry("kept"),
-        entry("gone", status="excluded"),
-        entry("outside", status="outside_cycle"),
-        entry("later", month="2026-02"),
-    )
-    assert ids(spent_rows(ledger, "2026-01", "UAH")) == ["kept"]
-    assert ids(spent_rows(ledger, "2026-02", "UAH")) == ["later"]
-
-
-def test_spent_rows_view_picks_currency_and_all_takes_both():
-    ledger = (entry("hryvnia"), usd("dollar", "-10.00", "-410.00"))
-    assert ids(spent_rows(ledger, "2026-01", "UAH")) == ["hryvnia"]
-    assert ids(spent_rows(ledger, "2026-01", "USD")) == ["dollar"]
-    assert ids(spent_rows(ledger, "2026-01", "ALL")) == ["dollar", "hryvnia"]
-
-
-def test_spent_rows_all_view_values_a_row_by_amount_uah():
-    ledger = (usd("dollar", "-10.00", "-410.00"),)
-    rows = spent_rows(ledger, "2026-01", "ALL")
-    assert [abs(v) for _, v in rows] == [D("410.00")]
-
-
-def test_spent_rows_all_view_refuses_a_counted_row_without_amount_uah():
-    ledger = (entry("t7", amount="-10.00", currency="USD", amount_uah=None),)
-    with pytest.raises(BuildRefused) as caught:
-        spent_rows(ledger, "2026-01", "ALL")
-    assert caught.value.transaction_id == "t7"
-
-
-def test_income_rows_takes_kept_and_unresolved_income_of_the_month():
-    ledger = (
-        entry("pay", amount="1000.00", category="Salary", direction="income"),
-        entry("maybe", amount="200.00", category=None, direction="income", status="unresolved"),
-    )
-    assert ids(income_rows(ledger, "2026-01", "UAH")) == ["maybe", "pay"]
-    assert sorted(v for _, v in income_rows(ledger, "2026-01", "UAH")) == [D("200.00"), D("1000.00")]
-
-
-def test_income_rows_leaves_out_excluded_expense_reimbursement_and_other_months():
-    ledger = (
-        entry("pay", amount="1000.00", direction="income"),
-        entry("gone", amount="5000.00", direction="income", status="excluded"),
-        entry("outside", amount="5.00", direction="income", status="outside_cycle"),
-        entry("spend", amount="-5.00"),
-        entry("back", amount="20.00", direction="reimbursement"),
-        entry("later", amount="9.00", direction="income", month="2026-02"),
-    )
-    assert ids(income_rows(ledger, "2026-01", "UAH")) == ["pay"]
-
-
-def test_income_rows_view_and_all_use_the_right_value():
-    ledger = (
-        entry("hryvnia", amount="100.00", direction="income"),
-        usd("dollar", "10.00", "410.00", direction="income"),
-    )
-    assert ids(income_rows(ledger, "2026-01", "UAH")) == ["hryvnia"]
-    assert ids(income_rows(ledger, "2026-01", "USD")) == ["dollar"]
-    assert sorted(v for _, v in income_rows(ledger, "2026-01", "ALL")) == [D("100.00"), D("410.00")]
-
-
-def test_income_rows_all_view_refuses_a_row_without_amount_uah():
-    ledger = (entry("t8", amount="10.00", currency="USD", direction="income", amount_uah=None),)
-    with pytest.raises(BuildRefused) as caught:
-        income_rows(ledger, "2026-01", "ALL")
-    assert caught.value.transaction_id == "t8"
 
 
 # ---------------------------------------------------------------- plan

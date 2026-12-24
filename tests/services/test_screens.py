@@ -9,13 +9,18 @@ from datetime import date
 from decimal import Decimal as D
 
 import pytest
+from bson import Decimal128
 
 from moneyflow.core import screens as core
+from moneyflow.core.cycles import build_cycles
 from moneyflow.core.model import BuildRefused, LedgerEntry, PlanLine
+from moneyflow.core.reports import month_summaries
+from moneyflow.core.transfers import expand
 from moneyflow.services import screens
 from moneyflow.storage import store
 from tests.core._builders import account, attribute_ruling, fx_rate, owner, tx
 from tests.seed_ledger import seed_ledger
+from tests.services import test_transfers
 
 TODAY = date(2026, 2, 10)
 CATEGORIES = ("Food", "Income", "Rent", "Transport")
@@ -83,6 +88,12 @@ def _rates():
     return (fx_rate(1, "40"), fx_rate(1, "42", month=2), fx_rate(2, "99", month=2), fx_rate(1, "45", month=3))
 
 
+def store_ledger(store_conn, ledger):
+    """The results as a rebuild stores them for these rows: a page finds its cycles in the summaries."""
+    inputs = expand(store.load_inputs(store_conn, today=TODAY))
+    seed_ledger(store_conn, ledger, summaries=month_summaries(ledger, build_cycles(list(ledger), inputs), inputs))
+
+
 def seed(store_conn, *, plan=None, rates=None, ledger=None, colours=None):
     """Two cycles: 2026-01 closed (01-01..01-31), 2026-02 open from 02-01; today is 2026-02-10."""
     store.replace_imported(
@@ -95,7 +106,7 @@ def seed(store_conn, *, plan=None, rates=None, ledger=None, colours=None):
         categories=CATEGORIES, fx_rates=_rates() if rates is None else rates,
         plan_lines=_plan() if plan is None else plan,
         category_colours={} if colours is None else colours)
-    seed_ledger(store_conn, _ledger() if ledger is None else ledger, summaries=())
+    store_ledger(store_conn, _ledger() if ledger is None else ledger)
 
 
 def unconvert(store_conn, entry_id):
@@ -123,20 +134,7 @@ def _txs(store_conn, month=None, view="UAH", category=None, text=None):
     return screens.transactions(store_conn, today=TODAY, month=month, view=view, category=category, text=text)
 
 
-# ---------------------------------------------------------------- load and meta
-
-
-def test_load_reads_every_stored_table_into_one_snapshot(store_conn):
-    seed(store_conn)
-    data = screens.load(store_conn, today=TODAY)
-    assert isinstance(data, core.Data)
-    assert len(data.ledger) == 13 and len(data.plan_lines) == 10 and len(data.fx_rates) == 4
-    assert sorted(data.transactions) == sorted(t.id for t in _facts())
-    assert data.transactions["f2"].description == "Latte Shop"
-    assert data.account_names == {"inc": "Salary", "acc1": "Card Main", "acc_usd": "Card USD"}
-    assert [s.budget_month for s in data.summaries] == ["2026-01", "2026-02"]
-    assert sorted(data.categories) == list(CATEGORIES)
-    assert data.today == TODAY
+# ---------------------------------------------------------------- meta
 
 
 def test_meta_lists_months_newest_first_and_counts_every_unresolved_row(store_conn):
@@ -154,11 +152,6 @@ def test_meta_of_an_empty_store(store_conn):
 _COLOURS = {"Food": "#e8a87c", "Rent": "#8fb8de"}
 
 
-def test_load_carries_the_stored_colours_and_leaves_out_a_category_with_none(store_conn):
-    seed(store_conn, colours=_COLOURS)
-    assert dict(screens.load(store_conn, today=TODAY).category_colours) == _COLOURS
-
-
 def test_meta_carries_the_colour_map(store_conn):
     seed(store_conn, colours=_COLOURS)
     assert screens.meta(store_conn, today=TODAY).category_colours == _COLOURS
@@ -168,7 +161,7 @@ def test_every_request_reads_the_store_afresh(store_conn):
     seed(store_conn)
     assert screens.meta(store_conn, today=TODAY).to_review_count == 3
     again = _ledger() + (_e("g2", None, None, "-1.00", 21, status="unresolved"),)
-    seed_ledger(store_conn, again, summaries=())
+    store_ledger(store_conn, again)
     assert screens.meta(store_conn, today=TODAY).to_review_count == 4
 
 
@@ -286,7 +279,7 @@ def test_all_view_refuses_a_kept_row_not_converted_to_hryvnia(store_conn):
     seed(store_conn, ledger=ledger)
     unconvert(store_conn, "f8|0")
     with pytest.raises(BuildRefused, match="not converted to UAH"):
-        _cycle(store_conn, view="ALL")
+        _txs(store_conn, view="ALL")
 
 
 def test_all_view_refuses_a_usd_plan_line_with_no_official_rate_on_the_cycle_start(store_conn):
@@ -432,6 +425,13 @@ def test_categories_are_every_category_seen_with_every_subcategory_seen(store_co
         core.CatEntry("Rent", ("Housing",)), core.CatEntry("Transport", ("Bus",))))
 
 
+def test_categories_list_a_subcategory_kept_only_outside_every_cycle(store_conn):
+    stray = dataclasses.replace(_e("g2", "Food", "Stray", "-1.00", 21), budget_month=None)
+    seed(store_conn, ledger=_ledger() + (stray,))
+    result = screens.categories(store_conn, today=TODAY)
+    assert {c.category: c.subcategories for c in result.categories}["Food"] == ("Cafe", "Groceries", "Stray")
+
+
 def test_one_spent_figure_on_every_screen(store_conn):
     seed(store_conn)
     spent = D("1050.25")
@@ -461,3 +461,41 @@ def test_screens_default_to_the_current_month_while_the_last_cycle_has_not_start
     assert [(c.category, c.subcategory, c.due) for c in cycle.coming_up] == [("Transport", "Bus", date(2026, 1, 25))]
     assert screens.meta(store_conn, today=today).open_month == "2026-01"
     assert screens.transactions(store_conn, today=today, month=None, view="UAH", category=None, text=None).month == "2026-01"
+
+
+# ---------------------------------------------------------------- each page reads what is stored
+
+
+def test_a_changed_stored_total_moves_this_cycle_and_months_and_not_transactions(store_conn):
+    seed(store_conn)
+    listed = _txs(store_conn)
+    changed = store_conn.db.month_totals.update_one(
+        {"_id": "2026-02"},
+        {"$set": {"cells.$[cell].spent": Decimal128("-1050.25"), "cells.$[cell].spent_uah": Decimal128("-1050.25")}},
+        array_filters=[{"cell.category": "Food", "cell.subcategory": "Cafe", "cell.currency": "UAH"}])
+    assert changed.modified_count == 1
+    assert _cycle(store_conn).stats.spent == D("2050.25")
+    assert screens.months(store_conn, today=TODAY, view="UAH").overview[0].spent == D("2050.25")
+    assert _txs(store_conn) == listed
+
+
+def test_the_day_after_a_cycle_ends_the_next_one_is_open_with_no_rebuild(store_conn):
+    seed(store_conn)
+    last_day, next_day = date(2026, 1, 31), date(2026, 2, 1)
+    assert screens.meta(store_conn, today=last_day).open_month == "2026-01"
+    assert screens.meta(store_conn, today=next_day).open_month == "2026-02"
+    assert screens.cycle(store_conn, today=next_day, month=None, view="UAH").headline == core.Headline(
+        "2026-02", date(2026, 2, 1), None, True, day=1, days_total=31, days_left=30)
+
+
+def test_a_transfer_with_no_note_is_not_found_by_searching_none(store_conn):
+    test_transfers.seed(store_conn)
+    transfer = test_transfers.record(store_conn, "cash", "alice", "200.00", note=None)
+
+    def found(text):
+        screen = screens.transactions(
+            store_conn, today=test_transfers.TODAY, month="2026-01", view="UAH", category=None, text=text)
+        return [r for g in screen.groups for r in _ids(g.rows)] + _ids(screen.to_review)
+
+    assert f"transfer:{transfer.id}" in found(None)  # positive control: the row is on the page
+    assert f"transfer:{transfer.id}" not in found("none")
