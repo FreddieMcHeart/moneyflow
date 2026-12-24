@@ -1,3 +1,9 @@
+## [0.53.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.52.0...v0.53.0) (2026-12-24)
+
+### Features
+
+* **MF-49/T2:** the storage code and its tests are ready for Firestore ([#173](https://github.com/FreddieMcHeart/moneyflow/issues/173)) ([170fcdc](https://github.com/FreddieMcHeart/moneyflow/commit/170fcdcc7a86e4734eccff008c2edff1612a8050))
+
 ## [0.52.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.51.0...v0.52.0) (2026-12-24)
 
 ### Features
