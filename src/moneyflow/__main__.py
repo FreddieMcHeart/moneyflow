@@ -19,6 +19,7 @@ from moneyflow.api.gate import Local, gate_from_env
 from moneyflow.core.model import BuildRefused
 from moneyflow.services.change import Busy
 from moneyflow.services.check import Difference, check
+from moneyflow.services.demo import load_demo
 from moneyflow.services.entry_checks import EntryRefused
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
@@ -34,7 +35,9 @@ def _parser() -> argparse.ArgumentParser:
     default = os.environ.get("MONEYFLOW_DATABASE_URL")
     sub.add_parser("rebuild", help="rebuild the stored ledger").add_argument("--db", default=default)
     sub.add_parser("check", help="compare the stored results with the source data").add_argument("--db", default=default)
-    sub.add_parser("migrate", help="create the schema or indexes of the store").add_argument("--db", default=default)
+    migrate = sub.add_parser("migrate", help="create the schema or indexes of the store")
+    migrate.add_argument("--db", default=default)
+    migrate.add_argument("--demo", action="store_true", help="load made-up data when the store has none")
     sub.add_parser("mcp", help="serve the read-only MCP tools over stdio").add_argument("--db", default=default)
     serve = sub.add_parser("serve", help="serve the app")
     serve.add_argument("--db", default=default)
@@ -65,6 +68,12 @@ def _serve(db_url: str, host: str, port: int) -> int:
 def _rebuild(conn: store.Connection) -> int:
     counts = Counter(e.status for e in rebuild(conn, today=date.today()))
     print(f"kept {counts['kept']}, unresolved {counts['unresolved']}, excluded {counts['excluded']}")
+    return 0
+
+
+def _load_demo(conn: store.Connection) -> int:
+    loaded = load_demo(conn, date.today())
+    print("made-up data loaded" if loaded else "the store has data, no made-up data loaded")
     return 0
 
 
@@ -108,7 +117,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "migrate":
         store.migrate(args.db)
         print("migrated")
-        return 0
+        return _build(_load_demo, args.db) if args.demo else 0
     if args.command == "mcp":
         from moneyflow.api.mcp_server import create_server
 
