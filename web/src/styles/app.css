@@ -990,3 +990,33 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
   .coming-row .tick { width: 44px; height: 44px; margin: calc(-1 * var(--s3)) 0; }
   .toast { bottom: calc(var(--tabbar-h, 88px) + var(--s2)); width: max-content; max-width: calc(100vw - var(--s6)); }
 }
+
+/* MF-48/T2: "Don't count": the dialog's reason view, its text buttons and the "Not counted" group */
+.btn.btn-text { padding: 0; background: transparent; color: var(--accent-ink); font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.btn.btn-text:disabled { background: transparent; color: var(--btn-disabled-ink); }
+.tx-editor .btn.tx-skip { margin-right: auto; padding: 0; }
+.tx-mark { display: flex; flex-direction: column; gap: var(--s3); }
+.tx-mark p { margin: 0; overflow-wrap: anywhere; }
+.tx-editor .tx-mark label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; height: auto; padding: 0; border: 0; background: transparent; }
+.tx-editor .tx-mark .plan-editor-error { flex-basis: auto; }
+/* the time on its own line, then old → new: a reason of 200 characters needs the width */
+.tx-history-line { grid-template-columns: fit-content(50%) max-content minmax(0, 1fr); }
+.tx-history-line > span { overflow-wrap: anywhere; white-space: normal; }
+.tx-history-line > span:first-child { grid-column: 1 / -1; color: var(--ink-3); }
+.tx-history-line > span:last-child { display: block; color: var(--ink); }
+[aria-labelledby="tx-group-not-counted"] .data-table th:nth-child(3) { width: 13%; }
+[aria-labelledby="tx-group-not-counted"] .data-table th:nth-child(4) { width: 35%; }
+[aria-labelledby="tx-group-not-counted"] .data-table th:nth-child(6) { width: 62px; }
+[aria-labelledby="tx-group-not-counted"] .data-table td.col-reason { color: var(--ink-2); white-space: normal; overflow-wrap: anywhere; }
+[aria-labelledby="tx-group-not-counted"] .data-table td .tx-desc { white-space: normal; overflow-wrap: anywhere; }
+[aria-labelledby="tx-group-not-counted"] .data-table td.num { color: var(--ink-3); }
+[aria-labelledby="tx-group-not-counted"] .data-table td.col-undo { text-align: right; }
+[aria-labelledby="tx-group-not-counted"] .data-table td .btn-text { height: 16px; }
+@media (min-width: 640px) and (max-width: 1099px) {
+  [aria-labelledby="tx-group-not-counted"] .data-table { table-layout: auto; }
+}
+@media (max-width: 639px) {
+  [aria-labelledby="tx-group-not-counted"] .data-table.data-table tr > td.num { grid-area: 1 / 4 / 2 / 5; justify-self: end; color: var(--ink-3); }
+  [aria-labelledby="tx-group-not-counted"] .data-table.data-table tr > td.col-reason { grid-area: 3 / 1 / 4 / 4; contain: inline-size; padding-top: var(--s2); }
+  [aria-labelledby="tx-group-not-counted"] .data-table.data-table tr > td.col-undo { grid-area: 3 / 4 / 4 / 5; justify-self: end; padding: var(--s2) 0 0 var(--s3); }
+}

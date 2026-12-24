@@ -545,7 +545,7 @@ function lastMockRuling(id: string): RulingChange['new'] {
   return mine.length === 0 ? null : mine[mine.length - 1].new
 }
 
-function pushMockRuling(id: string, next: RulingSnapshot | null): void {
+function pushMockRuling(id: string, next: RulingChange['new']): void {
   mockRulingHistory.push({
     seq: mockRulingHistory.length + 1,
     transaction_id: id,
@@ -575,16 +575,20 @@ export async function clearTransactionCategory(id: string): Promise<unknown> {
   return send(txPath(id, 'category'), 'DELETE')
 }
 
-// Stubs (MF-48/T2): no request yet.
-export function putNotCounted(id: string, note: string): Promise<unknown> {
-  void id
-  void note
-  return Promise.resolve({})
+export async function putNotCounted(id: string, note: string): Promise<unknown> {
+  if (isMock()) {
+    pushMockRuling(id, { not_counted: true, note })
+    return {}
+  }
+  return send(txPath(id, 'not-counted'), 'PUT', { note })
 }
 
-export function clearNotCounted(id: string): Promise<unknown> {
-  void id
-  return Promise.resolve({})
+export async function clearNotCounted(id: string): Promise<unknown> {
+  if (isMock()) {
+    pushMockRuling(id, null)
+    return {}
+  }
+  return send(txPath(id, 'not-counted'), 'DELETE')
 }
 
 export async function getTransactionHistory(id: string): Promise<RulingChange[]> {

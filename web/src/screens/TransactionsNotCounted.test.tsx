@@ -457,3 +457,39 @@ describe('MF-48/T2 history lines', () => {
     await waitFor(() => expect(flat(editor).replace(/ +/g, ' ')).toMatch(line));
   });
 });
+
+describe('MF-48/T2 undo while another one runs', () => {
+  it('Undo is off while its request runs, so a second click sends nothing', async () => {
+    let finish: (r: Response) => void = () => undefined;
+    const calls = stubFetch({ data: MARKED, write: () => new Promise<Response>((ok) => { finish = ok; }) });
+    renderScreen();
+    const button = within(await rowOf('Skipped nc-1')).getByRole('button', { name: 'Undo' });
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    await userEvent.click(button);
+    expect(writes(calls)).toHaveLength(1);
+    finish(json({}));
+    await waitFor(() => expect(button).toBeEnabled());
+  });
+
+  it('a successful Undo from the toast closes the toast', async () => {
+    stubFetch();
+    renderScreen();
+    await mark('gift');
+    await userEvent.click(within(await screen.findByRole('status')).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+  });
+
+  it('Undo of another row leaves the failed toast as it is', async () => {
+    const calls = stubFetch({ data: MARKED, write: failFirstDelete() });
+    renderScreen();
+    await userEvent.click(within(await rowOf('Skipped nc-1')).getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Undo failed, try again');
+    const other = within(await rowOf('Skipped bank/b:2')).getByRole('button', { name: 'Undo' });
+    await waitFor(() => expect(other).toBeEnabled());
+    await userEvent.click(other);
+    await waitFor(() => expect(writes(calls)).toHaveLength(2));
+    await waitFor(() => expect(other).toBeEnabled());
+    expect(screen.getByRole('status')).toHaveTextContent('Undo failed, try again');
+  });
+});
