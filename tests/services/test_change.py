@@ -148,8 +148,11 @@ def test_an_edit_writes_only_its_documents(seeded, mongo_db_url):
         (c, i) for c in mongo.COLLECTIONS for i in before[c].keys() | after[c].keys()
         if before[c].get(i) != after[c].get(i)
     }
+    records = list(after["changes"])
+    assert len(records) == 1
     expected = {
         ("ledger_entries", "t05|0"), ("rulings", "category:t05"), ("ruling_changes", 1), ("build_state", "ledger"),
+        ("changes", records[0]),
     }
     assert expected <= changed
     expected_totals = {("month_totals", "2026-02")}
@@ -165,6 +168,7 @@ def test_an_edit_writes_only_its_documents(seeded, mongo_db_url):
     # the delete of the earlier app ruling matches nothing on a first edit
     assert [w for w in by_collection.pop("rulings") if w[0] != "delete"] == [("insert", "category:t05")]
     assert by_collection.pop("ruling_changes") == [("insert", 1)]
+    assert by_collection.pop("changes") == [("insert", records[0])]
     assert [named for _, named in by_collection.pop("build_state")] == ["ledger"]
     assert by_collection == {}
     assert store.load_version(seeded) == version + 1

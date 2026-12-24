@@ -45,6 +45,11 @@ def _mount_ui(app: FastAPI) -> None:
         return FileResponse(dist / "index.html")
 
 
+def _editing(url: str, request: Request):
+    """The store of a write request: it carries the person the gate named."""
+    return store.connect(url, who=request.state.who)
+
+
 async def _set_colour(url: str, name: str, request: Request):
     try:
         body = await request.json()
@@ -56,7 +61,7 @@ async def _set_colour(url: str, name: str, request: Request):
     # ponytail: the store call is synchronous inside an async route; one local user, move it to a thread
     # if requests ever overlap.
     try:
-        with store.connect(url) as conn:
+        with _editing(url, request) as conn:
             store.set_category_colour(conn, name, colour)
     except KeyError:
         return JSONResponse({"detail": "no such category"}, status_code=404)
@@ -102,7 +107,7 @@ async def _set_plan_amount(url: str, request: Request, today: Callable[[], date]
     if detail:
         return _refusal(detail)
     # ponytail: synchronous store calls inside an async route, as in _set_colour.
-    with store.connect(url) as conn:
+    with _editing(url, request) as conn:
         open_month = screens.meta(conn, today=today()).open_month
         if open_month is None:
             return _refusal("no open month", 409)
@@ -157,7 +162,7 @@ async def _set_due_day(url: str, request: Request, today: Callable[[], date]):
     if detail:
         return _refusal(detail)
     # ponytail: synchronous store calls inside an async route, as in _set_colour.
-    with store.connect(url) as conn:
+    with _editing(url, request) as conn:
         open_month = screens.meta(conn, today=today()).open_month
         if open_month is None:
             return _refusal("no open month", 409)
@@ -190,7 +195,7 @@ async def _set_line_closed(url: str, request: Request, today: Callable[[], date]
     if detail:
         return _refusal(detail)
     # ponytail: synchronous store calls inside an async route, as in _set_colour.
-    with store.connect(url) as conn:
+    with _editing(url, request) as conn:
         open_month = screens.meta(conn, today=today()).open_month
         if open_month is None:
             return _refusal("no open month", 409)
@@ -285,7 +290,7 @@ async def _edit(url: str, request: Request, run: Callable[..., dict], *, ok: int
     try:
         new = await _new_name(request) if named else None
         # ponytail: synchronous store calls inside an async route, as in _set_colour.
-        with store.connect(url) as conn:
+        with _editing(url, request) as conn:
             return JSONResponse(run(conn, new), status_code=ok)
     except (*_NAME_REFUSALS, names.NoSuchName) as exc:
         return _name_refusal(exc)
@@ -352,7 +357,7 @@ def _transfer_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
         if isinstance(args, str):
             return _refusal(args)
         # ponytail: synchronous store calls inside an async route, as in _set_colour.
-        with store.connect(url) as conn:
+        with _editing(url, request) as conn:
             try:
                 made = transfers.record(
                     conn, **args, today=today(), now=datetime.now(ZoneInfo("Europe/Kyiv")).replace(tzinfo=None))
@@ -361,8 +366,8 @@ def _transfer_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
             return _transfer_row(conn, made.id, today())
 
     @app.delete("/api/transfers/{transfer_id}", status_code=204)
-    async def undo_transfer(transfer_id: str):
-        with store.connect(url) as conn:
+    async def undo_transfer(transfer_id: str, request: Request):
+        with _editing(url, request) as conn:
             try:
                 transfers.undo(conn, transfer_id, today=today())
             except transfers.NoSuchTransfer:
@@ -411,7 +416,7 @@ def _cash_edit_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None
         if isinstance(args, str):
             return _refusal(args)
         # ponytail: synchronous store calls inside an async route, as in _set_colour.
-        with store.connect(url) as conn:
+        with _editing(url, request) as conn:
             try:
                 made = cash_edits.record(
                     conn, **args, today=today(), now=datetime.now(ZoneInfo("Europe/Kyiv")).replace(tzinfo=None))
@@ -422,8 +427,8 @@ def _cash_edit_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None
             return dataclasses.asdict(made)
 
     @app.delete("/api/cash-edits/{edit_id}", status_code=204)
-    async def undo_cash_edit(edit_id: str):
-        with store.connect(url) as conn:
+    async def undo_cash_edit(edit_id: str, request: Request):
+        with _editing(url, request) as conn:
             try:
                 cash_edits.undo(conn, edit_id, today=today())
             except cash_edits.NoSuchCashEdit:
@@ -441,13 +446,13 @@ def _note(body: object) -> str | None:
 
 
 def _not_counted_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
-    def edit(transaction_id: str, note: str | None, run: Callable[[store.Connection], object]):
+    def edit(request: Request, transaction_id: str, note: str | None, run: Callable[[store.Connection], object]):
         def answer():
             run(conn)
             return {"transaction_id": transaction_id, "note": note}
 
         # ponytail: synchronous store calls inside an async route, as in _set_colour.
-        with store.connect(url) as conn:
+        with _editing(url, request) as conn:
             return _category_edit(answer)
 
     @app.put("/api/transactions/{transaction_id}/not-counted", response_model=m.NotCountedOut)
@@ -455,11 +460,15 @@ def _not_counted_routes(app: FastAPI, url: str, today: Callable[[], date]) -> No
         note = _note(await _json_body(request))
         if note is None:
             return _refusal("the reason must be 1 to 200 characters")
-        return edit(transaction_id, note, lambda conn: not_counted.leave_out(conn, transaction_id, note, today=today()))
+        return edit(
+            request, transaction_id, note,
+            lambda conn: not_counted.leave_out(conn, transaction_id, note, today=today()))
 
     @app.delete("/api/transactions/{transaction_id}/not-counted", response_model=m.NotCountedOut)
-    async def count_transaction_again(transaction_id: str):
-        return edit(transaction_id, None, lambda conn: not_counted.count_again(conn, transaction_id, today=today()))
+    async def count_transaction_again(transaction_id: str, request: Request):
+        return edit(
+            request, transaction_id, None,
+            lambda conn: not_counted.count_again(conn, transaction_id, today=today()))
 
 
 def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> FastAPI:
@@ -571,13 +580,13 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
         if not _category_body_ok(body):
             return _refusal("body must have category as a string and subcategory as a string or null")
         # ponytail: synchronous store calls inside an async route, as in _set_colour.
-        with store.connect(url) as conn:
+        with _editing(url, request) as conn:
             return _category_edit(lambda: category_edit.set_category(
                 conn, transaction_id, body["category"], body["subcategory"], today=today()))
 
     @app.delete("/api/transactions/{transaction_id}/category", response_model=m.RulingChangeOut)
-    async def clear_transaction_category(transaction_id: str):
-        with store.connect(url) as conn:
+    async def clear_transaction_category(transaction_id: str, request: Request):
+        with _editing(url, request) as conn:
             return _category_edit(lambda: category_edit.clear_category(conn, transaction_id, today=today()))
 
     @app.get("/api/transactions/{transaction_id}/history", response_model=list[m.RulingChangeOut])

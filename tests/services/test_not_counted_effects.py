@@ -70,12 +70,13 @@ def test_the_stored_ruling_is_the_operators_mark(seeded):
 def test_a_mark_and_its_undo_are_each_one_change(seeded):
     not_counted.leave_out(seeded, "t2", "mine", today=TODAY)
     mark = {
-        "seq": 1, "transaction_id": "t2", "source": "app",
+        "seq": 1, "transaction_id": "t2", "source": "app", "who": "command line",
         "old": {"category": "food", "subcategory": "cafe", "decided_by": "rule:r1"},
         "new": {"not_counted": True, "note": "mine"}}
     assert _changes(seeded) == [mark]
     not_counted.count_again(seeded, "t2", today=TODAY)
-    undo = {"seq": 2, "transaction_id": "t2", "source": "app", "old": {"not_counted": True, "note": "mine"}, "new": None}
+    undo = {"seq": 2, "transaction_id": "t2", "source": "app", "who": "command line",
+            "old": {"not_counted": True, "note": "mine"}, "new": None}
     assert _changes(seeded) == [mark, undo]
 
 

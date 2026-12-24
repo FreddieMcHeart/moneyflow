@@ -1017,7 +1017,7 @@ def test_delete_subcategory_is_409_naming_what_still_uses_it(editor):
 
 PUT_T2 = "/api/transactions/t2/category"
 HISTORY_T2 = "/api/transactions/t2/history"
-CHANGE_KEYS = {"seq", "transaction_id", "old", "new", "source", "created_at"}
+CHANGE_KEYS = {"seq", "transaction_id", "old", "new", "source", "created_at", "who"}
 
 
 @pytest.fixture
@@ -1037,7 +1037,7 @@ def test_put_category_200_returns_the_change(tx_editor, mongo_conn):
     body = response.json()
     assert set(body) == CHANGE_KEYS and isinstance(body["created_at"], str)
     assert {k: v for k, v in body.items() if k != "created_at"} == {
-        "seq": 1, "transaction_id": "t2", "source": "app",
+        "seq": 1, "transaction_id": "t2", "source": "app", "who": "local",
         "old": {"category": "food", "subcategory": "cafe", "decided_by": "rule:r1"},
         "new": {"category": "misc", "subcategory": None}}
     [e] = [e for e in store.load_ledger(mongo_conn) if e.transaction_id == "t2"]
