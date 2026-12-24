@@ -10,6 +10,8 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,3 +30,33 @@ jobs:
           -p @semantic-release/git@11.0.1
           -p conventional-changelog-conventionalcommits@9.3.1
           semantic-release
+      # semantic-release tags its own commit at HEAD; a push with no release leaves HEAD untagged
+      - name: Released version
+        id: version
+        run: echo "version=$(git tag --list 'v*' --points-at HEAD | sed 's/^v//' | head -n 1)" >> "$GITHUB_OUTPUT"
+
+  # here and not on the tag: a tag made with GITHUB_TOKEN starts no other workflow
+  image:
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/freddiemcheart/moneyflow:${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.release.outputs.version }}
+      - name: Build the image
+        run: docker build --platform linux/amd64 -t "$IMAGE" .
+      - name: Check the image
+        run: ./deploy/check-image.sh "$IMAGE"
+      - name: Push the image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
