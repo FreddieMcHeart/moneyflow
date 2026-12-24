@@ -11,10 +11,12 @@ from pathlib import Path
 import pytest
 import yaml
 
+from moneyflow.services import not_counted, queries
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import TODAY
+from tests.services.not_counted_seed import documents, entry_of, marks
 from tests.store_rows import insert_row, read_rows
 from tools.adopt_overrides.__main__ import run as adopt
 from tools.import_old import __main__ as import_main
@@ -289,6 +291,32 @@ def test_stale_transaction_ruling_survives_import_cli(store_conn, tmp_path):
     (repo / "data" / "monobank_import" / "acc1_2026-01-01_2026-01-31.csv").write_text(_csv(_row("t2", "3.00", "income")))
     run(repo, store_conn)
     assert {r.id for r in store.load_inputs(store_conn, today=TODAY).rulings} == {"white_card:t1"}
+
+
+def test_a_not_counted_mark_and_the_months_numbers_survive_another_import(store_conn, tmp_path):
+    repo = _old_repo(
+        tmp_path, accounts=(("acc1", "UAH", True), ("inc", "UAH", True)), manual={"attribution": {"salary": "2026-01"}},
+        files={
+            "acc1_2026-01-01_2026-01-31.csv": _csv(_row("t1", day=10), _row("t2", "3.00", day=11)),
+            "inc_2026-01-01_2026-01-31.csv": _csv(_row("salary", "500.00", "income")),
+        })
+    accounts = yaml.safe_load((repo / "data" / "accounts.yaml").read_text())
+    next(a for a in accounts["accounts"] if a["id"] == "inc")["role"] = "income"
+    (repo / "data" / "accounts.yaml").write_text(yaml.safe_dump(accounts))
+    run(repo, store_conn)
+    rebuild(store_conn, today=TODAY)
+    before = queries.month_summary(store_conn, "2026-01", today=TODAY).total_actual["UAH"]
+
+    not_counted.leave_out(store_conn, "t1", "mine", today=TODAY)
+    mark, results = marks(store_conn), documents(store_conn, *store.RESULTS)
+    assert len(mark) == 1
+    assert queries.month_summary(store_conn, "2026-01", today=TODAY).total_actual["UAH"] == before + Decimal("10.50")
+
+    run(repo, store_conn)
+    rebuild(store_conn, today=TODAY)
+    assert marks(store_conn) == mark
+    assert entry_of(store_conn, "t1").status == "excluded"
+    assert documents(store_conn, *store.RESULTS) == results
 
 
 def _times(tmp_path, time: str):

@@ -155,7 +155,7 @@ def stored(tid: str, *, description: str, whole_row: bool = True) -> screens.Sto
 
 
 def transaction_rows(rows, text: str | None = None) -> list[screens.TxRow]:
-    screen = screens.transactions_screen(rows, "2026-01", "UAH", None, text, account_names={"acc1": "Main card"})
+    screen = screens.transactions_screen(rows, "2026-01", "UAH", None, text, account_names={"acc1": "Main card"}, not_counted=())
     return [r for g in screen.groups for r in g.rows]
 
 
