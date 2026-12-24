@@ -45,7 +45,7 @@ _PAGES = {
         _ALWAYS | {"month_totals", "plan_lines", "fx_rates"}),
     "transactions": (
         lambda c: screens.transactions(c, today=TODAY, month=None, view="ALL", category=None, text=None),
-        _ALWAYS | {"ledger_entries", "accounts"}),
+        _ALWAYS | {"ledger_entries", "accounts", "rulings"}),
     "plan": (
         lambda c: screens.plan(c, today=TODAY, view="ALL"),
         _ALWAYS | {"plan_lines", "fx_rates"}),

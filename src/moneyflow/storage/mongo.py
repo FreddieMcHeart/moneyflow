@@ -21,7 +21,7 @@ from moneyflow.core.model import (
 from moneyflow.core.cycles import Cycle
 from moneyflow.core.kinds import debt, investment
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
-from moneyflow.core.screens import Cells, StoredRow, category_flags
+from moneyflow.core.screens import MarkedRow, Cells, StoredRow, category_flags
 from moneyflow.core.totals import TotalCell, cell_order
 from moneyflow.storage.mongo_checks import (
     INPUT_COLLECTIONS, StoreRefused, check_balances, check_entry_change, check_inputs, check_ruling_change,
@@ -117,6 +117,14 @@ class ImportedRuling(NotCategorizable):
 
 class NoRuling(Exception):
     pass
+
+
+class CannotLeaveOut(Exception):
+    """The transaction cannot be marked as not counted; the text says why."""
+
+
+class Counted(Exception):
+    """There is no operator mark to undo."""
 
 
 _TABLE_ORDER = ("owners", "accounts", "transactions", "rules", "rulings", "categories", "fx_rates", "plan_lines")
@@ -1451,6 +1459,26 @@ def clear_category_ruling(store: MongoStore, transaction_id: str, *, session: Cl
     old = _ledger_values(db, session, transaction_id)
     db.rulings.delete_many({"transaction_id": transaction_id, "kind": "category"}, session=session)
     return _append_ruling_change(db, session, transaction_id, old, None)
+
+
+def refuse_not_counted(store: MongoStore, transaction_id: str) -> None:
+    return None  # stub
+
+
+def refuse_counted_again(store: MongoStore, transaction_id: str) -> None:
+    return None  # stub
+
+
+def set_not_counted(store: MongoStore, transaction_id: str, note: str, *, session: ClientSession) -> RulingChange:
+    return None  # type: ignore[return-value]  # stub
+
+
+def clear_not_counted(store: MongoStore, transaction_id: str, *, session: ClientSession) -> RulingChange:
+    return None  # type: ignore[return-value]  # stub
+
+
+def load_marked_rows(store: MongoStore) -> tuple[MarkedRow, ...]:
+    return ()  # stub
 
 
 def insert_transfer(store: MongoStore, transfer: Transfer, *, session: ClientSession) -> None:

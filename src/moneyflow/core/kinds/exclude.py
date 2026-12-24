@@ -6,6 +6,13 @@ from moneyflow.core.kinds._fields import _text
 from moneyflow.core.match import matches
 from moneyflow.core.model import Rule, Ruling, Transaction
 
+OPERATOR_MARK = "exclude:operator:"
+NOT_COUNTED = "not-counted"
+
+
+def is_operator_mark(decided_by: str | None) -> bool:
+    return None  # type: ignore[return-value]  # stub
+
 
 def apply_ruling(ruling: Ruling) -> str:
     return _text(ruling.payload, "reason", f"exclude ruling {ruling.id}", ruling.transaction_id)

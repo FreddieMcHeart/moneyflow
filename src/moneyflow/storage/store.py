@@ -13,15 +13,15 @@ from moneyflow.core.model import (
 )
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
-from moneyflow.core.screens import Cells, StoredRow
+from moneyflow.core.screens import Cells, MarkedRow, StoredRow
 from moneyflow.storage import mongo, result_docs
 from moneyflow.storage.mongo import (
-    AccountRefused, Counts, FilesMoved, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
+    AccountRefused, CannotLeaveOut, Counted, Counts, FilesMoved, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
     Results, VersionMoved,
 )
 
 __all__ = [
-    "AccountRefused", "Connection", "Counts", "FilesMoved", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
+    "AccountRefused", "CannotLeaveOut", "Connection", "Counted", "Counts", "FilesMoved", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
     "Results", "VersionMoved",
 ]
 
@@ -291,6 +291,26 @@ def append_entry_change(
 
 def load_entry_changes(conn) -> list[EntryChange]:
     return mongo.load_entry_changes(conn)
+
+
+def refuse_not_counted(conn, transaction_id: str) -> None:
+    mongo.refuse_not_counted(conn, transaction_id)
+
+
+def refuse_counted_again(conn, transaction_id: str) -> None:
+    mongo.refuse_counted_again(conn, transaction_id)
+
+
+def set_not_counted(conn, transaction_id: str, note: str, *, session: ClientSession) -> RulingChange:
+    return mongo.set_not_counted(conn, transaction_id, note, session=session)
+
+
+def clear_not_counted(conn, transaction_id: str, *, session: ClientSession) -> RulingChange:
+    return mongo.clear_not_counted(conn, transaction_id, session=session)
+
+
+def load_marked_rows(conn) -> tuple[MarkedRow, ...]:
+    return mongo.load_marked_rows(conn)
 
 
 def refuse_category_edit(conn, transaction_id: str) -> None:

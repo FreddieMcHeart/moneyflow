@@ -188,6 +188,29 @@ class TransactionsScreen:
     month: str
     to_review: tuple[TxRow, ...]
     groups: tuple[TxGroup, ...]
+    not_counted: "tuple[NotCountedRow, ...]"
+
+
+@dataclass(frozen=True)
+class MarkedRow:
+    """A ledger entry the operator marked as not counted, with what a page shows of it."""
+
+    entry: LedgerEntry
+    description: str
+    comment: str
+    note: str
+    category: str | None  # the stored category ruling's, the entry itself has none
+
+
+@dataclass(frozen=True)
+class NotCountedRow:
+    transaction_id: str
+    date: date
+    description: str
+    account: str
+    amount: Decimal
+    currency: str
+    note: str
 
 @dataclass(frozen=True)
 class PlanCell:
@@ -603,7 +626,7 @@ def _group(
 
 def transactions_screen(
     rows: Iterable[StoredRow], month: str, view: View, category: str | None, text: str | None, *,
-    account_names: Mapping[str, str],
+    account_names: Mapping[str, str], not_counted: tuple[NotCountedRow, ...],
 ) -> TransactionsScreen:
     rows = tuple(rows)
     grouped: dict[tuple[str | None, str | None], list[tuple[StoredRow, Decimal]]] = {}
@@ -614,7 +637,15 @@ def transactions_screen(
                 grouped.setdefault((row.entry.category, row.entry.subcategory), []).append((row, amount))
     keys = sorted(grouped, key=lambda k: (_name_key(k[0]), _name_key(k[1])))
     return TransactionsScreen(month=month, to_review=_to_review(rows, account_names),
-                              groups=tuple(_group(k, grouped[k], account_names) for k in keys))
+                              groups=tuple(_group(k, grouped[k], account_names) for k in keys),
+                              not_counted=())
+
+
+def not_counted_rows(
+    marked: Iterable[MarkedRow], cycle: CycleDays, view: View, category: str | None, text: str | None, *,
+    account_names: Mapping[str, str],
+) -> tuple[NotCountedRow, ...]:
+    return ()  # stub
 
 
 # ---------------------------------------------------------------- Plan ahead

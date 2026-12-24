@@ -432,6 +432,8 @@ def test_the_write_routes_are_the_category_edits(client):
         ("/api/categories/{name}/subcategories/{sub}", ["DELETE"]),
         ("/api/transactions/{transaction_id}/category", ["PUT"]),
         ("/api/transactions/{transaction_id}/category", ["DELETE"]),
+        ("/api/transactions/{transaction_id}/not-counted", ["PUT"]),
+        ("/api/transactions/{transaction_id}/not-counted", ["DELETE"]),
         ("/api/transfers", ["POST"]), ("/api/transfers/{transfer_id}", ["DELETE"]),
         ("/api/cash-edits", ["POST"]), ("/api/cash-edits/{edit_id}", ["DELETE"])])
 

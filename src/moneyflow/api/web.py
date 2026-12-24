@@ -1,4 +1,4 @@
-"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day`, `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day`, `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app."""
 
 import dataclasses
 import os
@@ -539,6 +539,14 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
     async def clear_transaction_category(transaction_id: str):
         with store.connect(url) as conn:
             return _category_edit(lambda: category_edit.clear_category(conn, transaction_id, today=today()))
+
+    @app.put("/api/transactions/{transaction_id}/not-counted", response_model=m.NotCountedOut)
+    async def leave_transaction_out(transaction_id: str):
+        return {"transaction_id": transaction_id, "note": None}  # stub
+
+    @app.delete("/api/transactions/{transaction_id}/not-counted", response_model=m.NotCountedOut)
+    async def count_transaction_again(transaction_id: str):
+        return {"transaction_id": transaction_id, "note": None}  # stub
 
     @app.get("/api/transactions/{transaction_id}/history", response_model=list[m.RulingChangeOut])
     def transaction_history(transaction_id: str):
