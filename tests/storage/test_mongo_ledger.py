@@ -122,8 +122,8 @@ def _indexes(connection) -> dict[str, list[str]]:
 def test_migrate_twice_changes_nothing(mongo_db_url, mongo_conn):
     expected = {
         "plan_lines": {"plan_lines_key", "plan_lines_category_idx"}, "accounts": {"accounts_owner_idx"},
-        "transactions": {"transactions_account_id_idx", "transactions_date_idx"},
-        "rulings": {"rulings_transaction_id_idx"},
+        "transactions": {"transactions_account_id_idx", "transactions_date_idx", "transactions_source_date_idx"},
+        "rulings": {"rulings_transaction_id_idx"}, "fx_rates": {"fx_rates_kind_idx"},
         "ledger_entries": {"ledger_entries_account_id_idx", "ledger_entries_category_idx"},
     }
     mongo.migrate(mongo_db_url)

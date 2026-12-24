@@ -14,10 +14,11 @@ from decimal import Decimal
 from pymongo.client_session import ClientSession
 
 from moneyflow.core import balances as core_balances
-from moneyflow.core.kinds import debt, investment
+from moneyflow.core.cycles import Cycle
+from moneyflow.core.kinds import investment
 from moneyflow.core.model import Account, BuildRefused, Inputs, Ledger, Transfer
-from moneyflow.core.transfers import expand
-from moneyflow.services import queries
+from moneyflow.core.reports import cash_at, only_cash, open_cycle
+from moneyflow.core.totals import AccountTotal
 from moneyflow.services.change import Proposed, change, no_check
 from moneyflow.storage import store
 
@@ -156,19 +157,52 @@ def _parts(position: investment.Position | None) -> dict | None:
     return {key: getattr(position, key) for key in ("opening", "contributed", "withdrawn", "over_withdrawn")}
 
 
+def _total(totals: dict[str, AccountTotal], account_id: str) -> AccountTotal:
+    """Every save writes one for each cash, debt and investment account, so a missing one means old results."""
+    if account_id not in totals:
+        raise BuildRefused(store.OLD_RESULTS, None)
+    return totals[account_id]
+
+
+def _cash(account: Account, cycle: Cycle, totals: dict[str, AccountTotal], today: dt.date) -> Decimal | None:
+    return cash_at(account, cycle, today, _total(totals, account.id).days)
+
+
+def cash_in_hand(conn: store.Connection, *, today: dt.date) -> Decimal | None:
+    """The cash balance of the accounts page; None with no cash account or before its start."""
+    cycle = open_cycle(store.load_cycles(conn), today)
+    account = only_cash(store.stored_accounts(conn))
+    if account is None:
+        return None
+    return _cash(account, cycle, store.load_account_totals(conn), today)
+
+
+def _balances(
+    listed: tuple[Account, ...], cycles: tuple[Cycle, ...], totals: dict[str, AccountTotal], today: dt.date
+) -> tuple[dict[str, Decimal | None], dict[str, investment.Position]]:
+    """The balance of every account that is not a bank one, and what each investment's is made of."""
+    computed: dict[str, Decimal | None] = {
+        a.id: (a.opening_balance or Decimal(0)) + _total(totals, a.id).moved for a in listed if a.kind == "debt"
+    }
+    positions = {
+        a.id: investment.position_of(a.opening_balance, _total(totals, a.id).contributed, _total(totals, a.id).withdrawn)
+        for a in listed if a.kind == "investment"
+    }
+    computed |= {account_id: p.balance for account_id, p in positions.items()}
+    cash = only_cash(listed)
+    if cash is not None:  # only cash depends on the cycles: with no cash account and no cycle the page still opens
+        computed[cash.id] = _cash(cash, open_cycle(cycles, today), totals, today)
+    return computed, positions
+
+
 def accounts(conn: store.Connection, *, today: dt.date) -> dict:
     """Every account with its balance and the total in UAH; for the page."""
-    inputs = store.load_inputs(conn, today=today)
-    cash = next((a for a in inputs.accounts if a.kind == "cash"), None)
-    computed = dict(debt.balances(expand(inputs)))
-    if cash is not None:
-        computed[cash.id] = queries.month_summary(conn, None, today=today).cash_in_hand
-    ledger = store.load_ledger(conn)
-    positions = {a.id: investment.position(a, ledger) for a in inputs.accounts if a.kind == "investment"}
-    computed |= {account_id: p.balance for account_id, p in positions.items()}
+    cycles = store.load_cycles(conn)  # first: it refuses old results
+    listed = store.stored_accounts(conn)
+    computed, positions = _balances(listed, cycles, store.load_account_totals(conn), today)
     bank, rates = store.load_balances(conn)
     total, rows = core_balances.overview(
-        inputs.accounts, owner_names={o.id: o.display for o in inputs.owners}, bank=bank, computed=computed, rates=rates,
+        listed, owner_names=store.load_owner_names(conn), bank=bank, computed=computed, rates=rates,
     )
     return {
         "total": dataclasses.asdict(total) | {"by_kind": [{"kind": k, "amount": v} for k, v in total.by_kind]},
@@ -178,9 +212,9 @@ def accounts(conn: store.Connection, *, today: dt.date) -> dict:
 
 def listing(conn: store.Connection, *, today: dt.date) -> list[dict]:
     """Every stored transfer with account names, the most recently recorded first."""
-    inputs = store.load_inputs(conn, today=today)
-    known = {a.id: a for a in inputs.accounts}
-    ledger = store.load_ledger(conn)
+    store.refuse_old_results(conn)
+    known = {a.id: a for a in store.stored_accounts(conn)}
+    ledger = store.load_category_entries(conn, investment.CATEGORY)
     return [
         {
             "id": t.id, "date": t.date, "from_account": t.from_account, "to_account": t.to_account,
@@ -188,5 +222,5 @@ def listing(conn: store.Connection, *, today: dt.date) -> list[dict]:
             "currency": t.currency, "note": t.note, "created_at": t.created_at,
             "same_as_bank_row": _bank_row_date(t, known, ledger),
         }
-        for t in sorted(inputs.transfers, key=lambda t: (t.created_at, t.id), reverse=True)
+        for t in sorted(store.load_transfers(conn), key=lambda t: (t.created_at, t.id), reverse=True)
     ]

@@ -25,6 +25,11 @@ def _counted(account: Account, ledger: Ledger) -> Iterator[LedgerEntry]:
             yield entry
 
 
+def position_of(opening: Decimal, contributed: Decimal, withdrawn: Decimal) -> Position:
+    net = opening + contributed - withdrawn
+    return Position(opening, contributed, withdrawn, max(net, Decimal(0)), max(-net, Decimal(0)))
+
+
 def position(account: Account, ledger: Ledger) -> Position:
     """Money put in minus money taken out, not market value; the sign of `amount_uah` decides which is which."""
     contributed = withdrawn = Decimal(0)
@@ -33,8 +38,7 @@ def position(account: Account, ledger: Ledger) -> Position:
             raise BuildRefused("investment row without a UAH amount", entry.transaction_id)
         contributed -= min(entry.amount_uah, Decimal(0))
         withdrawn += max(entry.amount_uah, Decimal(0))
-    net = account.opening_balance + contributed - withdrawn
-    return Position(account.opening_balance, contributed, withdrawn, max(net, Decimal(0)), max(-net, Decimal(0)))
+    return position_of(account.opening_balance, contributed, withdrawn)
 
 
 def same_movement(account: Account, ledger: Ledger, date: dt.date, signed_amount: Decimal) -> LedgerEntry | None:

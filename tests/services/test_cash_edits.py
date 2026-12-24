@@ -10,10 +10,11 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
+from bson.decimal128 import Decimal128
 
 from moneyflow.core import build as core_build
 from moneyflow.core.model import BuildRefused, CashEdit
-from moneyflow.services import cash_edits, queries
+from moneyflow.services import cash_edits, queries, transfers
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.core._builders import TODAY, account, attribute_ruling, exclude_ruling, owner, tx
@@ -237,3 +238,31 @@ def test_listing_is_latest_first_by_created_at_then_id(seeded):
 def test_listing_breaks_a_created_at_tie_by_id_descending(seeded):
     ids = [made(seeded, "900.00", "1000.00").id, made(seeded, "800.00", "900.00").id]
     assert [e.id for e in cash_edits.listing(seeded, today=TODAY)] == sorted(ids, reverse=True)
+
+
+# ---------------------------------------------------------------- MF-46/T4: the number of the Accounts page
+
+
+def _page_cash(conn):
+    return next(r["balance"] for r in transfers.accounts(conn, today=TODAY)["accounts"] if r["id"] == "cash")
+
+
+def test_the_page_number_is_taken_and_an_older_one_is_stale(seeded):
+    shown = _page_cash(seeded)
+    made(seeded, "700.00", str(shown))
+    with pytest.raises(cash_edits.Stale) as stale:
+        call(seeded, "600.00", str(shown))
+    assert str(stale.value) == "cash in hand is now 700.00"
+
+
+def test_cash_in_hand_is_the_number_of_the_page(seeded):
+    made(seeded, "700.00")
+    assert transfers.cash_in_hand(seeded, today=TODAY) == _page_cash(seeded) == D("700.00")
+
+
+def test_an_edit_is_compared_with_the_number_the_page_reads_from_the_stored_totals(seeded):
+    # a stored total that differs from a fresh build tells which of the two the edit is compared with
+    day = {"date": datetime(2026, 1, 9), "amount": Decimal128("-25.00")}
+    seeded.db.account_totals.update_one({"_id": "cash"}, {"$set": {"days": [day]}})
+    assert _page_cash(seeded) == D("975.00")
+    assert made(seeded, "700.00", "975.00").difference == D("-275.00")
