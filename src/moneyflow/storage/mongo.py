@@ -1607,7 +1607,7 @@ def load_marked_rows(store: MongoStore) -> tuple[MarkedRow, ...]:
     """The ledger entries of the marked transactions; only their marks and category rulings are read."""
     marks = {
         r["transaction_id"]: r["payload"]["note"]
-        for r in store.db.rulings.find({"_id": {"$regex": f"^{OPERATOR_MARK}"}, "kind": "exclude"})
+        for r in store.db.rulings.find({"_id": {"$gte": OPERATOR_MARK, "$lt": OPERATOR_MARK[:-1] + ";"}, "kind": "exclude"})
     }
     if not marks:
         return ()

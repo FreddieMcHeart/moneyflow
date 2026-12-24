@@ -16,7 +16,7 @@ from moneyflow.core.kinds import debt
 from moneyflow.core.kinds.investment import position
 from moneyflow.core.model import BalanceRate, BankBalance, BuildRefused, Transfer
 from moneyflow.core.transfers import expand
-from moneyflow.services import cash_edits, queries, transfers
+from moneyflow.services import cash_edits, category_edit, not_counted, queries, transfers
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.core._builders import TODAY, account, attribute_ruling, debt_account, investment_account, owner, ruling, tx
@@ -587,3 +587,25 @@ def test_a_missing_totals_document_refuses_the_accounts(store_conn, account_id):
     seed_inv(store_conn)
     assert store_conn.db.account_totals.delete_one({"_id": account_id}).deleted_count == 1
     assert _refusal_of(transfers.accounts, store_conn) == _OLD
+
+
+# ---------------------------------------------------------------- a bank row marked as not counted (MF-48/T1)
+
+
+def test_a_marked_bank_row_leaves_the_investment_and_the_chip_and_its_undo_brings_both_back(store_conn):
+    def shown():
+        rows = transfers.accounts(store_conn, today=TODAY)["accounts"]
+        return chip(store_conn, t.id), {r["id"]: r["balance"] for r in rows}
+
+    seed_inv(store_conn)
+    t = record_ok(store_conn, "cash", "fund", "200.00", day=15)
+    seed_inv(store_conn, bank("b1", "-200.00", 15, category=None))
+    category_edit.set_category(store_conn, "b1", "Investments", "Fund", today=TODAY)
+    before, balances = shown()
+    assert before == date(2026, 1, 15)
+
+    not_counted.leave_out(store_conn, "b1", "mine", today=TODAY)
+    assert shown() == (None, balances | {"fund": balances["fund"] - D("200.00")})
+
+    not_counted.count_again(store_conn, "b1", today=TODAY)
+    assert shown() == (before, balances)
