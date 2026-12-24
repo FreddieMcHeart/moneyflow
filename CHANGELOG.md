@@ -1,3 +1,9 @@
+## [0.51.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.50.0...v0.51.0) (2026-12-24)
+
+### Features
+
+* **MF-51/T3:** an expected income can carry its payout date ([#169](https://github.com/FreddieMcHeart/moneyflow/issues/169)) ([fda031a](https://github.com/FreddieMcHeart/moneyflow/commit/fda031ae46b86125f6ac833bd7274a20d668c2a7))
+
 ## [0.50.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.49.0...v0.50.0) (2026-12-24)
 
 ### Features
