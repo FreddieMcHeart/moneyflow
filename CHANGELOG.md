@@ -1,3 +1,9 @@
+## [0.49.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.48.0...v0.49.0) (2026-12-24)
+
+### Features
+
+* **MF-48:** leave a transaction out of the budget on the Transactions page ([#167](https://github.com/FreddieMcHeart/moneyflow/issues/167)) ([c8bf54d](https://github.com/FreddieMcHeart/moneyflow/commit/c8bf54db3fb772e263f8c7109d56b38dbf108c7d))
+
 ## [0.48.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.47.0...v0.48.0) (2026-12-24)
 
 ### Features
