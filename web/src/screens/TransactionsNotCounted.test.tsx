@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -491,5 +491,44 @@ describe('MF-48/T2 undo while another one runs', () => {
     await waitFor(() => expect(writes(calls)).toHaveLength(2));
     await waitFor(() => expect(other).toBeEnabled());
     expect(screen.getByRole('status')).toHaveTextContent('Undo failed, try again');
+  });
+});
+
+describe('MF-48/T2 review findings', () => {
+  it('Undo stays off until the page is read again, so the same row is not undone twice', async () => {
+    let reads = 0;
+    let finish: (r: Response) => void = () => undefined;
+    const calls = stubFetch({ data: MARKED });
+    const base = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const isRead = (init?.method ?? 'GET') === 'GET' && /^\/api\/transactions(\?|$)/.test(String(input));
+      if (isRead && ++reads > 1) return new Promise<Response>((ok) => { finish = ok; });
+      return base(input, init);
+    });
+    renderScreen();
+    const button = within(await rowOf('Skipped nc-1')).getByRole('button', { name: 'Undo' });
+    await userEvent.click(button);
+    await waitFor(() => expect(reads).toBe(2));
+    await userEvent.click(button);
+    expect(writes(calls)).toHaveLength(1);
+    finish(json(DATA));
+    await waitFor(() => expect(screen.queryByText('Skipped nc-1')).not.toBeInTheDocument());
+  });
+
+  it('a failed Undo starts the time of the toast again', async () => {
+    stubFetch({ write: failFirstDelete() });
+    renderScreen();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await mark('gift');
+      const toast = await screen.findByRole('status');
+      await act(() => vi.advanceTimersByTimeAsync(7000));
+      fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Undo failed, try again'));
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(screen.getByRole('status')).toHaveTextContent('Undo failed, try again');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

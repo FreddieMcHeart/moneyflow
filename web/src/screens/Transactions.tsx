@@ -143,8 +143,9 @@ export function TransactionsScreen() {
     setSaved((s) => (s?.id === t.id ? { ...s, failed: false } : s));
     try {
       await (t.kind === 'category' ? clearTransactionCategory : clearNotCounted)(t.id);
-      void Promise.all(['transactions', 'cycle', 'months', 'plan', 'accounts'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
       setSaved((s) => (s?.id === t.id ? null : s));
+      // awaited: Undo stays off until the undone row has left the list
+      await Promise.all(['transactions', 'cycle', 'months', 'plan', 'accounts'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
     } catch {
       show(t, true);
     } finally {
