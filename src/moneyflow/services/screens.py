@@ -57,10 +57,15 @@ def transactions(
     conn: store.Connection, *, today: date, month: str | None, view: screens.View, category: str | None,
     text: str | None,
 ) -> screens.TransactionsScreen:
-    month = screens.resolve_month(_summaries(conn, today), month)
+    summaries = _summaries(conn, today)
+    month = screens.resolve_month(summaries, month)
+    account_names = store.load_account_names(conn)
+    not_counted = screens.not_counted_rows(
+        store.load_marked_rows(conn), screens.summary_of(summaries, month), view, category, text,
+        account_names=account_names)
     return screens.transactions_screen(
         store.load_rows(conn, month, ("kept", "unresolved")), month, view, category, text,
-        account_names=store.load_account_names(conn), not_counted=())
+        account_names=account_names, not_counted=not_counted)
 
 
 def plan(conn: store.Connection, *, today: date, view: screens.View) -> screens.PlanScreen:

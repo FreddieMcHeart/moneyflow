@@ -11,7 +11,7 @@ NOT_COUNTED = "not-counted"
 
 
 def is_operator_mark(decided_by: str | None) -> bool:
-    return None  # type: ignore[return-value]  # stub
+    return decided_by is not None and decided_by.startswith(f"ruling:{OPERATOR_MARK}")
 
 
 def apply_ruling(ruling: Ruling) -> str:

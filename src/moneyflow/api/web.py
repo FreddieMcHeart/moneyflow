@@ -19,7 +19,7 @@ from moneyflow.api import web_models as m
 from moneyflow.api.gate import Gate, GateMiddleware
 from moneyflow.core import names
 from moneyflow.core.model import BuildRefused
-from moneyflow.services import cash_edits, category_edit, screens, transfers
+from moneyflow.services import cash_edits, category_edit, not_counted, screens, transfers
 from moneyflow.services.change import Busy
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import CASH_EDITS_KIND_CHECK, CATEGORY_COLOUR_PATTERN
@@ -210,13 +210,17 @@ def _category_body_ok(body: object) -> bool:
 
 
 def _category_edit(run: Callable[[], object]):
-    """Run a transaction category edit; its refusals become 404, 409 or 400 (BuildRefused, Busy and PyMongoError have handlers)."""
+    """Run an edit of one transaction; its refusals become 404, 409 or 400 (BuildRefused, Busy and PyMongoError have handlers)."""
     try:
         return run()
     except (store.NoSuchTransaction, store.NoRuling) as exc:
         return _refusal("no such transaction" if isinstance(exc, store.NoSuchTransaction) else "no app ruling", 404)
     except store.NotCategorizable:
         return _refusal("not categorizable", 409)
+    except store.CannotLeaveOut as exc:
+        return _refusal(str(exc), 409)
+    except store.Counted:
+        return _refusal("this transaction is counted", 404)
     except names.NoSuchName as exc:
         return _refusal(f"no such {exc.kind}")
 
@@ -263,11 +267,16 @@ def _name_refusal(exc: Exception) -> JSONResponse:
     return _refusal(getattr(exc, "detail", None) or str(exc), _NAME_REFUSALS[type(exc)])
 
 
-async def _new_name(request: Request) -> str:
+async def _json_body(request: Request) -> object:
+    """The body as JSON; None when it isn't JSON."""
     try:
-        body = await request.json()
+        return await request.json()
     except ValueError:
-        body = None
+        return None
+
+
+async def _new_name(request: Request) -> str:
+    body = await _json_body(request)
     return names.clean_name(body.get("name") if isinstance(body, dict) else None)
 
 
@@ -422,6 +431,37 @@ def _cash_edit_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None
         return Response(status_code=204)
 
 
+def _note(body: object) -> str | None:
+    """The trimmed reason of a not-counted body, or None when it isn't 1 to 200 characters."""
+    note = body.get("note") if isinstance(body, dict) else None
+    if not isinstance(note, str):
+        return None
+    note = note.strip()
+    return note if 0 < len(note) <= 200 else None
+
+
+def _not_counted_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
+    def edit(transaction_id: str, note: str | None, run: Callable[[store.Connection], object]):
+        def answer():
+            run(conn)
+            return {"transaction_id": transaction_id, "note": note}
+
+        # ponytail: synchronous store calls inside an async route, as in _set_colour.
+        with store.connect(url) as conn:
+            return _category_edit(answer)
+
+    @app.put("/api/transactions/{transaction_id}/not-counted", response_model=m.NotCountedOut)
+    async def leave_transaction_out(transaction_id: str, request: Request):
+        note = _note(await _json_body(request))
+        if note is None:
+            return _refusal("the reason must be 1 to 200 characters")
+        return edit(transaction_id, note, lambda conn: not_counted.leave_out(conn, transaction_id, note, today=today()))
+
+    @app.delete("/api/transactions/{transaction_id}/not-counted", response_model=m.NotCountedOut)
+    async def count_transaction_again(transaction_id: str):
+        return edit(transaction_id, None, lambda conn: not_counted.count_again(conn, transaction_id, today=today()))
+
+
 def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> FastAPI:
     url = db_url or os.environ.get("MONEYFLOW_DATABASE_URL")
     if not url:
@@ -540,14 +580,6 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
         with store.connect(url) as conn:
             return _category_edit(lambda: category_edit.clear_category(conn, transaction_id, today=today()))
 
-    @app.put("/api/transactions/{transaction_id}/not-counted", response_model=m.NotCountedOut)
-    async def leave_transaction_out(transaction_id: str):
-        return {"transaction_id": transaction_id, "note": None}  # stub
-
-    @app.delete("/api/transactions/{transaction_id}/not-counted", response_model=m.NotCountedOut)
-    async def count_transaction_again(transaction_id: str):
-        return {"transaction_id": transaction_id, "note": None}  # stub
-
     @app.get("/api/transactions/{transaction_id}/history", response_model=list[m.RulingChangeOut])
     def transaction_history(transaction_id: str):
         with store.connect(url) as conn:
@@ -555,6 +587,7 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
                 return _refusal("no such transaction", 404)
             return store.load_ruling_changes(conn, transaction_id)
 
+    _not_counted_routes(app, url, today)
     _transfer_routes(app, url, today)
     _cash_edit_routes(app, url, today)
 

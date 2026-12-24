@@ -20,6 +20,7 @@ from moneyflow.core.model import (
 )
 from moneyflow.core.cycles import Cycle
 from moneyflow.core.kinds import debt, investment
+from moneyflow.core.kinds.exclude import NOT_COUNTED, OPERATOR_MARK
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.screens import MarkedRow, Cells, StoredRow, category_flags
 from moneyflow.core.totals import TotalCell, cell_order
@@ -1461,24 +1462,121 @@ def clear_category_ruling(store: MongoStore, transaction_id: str, *, session: Cl
     return _append_ruling_change(db, session, transaction_id, old, None)
 
 
+_CANNOT_LEAVE_OUT = "this transaction can't be left out"
+# the rulings that have to be removed before a mark, in the order they are looked up
+_ENTRY_KINDS = ("split", "reimbursement", "debt", "white_card", "counted_on")
+
+
+def _has_rows(db: Database, session: ClientSession, transaction_id: str) -> bool:
+    """Is there a ledger entry; a transfer or cash edit row has one and no transaction."""
+    return bool(_count(db, session, "ledger_entries", {"transaction_id": transaction_id}))
+
+
+def _mark(db: Database, session: ClientSession, transaction_id: str) -> dict | None:
+    return db.rulings.find_one({"_id": f"{OPERATOR_MARK}{transaction_id}"}, session=session)
+
+
+def _refuse_excluded(db: Database, session: ClientSession, transaction_id: str) -> None:
+    entries = list(db.ledger_entries.find({"transaction_id": transaction_id}, session=session))
+    if entries and all(e["status"] == "excluded" for e in entries):
+        raise CannotLeaveOut(f"this transaction is already not counted: {entries[0]['reason']}")
+
+
+def _refuse_ruled(db: Database, session: ClientSession, transaction_id: str) -> None:
+    found = {r["kind"]: r for r in db.rulings.find({"transaction_id": transaction_id}, session=session)}
+    for kind in _ENTRY_KINDS:
+        if kind in found:
+            raise CannotLeaveOut(f"this transaction has a {kind.replace('_', '-')} entry, remove that first")
+    if "attribute" in found:
+        month = found["attribute"]["payload"]["budget_month"]
+        raise CannotLeaveOut(f"this income is set as the income of {month}, it can't be left out")
+
+
+def _refuse_not_counted(db: Database, session: ClientSession, transaction_id: str) -> None:
+    fact = db.transactions.find_one({"_id": transaction_id}, session=session)
+    if fact is None:
+        if _has_rows(db, session, transaction_id):
+            raise CannotLeaveOut(_CANNOT_LEAVE_OUT)
+        raise NoSuchTransaction(transaction_id)
+    if _mark(db, session, transaction_id):
+        raise CannotLeaveOut("already not counted")
+    _refuse_excluded(db, session, transaction_id)
+    _refuse_ruled(db, session, transaction_id)
+    if fact["source"] == "manual":
+        raise CannotLeaveOut(_CANNOT_LEAVE_OUT)
+    try:
+        _refuse_uncategorizable(db, session, transaction_id)
+    except NotCategorizable as exc:
+        raise CannotLeaveOut(_CANNOT_LEAVE_OUT) from exc
+
+
+def _need_mark(db: Database, session: ClientSession, transaction_id: str) -> dict:
+    """The operator's mark; NoSuchTransaction or Counted when there is none."""
+    mark = _mark(db, session, transaction_id)
+    if mark is not None:
+        return mark
+    if not _has_rows(db, session, transaction_id):
+        _refuse_unknown_transaction(db, session, transaction_id)
+    raise Counted(transaction_id)
+
+
 def refuse_not_counted(store: MongoStore, transaction_id: str) -> None:
-    return None  # stub
+    """NoSuchTransaction or CannotLeaveOut when the transaction cannot be marked as not counted."""
+    with store.client.start_session() as session, session.start_transaction():
+        _refuse_not_counted(store.db, session, transaction_id)
 
 
 def refuse_counted_again(store: MongoStore, transaction_id: str) -> None:
-    return None  # stub
+    """NoSuchTransaction or Counted when there is no operator mark to undo."""
+    with store.client.start_session() as session, session.start_transaction():
+        _need_mark(store.db, session, transaction_id)
 
 
 def set_not_counted(store: MongoStore, transaction_id: str, note: str, *, session: ClientSession) -> RulingChange:
-    return None  # type: ignore[return-value]  # stub
+    """Store the operator's mark and log the change, in the caller's transaction."""
+    db = store.db
+    _refuse_not_counted(db, session, transaction_id)
+    old = _ledger_values(db, session, transaction_id)
+    db.rulings.insert_one(
+        _to_document("rulings", {
+            "id": f"{OPERATOR_MARK}{transaction_id}", "transaction_id": transaction_id, "kind": "exclude",
+            "payload": {"reason": NOT_COUNTED, "note": note},
+            "created_by": "operator", "created_at": _now(),
+        }),
+        session=session,
+    )
+    return _append_ruling_change(db, session, transaction_id, old, {"not_counted": True, "note": note})
 
 
 def clear_not_counted(store: MongoStore, transaction_id: str, *, session: ClientSession) -> RulingChange:
-    return None  # type: ignore[return-value]  # stub
+    """Delete the operator's mark and log it with new null, in the caller's transaction."""
+    db = store.db
+    mark = _need_mark(db, session, transaction_id)
+    db.rulings.delete_one({"_id": mark["_id"]}, session=session)
+    old = {"not_counted": True, "note": mark["payload"]["note"]}
+    return _append_ruling_change(db, session, transaction_id, old, None)
 
 
 def load_marked_rows(store: MongoStore) -> tuple[MarkedRow, ...]:
-    return ()  # stub
+    """The ledger entries of the marked transactions; only their marks and category rulings are read."""
+    marks = {
+        r["transaction_id"]: r["payload"]["note"]
+        for r in store.db.rulings.find({"_id": {"$regex": f"^{OPERATOR_MARK}"}, "kind": "exclude"})
+    }
+    if not marks:
+        return ()
+    of_marked = {"transaction_id": {"$in": list(marks)}}
+    categories = {
+        r["transaction_id"]: r["payload"]["category"]
+        for r in store.db.rulings.find({**of_marked, "kind": "category"})
+    }
+    return tuple(
+        MarkedRow(
+            entry=row.entry, description=row.description, comment=row.comment,
+            note=marks[row.entry.transaction_id], category=categories.get(row.entry.transaction_id),
+        )
+        for row in map(_stored_row, store.db.ledger_entries.find(of_marked, {"time": 0}))
+    )
 
 
 def insert_transfer(store: MongoStore, transfer: Transfer, *, session: ClientSession) -> None:
