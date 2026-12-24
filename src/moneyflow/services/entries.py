@@ -6,14 +6,18 @@ way back to JSON; everything else is the same for all kinds.
 
 import re
 from collections.abc import Callable
+from dataclasses import asdict, replace
 from datetime import datetime
 
 from moneyflow.adapters import rates
 from moneyflow.core.kinds import debt
-from moneyflow.core.model import EntryChange, Inputs, StoredDocument
+from moneyflow.core.model import EntryChange, FxRate, Inputs, StoredDocument
 from moneyflow.services.change import Proposed, no_check
-from moneyflow.services.entry_checks import Documents, EntryRefused, Kind, bad, day, fields, money, names
+from moneyflow.services.entry_checks import (
+    Documents, EntryRefused, Kind, bad, day, fields, money, names, no_rate, operator_ruling,
+)
 from moneyflow.services.entry_inputs import INPUT_KINDS
+from moneyflow.services.entry_manual import MANUAL
 from moneyflow.storage import store
 
 _Propose = Callable[[Inputs], Proposed[EntryChange]]
@@ -26,13 +30,6 @@ def _transaction(entry: dict, inputs: Inputs) -> str:
     if all(t.id != key for t in inputs.transactions):
         raise EntryRefused(f"unknown transaction: {key}")
     return key
-
-
-def _ruling(ruling_id: str, transaction_id: str, kind: str, payload: dict, now: datetime) -> StoredDocument:
-    return store.to_document("rulings", {
-        "id": ruling_id, "transaction_id": transaction_id, "kind": kind, "payload": payload,
-        "created_by": "operator", "created_at": now,
-    })
 
 
 def _of_kind(kind: str) -> Callable[[str | None], list[tuple[str, dict]]]:
@@ -58,11 +55,11 @@ def _white_card(raw: object, now: datetime, inputs: Inputs, conn: store.Connecti
     key, category, subcategory = _transaction(entry, inputs), entry["category"], entry["subcategory"]
     if category is None and subcategory is not None:
         raise EntryRefused("missing field: category")
-    documents = [_ruling(f"white_card:{key}", key, "white_card", {}, now)]
+    documents = [operator_ruling(f"white_card:{key}", key, "white_card", {}, now)]
     if category is not None:
         names(conn, category, subcategory)
         payload = {"category": category, "subcategory": subcategory, "note": None}
-        documents.append(_ruling(f"category:{key}", key, "category", payload, now))
+        documents.append(operator_ruling(f"category:{key}", key, "category", payload, now))
     return key, tuple(documents)
 
 
@@ -102,7 +99,7 @@ def _split(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -
     if not entry["parts"]:
         raise bad("parts")
     return key, tuple(
-        _ruling(f"split:{key}:{n}", key, "split", _part(part, f"parts {n} ", conn), now)
+        operator_ruling(f"split:{key}:{n}", key, "split", _part(part, f"parts {n} ", conn), now)
         for n, part in enumerate(entry["parts"], start=1)
     )
 
@@ -130,14 +127,14 @@ def _debt(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) ->
     if entry["kind"] not in debt.WANTED_DIRECTION:
         raise bad("kind")
     payload = {name: entry[name] for name in ("person", "kind", "note")}
-    return key, (_ruling(f"debt:{key}", key, "debt", payload, now),)
+    return key, (operator_ruling(f"debt:{key}", key, "debt", payload, now),)
 
 
 def _reimbursement(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
     entry = fields(raw, {"transaction": (str, True), "category": (str, True)})
     key = _transaction(entry, inputs)
     names(conn, entry["category"], None)
-    return key, (_ruling(f"reimbursement:{key}", key, "reimbursement", {"category": entry["category"]}, now),)
+    return key, (operator_ruling(f"reimbursement:{key}", key, "reimbursement", {"category": entry["category"]}, now),)
 
 
 def _month(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
@@ -145,7 +142,7 @@ def _month(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -
     key, month = _transaction(entry, inputs), entry["budget_month"]
     if not _MONTH.fullmatch(month):
         raise bad("budget_month")
-    return key, (_ruling(f"attribute:{key}", key, "attribute", {"budget_month": month}, now),)
+    return key, (operator_ruling(f"attribute:{key}", key, "attribute", {"budget_month": month}, now),)
 
 
 def _counted_on(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
@@ -155,7 +152,7 @@ def _counted_on(raw: object, now: datetime, inputs: Inputs, conn: store.Connecti
         raise bad("part")
     key = transaction if part is None else f"{transaction}:{part}"
     payload = {"date": day(entry["date"], "date"), "part": None if part is None else str(part)}
-    return key, (_ruling(f"counted_on:{key}", transaction, "counted_on", payload, now),)
+    return key, (operator_ruling(f"counted_on:{key}", transaction, "counted_on", payload, now),)
 
 
 def _counted_on_wanted(key: str | None) -> list[tuple[str, dict]]:
@@ -179,7 +176,7 @@ def _exclude(raw: object, now: datetime, inputs: Inputs, conn: store.Connection)
     if reason not in _EXCLUDE_REASONS:
         raise bad("reason")
     payload = {"reason": reason, "note": entry["note"]}
-    return key, (_ruling(f"exclude:{reason}:{key}", key, "exclude", payload, now),)
+    return key, (operator_ruling(f"exclude:{reason}:{key}", key, "exclude", payload, now),)
 
 
 def _exclude_wanted(key: str | None) -> list[tuple[str, dict]]:
@@ -189,21 +186,9 @@ def _exclude_wanted(key: str | None) -> list[tuple[str, dict]]:
     return [("rulings", {"_id": {"$in": [f"exclude:{reason}:{key}" for reason in _EXCLUDE_REASONS]}})]
 
 
-def _manual(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
-    return str(raw.get("key")) if isinstance(raw, dict) else "", ()  # stub
-
-
-def _manual_wanted(key: str | None) -> list[tuple[str, dict]]:
-    return []  # stub
-
-
-def _manuals(documents: Documents) -> dict[str, dict]:
-    return {}  # stub
-
-
 _KINDS = {
     **INPUT_KINDS,
-    "manual": Kind(_manual, _manual_wanted, _manuals),
+    "manual": MANUAL,
     "white-card": Kind(_white_card, _white_card_wanted, _white_cards),
     "split": Kind(_split, _of_kind("split"), _splits),
     "debt": Kind(_debt, _of_kind("debt"), _by_transaction),
@@ -225,8 +210,17 @@ def _sorted(documents: Documents) -> Documents:
     return tuple(sorted(documents, key=lambda d: (d.collection, d.document["_id"])))
 
 
+def _with_rate(inputs: Inputs, rate: FxRate | None) -> tuple[Inputs, Documents]:
+    """The inputs with the rate in them, and the document to insert for it; it is no part of the entry."""
+    if rate is None:
+        return inputs, ()
+    document = store.to_document("fx_rates", asdict(rate) | {"observed_at": store.now_ms()})
+    return replace(inputs, fx_rates=tuple(sorted((*inputs.fx_rates, rate), key=lambda r: r.id))), (document,)
+
+
 def _replacing(
-    conn: store.Connection, decide: Callable[[Inputs], tuple[str, str, Documents, Documents]]
+    conn: store.Connection, decide: Callable[[Inputs], tuple[str, str, Documents, Documents]],
+    rate: Callable[[Inputs], FxRate | None] = no_rate,
 ) -> _Propose:
     """The change that replaces documents and logs it; `decide` gives kind, key, the stored and the new documents.
 
@@ -237,13 +231,14 @@ def _replacing(
         if store.files_moved_at(conn) is None:
             raise EntryRefused("the account fields are not moved yet, run python -m tools.move_files first")
         kind, key, before, after = decide(inputs)
-        _kind(kind).guard(before, after, inputs)
+        _kind(kind).guard(before, after, inputs, conn)
+        rated, added = _with_rate(inputs, rate(inputs))
 
         def write(session) -> EntryChange:
-            store.replace_documents(conn, before, after, session=session)
+            store.replace_documents(conn, before, (*after, *added), session=session)
             return store.append_entry_change(conn, kind=kind, key=key, before=before, after=after, session=session)
 
-        return Proposed(store.with_documents(inputs, before, after), write, no_check)
+        return Proposed(store.with_documents(rated, before, after), write, no_check)
 
     return propose
 
@@ -261,7 +256,8 @@ def to_set(
         key, after = table.parse(raw, store.now_ms(), inputs, conn)
         return kind, key, store.stored_documents(conn, table.wanted(key)), _sorted(after)
 
-    return _replacing(conn, decide)
+    needed = _KINDS[kind].rate(raw, conn, fetch) if kind in _KINDS else no_rate
+    return _replacing(conn, decide, needed)
 
 
 def to_remove(conn: store.Connection, kind: str, key: str) -> _Propose:

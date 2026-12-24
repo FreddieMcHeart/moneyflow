@@ -7,20 +7,32 @@ from datetime import datetime
 from decimal import Decimal
 
 from moneyflow.core.cycles import parse_day
-from moneyflow.core.model import Inputs, StoredDocument
+from moneyflow.core.model import FxRate, Inputs, StoredDocument
 from moneyflow.core.names import NoSuchName
 from moneyflow.storage import store
 
 Documents = tuple[StoredDocument, ...]
 _MONEY = re.compile(r"[0-9]+(\.[0-9]{1,2})?")
+_NOT_EMPTY = ("key", "description", "id", "name")
 
 
 class EntryRefused(ValueError):
     """An entry or a change of it that is not accepted."""
 
 
-def _anything(before: Documents, after: Documents, inputs: Inputs) -> None:
+def _anything(before: Documents, after: Documents, inputs: Inputs, conn: store.Connection) -> None:
     """For a kind that leaves every refusal of a change to the build and the store."""
+
+
+def no_rate(inputs: Inputs) -> FxRate | None:
+    """For a change that brings no rate with it."""
+    return None
+
+
+def _no_rate_needed(
+    raw: object, conn: store.Connection, fetch: Callable[[str], bytes]
+) -> Callable[[Inputs], FxRate | None]:
+    return no_rate
 
 
 @dataclass(frozen=True)
@@ -28,7 +40,11 @@ class Kind:
     parse: Callable[[object, datetime, Inputs, store.Connection], tuple[str, Documents]]  # JSON -> key, documents
     wanted: Callable[[str | None], Sequence[tuple[str, dict]]]  # filters for one key, or for all with None
     entries: Callable[[Documents], dict[str, dict]]  # stored documents -> entry as JSON, by key
-    guard: Callable[[Documents, Documents, Inputs], None] = _anything  # refuses a change: set, remove or undo
+    guard: Callable[[Documents, Documents, Inputs, store.Connection], None] = _anything  # refuses set, remove or undo
+    # called before the change of a set: reads what rate the entry needs and returns the one to save with it
+    rate: Callable[
+        [object, store.Connection, Callable[[str], bytes]], Callable[[Inputs], FxRate | None]
+    ] = _no_rate_needed
 
 
 def fields(raw: object, table: dict[str, tuple[type, bool]], where: str = "") -> dict:
@@ -42,12 +58,18 @@ def fields(raw: object, table: dict[str, tuple[type, bool]], where: str = "") ->
     if unknown:
         raise EntryRefused(f"unknown field: {', '.join(where + name for name in unknown)}")
     for name, (expected, required) in table.items():
-        value = raw.get(name)
-        if value is None and required:
-            raise EntryRefused(f"missing field: {where}{name}")
-        if value is not None and type(value) is not expected:
-            raise EntryRefused(f"wrong type of field: {where}{name}")
+        _check_value(name, raw.get(name), expected, required, where)
     return {name: raw.get(name) for name in table}
+
+
+def _check_value(name: str, value: object, expected: type, required: bool, where: str) -> None:
+    if value is None:
+        if required:
+            raise EntryRefused(f"missing field: {where}{name}")
+    elif type(value) is not expected:
+        raise EntryRefused(f"wrong type of field: {where}{name}")
+    elif value == "" and name in _NOT_EMPTY:
+        raise bad(where + name)
 
 
 def bad(field: str) -> EntryRefused:
@@ -65,6 +87,18 @@ def money(value: str, field: str, *, zero: bool = False) -> str:
     if not _MONEY.fullmatch(value) or not (zero or Decimal(value)):
         raise bad(field)
     return value
+
+
+def stored_amount(value) -> str | None:
+    """A stored amount as text."""
+    return None if value is None else f"{value.to_decimal():.2f}"
+
+
+def operator_ruling(ruling_id: str, transaction_id: str, kind: str, payload: dict, now: datetime) -> StoredDocument:
+    return store.to_document("rulings", {
+        "id": ruling_id, "transaction_id": transaction_id, "kind": kind, "payload": payload,
+        "created_by": "operator", "created_at": now,
+    })
 
 
 def names(conn: store.Connection, category: str, subcategory: str | None, where: str = "") -> None:

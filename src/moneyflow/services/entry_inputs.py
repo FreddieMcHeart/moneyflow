@@ -6,7 +6,9 @@ from decimal import Decimal
 
 from moneyflow.core.kinds import debt
 from moneyflow.core.model import Inputs, StoredDocument
-from moneyflow.services.entry_checks import Documents, EntryRefused, Kind, bad, day, fields, money, names
+from moneyflow.services.entry_checks import (
+    Documents, EntryRefused, Kind, bad, day, fields, money, names, stored_amount,
+)
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import ACCOUNTS_PULL_CHECK, CURRENCY_PATTERN, RULES_KIND_CHECK
 
@@ -117,14 +119,9 @@ def _persons_wanted(key: str | None) -> list[tuple[str, dict]]:
     return [("accounts", ({} if key is None else {"_id": key}) | {"kind": "debt"})]
 
 
-def _amount(value) -> str | None:
-    """A stored amount as text."""
-    return None if value is None else f"{value.to_decimal():.2f}"
-
-
 def _persons(documents: Documents) -> dict[str, dict]:
     return {
-        a["_id"]: {"name": a["_id"], "opening_balance": _amount(a["opening_balance"]), "note": a.get("note")}
+        a["_id"]: {"name": a["_id"], "opening_balance": stored_amount(a["opening_balance"]), "note": a.get("note")}
         for a in (d.document for d in documents)
     }
 
@@ -177,16 +174,24 @@ def _accounts(documents: Documents) -> dict[str, dict]:
         a["_id"]: {
             "id": a["_id"], **{name: a[name] for name in shown},
             "pull": a.get("pull") or "never", "token_env": a.get("token_env"),
-            "fx_income_floor_step": _amount(a["fx_income_floor_step"]),
+            "fx_income_floor_step": stored_amount(a["fx_income_floor_step"]),
             "cash_from": None if a["cash_from"] is None else a["cash_from"].date().isoformat(),
-            "cash_opening": _amount(a["cash_opening"]),
+            "cash_opening": stored_amount(a["cash_opening"]),
         }
         for a in (d.document for d in documents)
     }
 
 
-def _guard_used_account(before: Documents, after: Documents, inputs: Inputs) -> None:
-    """An account with transactions stays, with its currency and owner."""
+def _guard_named(before: Documents, after: Documents, inputs: Inputs, conn: store.Connection) -> None:
+    """A person or an account that a rule names stays, inactive rules included."""
+    for gone in {d.document["_id"] for d in before} - {d.document["_id"] for d in after}:
+        rules = store.stored_documents(conn, [("rules", {"match.account": gone}), ("rules", {"result.person": gone})])
+        if rules:
+            raise EntryRefused(f"the rule {rules[0].document['_id']} names it, change or remove the rule first")
+
+
+def _guard_account(before: Documents, after: Documents, inputs: Inputs, conn: store.Connection) -> None:
+    """An account with transactions stays, with its currency and owner; so does one a rule names."""
     kept = {d.document["_id"]: d.document for d in after}
     used = {t.account_id for t in inputs.transactions}
     for old in (d.document for d in before if d.document["_id"] in used):
@@ -196,6 +201,7 @@ def _guard_used_account(before: Documents, after: Documents, inputs: Inputs) -> 
         for name in ("currency", "owner"):
             if new[name] != old[name]:
                 raise EntryRefused(f"the {name} of an account with transactions can't change")
+    _guard_named(before, after, inputs, conn)
 
 
 def _owner(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
@@ -218,7 +224,7 @@ def _owners(documents: Documents) -> dict[str, dict]:
 
 INPUT_KINDS = {
     "rule": Kind(_rule, _rules_wanted, _rules),
-    "person": Kind(_person, _persons_wanted, _persons),
-    "account": Kind(_account, _accounts_wanted, _accounts, _guard_used_account),
+    "person": Kind(_person, _persons_wanted, _persons, _guard_named),
+    "account": Kind(_account, _accounts_wanted, _accounts, _guard_account),
     "owner": Kind(_owner, _owners_wanted, _owners),
 }
