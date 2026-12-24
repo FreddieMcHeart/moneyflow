@@ -1,3 +1,9 @@
+## [0.46.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.45.0...v0.46.0) (2026-12-24)
+
+### Features
+
+* **MF-48:** the API marks a transaction as not counted, and undoes it ([#164](https://github.com/FreddieMcHeart/moneyflow/issues/164)) ([a24dc8d](https://github.com/FreddieMcHeart/moneyflow/commit/a24dc8de8b12ae6d77e791c2d588c985903ee5f0))
+
 ## [0.45.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.44.0...v0.45.0) (2026-12-24)
 
 ### Features

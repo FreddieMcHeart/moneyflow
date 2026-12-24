@@ -3,10 +3,10 @@ from dataclasses import replace
 import pytest
 
 from moneyflow.core.build import build
-from moneyflow.core.model import BuildRefused
+from moneyflow.core.model import BuildRefused, Rule
 from moneyflow.core.stages.categorize import categorize
 from moneyflow.core.stages.ingest import ingest
-from tests.core._builders import inputs, rule, ruling, tx
+from tests.core._builders import exclude_ruling, inputs, rule, ruling, tx
 
 
 def _one(inp):
@@ -131,6 +131,35 @@ def test_category_ruling_on_excluded_entry_still_refuses():
     rulings = (exclude_ruling("x1", "t1", "cash-withdrawal"), ruling("g1", "t1", "food"))
     with pytest.raises(BuildRefused, match="ruling on an excluded entry"):
         build(inputs(transactions=(tx(),), rulings=rulings))
+
+
+def _mark(transaction_id):
+    """The operator's "not counted" ruling (MF-48 spec section 3)."""
+    return exclude_ruling(f"exclude:operator:{transaction_id}", transaction_id, "not-counted")
+
+
+def test_category_ruling_on_a_marked_row_is_skipped():
+    inp = inputs(transactions=(tx(),), rulings=(_mark("t1"), ruling("g1", "t1", "food")))
+    try:
+        entry = _one(inp)
+    except BuildRefused as refused:
+        pytest.fail(f"the build refused a marked row with a category ruling: {refused}")
+    assert (entry.status, entry.reason, entry.category, entry.decided_by) == (
+        "excluded", "not-counted", None, "ruling:exclude:operator:t1")
+
+
+@pytest.mark.parametrize("other", ["x1", "exclude:t1"])
+def test_category_ruling_on_a_row_excluded_as_not_counted_by_another_ruling_still_refuses(other):
+    rulings = (exclude_ruling(other, "t1", "not-counted"), ruling("g1", "t1", "food"))
+    with pytest.raises(BuildRefused, match="ruling on an excluded entry"):
+        build(inputs(transactions=(tx(),), rulings=rulings))
+
+
+def test_category_ruling_on_a_row_excluded_by_a_rule_still_refuses():
+    held = Rule(id="x", kind="exclude", priority=10, ordinal=0, match={"description_contains": "shop"},
+                result={"reason": "not-counted"}, active=True, created_by="test")
+    with pytest.raises(BuildRefused, match="ruling on an excluded entry"):
+        build(inputs(transactions=(tx(),), rules=(held,), rulings=(ruling("g1", "t1", "food"),)))
 
 
 @pytest.mark.parametrize("changes", [{}, {"via": "rule:x", "status": "excluded", "reason": "internal-transfer"}])

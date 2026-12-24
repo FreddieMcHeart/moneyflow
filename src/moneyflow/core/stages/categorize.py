@@ -5,6 +5,7 @@ from dataclasses import replace
 
 from moneyflow.core.kinds import cancellation, investment_withdrawal
 from moneyflow.core.kinds.categorize import apply_rule, apply_ruling
+from moneyflow.core.kinds.exclude import is_operator_mark
 from moneyflow.core.model import BuildRefused, Inputs, LedgerEntry, Rule, Transaction
 
 Decision = tuple[str, str | None, str]  # category, subcategory, decided_by
@@ -70,7 +71,8 @@ def categorize(entries: list[LedgerEntry], inputs: Inputs) -> list[LedgerEntry]:
     by_id = {r.id: r for r in inputs.rules}
     out: list[LedgerEntry] = []
     for entry in entries:
-        if entry.status != "unresolved" and entry.transaction_id in rulings:
+        # a row the operator marked as not counted keeps its category ruling for the undo: the ruling is skipped
+        if entry.status != "unresolved" and entry.transaction_id in rulings and not is_operator_mark(entry.decided_by):
             raise BuildRefused(f"ruling on an {entry.status} entry", entry.transaction_id)
         decision = None
         if entry.status == "unresolved":

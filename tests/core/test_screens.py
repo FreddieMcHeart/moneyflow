@@ -152,7 +152,8 @@ def transactions_screen(
 ) -> screens.TransactionsScreen:
     month = resolve_month(data, month)
     return screens.transactions_screen(
-        _rows(data, month, ("kept", "unresolved")), month, view, category, text, account_names=data.account_names)
+        _rows(data, month, ("kept", "unresolved")), month, view, category, text, account_names=data.account_names,
+        not_counted=())
 
 
 def plan_screen(data: Data, view: str) -> screens.PlanScreen:
