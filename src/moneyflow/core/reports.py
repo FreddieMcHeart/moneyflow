@@ -171,5 +171,5 @@ def month_summaries(ledger: Ledger, cycles: tuple[Cycle, ...], inputs: Inputs) -
             **vars(days), income=income.get(c.budget_month, {}), total_actual=actual.get(c.budget_month, {}),
             cash_in_hand=cash_in_hand(c, ledger, inputs),
         )
-        for c, days in zip(cycles, cycle_days(cycles, inputs.today), strict=True)
+        for c, days in zip(cycles, cycle_days(cycles, inputs.today))
     )

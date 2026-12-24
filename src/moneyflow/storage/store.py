@@ -257,11 +257,6 @@ def load_ruling_changes(conn, transaction_id: str) -> tuple[RulingChange, ...]:
     return mongo.load_ruling_changes(conn, transaction_id)
 
 
-def load_category_ruling_owner(conn) -> dict[str, str]:
-    """Transaction id to the created_by of its category ruling."""
-    return mongo.load_category_ruling_owner(conn)
-
-
 def refuse_category_edit(conn, transaction_id: str) -> None:
     mongo.refuse_category_edit(conn, transaction_id)
 

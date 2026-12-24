@@ -1453,15 +1453,6 @@ def load_ruling_changes(store: MongoStore, transaction_id: str) -> tuple[RulingC
     )
 
 
-def load_category_ruling_owner(store: MongoStore) -> dict[str, str]:
-    """Transaction id to the created_by of its category ruling; "import" wins when a transaction has both."""
-    owners: dict[str, str] = {}
-    for d in store.db.rulings.find({"kind": "category"}, {"transaction_id": 1, "created_by": 1}):
-        if owners.get(d["transaction_id"]) != "import":
-            owners[d["transaction_id"]] = d["created_by"]
-    return owners
-
-
 def load_name_changes(store: MongoStore) -> tuple[NameChange, ...]:
     return tuple(
         NameChange(d["_id"], d["category"], d["subcategory"], d["new_category"], d["new_subcategory"])
