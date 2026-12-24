@@ -10,6 +10,7 @@ from moneyflow.core.model import CashEdit
 from moneyflow.core.names import InUse
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
+from tests.conftest import wait_for_indexes
 from tests.in_transaction import in_transaction
 from tests.core._builders import TODAY, account, owner
 from tests.seed_ledger import seed_ledger
@@ -93,7 +94,7 @@ def test_not_null_fields_are_refused(seeded, field):
 
 def test_migrate_creates_the_date_index(mongo_db_url, mongo_conn):
     mongo.migrate(mongo_db_url)
-    assert "cash_edits_date_idx" in mongo_conn.db.cash_edits.index_information()
+    assert "cash_edits_date_idx" in wait_for_indexes(mongo_conn.db.cash_edits, {"cash_edits_date_idx"})
 
 
 def test_the_ledger_foreign_key_accepts_a_cash_edit_id(seeded):
