@@ -1,3 +1,9 @@
+## [0.45.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.44.0...v0.45.0) (2026-12-24)
+
+### Features
+
+* **MF-46:** the Accounts page reads saved balances ([#163](https://github.com/FreddieMcHeart/moneyflow/issues/163)) ([01bc150](https://github.com/FreddieMcHeart/moneyflow/commit/01bc150b882688be3a86659944c675b8cdd38732))
+
 ## [0.44.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.43.0...v0.44.0) (2026-12-24)
 
 ### Features
