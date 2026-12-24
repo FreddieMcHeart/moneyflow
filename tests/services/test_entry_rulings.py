@@ -73,8 +73,8 @@ CASES = {
     ),
     "counted-on-part": (
         "counted-on",
-        {"transaction": "e1", "part": 1, "date": "2026-01-20"},
-        {"counted_on": {"e1": {"1": "2026-01-20"}}},
+        {"transaction": "e3", "part": 1, "date": "2026-01-20"},
+        {"counted_on": {"e3": {"1": "2026-01-20"}}},
     ),
     "exclude": (
         "exclude",
@@ -102,7 +102,7 @@ OTHER = {
     "reimbursement": {"transaction": "back", "category": "misc"},
     "month": {"transaction": "pay2", "budget_month": "2026-04"},
     "counted-on": {"transaction": "e1", "date": "2026-01-21"},
-    "counted-on-part": {"transaction": "e1", "part": 1, "date": "2026-01-21"},
+    "counted-on-part": {"transaction": "e3", "part": 1, "date": "2026-01-21"},
     "exclude": {"transaction": "e1", "reason": "credit-drawdown", "note": "bank money"},
     "exclude-cross-owner": {"transaction": "e1", "reason": "internal-transfer", "note": "own money"},
 }
@@ -116,6 +116,7 @@ def seed(conn):
         for month in (1, 2))
     cards = (
         tx("e1", amount="100.00", day=10, month=2), tx("e2", amount="50.00", day=11, month=2),
+        tx("e3", amount="60.00", day=13, month=2),
         tx("back", amount="30.00", direction="income", day=12, month=2))
     attributed = tuple(attribute_ruling(f"pay{month}", f"2026-{month:02}") for month in (1, 2))
     store.replace_imported(
@@ -126,6 +127,9 @@ def seed(conn):
         categories=("Debts", "Income", "food", "misc"), fx_rates=(), category_colours={})
     rebuild(conn, today=TODAY)
     store.add_subcategory(conn, "food", "cafe")
+    plant(conn, "split:e3:1", "e3", "split", {
+        "amount": "20.00", "category": "food", "subcategory": None, "label": None, "date": None})
+    rebuild(conn, today=TODAY)
 
 
 def mark_moved(conn):
@@ -374,16 +378,15 @@ def test_a_mark_made_in_the_app_is_left_alone(conn):
 # ---------------------------------------------------------------- counted-on
 
 
-def test_the_whole_row_and_a_part_are_two_entries(conn):
-    plant(conn, "split:e1:1", "e1", "split", {
-        "amount": "40.00", "category": "food", "subcategory": None, "label": None, "date": None})
+def test_a_whole_row_and_a_part_are_two_entries(conn):
     whole, one = CASES["counted-on"][1], CASES["counted-on-part"][1]
     assert set_(conn, "counted-on", whole).key == "e1"
-    assert set_(conn, "counted-on", one).key == "e1:1"
-    assert sorted(stored(conn, "counted-on", "e1")) == ["counted_on:e1", "counted_on:e1:1"]
+    assert set_(conn, "counted-on", one).key == "e3:1"
+    assert sorted(stored(conn, "counted-on", "e3")) == ["counted_on:e3:1"]
     assert entries.listing(conn, "counted-on") == [full("counted-on", whole), full("counted-on", one)]
     remove(conn, "counted-on", "e1")
-    assert sorted(stored(conn, "counted-on", "e1")) == ["counted_on:e1:1"]
+    assert stored(conn, "counted-on", "e1") == {}
+    assert sorted(stored(conn, "counted-on", "e3")) == ["counted_on:e3:1"]
     assert_results_are_a_fresh_build(conn)
 
 

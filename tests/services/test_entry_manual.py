@@ -209,10 +209,10 @@ def test_set_stores_what_the_old_import_makes(conn, tmp_path, raw):
 @pytest.mark.parametrize("raw", CASES.values(), ids=CASES)
 def test_listing_gives_back_what_set_takes(conn, raw):
     set_(conn, raw)
-    assert listed(conn) == [{**raw, "created_by": "operator"}]
+    assert listed(conn) == [{**raw, "budget_month": None, "created_by": "operator"}]
     again = {k: v for k, v in listed(conn)[0].items() if k != "created_by"}
     set_(conn, again)
-    assert listed(conn) == [{**raw, "created_by": "operator"}]
+    assert listed(conn) == [{**raw, "budget_month": None, "created_by": "operator"}]
 
 
 def test_what_the_import_stored_is_listed_and_can_be_set_again(conn, tmp_path):
@@ -221,9 +221,9 @@ def test_what_the_import_stored_is_listed_and_can_be_set_again(conn, tmp_path):
     insert_row(conn, "rulings", dataclasses.asdict(made) | {"created_at": OLD})
     rebuild(conn, today=TODAY)
 
-    assert entries.listing(conn, "manual") == [{**entry(), "created_by": "import"}]
+    assert entries.listing(conn, "manual") == [{**entry(), "budget_month": None, "created_by": "import"}]
     set_(conn, entry())
-    assert listed(conn) == [{**entry(), "created_by": "operator"}]
+    assert listed(conn) == [{**entry(), "budget_month": None, "created_by": "operator"}]
     assert_results_are_a_fresh_build(conn)
 
 
@@ -237,7 +237,7 @@ def test_set_over_an_entry_replaces_it_and_undo_goes_both_ways(conn):
     first = age(conn)
     set_(conn, OTHER)
     second = documents(conn)
-    assert listed(conn) == [{**OTHER, "created_by": "operator"}]
+    assert listed(conn) == [{**OTHER, "budget_month": None, "created_by": "operator"}]
     assert len(second[1]) == 1
     undo(conn, 2)
     assert documents(conn) == first
@@ -278,7 +278,7 @@ def edited_in_the_app(conn):
 
 def test_a_category_edited_in_the_app_is_the_entrys_category(conn):
     edited_in_the_app(conn)
-    assert listed(conn) == [{**entry(category="misc", subcategory=None), "created_by": "operator"}]
+    assert listed(conn) == [{**entry(category="misc", subcategory=None), "budget_month": None, "created_by": "operator"}]
 
 
 def test_set_after_a_category_edit_leaves_one_ruling_and_undo_brings_the_edit_back(conn):

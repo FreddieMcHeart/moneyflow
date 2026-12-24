@@ -312,7 +312,7 @@ def ledger_effect(before: dict, after: dict) -> Preview:
     old, new = before["ledger_entries"], after["ledger_entries"]
     moved = [i for i in old.keys() | new.keys() if old.get(i) != new.get(i)]
     months = {side[i]["budget_month"] for side in (old, new) for i in moved if i in side}
-    return Preview(len(moved), tuple(sorted(months)))
+    return Preview(len(moved), tuple(sorted(months - {None})))  # an excluded entry has no month
 
 
 @pytest.mark.parametrize(("prepare", "propose"), [
