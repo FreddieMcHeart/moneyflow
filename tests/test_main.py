@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 
 from moneyflow import __main__ as cli
 from moneyflow.api import web
+from moneyflow.core.model import Owner
+from moneyflow.storage import store
 
 DB = "mongodb://127.0.0.1:1/unused_test"
 AUDIENCE = "/projects/1/locations/x/services/y"
@@ -136,3 +138,26 @@ def test_the_date_is_read_at_each_request(served, monkeypatch):
         days.append(day)
         client.get("/api/meta")
     assert seen == [date(2001, 1, 2), date(2001, 1, 3)]
+
+
+def test_migrate_with_demo_loads_an_empty_store(served, store_conn, store_url, capsys):
+    assert cli.main(["migrate", "--demo", "--db", store_url]) == 0
+    assert capsys.readouterr().out == "migrated\nmade-up data loaded\n"
+    assert store.counts(store_conn)["transactions"] > 0
+
+
+def test_migrate_with_demo_leaves_a_store_with_data_alone(served, store_conn, store_url, capsys):
+    owner = Owner(id="o1", display="Kim", counterparty_strings=(), budget=True)
+    store.replace_imported(store_conn, owners=[owner], accounts=[], transactions=[], rules=[], rulings=[],
+                           categories=[], fx_rates=[], category_colours={})
+    before = store.counts(store_conn)
+    assert cli.main(["migrate", "--demo", "--db", store_url]) == 0
+    assert capsys.readouterr().out == "migrated\nthe store has data, no made-up data loaded\n"
+    assert store.counts(store_conn) == before
+
+
+def test_plain_migrate_loads_nothing(served, store_conn, store_url, capsys):
+    assert cli.main(["migrate", "--db", store_url]) == 0
+    assert capsys.readouterr().out == "migrated\n"
+    found = store.counts(store_conn)
+    assert (found["owners"], found["accounts"], found["transactions"]) == (0, 0, 0)

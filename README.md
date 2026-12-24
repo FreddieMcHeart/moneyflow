@@ -59,6 +59,8 @@ For fake data, with no database and no `.env`:
 
 Open the URL Vite prints (`http://localhost:5173` by default).
 
+To try the app over a database without your own data, run `python -m moneyflow migrate --demo --db "$MONEYFLOW_DATABASE_URL"`. It creates the indexes and, only when the store has no owner, account or transaction, loads made-up people, accounts and eight months of transactions dated up to today. A store with data stays as it is, so it is safe to run at every deploy.
+
 Both `up` and `web` run `npm ci` in `web/` first when `web/node_modules` is missing.
 
 ## Starting the app
