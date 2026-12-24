@@ -155,7 +155,7 @@ describe('TransactionsScreen states', () => {
   });
 
   it('shows the empty copy when groups and to_review are both empty', async () => {
-    stubFetch({ tx: () => json({ month: '2099-01', to_review: [], groups: [] }) });
+    stubFetch({ tx: () => json({ month: '2099-01', not_counted: [], to_review: [], groups: [] }) });
     renderScreen();
     expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
   });
@@ -291,6 +291,7 @@ describe('TransactionsScreen content', () => {
     // count and total deliberately disagree with the rows: the SPA must not compute them
     const data: TxData = {
       month: '2099-01',
+      not_counted: [],
       to_review: [],
       groups: [
         { category: 'Food', subcategory: 'Groceries', count: 7, total: '-777.00', rows: [row('g1')] },
@@ -310,6 +311,7 @@ describe('TransactionsScreen content', () => {
   it('shows amount_uah per row in ALL', async () => {
     const data: TxData = {
       month: '2099-01',
+      not_counted: [],
       to_review: [],
       groups: [
         { category: 'Food', subcategory: 'Groceries', count: 1, total: '-410.00', rows: [row('a1', { amount: '-10.00', currency: 'USD', amount_uah: '-410.00' })] },
@@ -326,6 +328,7 @@ describe('TransactionsScreen content', () => {
   it('shows amount (not amount_uah) per row in UAH', async () => {
     const data: TxData = {
       month: '2099-01',
+      not_counted: [],
       to_review: [],
       groups: [
         { category: 'Food', subcategory: 'Groceries', count: 1, total: '-120.50', rows: [row('u1', { amount: '-120.50', amount_uah: '-999.00' })] },

@@ -47,9 +47,9 @@ function History({ id }: { id: string }) {
       {q.data?.map((c) => (
         <p key={c.seq} className="tx-history-line">
           <span>{stamp(c.created_at)}</span>{" "}
-          <span>{snap(c.old)}</span>{" "}
+          <span>{snap(c.old as RulingSnapshot | null)}</span>{" "}
           <ArrowRight />{" "}
-          <span>{snap(c.new)}</span>
+          <span>{snap(c.new as RulingSnapshot | null)}</span>
         </p>
       ))}
     </div>

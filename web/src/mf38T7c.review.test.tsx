@@ -19,7 +19,7 @@ const row = (id: string): TxRow => ({
   mcc: null, editable: true, ruled: false,
 });
 const TX: TxData = {
-  month: '2099-01', to_review: [],
+  month: '2099-01', not_counted: [], to_review: [],
   groups: [{ category: 'Food', subcategory: 'Groceries', count: 2, total: '-241.00', rows: [row('tx-1'), row('tx-2')] }],
 };
 const CATS = { categories: [{ category: 'Food', subcategories: [null, 'Bakery', 'Groceries'] }, { category: 'Fun', subcategories: ['Cinema'] }] };

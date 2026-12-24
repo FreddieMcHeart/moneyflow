@@ -101,7 +101,7 @@ const monthsBody: MonthsScreen = {
   },
 }
 
-const txBody: TransactionsScreen = { month: '2099-01', to_review: [], groups: [] }
+const txBody: TransactionsScreen = { month: '2099-01', not_counted: [], to_review: [], groups: [] }
 
 describe('getMonths', () => {
   it('sends currency as a query param', async () => {

@@ -19,7 +19,7 @@ const row = (id: string, over: Partial<TxRow> = {}): TxRow => ({
   mcc: null, editable: true, ruled: true, ...over,
 });
 const TX: TxData = {
-  month: '2099-01', to_review: [],
+  month: '2099-01', not_counted: [], to_review: [],
   groups: [{ category: 'Food', subcategory: 'Groceries', count: 2, total: '-241.00', rows: [row('tx-1'), row('tx-2', { editable: false })] }],
 };
 const CATS = { categories: [{ category: 'Food', subcategories: [null, 'Groceries'] }] };

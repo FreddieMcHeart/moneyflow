@@ -12,6 +12,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 const TX = {
   month: '2099-01',
   groups: [],
+  not_counted: [],
   to_review: [
     {
       transaction_id: 'a', part: 0, date: '2099-01-02', description: 'Row a', account: 'Main card', category: null,

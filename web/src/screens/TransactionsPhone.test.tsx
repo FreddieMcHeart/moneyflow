@@ -34,6 +34,7 @@ const row = (id: string, over: Partial<TxRow> = {}): TxRow => ({
 
 const DATA: TxData = {
   month: '2099-01',
+  not_counted: [],
   to_review: [
     row('rv-1', { category: null, subcategory: null }),
     row('rv-2', { category: null, subcategory: null, mcc: '5411' }),

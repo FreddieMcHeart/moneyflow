@@ -463,6 +463,18 @@ export interface TransactionsScreen {
   month: string
   to_review: TxRow[]
   groups: TxGroup[]
+  not_counted: NotCountedRow[]
+}
+
+// A transaction the operator left out of every total, with the reason typed for it.
+export interface NotCountedRow {
+  transaction_id: string
+  date: string
+  description: string
+  account: string
+  amount: Money
+  currency: string
+  note: string
 }
 
 export async function getMonths(currency: Currency): Promise<MonthsScreen> {
@@ -502,15 +514,20 @@ export async function getTransactions(q: {
 }
 
 export interface RulingSnapshot {
-  category: string
+  category: string | null
   subcategory: string | null
+}
+
+export interface NotCountedSnapshot {
+  not_counted: true
+  note: string
 }
 
 export interface RulingChange {
   seq: number
   transaction_id: string
-  old: RulingSnapshot | null
-  new: RulingSnapshot | null
+  old: RulingSnapshot | NotCountedSnapshot | null
+  new: RulingSnapshot | NotCountedSnapshot | null
   source: string
   created_at: string
 }
@@ -523,7 +540,7 @@ export function resetMockTransactions(): void {
 
 const txPath = (id: string, tail: string) => `/api/transactions/${encodeURIComponent(id)}/${tail}`
 
-function lastMockRuling(id: string): RulingSnapshot | null {
+function lastMockRuling(id: string): RulingChange['new'] {
   const mine = mockRulingHistory.filter((c) => c.transaction_id === id)
   return mine.length === 0 ? null : mine[mine.length - 1].new
 }
@@ -556,6 +573,18 @@ export async function clearTransactionCategory(id: string): Promise<unknown> {
     return {}
   }
   return send(txPath(id, 'category'), 'DELETE')
+}
+
+// Stubs (MF-48/T2): no request yet.
+export function putNotCounted(id: string, note: string): Promise<unknown> {
+  void id
+  void note
+  return Promise.resolve({})
+}
+
+export function clearNotCounted(id: string): Promise<unknown> {
+  void id
+  return Promise.resolve({})
 }
 
 export async function getTransactionHistory(id: string): Promise<RulingChange[]> {
