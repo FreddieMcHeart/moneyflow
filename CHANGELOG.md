@@ -1,3 +1,9 @@
+## [0.47.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.46.0...v0.47.0) (2026-12-24)
+
+### Features
+
+* **MF-51/T1:** the Plan table shows which months change ([#165](https://github.com/FreddieMcHeart/moneyflow/issues/165)) ([59da451](https://github.com/FreddieMcHeart/moneyflow/commit/59da451271d504ae7195fe7995577198ab91775c))
+
 ## [0.46.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.45.0...v0.46.0) (2026-12-24)
 
 ### Features
