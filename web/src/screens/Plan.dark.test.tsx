@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanScreen as PlanData } from '../api';
+import { approx, signed } from '../format';
 import { PlanScreen } from './Plan';
 
 const cell = (month: string, amount: string) => ({ month, amount });
@@ -18,6 +19,9 @@ const DATA: PlanData = {
     },
   ],
   total: [cell('2099-01', '1000.00'), cell('2099-02', '1100.50'), cell('2099-03', '1200.00')],
+  income: [],
+  income_total: [],
+  left: [cell('2099-01', '10.00'), cell('2099-02', '20.00'), cell('2099-03', '30.00')],
   open_month: null,
 };
 
@@ -90,7 +94,7 @@ describe('Plan page dark extras (MF-25/T4)', () => {
       await screen.findByRole('region', { name: 'Plan ahead' });
       const marked = Array.from(container.querySelectorAll('th')).filter((th) => th.hasAttribute('data-open-month'));
       expect(marked).toHaveLength(1);
-      expect(marked[0].textContent).toBe('2099-02');
+      expect(marked[0].textContent).toBe('2099-02' + approx(signed('20.00', 'ALL')) + 'left after plan');
     });
 
     it('open_month null: no header has data-open-month (guard)', async () => {

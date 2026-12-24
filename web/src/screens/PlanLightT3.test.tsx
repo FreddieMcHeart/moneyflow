@@ -10,6 +10,9 @@ const cell = (month: string, amount: string) => ({ month, amount });
 
 // Inline fixture. Total is deliberately NOT the sum of the categories (1000 + 300 != 7777).
 const DATA: PlanData = {
+  income: [],
+  income_total: [],
+  left: [],
   months: ['2099-01', '2099-02', '2099-03'],
   categories: [
     {

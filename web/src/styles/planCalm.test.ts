@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error node typings are not installed in this project; vitest runs in node
 import { readFileSync } from 'node:fs';
 
@@ -244,5 +244,51 @@ describe('MF-51 calm Plan table', () => {
       expect(s['width'] ?? s['min-width'], name(el)).toBe('110px');
     }
     for (const el of all('thead th:first-child, tbody td:first-child')) expect(style(el, true)['width'], name(el)).toBe('100px');
+  });
+});
+
+describe('MF-51 expected income and what is left', () => {
+  const host = document.createElement('div');
+  const card = (cls: string, left: string) =>
+    `<th class="num"><span class="plan-month${cls}">2099-02<span class="plan-left">${left}</span><span class="plan-left-note">left after plan</span></span></th>`;
+  beforeAll(() => {
+    host.innerHTML = `<section class="panel panel-cream panel-plan card-rows" aria-labelledby="plan-ahead">
+<div class="data-table-wrap"><table class="data-table">
+<thead><tr><th>Category</th>${card('', '+10')}${card(' is-short', '−10')}</tr></thead>
+<tbody><tr class="plan-section"><td>Expected income</td><td></td><td></td></tr></tbody></table></div></section>`;
+    document.body.append(host);
+  });
+  afterAll(() => host.remove());
+  const q = (sel: string) => host.querySelector(sel) as Element;
+
+  it('a short month is on --over-bg with the left amount in --over, the others are not', () => {
+    expect(style(q('.plan-month.is-short'))['background']).toBe('var(--over-bg)');
+    expect(style(q('.plan-month.is-short .plan-left'))['color']).toBe('var(--over)');
+    expect(style(q('.plan-month:not(.is-short)'))['background']).toBe('var(--row)');
+    expect(style(q('.plan-month:not(.is-short) .plan-left'))['color']).not.toBe('var(--over)');
+  });
+
+  it('a left amount above zero is --ok, zero is --ink', () => {
+    const left = q('.plan-month:not(.is-short) .plan-left');
+    expect(style(left)['color'] ?? 'var(--ink)').toBe('var(--ink)');
+    left.classList.add('is-plus');
+    expect(style(left)['color']).toBe('var(--ok)');
+    left.classList.remove('is-plus');
+  });
+
+  it('the left amount is in the h2 size, weight 600, on its own line', () => {
+    const s = style(q('.plan-left'));
+    expect([s['font-size'], s['font-weight'], s['display']]).toEqual(['calc(var(--fs-h2) * var(--fs-scale))', '600', 'block']);
+  });
+
+  it('a section label is small uppercase --ink-3 text in the pinned column', () => {
+    const td = q('tr.plan-section td');
+    for (const phone of [false, true]) {
+      const s = style(td, phone);
+      expect(s['color']).toBe('var(--ink-3)');
+      expect(s['text-transform']).toBe('uppercase');
+      expect(s['font-size']).toMatch(/var\(--fs-(small|eyebrow)\)/);
+      expect([s['position'], s['left'], s['background']]).toEqual(['sticky', '0', 'var(--plan-under)']);
+    }
   });
 });

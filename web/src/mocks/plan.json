@@ -857,5 +857,177 @@
       "amount": "50490.00"
     }
   ],
-  "open_month": "2099-03"
+  "open_month": "2099-03",
+  "income": [
+    {
+      "subcategory": "Main job",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "50000.00",
+          "currency": "UAH",
+          "native": "50000.00",
+          "due_day": null,
+          "change": null
+        },
+        {
+          "month": "2099-02",
+          "amount": "50000.00",
+          "currency": "UAH",
+          "native": "50000.00",
+          "due_day": null,
+          "change": "0.00"
+        },
+        {
+          "month": "2099-03",
+          "amount": "50000.00",
+          "currency": "UAH",
+          "native": "50000.00",
+          "due_day": null,
+          "change": "0.00"
+        },
+        {
+          "month": "2099-04",
+          "amount": "50000.00",
+          "currency": "UAH",
+          "native": "50000.00",
+          "due_day": null,
+          "change": "0.00"
+        },
+        {
+          "month": "2099-05",
+          "amount": "50000.00",
+          "currency": "UAH",
+          "native": "50000.00",
+          "due_day": null,
+          "change": "0.00"
+        },
+        {
+          "month": "2099-06",
+          "amount": "50000.00",
+          "currency": "UAH",
+          "native": "50000.00",
+          "due_day": null,
+          "change": "0.00"
+        }
+      ]
+    },
+    {
+      "subcategory": "Side job",
+      "cells": [
+        {
+          "month": "2099-01",
+          "amount": "8300.00",
+          "currency": "USD",
+          "native": "200.00",
+          "due_day": null,
+          "change": null
+        },
+        {
+          "month": "2099-02",
+          "amount": "8300.00",
+          "currency": "USD",
+          "native": "200.00",
+          "due_day": null,
+          "change": "0.00"
+        },
+        {
+          "month": "2099-03",
+          "amount": "8300.00",
+          "currency": "USD",
+          "native": "200.00",
+          "due_day": null,
+          "change": "0.00"
+        },
+        {
+          "month": "2099-04",
+          "amount": "8300.00",
+          "currency": "USD",
+          "native": "200.00",
+          "due_day": null,
+          "change": "0.00"
+        },
+        {
+          "month": "2099-05",
+          "amount": "830.00",
+          "currency": "USD",
+          "native": "20.00",
+          "due_day": null,
+          "change": "-7470.00"
+        },
+        {
+          "month": "2099-06",
+          "amount": "8300.00",
+          "currency": "USD",
+          "native": "200.00",
+          "due_day": null,
+          "change": "7470.00"
+        }
+      ]
+    }
+  ],
+  "income_total": [
+    {
+      "month": "2099-01",
+      "amount": "58300.00",
+      "change": null
+    },
+    {
+      "month": "2099-02",
+      "amount": "58300.00",
+      "change": null
+    },
+    {
+      "month": "2099-03",
+      "amount": "58300.00",
+      "change": null
+    },
+    {
+      "month": "2099-04",
+      "amount": "58300.00",
+      "change": null
+    },
+    {
+      "month": "2099-05",
+      "amount": "50830.00",
+      "change": null
+    },
+    {
+      "month": "2099-06",
+      "amount": "58300.00",
+      "change": null
+    }
+  ],
+  "left": [
+    {
+      "month": "2099-01",
+      "amount": "6465.00",
+      "change": null
+    },
+    {
+      "month": "2099-02",
+      "amount": "6905.00",
+      "change": null
+    },
+    {
+      "month": "2099-03",
+      "amount": "7810.00",
+      "change": null
+    },
+    {
+      "month": "2099-04",
+      "amount": "6465.00",
+      "change": null
+    },
+    {
+      "month": "2099-05",
+      "amount": "-565.00",
+      "change": null
+    },
+    {
+      "month": "2099-06",
+      "amount": "7810.00",
+      "change": null
+    }
+  ]
 }

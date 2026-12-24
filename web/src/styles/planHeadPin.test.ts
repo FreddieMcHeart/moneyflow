@@ -61,7 +61,7 @@ describe('Plan months row stays in view', () => {
   });
 
   it('a control that gets the focus scrolls clear of the header', () => {
-    expect(norm(block(css, PLAN + ' .data-table tbody :is(button, input) {'))).toBe('scroll-margin-top: var(--s8);');
+    expect(norm(block(css, PLAN + ' .data-table tbody :is(button, input) {'))).toBe('scroll-margin-top: calc(var(--s8) + var(--s6));');
   });
 
   it('the Plan table gets no vertical scroll of its own', () => {

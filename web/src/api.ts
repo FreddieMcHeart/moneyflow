@@ -598,6 +598,9 @@ export interface PlanScreen {
   months: string[]
   categories: PlanCategory[]
   total: PlanCell[]
+  income: PlanSub[]
+  income_total: PlanCell[]
+  left: PlanCell[]
   rate?: PlanRate | null
   open_month: string | null
 }
@@ -648,7 +651,16 @@ export function resetMockPlan(): void {
 }
 
 const addAmount = (cell: PlanCell | undefined, diff: number): void => {
-  if (cell) cell.amount = (Number(cell.amount) + diff).toFixed(2)
+  if (cell) cell.amount = fromKopecks(toKopecks(cell.amount) + diff)
+}
+
+// Mock only: income minus spending per month; none when no month has income above zero.
+function setLeft(plan: PlanScreen): void {
+  const has = plan.income.some((s) => s.cells.some((c) => toKopecks(c.amount) > 0))
+  const of = (cells: PlanCell[], month: string) => toKopecks(cells.find((x) => x.month === month)?.amount ?? '0')
+  plan.left = has
+    ? plan.months.map((month) => ({ month, amount: fromKopecks(of(plan.income_total, month) - of(plan.total, month)), change: null }))
+    : []
 }
 
 const zeroCells = (months: string[]): PlanCell[] => months.map((month) => ({ month, amount: '0.00', currency: 'UAH', native: '0.00' }))
@@ -663,17 +675,22 @@ function setChange(months: string[], cells: PlanCell[]): void {
 }
 
 // Mock only: a (category, subcategory) pair the plan lacks is added with zero cells, then the amount is applied.
+// Income lines live in plan.income, not in the categories.
 function addMockPlanLine(plan: PlanScreen, line: PlanLine): void {
   if (!plan.months.includes(line.month)) return
-  let cat = plan.categories.find((c) => c.category === line.category)
-  if (!cat) {
-    cat = { category: line.category, cells: zeroCells(plan.months), subcategories: [] }
-    plan.categories.push(cat)
+  let subs = plan.income
+  if (line.category !== 'Income') {
+    let cat = plan.categories.find((c) => c.category === line.category)
+    if (!cat) {
+      cat = { category: line.category, cells: zeroCells(plan.months), subcategories: [] }
+      plan.categories.push(cat)
+    }
+    subs = cat.subcategories
   }
-  let sub = cat.subcategories.find((s) => (s.subcategory ?? '') === line.subcategory)
+  let sub = subs.find((s) => (s.subcategory ?? '') === line.subcategory)
   if (!sub) {
     sub = { subcategory: line.subcategory === '' ? null : line.subcategory, cells: zeroCells(plan.months) }
-    cat.subcategories.push(sub)
+    subs.push(sub)
   }
   const cell = sub.cells.find((x) => x.month === line.month)
   if (!cell) return
@@ -681,22 +698,24 @@ function addMockPlanLine(plan: PlanScreen, line: PlanLine): void {
 }
 
 // Mock only: no currency conversion. The new amount is written to native and amount alike,
-// and the difference goes to that month's category and Total cells.
+// and the difference goes to that month's category and total cells.
 function applyMockPlanEdit(plan: PlanScreen, line: PlanLine): void {
-  const cat = plan.categories.find((c) => c.category === line.category)
-  const sub = cat?.subcategories.find((s) => (s.subcategory ?? '') === line.subcategory)
+  const income = line.category === 'Income'
+  const cat = income ? undefined : plan.categories.find((c) => c.category === line.category)
+  const sub = (income ? plan.income : cat?.subcategories)?.find((s) => (s.subcategory ?? '') === line.subcategory)
   const cell = sub?.cells.find((x) => x.month === line.month)
-  if (!cat || !sub || !cell) {
+  if (!sub || !cell) {
     addMockPlanLine(plan, line)
     return
   }
-  const diff = Number(line.amount) - Number(cell.amount)
+  const diff = toKopecks(line.amount) - toKopecks(cell.amount)
   cell.native = line.amount
   cell.amount = line.amount
-  addAmount(cat.cells.find((x) => x.month === line.month), diff)
-  addAmount(plan.total.find((x) => x.month === line.month), diff)
+  addAmount(cat?.cells.find((x) => x.month === line.month), diff)
+  addAmount((income ? plan.income_total : plan.total).find((x) => x.month === line.month), diff)
   setChange(plan.months, sub.cells)
-  setChange(plan.months, cat.cells)
+  if (cat) setChange(plan.months, cat.cells)
+  setLeft(plan)
 }
 
 export async function putPlanAmount(line: PlanLine): Promise<PlanLine> {
