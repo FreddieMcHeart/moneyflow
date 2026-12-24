@@ -216,7 +216,7 @@ export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }
           </li>
         </ul>
         {open ? <CashEditor expected={expected} onCancel={close} onSaved={onSaved} /> : null}
-        {!open && edits.isError ? <p className="stat-note acct-cash-failed">Past edits didn't load</p> : null}
+        {!open && edits.isError && edits.data === undefined ? <p className="stat-note acct-cash-failed">Past edits didn't load</p> : null}
         {!open && rows.length > 0 ? (
           <>
             <button type="button" className="acct-cash-toggle" aria-expanded={pastOpen} onClick={() => setPastOpen((v) => !v)}>

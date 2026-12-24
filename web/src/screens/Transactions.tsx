@@ -153,7 +153,7 @@ export function TransactionsScreen() {
     setParams(next);
   }
 
-  const metaFailed = meta.isError;
+  const metaFailed = meta.isError && meta.data === undefined;
   return (
     <>
       <header className="headline page-head">

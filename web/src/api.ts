@@ -1,4 +1,5 @@
 import { fromKopecks, toKopecks } from './format'
+import { reportRefusal } from './signIn'
 
 export type Money = string
 export type Currency = 'UAH' | 'USD' | 'ALL'
@@ -112,7 +113,7 @@ export class ApiError extends Error {
 
 const isMock = (): boolean => import.meta.env.VITE_MOCK === '1'
 
-async function throwApiError(res: Response): Promise<never> {
+async function throwApiError(res: Response, method: string): Promise<never> {
   let detail = ''
   try {
     const body = (await res.json()) as { detail?: unknown }
@@ -120,7 +121,15 @@ async function throwApiError(res: Response): Promise<never> {
   } catch {
     // body is not JSON
   }
+  reportRefusal(res.status, detail, method)
   throw new ApiError(res.status, detail || res.statusText || `HTTP ${res.status}`)
+}
+
+async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  // With this header the sign-in proxy answers 401 to an ended session, not a redirect.
+  const res = await fetch(path, { ...init, headers: { ...init.headers, 'x-requested-with': 'XMLHttpRequest' } })
+  if (!res.ok) return throwApiError(res, init.method ?? 'GET')
+  return res
 }
 
 async function request<T>(path: string, params: Record<string, string | undefined>): Promise<T> {
@@ -129,8 +138,7 @@ async function request<T>(path: string, params: Record<string, string | undefine
     if (value !== undefined) query.set(key, value)
   }
   const qs = query.toString()
-  const res = await fetch(qs ? `${path}?${qs}` : path)
-  if (!res.ok) return throwApiError(res)
+  const res = await apiFetch(qs ? `${path}?${qs}` : path)
   return (await res.json()) as T
 }
 
@@ -145,20 +153,13 @@ export async function putCategoryColour(name: string, colour: string): Promise<{
     mockColours.set(name, colour)
     return { category: name, colour }
   }
-  const res = await fetch(`/api/categories/${encodeURIComponent(name)}/colour`, {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ colour }),
-  })
-  if (!res.ok) return throwApiError(res)
-  return (await res.json()) as { category: string; colour: string }
+  return send(`/api/categories/${encodeURIComponent(name)}/colour`, 'PUT', { colour })
 }
 
 async function send<T>(path: string, method: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['content-type'] = 'application/json'
-  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
-  if (!res.ok) return throwApiError(res)
+  const res = await apiFetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
   return (await res.json()) as T
 }
 
@@ -351,8 +352,7 @@ export async function recordTransfer(
 
 export async function undoTransfer(id: string): Promise<void> {
   if (isMock()) return
-  const res = await fetch(`/api/transfers/${enc(id)}`, { method: 'DELETE' })
-  if (!res.ok) return throwApiError(res)
+  await apiFetch(`/api/transfers/${enc(id)}`, { method: 'DELETE' })
 }
 
 export type CashEditKind = 'spending' | 'income' | 'correction'
@@ -387,8 +387,7 @@ export async function recordCashEdit(
 
 export async function undoCashEdit(id: string): Promise<void> {
   if (isMock()) return
-  const res = await fetch(`/api/cash-edits/${enc(id)}`, { method: 'DELETE' })
-  if (!res.ok) return throwApiError(res)
+  await apiFetch(`/api/cash-edits/${enc(id)}`, { method: 'DELETE' })
 }
 
 export async function getMeta(): Promise<Meta> {
@@ -544,13 +543,7 @@ export async function putTransactionCategory(
     pushMockRuling(id, { category: body.category, subcategory: body.subcategory })
     return {}
   }
-  const res = await fetch(txPath(id, 'category'), {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) return throwApiError(res)
-  return await res.json()
+  return send(txPath(id, 'category'), 'PUT', body)
 }
 
 export async function clearTransactionCategory(id: string): Promise<unknown> {
@@ -558,11 +551,7 @@ export async function clearTransactionCategory(id: string): Promise<unknown> {
     pushMockRuling(id, null)
     return {}
   }
-  const res = await fetch(txPath(id, 'category'), {
-    method: 'DELETE',
-  })
-  if (!res.ok) return throwApiError(res)
-  return await res.json()
+  return send(txPath(id, 'category'), 'DELETE')
 }
 
 export async function getTransactionHistory(id: string): Promise<RulingChange[]> {
@@ -699,13 +688,7 @@ export async function putPlanAmount(line: PlanLine): Promise<PlanLine> {
     mockPlanEdits.push({ ...line })
     return { ...line }
   }
-  const res = await fetch('/api/plan', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(line),
-  })
-  if (!res.ok) return throwApiError(res)
-  return (await res.json()) as PlanLine
+  return send<PlanLine>('/api/plan', 'PUT', line)
 }
 
 export interface PlanDueDay {
@@ -718,13 +701,7 @@ export interface PlanDueDay {
 
 export async function putPlanDueDay(body: PlanDueDay): Promise<{ updated: number }> {
   if (isMock()) return { updated: 1 }
-  const res = await fetch('/api/plan/due-day', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) return throwApiError(res)
-  return (await res.json()) as { updated: number }
+  return send<{ updated: number }>('/api/plan/due-day', 'PUT', body)
 }
 
 export interface PlanClosed {
@@ -736,11 +713,5 @@ export interface PlanClosed {
 
 export async function putPlanClosed(body: PlanClosed): Promise<{ updated: number }> {
   if (isMock()) return { updated: 1 }
-  const res = await fetch('/api/plan/closed', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) return throwApiError(res)
-  return (await res.json()) as { updated: number }
+  return send<{ updated: number }>('/api/plan/closed', 'PUT', body)
 }

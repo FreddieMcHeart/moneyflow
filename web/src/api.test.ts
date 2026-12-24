@@ -638,7 +638,7 @@ describe('putPlanClosed (MF-42/T5)', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('/api/plan/closed')
     expect(init.method).toBe('PUT')
-    expect(init.headers).toEqual({ 'content-type': 'application/json' })
+    expect(init.headers).toEqual({ 'content-type': 'application/json', 'x-requested-with': 'XMLHttpRequest' })
     expect(JSON.parse(String(init.body))).toEqual(body)
   })
 

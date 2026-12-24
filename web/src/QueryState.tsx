@@ -22,7 +22,8 @@ export function QueryState<T>({
   children,
 }: QueryStateProps<T>): ReactNode {
   if (isPending) return <div role="status">Loading…</div>;
-  if (isError) {
+  // A failed reload keeps what is on screen, so an open form and its typed text survive.
+  if (isError && data === undefined) {
     return (
       <div>
         <p>{error?.message ?? 'Something went wrong'}</p>

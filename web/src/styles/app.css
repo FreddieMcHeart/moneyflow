@@ -695,6 +695,17 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--s2); }
 .modal.tx-editor { gap: var(--s3); flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
 .modal.tx-editor .field-box { display: flex; }
+.signin-layer { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--s4); background: color-mix(in srgb, var(--page) 72%, transparent); }
+.signin-dialog { display: flex; flex-direction: column; gap: var(--s2); width: min(400px, 100%); padding: calc(var(--s4) + var(--s1)); background: var(--popover-bg); border: 1px solid var(--border-card-soft); border-radius: var(--r-card); color: var(--ink); }
+.signin-title { margin: 0; font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 600; }
+.signin-line { margin: 0; color: var(--ink-2); font-size: calc(var(--fs-body) * var(--fs-scale)); }
+.signin-warning { margin-top: var(--s1); padding: var(--s2) var(--s3); background: var(--bg-review); border: 1px solid var(--border-review); border-radius: var(--r-row); font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.signin-warning p { margin: 0; }
+.signin-actions { display: flex; justify-content: flex-end; margin-top: var(--s3); }
+.signin-page { display: grid; place-items: center; min-height: 100vh; padding: var(--s4); background: var(--page); color: var(--ink); }
+.signin-card { display: flex; flex-direction: column; align-items: center; gap: var(--s4); width: min(420px, 100%); padding: calc(var(--s5) + var(--s1)) var(--s4) var(--s6); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-card); text-align: center; }
+.signin-lock { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-pill); background: var(--chip-bg); color: var(--ink-2); }
+.signin-card .btn { margin-top: var(--s2); }
 /* the dialog is portalled out, so the detail row that opened it stays empty */
 .data-table tr.row-detail td:empty { padding: 0; border: 0; }
 .toast { position: fixed; left: 50%; bottom: var(--s5); transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); background: var(--popover-bg); color: var(--ink); border: 1px solid var(--border-card-soft); border-radius: var(--r-card); box-shadow: 0 10px 28px var(--shadow-popover); font-size: calc(var(--fs-small) * var(--fs-scale)); }
