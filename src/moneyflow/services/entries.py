@@ -13,7 +13,7 @@ from moneyflow.core.kinds import debt
 from moneyflow.core.model import EntryChange, FxRate, Inputs, StoredDocument
 from moneyflow.services.change import Proposed, no_check
 from moneyflow.services.entry_checks import (
-    Documents, EntryRefused, Kind, bad, day, fields, money, month, names, no_rate, operator_ruling, refuse_unmoved,
+    Documents, EntryRefused, Kind, bad, day, fields, money, month, names, no_rate, operator_ruling,
 )
 from moneyflow.services.entry_inputs import INPUT_KINDS
 from moneyflow.services.entry_manual import MANUAL
@@ -281,7 +281,6 @@ def _replacing(
     """
 
     def propose(inputs: Inputs) -> EntryProposed:
-        refuse_unmoved(conn)
         found = decide(inputs)
         kind, key, before, after = found.kind, found.key, found.before, found.after
         rated, added = with_rate(inputs, rate(inputs))

@@ -16,7 +16,7 @@ from moneyflow.core.rate_dates import needed_dates
 from moneyflow.core.stages.cycles import cycles
 from moneyflow.services import entries
 from moneyflow.services.change import Proposed, apply_change, no_check
-from moneyflow.services.entry_checks import Documents, EntryRefused, refuse_unmoved
+from moneyflow.services.entry_checks import Documents, EntryRefused
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import StoreRefused
 
@@ -222,7 +222,6 @@ def _without_amounts(refusal: BuildRefused) -> BuildRefused:
 def _import(
     conn: store.Connection, directory: Path, options: Options, today: date, fetch: Callable[[str], bytes]
 ) -> Imported:
-    refuse_unmoved(conn)
     inputs = store.load_inputs(conn, today=today)
     rows = _read_files(directory, inputs.accounts)
     first = _plan(conn, inputs, rows, options)

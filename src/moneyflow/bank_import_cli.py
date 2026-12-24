@@ -14,7 +14,7 @@ from moneyflow.adapters import rates
 from moneyflow.core.model import BuildRefused
 from moneyflow.services import bank_import as service
 from moneyflow.services.entries import EXCLUDE_REASONS
-from moneyflow.services.entry_checks import EntryRefused, refuse_unmoved
+from moneyflow.services.entry_checks import EntryRefused
 from moneyflow.services.pull_list import pull_list
 from moneyflow.storage import store
 
@@ -89,7 +89,6 @@ def _load(conn: store.Connection, args: argparse.Namespace, today: date) -> None
 
 def run(conn: store.Connection, args: argparse.Namespace, *, today: date) -> int:
     if args.command == "pull-list":
-        refuse_unmoved(conn)  # no account has its token name before
         print(json.dumps(pull_list(conn), ensure_ascii=False))
     else:
         _load(conn, args, today)

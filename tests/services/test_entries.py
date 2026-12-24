@@ -69,7 +69,6 @@ def seeded(store_conn):
 
 @pytest.fixture
 def conn(seeded):
-    mark_moved(seeded)
     return seeded
 
 
@@ -332,7 +331,7 @@ def test_preview_counts_what_the_change_then_does_and_writes_nothing(conn, prepa
     assert effect == Preview(3, ("2026-02",))
 
 
-# ---------------------------------------------------------------- before the files are moved
+# ---------------------------------------------------------------- listing and log
 
 
 def _plant_entry(conn):
@@ -346,21 +345,7 @@ def _plant_entry(conn):
     })
 
 
-@pytest.mark.parametrize("run", [change, preview], ids=["change", "preview"])
-@pytest.mark.parametrize("propose", [
-    lambda c: entries.to_set(c, KIND, card("leg2")),
-    lambda c: entries.to_remove(c, KIND, "leg1"),
-    lambda c: entries.to_undo(c, 1),
-], ids=["set", "remove", "undo"])
-def test_a_write_and_its_preview_are_refused_before_the_files_are_moved(seeded, propose, run):
-    _plant_entry(seeded)
-    before = everything(seeded)
-    with pytest.raises(entries.EntryRefused):
-        run(seeded, propose(seeded), today=TODAY)
-    assert everything(seeded) == before
-
-
-def test_listing_and_log_work_before_the_files_are_moved(seeded):
+def test_listing_and_log_give_a_planted_entry(seeded):
     _plant_entry(seeded)
     assert entries.listing(seeded, KIND) == [{**card(), "created_by": "operator"}]
     assert [(c.seq, c.kind, c.key) for c in entries.log(seeded)] == [(1, KIND, "leg1")]

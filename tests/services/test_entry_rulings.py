@@ -6,7 +6,6 @@ and bob does not exist. The last tests are on white-card, with the seed of test_
 """
 
 import dataclasses
-import json
 import re
 from datetime import datetime
 
@@ -22,7 +21,6 @@ from tests.core._builders import account, attribute_ruling, debt_account, owner,
 from tests.services.test_change import TODAY, assert_results_are_a_fresh_build, dump
 from tests.services.test_entries import seed as seed_white_card
 from tests.store_rows import insert_row
-from tools.import_old import read
 
 COLLECTIONS = (*mongo.COLLECTIONS, "entry_changes")
 OLD = datetime(2020, 1, 2, 3, 4, 5, 6000)
@@ -36,63 +34,43 @@ def part(amount="40.00", category="food", subcategory="cafe", label="lunch", dat
     return {"amount": amount, "category": category, "subcategory": subcategory, "label": label, "date": date}
 
 
-# name -> kind, the JSON of set, the YAML of the old repo for the same entry
+# name -> kind, the JSON of set
 CASES = {
-    "split": (
-        "split",
-        {"transaction": "e1", "parts": [part(), {"amount": "25.50", "category": "misc"}]},
-        {"splits": {"e1": {"parts": [
-            {"amount": "40.00", "category": "food", "subcategory": "cafe", "description": "lunch",
-             "date": "2026-02-09"},
-            {"amount": "25.50", "category": "misc"}]}}},
-    ),
-    "debt": (
-        "debt",
-        {"transaction": "e1", "person": "alice", "kind": "lent", "note": "till spring"},
-        {"debts": {"e1": {"person": "alice", "kind": "lent", "note": "till spring"}}},
-    ),
-    "debt-no-note": (
-        "debt",
-        {"transaction": "back", "person": "alice", "kind": "repaid"},
-        {"debts": {"back": {"person": "alice", "kind": "repaid"}}},
-    ),
-    "reimbursement": (
-        "reimbursement",
-        {"transaction": "back", "category": "food"},
-        {"reimbursements": {"back": "food"}},
-    ),
-    "month": (
-        "month",
-        {"transaction": "pay2", "budget_month": "2026-03"},
-        {"attribution": {"pay2": "2026-03"}},
-    ),
-    "counted-on": (
-        "counted-on",
-        {"transaction": "e1", "date": "2026-01-20"},
-        {"counted_on": {"e1": "2026-01-20"}},
-    ),
-    "counted-on-part": (
-        "counted-on",
-        {"transaction": "e3", "part": 1, "date": "2026-01-20"},
-        {"counted_on": {"e3": {"1": "2026-01-20"}}},
-    ),
-    "exclude": (
-        "exclude",
-        {"transaction": "e1", "reason": "internal-transfer", "note": "own money"},
-        {"unpaired_internal": {"e1": "own money"}},
-    ),
+    "split": ("split", {"transaction": "e1", "parts": [part(), {"amount": "25.50", "category": "misc"}]}),
+    "debt": ("debt", {"transaction": "e1", "person": "alice", "kind": "lent", "note": "till spring"}),
+    "debt-no-note": ("debt", {"transaction": "back", "person": "alice", "kind": "repaid"}),
+    "reimbursement": ("reimbursement", {"transaction": "back", "category": "food"}),
+    "month": ("month", {"transaction": "pay2", "budget_month": "2026-03"}),
+    "counted-on": ("counted-on", {"transaction": "e1", "date": "2026-01-20"}),
+    "counted-on-part": ("counted-on", {"transaction": "e3", "part": 1, "date": "2026-01-20"}),
+    "exclude": ("exclude", {"transaction": "e1", "reason": "internal-transfer", "note": "own money"}),
     "exclude-cross-owner": (
-        "exclude",
-        {"transaction": "e1", "reason": "cross-owner-unpaired", "note": "one side"},
-        {"unpaired_transfers": {"e1": "one side"}},
-    ),
+        "exclude", {"transaction": "e1", "reason": "cross-owner-unpaired", "note": "one side"}),
 }
-READERS = {
-    "split": read.read_split_rulings,
-    "debt": read.read_debt_rulings,
-    "reimbursement": read.read_reimbursement_rulings,
-    "month": read.read_attribute_rulings,
-    "counted-on": read.read_counted_on_rulings,
+
+
+def a_ruling(id, transaction_id, kind, /, **payload):
+    return {id: {"_id": id, "id": id, "transaction_id": transaction_id, "kind": kind, "payload": payload}}
+
+
+# name -> the documents by id, without who and when
+DOCUMENTS = {
+    "split": {
+        **a_ruling("split:e1:1", "e1", "split", amount="40.00", category="food", subcategory="cafe", label="lunch",
+                   date="2026-02-09"),
+        **a_ruling("split:e1:2", "e1", "split", amount="25.50", category="misc", subcategory=None, label=None,
+                   date=None),
+    },
+    "debt": a_ruling("debt:e1", "e1", "debt", person="alice", kind="lent", note="till spring"),
+    "debt-no-note": a_ruling("debt:back", "back", "debt", person="alice", kind="repaid", note=None),
+    "reimbursement": a_ruling("reimbursement:back", "back", "reimbursement", category="food"),
+    "month": a_ruling("attribute:pay2", "pay2", "attribute", budget_month="2026-03"),
+    "counted-on": a_ruling("counted_on:e1", "e1", "counted_on", date="2026-01-20", part=None),
+    "counted-on-part": a_ruling("counted_on:e3:1", "e3", "counted_on", date="2026-01-20", part="1"),
+    "exclude": a_ruling(
+        "exclude:internal-transfer:e1", "e1", "exclude", reason="internal-transfer", note="own money"),
+    "exclude-cross-owner": a_ruling(
+        "exclude:cross-owner-unpaired:e1", "e1", "exclude", reason="cross-owner-unpaired", note="one side"),
 }
 # a second valid entry under the same key
 OTHER = {
@@ -132,15 +110,9 @@ def seed(conn):
     rebuild(conn, today=TODAY)
 
 
-def mark_moved(conn):
-    conn.db.build_state.update_one(
-        {"_id": "inputs"}, {"$set": {"files_moved_at": datetime(2026, 2, 1)}}, upsert=True)
-
-
 def prepared(conn, seeding):
     conn.db.entry_changes.delete_many({})
     seeding(conn)
-    mark_moved(conn)
     return conn
 
 
@@ -221,28 +193,19 @@ def full(kind, raw):
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_set_stores_what_the_old_import_makes(conn, tmp_path, name):
-    kind, raw, old = CASES[name]
-    manual = tmp_path / "manual.yaml"
-    manual.write_text(json.dumps(old), encoding="utf-8")  # JSON is YAML
-    if kind == "exclude":
-        source = tmp_path / "exclusions.py"
-        source.write_text("_EXCEPTED_INSTALMENT_IDS = frozenset(())\n", encoding="utf-8")
-        imported = read.read_exclude_rulings(manual, source)
-    else:
-        imported = READERS[kind](manual)
-    expected = [store.to_document("rulings", dataclasses.asdict(r)).document for r in imported]
+def test_set_stores_the_document(conn, name):
+    kind, raw = CASES[name]
 
     set_(conn, kind, raw)
 
-    assert bare(stored(conn, kind, raw["transaction"])) == bare({d["_id"]: d for d in expected})
+    assert bare(stored(conn, kind, raw["transaction"])) == DOCUMENTS[name]
     docs = stored(conn, kind, raw["transaction"]).values()
     assert all(d["created_by"] == "operator" and isinstance(d["created_at"], datetime) for d in docs)
 
 
 @pytest.mark.parametrize("name", CASES)
 def test_listing_gives_back_what_set_takes(conn, name):
-    kind, raw, _ = CASES[name]
+    kind, raw = CASES[name]
     set_(conn, kind, raw)
     found = listed(conn, kind, raw)
     assert found == [full(kind, raw)]
@@ -255,7 +218,7 @@ def test_listing_gives_back_what_set_takes(conn, name):
 
 @pytest.mark.parametrize("name", CASES)
 def test_set_over_an_entry_replaces_it_and_undo_goes_both_ways(conn, name):
-    kind, raw, _ = CASES[name]
+    kind, raw = CASES[name]
     set_(conn, kind, raw)
     first = age(conn, kind, raw["transaction"])
     set_(conn, kind, OTHER[name])
@@ -271,7 +234,7 @@ def test_set_over_an_entry_replaces_it_and_undo_goes_both_ways(conn, name):
 
 @pytest.mark.parametrize("name", REMOVABLE)
 def test_remove_and_its_undo(conn, name):
-    kind, raw, _ = CASES[name]
+    kind, raw = CASES[name]
     set_(conn, kind, raw)
     docs = age(conn, kind, raw["transaction"])
     result = remove(conn, kind, key_of(raw))
@@ -314,7 +277,7 @@ EFFECTS = {
 
 @pytest.mark.parametrize("name", EFFECTS)
 def test_the_ledger_after_set_is_a_fresh_build_with_the_effect(conn, name):
-    kind, raw, _ = CASES[name]
+    kind, raw = CASES[name]
     set_(conn, kind, raw)
     assert EFFECTS[name](conn)
     assert_results_are_a_fresh_build(conn)

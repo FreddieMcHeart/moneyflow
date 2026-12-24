@@ -11,7 +11,6 @@ from moneyflow.storage import store
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = "deploy/compose.yml"
-PLACEHOLDER_OLD_REPO = "/path/to/old/repo"
 
 Runner = Callable[..., int]
 Which = Callable[[str], str | None]
@@ -102,13 +101,6 @@ def _py(*args: str) -> list[str]:
     return [sys.executable, "-m", *args]
 
 
-def import_and_rebuild(env: dict[str, str], runner: Runner) -> int:
-    """Import the old repo into MongoDB, then rebuild; the first non-zero exit stops the second."""
-    old_repo = check_old_repo(env)
-    url_env = {"MONEYFLOW_DATABASE_URL": mongo_url(env)}
-    return runner(_py("tools.import_old", "--old-repo", old_repo), env=url_env) or runner(_py("moneyflow", "rebuild"), env=url_env)
-
-
 def bank_import(env: dict[str, str], runner: Runner, args: Sequence[str]) -> int:
     """Load the files of the bank pull; `args` go to `moneyflow bank-import` as they are."""
     files = env.get("MF_BANK_FILES")
@@ -117,26 +109,7 @@ def bank_import(env: dict[str, str], runner: Runner, args: Sequence[str]) -> int
     return runner(_py("moneyflow", "bank-import", "--files", files, *args), env={"MONEYFLOW_DATABASE_URL": mongo_url(env)})
 
 
-def _files_moved(url: str) -> bool:
-    """Whether the old repo's files live in this database now, so nothing is read from them any more."""
-    try:
-        with store.connect(_short_timeout(url)) as conn:
-            return store.files_moved_at(conn) is not None
-    except Exception as error:  # an import into a database that can't answer must not start
-        raise Refused(f"mongodb: unreachable ({type(error).__name__})") from None
-
-
-def check_old_repo(env: dict[str, str]) -> str:
-    old = env.get("MF_OLD_REPO", "")
-    if not old or old == PLACEHOLDER_OLD_REPO:
-        raise Refused("MF_OLD_REPO is not set in .env; point it at the old repo (read only) and run again")
-    if not Path(old).is_dir():
-        raise Refused("MF_OLD_REPO in .env is not a directory")
-    return old
-
-
-def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict[str, str] | None = None, out=print,
-       moved: Callable[[str], bool] = _files_moved) -> int:
+def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict[str, str] | None = None, out=print) -> int:
     environ = environ or {}
     try:
         compose = detect_compose(runner, which, environ.get("MF_COMPOSE"))
@@ -150,7 +123,6 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
     steps: list[tuple[str, Callable[[], int]]] = [
         ("containers", lambda: runner(_compose_cmd(compose, root, "up", "-d", "--wait"), env=_compose_env(root))),
         ("mongo migrate", lambda: runner(_py("moneyflow", "migrate"), env={"MONEYFLOW_DATABASE_URL": mongo_url(env)})),
-        ("import and rebuild", lambda: 0 if moved(mongo_url(env)) else import_and_rebuild(env, runner)),
     ]
     for name, step in steps:
         out(f"== {name}")
@@ -166,16 +138,10 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
     return web(root, runner, environ=environ, out=out)
 
 
-def refresh(root: Path, runner: Runner, args: Sequence[str] = (), *, environ: dict[str, str] | None = None, out=print,
-            moved: Callable[[str], bool] = _files_moved) -> int:
-    """`bank-import` with `args` once the files are moved; until then the import of the old repo, which takes none."""
+def refresh(root: Path, runner: Runner, args: Sequence[str] = (), *, environ: dict[str, str] | None = None, out=print) -> int:
+    """`bank-import` with `args`."""
     try:
-        env = _lay_environ(read_env(root / ".env"), environ)
-        if moved(mongo_url(env)):
-            return bank_import(env, runner, args)
-        if args:
-            raise Refused(f"{args[0].partition('=')[0]}: the import of the old repo takes no options")
-        return import_and_rebuild(env, runner)
+        return bank_import(_lay_environ(read_env(root / ".env"), environ), runner, args)
     except (Refused, FileNotFoundError) as refusal:
         out(f"refused: {refusal}")
         return 2
@@ -257,17 +223,15 @@ def web(root: Path, runner: Runner, *, mock: bool = False, environ: dict[str, st
     return 0
 
 
-def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner | None = None,
-         moved: Callable[[str], bool] = _files_moved) -> int:
+def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner | None = None) -> int:
     import argparse
     import os
     import subprocess
 
     parser = argparse.ArgumentParser(prog="local.sh", description="Local MongoDB environment")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("up", help="start the container, migrate, import the old repo until its files are moved, build the UI and serve the app")
-    sub.add_parser("refresh", help="load the files of the bank pull; other options go to `moneyflow bank-import`. "
-                                   "Until the old repo's files are moved: import and rebuild")
+    sub.add_parser("up", help="start the container, migrate, build the UI and serve the app")
+    sub.add_parser("refresh", help="load the files of the bank pull; other options go to `moneyflow bank-import`")
     sub.add_parser("stop", help="stop the containers")
     sub.add_parser("status", help="containers, MongoDB collection counts, saved_at")
     sub.add_parser("web", help="build and serve the app on the local MongoDB; --mock runs it on fake data, no database").add_argument(
@@ -288,9 +252,9 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner
     runner = runner or run
     environ = dict(os.environ)
     if args.command == "up":
-        return up(root, runner, environ=environ, moved=moved)
+        return up(root, runner, environ=environ)
     if args.command == "refresh":
-        return refresh(root, runner, rest, environ=environ, moved=moved)
+        return refresh(root, runner, rest, environ=environ)
     if args.command == "stop":
         return stop(root, runner, environ=environ)
     if args.command == "web":

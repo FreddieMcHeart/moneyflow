@@ -1,6 +1,6 @@
 """One storage API over MongoDB: connect picks the store from the URL scheme."""
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -17,12 +17,12 @@ from moneyflow.core.screens import Cells, MarkedRow, StoredRow
 from moneyflow.core.totals import AccountTotal
 from moneyflow.storage import mongo, result_docs
 from moneyflow.storage.mongo import (
-    AccountRefused, CannotLeaveOut, Counted, Counts, FilesMoved, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
+    AccountRefused, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
     Results, VersionMoved,
 )
 
 __all__ = [
-    "AccountRefused", "CannotLeaveOut", "Connection", "Counted", "Counts", "FilesMoved", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
+    "AccountRefused", "CannotLeaveOut", "Connection", "Counted", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
     "Results", "VersionMoved",
 ]
 
@@ -257,15 +257,6 @@ def set_investment_account(
 def move_people_to_accounts(conn) -> dict[str, int]:
     """See `mongo.move_people_to_accounts`."""
     return mongo.move_people_to_accounts(conn)
-
-
-def files_moved_at(conn) -> datetime | None:
-    return mongo.files_moved_at(conn)
-
-
-def move_files(conn, fields: Mapping[str, tuple[str, str | None]]) -> int:
-    """See `mongo.move_files`."""
-    return mongo.move_files(conn, fields)
 
 
 def month_summary_docs(conn) -> list[dict]:
