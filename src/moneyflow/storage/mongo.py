@@ -15,8 +15,8 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 from pymongo.uri_parser import parse_uri
 
 from moneyflow.core.model import (
-    Account, BalanceRate, BankBalance, BuildRefused, CashEdit, FxRate, Inputs, Ledger, LedgerEntry, Owner, PlanLine, Rule, Ruling,
-    RulingChange, Transaction, Transfer,
+    Account, BalanceRate, BankBalance, BuildRefused, CashEdit, EntryChange, FxRate, Inputs, Ledger, LedgerEntry, Owner,
+    PlanLine, Rule, Ruling, RulingChange, StoredDocument, Transaction, Transfer,
 )
 from moneyflow.core.cycles import Cycle
 from moneyflow.core.kinds import debt, investment
@@ -24,14 +24,14 @@ from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCod
 from moneyflow.core.screens import Cells, StoredRow, category_flags
 from moneyflow.core.totals import AccountTotal, TotalCell, cell_order
 from moneyflow.storage.mongo_checks import (
-    INPUT_COLLECTIONS, StoreRefused, check_balances, check_inputs, check_ruling_change,
+    INPUT_COLLECTIONS, StoreRefused, check_balances, check_entry_change, check_inputs, check_ruling_change,
 )
 
 COLLECTIONS = (
     "plan_lines", "fx_rates", "month_summaries", "ledger_entries", "rulings", "rules", "categories",
     "transactions", "accounts", "owners", "subcategories", "name_changes", "ruling_changes", "transfers",
     "balances", "balance_rates",
-    "cash_edits", "build_state", "month_totals", "account_totals",
+    "cash_edits", "entry_changes", "build_state", "month_totals", "account_totals",
 )
 _INDEXES = (
     ("plan_lines", ("budget_month", "category", "subcategory", "currency"), "plan_lines_key", True),
@@ -601,6 +601,45 @@ def _account(r: dict) -> Account:
     )
 
 
+def _owner(r: dict) -> Owner:
+    return Owner(r["id"], r["display"], tuple(r["counterparty_strings"]), r["budget"])
+
+
+def _transaction(r: dict) -> Transaction:
+    return Transaction(
+        id=r["id"], account_id=r["account_id"], date=r["date"], time=r["time"], amount=r["amount"],
+        currency=r["currency"], direction=r["direction"], mcc=r["mcc"], description=r["description"],
+        comment=r["comment"], source=r["source"],
+    )
+
+
+def _rule(r: dict) -> Rule:
+    return Rule(r["id"], r["kind"], r["priority"], r["ordinal"], r["match"], r["result"], r["active"], r["created_by"])
+
+
+def _ruling(r: dict) -> Ruling:
+    return Ruling(r["id"], r["transaction_id"], r["kind"], r["payload"], r["created_by"])
+
+
+# The collections an entry can touch: how a stored row becomes an object, the order, which objects the build sees.
+_LOADERS: dict[str, tuple[Callable, tuple[str, ...], Callable]] = {
+    "owners": (_owner, ("id",), lambda o: True),
+    "accounts": (_account, ("id",), lambda a: True),
+    "transactions": (_transaction, ("id",), lambda t: True),
+    "rules": (_rule, ("priority", "ordinal", "id"), lambda r: r.active),
+    "rulings": (_ruling, ("id",), lambda r: True),
+}
+
+
+def _ordered(collection: str, objects: Iterable) -> tuple:
+    _, order, seen = _LOADERS[collection]
+    return tuple(sorted(filter(seen, objects), key=lambda o: tuple(getattr(o, f) for f in order)))
+
+
+def _loaded(collection: str, rows: Iterable[dict]) -> tuple:
+    return _ordered(collection, map(_LOADERS[collection][0], rows))
+
+
 def _fx_rate(r: dict) -> FxRate:
     return FxRate(r["id"], r["date"], r["rate"], r["kind"], r["method"])
 
@@ -617,26 +656,7 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
             f"accounts without a kind: {', '.join(unmoved)}; run python -m tools.accounts_kind --db URL", None
         )
     return Inputs(
-        owners=tuple(
-            Owner(r["id"], r["display"], tuple(r["counterparty_strings"]), r["budget"]) for r in _sorted_by(rows["owners"], "id")
-        ),
-        accounts=tuple(_account(r) for r in _sorted_by(rows["accounts"], "id")),
-        transactions=tuple(
-            Transaction(
-                id=r["id"], account_id=r["account_id"], date=r["date"], time=r["time"], amount=r["amount"],
-                currency=r["currency"], direction=r["direction"], mcc=r["mcc"], description=r["description"],
-                comment=r["comment"], source=r["source"],
-            )
-            for r in _sorted_by(rows["transactions"], "id")
-        ),
-        rules=tuple(
-            Rule(r["id"], r["kind"], r["priority"], r["ordinal"], r["match"], r["result"], r["active"], r["created_by"])
-            for r in _sorted_by((r for r in rows["rules"] if r["active"]), "priority", "ordinal", "id")
-        ),
-        rulings=tuple(
-            Ruling(r["id"], r["transaction_id"], r["kind"], r["payload"], r["created_by"])
-            for r in _sorted_by(rows["rulings"], "id")
-        ),
+        **{c: _loaded(c, rows[c]) for c in _LOADERS},
         categories=frozenset(r["name"] for r in rows["categories"]),
         fx_rates=tuple(_fx_rate(r) for r in _sorted_by(rows["fx_rates"], "id")),
         today=today,
@@ -655,6 +675,20 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
             for r in _sorted_by(rows["cash_edits"], "id")
         ),
     )
+
+
+def with_documents(
+    inputs: Inputs, before: Iterable[StoredDocument], after: Iterable[StoredDocument]
+) -> Inputs:
+    """The inputs as `load_inputs` would give them after `before` is deleted and `after` inserted."""
+    before, after = tuple(before), tuple(after)
+    changed = {}
+    for collection in {d.collection for d in (*before, *after)}:
+        gone = {d.document["_id"] for d in before if d.collection == collection}
+        added = [_from_document(collection, d.document) for d in after if d.collection == collection]
+        kept = [o for o in getattr(inputs, collection) if o.id not in gone]
+        changed[collection] = _ordered(collection, [*kept, *map(_LOADERS[collection][0], added)])
+    return replace(inputs, **changed)
 
 
 def stale_transaction_ids(store: MongoStore, source_ids: Iterable[str]) -> list[str]:
@@ -1383,6 +1417,17 @@ def refuse_unknown_names(store: MongoStore, category: str, subcategory: str | No
         _refuse_unknown_names(store.db, session, category, subcategory)
 
 
+def now_ms() -> datetime:
+    now = _now()
+    return now.replace(microsecond=now.microsecond // 1000 * 1000)  # Mongo keeps milliseconds
+
+
+def _next_seq(collection, session: ClientSession) -> int:
+    # The number is picked after the version moved, so two changes can't take the same one.
+    top = collection.find_one({}, sort=[("_id", -1)], session=session)
+    return (top["_id"] if top else 0) + 1
+
+
 def _ledger_values(db: Database, session: ClientSession, transaction_id: str) -> dict:
     entry = db.ledger_entries.find_one({"transaction_id": transaction_id}, sort=[("part", ASCENDING)], session=session)
     if entry is None:
@@ -1393,11 +1438,8 @@ def _ledger_values(db: Database, session: ClientSession, transaction_id: str) ->
 def _append_ruling_change(
     db: Database, session: ClientSession, transaction_id: str, old: dict, new: dict | None
 ) -> RulingChange:
-    # The number is picked after `save` moved the version, so two edits can't take the same one.
-    top = db.ruling_changes.find_one({}, sort=[("_id", -1)], session=session)
-    seq = (top["_id"] if top else 0) + 1
-    now = _now()
-    created_at = now.replace(microsecond=now.microsecond // 1000 * 1000)  # Mongo keeps milliseconds
+    seq = _next_seq(db.ruling_changes, session)
+    created_at = now_ms()
     doc = {
         "_id": seq, "seq": seq, "transaction_id": transaction_id, "old": old, "new": new, "source": "app",
         "created_at": created_at,
@@ -1487,3 +1529,60 @@ def load_name_changes(store: MongoStore) -> tuple[NameChange, ...]:
         NameChange(d["_id"], d["category"], d["subcategory"], d["new_category"], d["new_subcategory"])
         for d in store.db.name_changes.find().sort("_id", ASCENDING)
     )
+
+
+def to_document(collection: str, row: dict) -> StoredDocument:
+    """The input row as it is stored."""
+    return StoredDocument(collection, _to_document(collection, row))
+
+
+def stored_documents(
+    store: MongoStore, wanted: Iterable[tuple[str, dict]], *, session: ClientSession | None = None
+) -> tuple[StoredDocument, ...]:
+    """The documents that match any (collection, equality filter), _id included, sorted by collection and _id."""
+    found = {
+        (collection, d["_id"]): d
+        for collection, query in wanted
+        for d in store.db[collection].find(query, session=session)
+    }
+    return tuple(StoredDocument(key[0], found[key]) for key in sorted(found))
+
+
+def replace_documents(
+    store: MongoStore, before: Iterable[StoredDocument], after: Iterable[StoredDocument], *, session: ClientSession
+) -> None:
+    """Delete `before`, insert `after` and check every input collection, in the caller's transaction."""
+    for d in before:
+        store.db[d.collection].delete_one({"_id": d.document["_id"]}, session=session)
+    for d in after:
+        store.db[d.collection].insert_one(dict(d.document), session=session)
+    check_stored_inputs(store, session)
+
+
+def _sides(documents: Iterable[StoredDocument]) -> list[dict]:
+    return [{"collection": d.collection, "document": d.document} for d in documents]
+
+
+def _entry_change(doc: dict) -> EntryChange:
+    before, after = (tuple(StoredDocument(d["collection"], d["document"]) for d in doc[s]) for s in ("before", "after"))
+    return EntryChange(doc["seq"], doc["kind"], doc["key"], before, after, doc["created_at"])
+
+
+def append_entry_change(
+    store: MongoStore, *, kind: str, key: str, before: Iterable[StoredDocument], after: Iterable[StoredDocument],
+    session: ClientSession,
+) -> EntryChange:
+    """Log one change of an entry under the next number, in the caller's transaction."""
+    seq = _next_seq(store.db.entry_changes, session)
+    doc = {
+        "_id": seq, "seq": seq, "kind": kind, "key": key, "before": _sides(before), "after": _sides(after),
+        "source": "command", "created_at": now_ms(),
+    }
+    check_entry_change(doc)
+    store.db.entry_changes.insert_one(doc, session=session)
+    return _entry_change(doc)
+
+
+def load_entry_changes(store: MongoStore) -> list[EntryChange]:
+    """Every change of an entry, newest first."""
+    return [_entry_change(d) for d in store.db.entry_changes.find().sort("_id", -1)]

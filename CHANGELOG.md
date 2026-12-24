@@ -1,3 +1,9 @@
+## [0.44.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.43.0...v0.44.0) (2026-12-24)
+
+### Features
+
+* **MF-48:** a command for the entries that have no screen ([#162](https://github.com/FreddieMcHeart/moneyflow/issues/162)) ([c0708f6](https://github.com/FreddieMcHeart/moneyflow/commit/c0708f676808b089c97a6e091d9a9d669065fa18))
+
 ## [0.43.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.42.0...v0.43.0) (2026-12-24)
 
 ### Features
