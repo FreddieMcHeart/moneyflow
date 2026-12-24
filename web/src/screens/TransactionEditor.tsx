@@ -4,20 +4,29 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboard
 import {
   getCategories,
   getTransactionHistory,
+  putNotCounted,
   putTransactionCategory,
-  type RulingSnapshot,
+  type NotCountedSnapshot,
+  type RulingChange,
   type TxRow,
 } from "../api";
 import { useCategoryColour } from "../categoryColour";
 import { ArrowRight, ChevronRight } from "../components/Icons";
 import { Select } from "../components/Select";
+import { money } from "../format";
 
 const NONE = "";
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"]):not([role="dialog"])';
 const INVALIDATE = ["transactions", "cycle", "months", "plan", "accounts"];
 
-function snap(s: RulingSnapshot | null): ReactNode {
+type Snapshot = RulingChange["new"];
+
+const isMark = (s: Snapshot): s is NotCountedSnapshot => s !== null && "not_counted" in s;
+
+function snap(s: Snapshot): ReactNode {
   if (s === null) return "—";
+  if (isMark(s)) return "Not counted";
+  if (s.category === null) return "—";
   return s.subcategory === null ? (
     s.category
   ) : (
@@ -49,7 +58,9 @@ function History({ id }: { id: string }) {
           <span>{stamp(c.created_at)}</span>{" "}
           <span>{snap(c.old)}</span>{" "}
           <ArrowRight />{" "}
-          <span>{snap(c.new)}</span>
+          <span>
+            {isMark(c.new) ? "Not counted: " + c.new.note : c.new === null && isMark(c.old) ? "Counted again" : snap(c.new)}
+          </span>
         </p>
       ))}
     </div>
@@ -63,7 +74,7 @@ export function TransactionEditor({
 }: {
   row: TxRow;
   onClose: () => void;
-  onSaved?: (row: TxRow) => void;
+  onSaved?: (row: TxRow, kind: "category" | "not-counted") => void;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -75,6 +86,10 @@ export function TransactionEditor({
   const [sub, setSub] = useState(row.subcategory ?? NONE);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The same dialog shows the category form or, after "Don't count", the reason form.
+  const [marking, setMarking] = useState(false);
+  const [reason, setReason] = useState("");
+  const note = reason.trim();
 
   // Escape closes the editor wherever focus is (row, pencil, a field). A closed Select ignores Escape; an open one
   // handles it and prevents default, so only the first closes the editor.
@@ -146,14 +161,62 @@ export function TransactionEditor({
         row.transaction_id,
         { category, subcategory: sub === NONE ? null : sub },
       ),
-      () => onSaved?.(row),
+      () => onSaved?.(row, "category"),
     );
+
+  const mark = () =>
+    run(
+      () => putNotCounted(row.transaction_id, note),
+      () => onSaved?.(row, "not-counted"),
+    );
+
+  const errorLine = error ? (
+    <span className="plan-editor-note plan-editor-error" role="alert">{error}</span>
+  ) : null;
+  const cancel = (
+    <button type="button" className="btn btn-ghost" disabled={pending} onClick={onClose}>
+      Cancel
+    </button>
+  );
 
   // In document.body: inside the table wrap (isolated on a phone) the table paints over the dialog.
   return createPortal(
     <div className="modal-backdrop" onClick={(e) => { e.stopPropagation(); if (!pending) onClose(); }}>
     <div ref={dialogRef} className="modal plan-editor tx-editor" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={0} onKeyDown={trap} onClick={(e) => e.stopPropagation()}>
-    <h2 id={titleId} className="modal-title">Change category</h2>
+    <h2 id={titleId} className="modal-title">{marking ? "Don't count this transaction" : "Change category"}</h2>
+    {marking ? (
+      <form
+        className="tx-mark"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (note !== "") void mark();
+        }}
+      >
+        <p className="plan-editor-note">
+          {row.description} · {money(row.amount, row.currency === "USD" ? "USD" : "UAH")} · {row.date}
+        </p>
+        <label className="field-box">
+          <span className="field-label">Reason</span>
+          <input
+            className="field"
+            autoFocus
+            maxLength={200}
+            placeholder="For example: paid for a friend"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </label>
+        <p className="plan-editor-note">It leaves its group and every total. You can undo it.</p>
+        {errorLine}
+        <div className="modal-actions">
+          {cancel}
+          <button type="submit" className="btn btn-primary" disabled={note === "" || pending}>
+            Save
+          </button>
+        </div>
+      </form>
+    ) : (
+    <>
       <div className="field-box">
       <span className="field-label" aria-hidden="true">Category</span>
       <Select
@@ -176,14 +239,21 @@ export function TransactionEditor({
         onChange={setSub}
       />
       </div>
-      {error ? (
-        <span className="plan-editor-note plan-editor-error">{error}</span>
-      ) : null}
+      {errorLine}
       <History id={row.transaction_id} />
     <div className="modal-actions">
-      <button type="button" className="btn btn-ghost" disabled={pending} onClick={onClose}>
-        Cancel
+      <button
+        type="button"
+        className="btn btn-text tx-skip"
+        disabled={pending}
+        onClick={() => {
+          setError(null);
+          setMarking(true);
+        }}
+      >
+        Don't count
       </button>
+      {cancel}
       <button
         type="button"
         className="btn btn-primary"
@@ -193,6 +263,8 @@ export function TransactionEditor({
         Save
       </button>
     </div>
+    </>
+    )}
     </div>
     </div>,
     document.body,

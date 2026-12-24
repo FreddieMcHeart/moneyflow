@@ -246,5 +246,16 @@
         }
       ]
     }
+  ],
+  "not_counted": [
+    {
+      "transaction_id": "Sample skipped",
+      "date": "2099-01-09",
+      "description": "Sample skipped",
+      "account": "Main card",
+      "amount": "-410.00",
+      "currency": "UAH",
+      "note": "Paid for a friend"
+    }
   ]
 }

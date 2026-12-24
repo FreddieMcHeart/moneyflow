@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCategoryColour } from '../categoryColour';
 import { catVars } from '../palette';
-import { clearTransactionCategory, getMeta, getTransactions, type Meta, type TxGroup, type TxRow, loadFailed } from '../api';
+import { clearNotCounted, clearTransactionCategory, getMeta, getTransactions, type Meta, type NotCountedRow, type TxGroup, type TxRow, loadFailed } from '../api';
 import { CategorySelect } from '../components/CategorySelect';
 import { DataTable, type Column } from '../components/DataTable';
 import { ChevronRight, PencilIcon } from '../components/Icons';
@@ -33,6 +33,33 @@ const REVIEW_COLUMNS: Column[] = [
   { key: 'mcc', label: 'MCC', className: 'col-mcc' },
   { key: 'amount', label: 'Amount', align: 'right' },
 ];
+
+const NOT_COUNTED_COLUMNS: Column[] = [
+  { key: 'date', label: 'Date', className: 'col-date' },
+  { key: 'description', label: 'Description' },
+  { key: 'account', label: 'Account', className: 'col-account' },
+  { key: 'reason', label: 'Reason', className: 'col-reason' },
+  { key: 'amount', label: 'Amount', align: 'right' },
+  { key: 'undo', label: '', className: 'col-undo' },
+];
+
+// What the toast can take back.
+type Undoable = { id: string; kind: 'category' | 'not-counted' };
+
+function notCountedRows(rows: NotCountedRow[], busy: boolean, undo: (t: Undoable) => void) {
+  return rows.map((r) => ({
+    date: r.date,
+    description: <span className="tx-desc">{r.description}</span>,
+    account: r.account,
+    reason: r.note,
+    amount: money(r.amount, r.currency === 'USD' ? 'USD' : 'UAH'),
+    undo: (
+      <button type="button" className="btn btn-text" disabled={busy} onClick={() => undo({ id: r.transaction_id, kind: 'not-counted' })}>
+        Undo
+      </button>
+    ),
+  }));
+}
 
 const rowKey = (r: TxRow) => r.transaction_id + ':' + r.part;
 
@@ -104,21 +131,23 @@ function Filters(props: {
 
 export function TransactionsScreen() {
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [saved, setSaved] = useState<{ id: string; n: number } | null>(null);
-  const [undoFailed, setUndoFailed] = useState(false);
+  const [saved, setSaved] = useState<(Undoable & { n: number; failed: boolean }) | null>(null);
   const [undoing, setUndoing] = useState(false);
   const queryClient = useQueryClient();
   const dismiss = useCallback(() => setSaved(null), []);
-  const undo = async () => {
-    if (!saved) return;
+  // A new transaction or kind remounts the toast, which restarts its timer.
+  const show = (t: Undoable, failed: boolean) =>
+    setSaved((s) => ({ id: t.id, kind: t.kind, failed, n: failed && s?.id === t.id && s.kind === t.kind ? s.n : (s?.n ?? 0) + 1 }));
+  const undo = async (t: Undoable) => {
     setUndoing(true);
-    setUndoFailed(false);
+    setSaved((s) => (s?.id === t.id ? { ...s, failed: false } : s));
     try {
-      await clearTransactionCategory(saved.id);
-      void Promise.all(['transactions', 'cycle', 'months', 'plan', 'accounts'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
-      setSaved(null);
+      await (t.kind === 'category' ? clearTransactionCategory : clearNotCounted)(t.id);
+      setSaved((s) => (s?.id === t.id ? null : s));
+      // awaited: Undo stays off until the undone row has left the list
+      await Promise.all(['transactions', 'cycle', 'months', 'plan', 'accounts'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
     } catch {
-      setUndoFailed(true);
+      show(t, true);
     } finally {
       setUndoing(false);
     }
@@ -130,7 +159,7 @@ export function TransactionsScreen() {
     onRowClick: (i: number) => toggle(rows[i]),
     isRowClickable: (i: number) => rows[i].editable,
     detail: (i: number) =>
-      openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} onSaved={(r) => { setUndoFailed(false); setSaved((s) => ({ id: r.transaction_id, n: (s?.n ?? 0) + 1 })); }} /> : null,
+      openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} onSaved={(r, kind) => show({ id: r.transaction_id, kind }, false)} /> : null,
   });
   const [params, setParams] = useSearchParams();
   const view = parseView(params.get('currency'));
@@ -176,7 +205,7 @@ export function TransactionsScreen() {
         error={metaFailed ? meta.error : tx.error}
         data={tx.data}
         refetch={() => (metaFailed ? meta.refetch() : tx.refetch())}
-        isEmpty={(d) => d.groups.length === 0 && d.to_review.length === 0}
+        isEmpty={(d) => d.groups.length === 0 && d.to_review.length === 0 && d.not_counted.length === 0}
       >
         {(d) => (
           <div className="cycle">
@@ -202,10 +231,19 @@ export function TransactionsScreen() {
                 <DataTable columns={COLUMNS} rows={toRows(g.rows, view, toggle)} label={groupName(g) + ' table'} {...tableProps(g.rows)} />
               </section>
             ))}
+            {d.not_counted.length > 0 ? (
+              <section className="panel panel-plain card-rows" aria-labelledby="tx-group-not-counted">
+                <div className="panel-head">
+                  <h2 id="tx-group-not-counted">Not counted</h2>
+                  <span className="chip chip-count">{d.not_counted.length}</span>
+                </div>
+                <DataTable columns={NOT_COUNTED_COLUMNS} rows={notCountedRows(d.not_counted, undoing, (t) => void undo(t))} label="Not counted table" />
+              </section>
+            ) : null}
           </div>
         )}
       </QueryState>
-      {saved ? <Toast key={saved.n} message={undoFailed ? 'Undo failed, try again' : 'Category saved'} actionLabel="Undo" busy={undoing} onAction={() => void undo()} onDismiss={dismiss} /> : null}
+      {saved ? <Toast key={saved.n} message={saved.failed ? 'Undo failed, try again' : saved.kind === 'category' ? 'Category saved' : 'Not counted'} actionLabel="Undo" busy={undoing} onAction={() => void undo(saved)} onDismiss={dismiss} /> : null}
     </>
   );
 }
