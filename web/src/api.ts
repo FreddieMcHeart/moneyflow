@@ -566,6 +566,7 @@ export async function getTransactionHistory(id: string): Promise<RulingChange[]>
 }
 
 export interface PlanCell {
+  change?: string | null
   month: string
   amount: Money
   currency?: string | null
@@ -652,6 +653,15 @@ const addAmount = (cell: PlanCell | undefined, diff: number): void => {
 
 const zeroCells = (months: string[]): PlanCell[] => months.map((month) => ({ month, amount: '0.00', currency: 'UAH', native: '0.00' }))
 
+// Mock only: each cell's change against the month before; the first month has none.
+function setChange(months: string[], cells: PlanCell[]): void {
+  const cellOf = (month: string) => cells.find((x) => x.month === month)
+  months.forEach((month, i) => {
+    const cell = cellOf(month)
+    if (cell) cell.change = i === 0 ? null : fromKopecks(toKopecks(cell.amount) - toKopecks(cellOf(months[i - 1]!)?.amount ?? '0'))
+  })
+}
+
 // Mock only: a (category, subcategory) pair the plan lacks is added with zero cells, then the amount is applied.
 function addMockPlanLine(plan: PlanScreen, line: PlanLine): void {
   if (!plan.months.includes(line.month)) return
@@ -685,6 +695,8 @@ function applyMockPlanEdit(plan: PlanScreen, line: PlanLine): void {
   cell.amount = line.amount
   addAmount(cat.cells.find((x) => x.month === line.month), diff)
   addAmount(plan.total.find((x) => x.month === line.month), diff)
+  setChange(plan.months, sub.cells)
+  setChange(plan.months, cat.cells)
 }
 
 export async function putPlanAmount(line: PlanLine): Promise<PlanLine> {

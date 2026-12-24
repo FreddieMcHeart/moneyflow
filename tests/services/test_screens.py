@@ -396,10 +396,10 @@ def test_plan_ahead_lists_months_after_the_open_one(store_conn):
     assert screen.months == ("2026-02", "2026-03")
     assert screen.open_month == "2026-02"
     assert [(c.category, c.cells) for c in screen.categories][0] == (
-        "Food", (core.PlanCell("2026-02", D("400.00")), core.PlanCell("2026-03", D("310.00"))))
+        "Food", (core.PlanCell("2026-02", D("400.00")), core.PlanCell("2026-03", D("310.00"), change=D("-90.00"))))
     assert [(s.subcategory, s.cells) for s in screen.categories[0].subcategories] == [
-        ("Cafe", (core.PlanCell("2026-02", D("100.00")), core.PlanCell("2026-03", D("0"), "UAH", None))),
-        ("Groceries", (core.PlanCell("2026-02", D("300.00"), "UAH", D("300.00")), core.PlanCell("2026-03", D("310.00"))))]
+        ("Cafe", (core.PlanCell("2026-02", D("100.00")), core.PlanCell("2026-03", D("0"), "UAH", None, change=D("-100.00")))),
+        ("Groceries", (core.PlanCell("2026-02", D("300.00"), "UAH", D("300.00")), core.PlanCell("2026-03", D("310.00"), change=D("10.00"))))]
     assert screen.total == (core.PlanCell("2026-02", D("1260.00")), core.PlanCell("2026-03", D("310.00")))
 
 

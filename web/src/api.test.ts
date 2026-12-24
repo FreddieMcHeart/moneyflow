@@ -453,6 +453,54 @@ describe('putPlanAmount', () => {
       expect(Number(totCell(after, '2099-03').amount)).toBeCloseTo(Number(totCell(before, '2099-03').amount) + diff, 2)
     })
 
+    const num = (c: { amount: string }) => Number(c.amount)
+    const rows = (p: PlanScreen, sub: string) => {
+      const cat = p.categories.find((c) => c.category === 'Food')!
+      return [cat.subcategories.find((s) => s.subcategory === sub)!.cells, cat.cells]
+    }
+    const changeAt = (p: PlanScreen, cells: { month: string; amount: string; change?: string | null }[], i: number) => {
+      const at = (j: number) => num(cells.find((x) => x.month === p.months[j])!)
+      return { got: cells.find((x) => x.month === p.months[i])!.change, want: (at(i) - at(i - 1)).toFixed(2) }
+    }
+
+    it('MF-51: recomputes change of the edited subcategory and category, that month and the next', async () => {
+      vi.stubEnv('VITE_MOCK', '1')
+      await putPlanAmount(LINE).catch(() => undefined)
+      const p = await getPlan('UAH')
+      const m = p.months.indexOf(LINE.month)
+      expect(m).toBeGreaterThan(0)
+      for (const cells of rows(p, LINE.subcategory)) {
+        for (const i of [m, m + 1]) {
+          const { got, want } = changeAt(p, cells, i)
+          expect(got, p.months[i]).toBe(want)
+        }
+        expect(cells.find((x) => x.month === p.months[0])!.change ?? null).toBeNull()
+      }
+    })
+
+    it('MF-51: an edit of the first month leaves its change null and recomputes the next', async () => {
+      vi.stubEnv('VITE_MOCK', '1')
+      const month = (await getPlan('UAH')).months[0]!
+      await putPlanAmount({ ...LINE, month }).catch(() => undefined)
+      const p = await getPlan('UAH')
+      for (const cells of rows(p, LINE.subcategory)) {
+        expect(cells.find((x) => x.month === month)!.change ?? null).toBeNull()
+        const { got, want } = changeAt(p, cells, 1)
+        expect(got).toBe(want)
+      }
+    })
+
+    it('MF-51: a line for a new subcategory gets change too', async () => {
+      vi.stubEnv('VITE_MOCK', '1')
+      await putPlanAmount({ ...LINE, subcategory: 'Bakery test' }).catch(() => undefined)
+      const p = await getPlan('UAH')
+      const m = p.months.indexOf(LINE.month)
+      const [subCells] = rows(p, 'Bakery test')
+      expect(subCells!.find((x) => x.month === p.months[m])!.change).toBe('1234.50')
+      expect(subCells!.find((x) => x.month === p.months[m + 1])!.change).toBe('-1234.50')
+      expect(subCells!.find((x) => x.month === p.months[0])!.change ?? null).toBeNull()
+    })
+
     it('resetMockPlan restores the mock file values', async () => {
       vi.stubEnv('VITE_MOCK', '1')
       const before = await getPlan('UAH')
