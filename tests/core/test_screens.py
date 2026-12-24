@@ -1756,6 +1756,115 @@ def test_category_and_total_cells_carry_no_currency_and_no_native_amount_GUARD()
         (D("107.00"), None, None), (D("107.00"), None, None)]
     assert screen.total[0].amount == D("107.00")
 
+# ---------------------------------------------------------------- the change against the month before (MF-51/T1.1)
+
+
+def changes(screen, category, subcategory=_SAME) -> list[D | None]:
+    """The `change` of each shown month, of a category row or of one of its subcategory rows."""
+    row = next(c for c in screen.categories if c.category == category)
+    if subcategory is not _SAME:
+        row = next(s for s in row.subcategories if s.subcategory == subcategory)
+    return [cell.change for cell in row.cells]
+
+
+def two_month_rates_data(*lines: PlanLine) -> Data:
+    """February is converted at 40 and March at 41."""
+    return editable_data(lines, fx=(fx_rate(1, "40", month=2), fx_rate(1, "41", month=3)), today=date(2026, 3, 10))
+
+
+def test_plan_change_is_zero_for_equal_amounts_plus_for_up_and_minus_for_down():
+    lines = (
+        pl("a", "2026-02", "Food", "Cafe", "100.00"), pl("b", "2026-03", "Food", "Cafe", "100.00"),
+        pl("c", "2026-04", "Food", "Cafe", "130.00"), pl("d", "2026-02", "Food", "Pizza", "50.00"),
+        pl("e", "2026-03", "Food", "Pizza", "70.00"), pl("f", "2026-04", "Food", "Pizza", "40.00"),
+    )
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert changes(screen, "Food", "Cafe")[1:] == [D("0"), D("30.00")]
+    assert changes(screen, "Food", "Pizza")[1:] == [D("20.00"), D("-30.00")]
+    assert changes(screen, "Food")[1:] == [D("20.00"), D("0")]
+
+
+def test_plan_change_of_the_first_shown_month_is_none_GUARD():
+    """Guard test, not red: the field defaults to None, so the stub passes it."""
+    lines = (
+        pl("p", "2026-01", "Food", "Cafe", "90.00"), pl("a", "2026-02", "Food", "Cafe", "100.00"),
+        pl("b", "2026-03", "Food", "Cafe", "110.00"),
+    )
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert screen.months == ("2026-02", "2026-03")
+    assert (changes(screen, "Food")[0], changes(screen, "Food", "Cafe")[0]) == (None, None)
+
+
+def test_plan_change_of_a_line_that_starts_is_its_amount_and_of_one_that_ends_is_minus_its_amount():
+    lines = (
+        pl("a", "2026-02", "Food", "Cafe", "100.00"), pl("b", "2026-03", "Food", "Cafe", "100.00"),
+        pl("c", "2026-03", "Food", "Pizza", "70.00"), pl("d", "2026-02", "Food", "Bar", "40.00"),
+    )
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert changes(screen, "Food", "Pizza") == [None, D("70.00")]
+    assert changes(screen, "Food", "Bar") == [None, D("-40.00")]
+    assert changes(screen, "Food") == [None, D("30.00")]
+
+
+def test_plan_change_all_is_zero_for_an_unchanged_usd_line_across_two_rates():
+    screen = plan_screen(two_month_rates_data(
+        pl("a", "2026-02", "Food", "Cafe", "5.00", "USD"), pl("b", "2026-03", "Food", "Cafe", "5.00", "USD"),
+    ), "ALL")
+    assert [c.amount for c in screen.categories[0].subcategories[0].cells] == [D("200.00"), D("205.00")]
+    assert changes(screen, "Food", "Cafe") == [None, D("0")]
+    assert changes(screen, "Food") == [None, D("0")]
+
+
+def test_plan_change_all_values_a_changed_usd_line_at_the_later_months_rate():
+    screen = plan_screen(two_month_rates_data(
+        pl("a", "2026-02", "Food", "Cafe", "5.00", "USD"), pl("b", "2026-03", "Food", "Cafe", "6.00", "USD"),
+    ), "ALL")
+    assert [c.amount for c in screen.categories[0].subcategories[0].cells] == [D("200.00"), D("246.00")]
+    assert changes(screen, "Food", "Cafe") == [None, D("41.00")]
+    assert changes(screen, "Food") == [None, D("41.00")]
+
+
+def test_plan_change_all_of_a_uah_and_usd_key_with_only_the_usd_line_changed():
+    screen = plan_screen(two_month_rates_data(
+        pl("a", "2026-02", "Food", "Cafe", "100.00"), pl("b", "2026-03", "Food", "Cafe", "100.00"),
+        pl("c", "2026-02", "Food", "Cafe", "5.00", "USD"), pl("d", "2026-03", "Food", "Cafe", "6.00", "USD"),
+    ), "ALL")
+    assert [c.amount for c in screen.categories[0].subcategories[0].cells] == [D("300.00"), D("346.00")]
+    assert changes(screen, "Food", "Cafe") == [None, D("41.00")]
+
+
+def test_plan_change_of_a_category_is_the_sum_over_its_subcategories():
+    lines = (
+        pl("a", "2026-02", "Food", "Cafe", "100.00"), pl("b", "2026-03", "Food", "Cafe", "130.00"),
+        pl("c", "2026-02", "Food", "Pizza", "80.00"), pl("d", "2026-03", "Food", "Pizza", "50.00"),
+        pl("e", "2026-02", "Food", "Bar", "10.00"), pl("f", "2026-03", "Food", "Bar", "17.00"),
+    )
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert [changes(screen, "Food", s)[1] for s in ("Bar", "Cafe", "Pizza")] == [D("7.00"), D("30.00"), D("-30.00")]
+    assert changes(screen, "Food") == [None, D("7.00")]
+
+
+def test_plan_change_usd_view_leaves_uah_lines_out():
+    screen = plan_screen(two_month_rates_data(
+        pl("a", "2026-02", "Food", "Cafe", "100.00"), pl("b", "2026-03", "Food", "Cafe", "900.00"),
+        pl("c", "2026-02", "Food", "Cafe", "5.00", "USD"), pl("d", "2026-03", "Food", "Cafe", "6.00", "USD"),
+    ), "USD")
+    assert changes(screen, "Food", "Cafe") == [None, D("1.00")]
+    assert changes(screen, "Food") == [None, D("1.00")]
+
+
+def test_plan_change_of_total_cells_is_none_GUARD():
+    """Guard test, not red: the field defaults to None, so the stub passes it."""
+    lines = (pl("a", "2026-02", "Food", "Cafe", "100.00"), pl("b", "2026-03", "Food", "Cafe", "130.00"))
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert [c.change for c in screen.total] == [None, None]
+
+
+def test_plan_change_under_one_is_not_rounded():
+    lines = (pl("a", "2026-02", "Food", "Cafe", "100.00"), pl("b", "2026-03", "Food", "Cafe", "100.40"))
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert changes(screen, "Food", "Cafe") == [None, D("0.40")]
+    assert changes(screen, "Food") == [None, D("0.40")]
 
 # ---------------------------------------------------------------- declared subcategories (MF-18/T2, R6)
 

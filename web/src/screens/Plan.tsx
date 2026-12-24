@@ -3,14 +3,14 @@ import { useEffect, useId, useRef, useState, useCallback, type KeyboardEvent } f
 import { useSearchParams } from 'react-router-dom';
 import { getCategories, getPlan, putPlanAmount, putPlanDueDay, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
-import { planText, type View } from '../format';
+import { isNegative, isZero, money, plain, planText, toKopecks, type View } from '../format';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 
-type Cell = { month: string; amount: string; currency?: string | null; native?: string | null };
+type Cell = { month: string; amount: string; currency?: string | null; native?: string | null; change?: string | null };
 type Target = { category: string; subcategory: string | null; openMonth: string };
 
 // no line comes as currency "UAH" with native null; two lines have both null
@@ -183,14 +183,30 @@ function parseView(raw: string | null): View {
   return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
 }
 
-function Cells({ months, cells, view, target }: { months: string[]; cells: Cell[]; view: View; target?: Target }) {
+// The pill before an amount that differs from the month before: whole units, two decimals under 1, no currency sign.
+function Change({ cell, prevMonth }: { cell: Cell; prevMonth: string }) {
+  if (!cell.change || isZero(cell.change)) return null;
+  const down = isNegative(cell.change);
+  const abs = cell.change.replace('-', '');
+  const num = toKopecks(abs) < 100 ? plain(abs) : money(abs, 'USD', { whole: true }).slice(1);
+  return (
+    <span className="plan-change" role="img" aria-label={`${num} ${down ? 'less' : 'more'} than ${prevMonth}`}>
+      <span className="plan-change-arrow" aria-hidden="true">{down ? '▼' : '▲'}</span>{' '}
+      <span className="plan-change-num" aria-hidden="true">{num}</span>
+    </span>
+  );
+}
+
+function Cells({ months, cells, view, target, total }: { months: string[]; cells: Cell[]; view: View; target?: Target; total?: boolean }) {
   return (
     <>
-      {months.map((m) => {
+      {months.map((m, i) => {
         const c = cells.find((x) => x.month === m);
+        const change = total ? null : (c?.change ?? null);
         const editable = c && target && c.currency != null && m >= target.openMonth;
         return (
-          <td key={m} className="num">
+          <td key={m} className={change === null ? 'num' : isZero(change) ? 'num is-same' : 'num is-changed'}>
+            {c && change !== null ? <Change cell={c} prevMonth={months[i - 1] ?? ''} /> : null}
             {c && editable ? <EditableCell cell={{ ...c, currency: c.currency as string }} target={target} view={view} months={months} row={cells} /> : c ? planText(c.amount, view) : '—'}
           </td>
         );
@@ -584,7 +600,7 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
               <th>Category</th>
               {data.months.map((m) => (
                 <th key={m} className="num" data-open-month={m === data.open_month ? '' : undefined}>
-                  {m}
+                  <span className="plan-month">{m}</span>
                 </th>
               ))}
             </tr>
@@ -594,8 +610,8 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
               <CategoryRows key={c.category} cat={c} months={data.months} view={view} openMonth={data.open_month} />
             ))}
             <tr className="plan-total">
-              <td>Total</td>
-              <Cells months={data.months} cells={data.total} view={view} />
+              <td>Total planned</td>
+              <Cells months={data.months} cells={data.total} view={view} total />
             </tr>
           </tbody>
         </table>

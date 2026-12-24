@@ -80,7 +80,7 @@ describe('MF-28 Plan pinned category column', () => {
   it('2. backgrounds: header, body, editing (one rule set for both themes, MF-29/T6 decision 2)', () => {
     const { all } = parts();
     expectDecls(all, TH, [['background', 'var(--plan-under)']]);
-    expectDecls(all, TD, [['background', 'linear-gradient(var(--row), var(--row)), var(--plan-under)']]);
+    expectDecls(all, TD, [['background', 'var(--plan-under)']]);
     expectDecls(all, T + ' tr:has(.plan-editor) td:first-child', [['background', 'linear-gradient(var(--row-editing), var(--row-editing)), var(--plan-under)']]);
     expect(all.flatMap((r) => r.selectors).filter((s) => norm(s).startsWith(norm(DARK)))).toEqual([]);
   });
@@ -90,11 +90,11 @@ describe('MF-28 Plan pinned category column', () => {
     expectDecls(all, '[aria-labelledby="plan-ahead"]', [['--plan-under', 'var(--t-plan)']]);
   });
 
-  it('4. phone: fixed 164px, wrap, edge shadow; no box-shadow at all widths', () => {
+  it('4. phone: fixed 100px, wrap, edge shadow; no box-shadow at all widths', () => {
     const { all, phone } = parts();
     for (const sel of [TH, TD]) {
       expectDecls(phone, sel, [
-        ['width', '164px'], ['min-width', '164px'], ['max-width', '164px'],
+        ['width', '100px'], ['min-width', '100px'], ['max-width', '100px'],
         ['white-space', 'normal'], ['box-shadow', '6px 0 10px -6px var(--shadow-pin)'],
       ]);
     }

@@ -739,23 +739,28 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 @supports (animation-timeline: view()) {
   @keyframes plan-head-pin { to { transform: translateY(20000px); } }
   [aria-labelledby="plan-ahead"] .data-table-wrap { view-timeline: --plan-table block; }
-  [aria-labelledby="plan-ahead"] .data-table thead th { z-index: 2; background: var(--plan-under); animation: plan-head-pin linear both; animation-duration: 1ms; animation-timeline: --plan-table; animation-range: exit-crossing var(--s2) exit-crossing calc(20000px + var(--s2)); }
+  [aria-labelledby="plan-ahead"] .data-table thead th { z-index: 2; background: var(--plan-under); animation: plan-head-pin linear both; animation-duration: 1ms; animation-timeline: --plan-table; animation-range: exit-crossing 0px exit-crossing 20000px; }
   [aria-labelledby="plan-ahead"] .data-table thead th:not(:first-child) { position: relative; }
   [aria-labelledby="plan-ahead"] .data-table thead th:first-child { z-index: 3; }
+  /* the pinned months row also covers the gap between two months */
+  [aria-labelledby="plan-ahead"] .data-table thead th + th::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 12px; background: var(--plan-under); }
 }
 [aria-labelledby="plan-ahead"] .data-table tbody :is(button, input) { scroll-margin-top: var(--s8); }
+/* MF-51: no card rows, one line under each month's cell. Before MF-28, so the pinned column keeps its edge. */
+[aria-labelledby="plan-ahead"].card-rows .data-table td { background: none; border-top: 0; border-right: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+[aria-labelledby="plan-ahead"].card-rows .data-table tr.plan-total td { border-bottom: 0; border-left: 0; }
 /* MF-28: Plan category column stays in view */
 [aria-labelledby="plan-ahead"] { --plan-under: var(--t-plan); }
 [aria-labelledby="plan-ahead"] .data-table-wrap { isolation: isolate; }
 [aria-labelledby="plan-ahead"] .data-table th:first-child, [aria-labelledby="plan-ahead"] .data-table td:first-child { position: sticky; left: 0; z-index: 1; }
 [aria-labelledby="plan-ahead"] .data-table th:first-child { background: var(--plan-under); }
-[aria-labelledby="plan-ahead"] .data-table td:first-child { background: linear-gradient(var(--row), var(--row)), var(--plan-under); border-right: 1px solid var(--line); }
+[aria-labelledby="plan-ahead"] .data-table td:first-child { background: var(--plan-under); border-right: 1px solid var(--line); }
 [aria-labelledby="plan-ahead"] .data-table tr:has(.plan-editor) td:first-child { background: linear-gradient(var(--row-editing), var(--row-editing)), var(--plan-under); }
 @media (max-width: 639px) {
   .due-name { display: grid; grid-template-columns: auto minmax(0, 1fr); }
   .due-name-text { overflow: visible; white-space: normal; }
   .due-btn { grid-column: 2; justify-self: start; margin: var(--s1) 0 0; }
-  [aria-labelledby="plan-ahead"] .data-table th:first-child, [aria-labelledby="plan-ahead"] .data-table td:first-child { width: 164px; min-width: 164px; max-width: 164px; white-space: normal; overflow-wrap: anywhere; box-shadow: 6px 0 10px -6px var(--shadow-pin); }
+  [aria-labelledby="plan-ahead"] .data-table th:first-child, [aria-labelledby="plan-ahead"] .data-table td:first-child { width: 100px; min-width: 100px; max-width: 100px; white-space: normal; overflow-wrap: anywhere; box-shadow: 6px 0 10px -6px var(--shadow-pin); }
 }
 
 
@@ -773,9 +778,12 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 /* MF-27/T3: light look of Plan. Rows 29-32; dark is unchanged; row 33 dropped as D8 (spec L8). */
 [aria-labelledby="plan-ahead"] .data-table th[data-open-month] { color: var(--ink); font-weight: 500; }
 /* Fits its amounts and scrolls sideways when they need more room than the panel has; a fixed layout ran them into each other below about 1500px */
-[aria-labelledby="plan-ahead"] .data-table { table-layout: auto; width: max-content; min-width: 100%; }
+[aria-labelledby="plan-ahead"] .data-table { table-layout: auto; width: max-content; min-width: 100%; border-spacing: 12px 0; }
+/* the spacing at the two ends stays out of view, so the pinned column does not move when the table scrolls sideways */
+[aria-labelledby="plan-ahead"] .data-table-wrap { margin: 0 -12px 0 0; }
+[aria-labelledby="plan-ahead"] .data-table { margin-left: -12px; }
 [aria-labelledby="plan-ahead"] .data-table th:first-child { font-size: calc(var(--fs-body) * var(--fs-scale)); }
-[aria-labelledby="plan-ahead"] .data-table th:first-child { padding: 4px 10px 4px 12px; }
+[aria-labelledby="plan-ahead"] .data-table th:first-child { padding: 4px 10px 4px 12px; vertical-align: bottom; }
 [aria-labelledby="plan-ahead"] .data-table th { padding: 4px 10px; font-size: calc(var(--fs-small) * var(--fs-scale)); }
 [aria-labelledby="plan-ahead"] .data-table tr:not(:has(.plan-editor)) td { padding: 10px; }
 [aria-labelledby="plan-ahead"] .data-table tr.plan-sub:not(:has(.plan-editor)) td:first-child { padding-left: var(--s6); }
@@ -784,6 +792,25 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 [aria-labelledby="plan-ahead"] .data-table tr:not(:has(.plan-editor)) td:first-child { padding: 10px 10px 10px 11px; font-size: calc(var(--fs-body) * var(--fs-scale)); }
 [aria-labelledby="plan-ahead"] .data-table tr:not(:has(.plan-editor)) td.num { font-size: calc(var(--fs-small) * var(--fs-scale)); }
 [aria-labelledby="plan-ahead"] .data-table tr.plan-total:not(:has(.plan-editor)) td:first-child { padding-left: 14px; }
+/* MF-51: a month header is a card; an unchanged amount is quiet, a changed one carries the difference */
+[aria-labelledby="plan-ahead"] .data-table th.num { padding: 4px 0; }
+[aria-labelledby="plan-ahead"] .plan-month { display: block; padding: 8px 12px; background: var(--row); border: 1px solid var(--line); border-radius: var(--r-row); color: var(--ink); font-weight: 600; }
+[aria-labelledby="plan-ahead"] th[data-open-month] .plan-month { outline: 2px solid var(--fill-strong); outline-offset: -2px; }
+[aria-labelledby="plan-ahead"] .data-table td.is-same { color: var(--ink-3); }
+[aria-labelledby="plan-ahead"] .data-table td.is-changed { color: var(--ink); font-weight: 600; }
+[aria-labelledby="plan-ahead"] .plan-change { margin-right: 6px; padding: 2px 6px; border-radius: var(--r-pill); background: var(--accent-tint); color: var(--accent-ink); font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); font-weight: 500; }
+@media (max-width: 639px) {
+  [aria-labelledby="plan-ahead"] .data-table { border-spacing: 7px 0; }
+  [aria-labelledby="plan-ahead"] .data-table-wrap { margin: 0 -7px 0 0; }
+  [aria-labelledby="plan-ahead"] .data-table { margin-left: -7px; }
+  [aria-labelledby="plan-ahead"] .data-table th:first-child { padding-left: 7px; }
+  /* a long name such as Subscriptions fits the narrow column on one line; :is() only outranks the desktop paddings above */
+  [aria-labelledby="plan-ahead"] .data-table tr:not(:has(.plan-editor)):is(tr, .plan-sub, .plan-total) td:first-child { padding-left: 4px; padding-right: 0; font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); }
+  [aria-labelledby="plan-ahead"] .plan-toggle { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  [aria-labelledby="plan-ahead"] .data-table thead th + th::before { width: 7px; }
+  [aria-labelledby="plan-ahead"] .data-table th.num, [aria-labelledby="plan-ahead"] .data-table td.num { width: 110px; min-width: 110px; }
+  [aria-labelledby="plan-ahead"] .plan-change-num { display: none; }
+}
 [aria-labelledby="tx-review"] { padding: 14px 15px 15px; }
 [aria-labelledby^="tx-group-"] { padding: 14px 15px 15px; }
 [aria-labelledby="tx-review"] .panel-head { gap: 10px; margin-bottom: 10px; }

@@ -131,7 +131,7 @@ describe('PlanScreen grid', () => {
     stubFetch(() => json(DATA));
     renderScreen();
     const g = await grid();
-    const rows = bodyRows(g).filter((r) => !r.textContent?.includes('Total'));
+    const rows = bodyRows(g).filter((r) => !r.textContent?.includes('Total planned'));
     expect(rows).toHaveLength(DATA.categories.length);
     for (const c of DATA.categories) {
       const row = rowWith(g, c.category);
@@ -154,7 +154,7 @@ describe('PlanScreen grid', () => {
     stubFetch(() => json(DATA));
     renderScreen();
     const g = await grid();
-    const total = rowWith(g, 'Total');
+    const total = rowWith(g, 'Total planned');
     expect(total).toBeDefined();
     for (const x of DATA.total) expect(total.textContent).toContain(money(x.amount, 'UAH'));
     expect(total.textContent).not.toContain(money('1300.00', 'UAH')); // the 2099-01 sum of the categories
@@ -240,7 +240,7 @@ describe('PlanScreen currency', () => {
     const g = await grid();
     const figures = DATA.categories.reduce((n, c) => n + c.cells.length, 0) + DATA.total.length;
     expect(g.textContent?.split('≈').length).toBe(figures + 1); // category rows + Total, collapsed
-    expect(rowWith(g, 'Total').textContent).toContain(approx(money('7777.00', 'ALL')));
+    expect(rowWith(g, 'Total planned').textContent).toContain(approx(money('7777.00', 'ALL')));
     expect(rowWith(g, 'Food').textContent).toContain(approx(money('1000.00', 'ALL')));
     await userEvent.click(within(g).getByRole('button', { name: /Food/ }));
     const markets = within(g).getByText('Markets').closest('tr') as HTMLElement;
@@ -251,7 +251,7 @@ describe('PlanScreen currency', () => {
     stubFetch(() => json(DATA));
     renderScreen('?currency=UAH');
     const g = await grid();
-    expect(rowWith(g, 'Total').textContent).toContain(money('7777.00', 'UAH')); // positive control
+    expect(rowWith(g, 'Total planned').textContent).toContain(money('7777.00', 'UAH')); // positive control
     await userEvent.click(within(g).getByRole('button', { name: /Food/ }));
     expect(document.body.textContent).not.toContain('≈');
   });
@@ -480,7 +480,7 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     const food = rowWith(g, 'Food');
     expect(within(food).getAllByRole('button')).toHaveLength(1); // the toggle
     expect(within(food).getAllByRole('button')[0]).toHaveAttribute('aria-expanded');
-    expect(within(rowWith(g, 'Total')).queryAllByRole('button')).toHaveLength(0);
+    expect(within(rowWith(g, 'Total planned')).queryAllByRole('button')).toHaveLength(0);
   });
 
   it('click opens an inline editor prefilled with native (not the converted amount), with the currency label, Save and Cancel', async () => {
@@ -1298,7 +1298,7 @@ describe('PlanScreen due day button (MF-42/T2)', () => {
     renderDue();
     const g = await openRows();
     expect(dueButton(g, 'Music')).toBeInTheDocument();
-    expect(within(rowWith(g, 'Total')).queryAllByRole('button')).toHaveLength(0);
+    expect(within(rowWith(g, 'Total planned')).queryAllByRole('button')).toHaveLength(0);
   });
 
   it('names a set button "Due day for Music: day 15"', async () => {
@@ -1528,5 +1528,152 @@ describe('PlanScreen due day saving (MF-42/T2)', () => {
     await userEvent.click(within(d).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(puts).toHaveLength(0);
+  });
+});
+
+
+// --- MF-51/T1: months stand apart, changed amounts carry a pill ---
+const chg = (month: string, amount: string, change?: string | null) => ({
+  month,
+  amount,
+  currency: 'UAH',
+  native: amount,
+  ...(change === undefined ? {} : { change }),
+});
+const CHG: PlanData = {
+  months: ['2099-01', '2099-02', '2099-03'],
+  open_month: '2099-02',
+  categories: [
+    {
+      category: 'Food',
+      cells: [chg('2099-01', '1700.00', null), chg('2099-02', '5700.00', '4000.00'), chg('2099-03', '5700.00', '0.00')],
+      subcategories: [
+        { subcategory: 'Groceries', cells: [chg('2099-01', '1000.00', null), chg('2099-02', '5000.00', '4000.00'), chg('2099-03', '1000.00', '-4000.00')] },
+        { subcategory: 'Markets', cells: [chg('2099-01', '200.00', null), chg('2099-02', '200.00', '0.00'), chg('2099-03', '200.40', '0.40')] },
+        { subcategory: 'Bakery', cells: [chg('2099-01', '500.00', null), chg('2099-02', '0.00', '-500.00'), chg('2099-03', '1234.60', '1234.60')] },
+        { subcategory: 'Sweets', cells: [chg('2099-01', '10.00'), chg('2099-02', '20.00'), chg('2099-03', '30.00', '10.00')] },
+      ],
+    },
+  ],
+  total: [chg('2099-01', '1710.00', null), chg('2099-02', '5720.00', '4010.00'), chg('2099-03', '6930.00', '0.00')],
+};
+
+describe('MF-51 change against the month before', () => {
+  const show = async (view = 'UAH') => {
+    stubFetch(() => json(CHG));
+    renderScreen('?currency=' + view);
+    const g = await grid();
+    await userEvent.click(within(g).getByRole('button', { name: /Food/ }));
+    return g;
+  };
+  // column 0 is the name
+  const tdOf = (row: HTMLElement, month: string) => row.querySelectorAll('td')[1 + CHG.months.indexOf(month)] as HTMLElement;
+  const sub = (g: HTMLElement, name: string, month: string) => tdOf(within(g).getByText(name).closest('tr') as HTMLElement, month);
+  const catTd = (g: HTMLElement, month: string) =>
+    tdOf(within(g).getByRole('button', { name: /Food/ }).closest('tr') as HTMLElement, month);
+  const pill = (td: HTMLElement) => td.querySelector('.plan-change');
+  const part = (td: HTMLElement, cls: string) => td.querySelector('.plan-change .' + cls);
+  const classes = (td: HTMLElement) => ({ same: td.classList.contains('is-same'), changed: td.classList.contains('is-changed') });
+  const GROUP = String.fromCodePoint(0x202f);
+
+  it('MF-51: a higher amount has a pill with ▲ and the difference, both hidden from a screen reader', async () => {
+    const td = sub(await show(), 'Groceries', '2099-02');
+    expect(pill(td)).not.toBeNull();
+    expect(part(td, 'plan-change-arrow')?.textContent?.trim()).toBe('▲');
+    expect(part(td, 'plan-change-num')?.textContent?.trim()).toBe('4' + GROUP + '000');
+    expect(part(td, 'plan-change-arrow')).toHaveAttribute('aria-hidden');
+    expect(part(td, 'plan-change-num')).toHaveAttribute('aria-hidden');
+  });
+
+  it('MF-51: a lower amount has a pill with ▼ and the difference without a minus', async () => {
+    const td = sub(await show(), 'Groceries', '2099-03');
+    expect(pill(td)).not.toBeNull();
+    expect(part(td, 'plan-change-arrow')?.textContent?.trim()).toBe('▼');
+    expect(part(td, 'plan-change-num')?.textContent?.trim()).toBe('4' + GROUP + '000');
+  });
+
+  it.each([
+    ['0', 'Markets', '2099-02'],
+    ['null', 'Markets', '2099-01'],
+    ['missing', 'Sweets', '2099-02'],
+  ])('MF-51: no pill when change is %s', async (_, name, month) => {
+    const g = await show();
+    expect(pill(sub(g, 'Groceries', '2099-02')), 'positive control').not.toBeNull();
+    expect(pill(sub(g, name, month))).toBeNull();
+  });
+
+  it('MF-51: the pill rounds to whole units, and a difference under 1 keeps two decimals', async () => {
+    const g = await show();
+    expect(part(sub(g, 'Bakery', '2099-03'), 'plan-change-num')?.textContent?.trim()).toBe('1' + GROUP + '235');
+    expect(part(sub(g, 'Markets', '2099-03'), 'plan-change-num')?.textContent?.trim()).toBe('0.40');
+  });
+
+  it('MF-51: an amount that drops to 0.00 has a ▼ pill', async () => {
+    const td = sub(await show(), 'Bakery', '2099-02');
+    expect(pill(td)).not.toBeNull();
+    expect(part(td, 'plan-change-arrow')?.textContent?.trim()).toBe('▼');
+    expect(part(td, 'plan-change-num')?.textContent?.trim()).toBe('500');
+  });
+
+  it('MF-51: in view All the pill has no ≈ and no currency sign', async () => {
+    const td = sub(await show('ALL'), 'Groceries', '2099-02');
+    expect(td.textContent).toContain('≈'); // positive control: the amount itself
+    expect(pill(td)).not.toBeNull();
+    expect(pill(td)?.textContent).not.toMatch(/[≈₴$]/);
+    expect(pill(td)?.getAttribute('aria-label')).not.toMatch(/[≈₴$]/);
+  });
+
+  it('MF-51: the pill is an image named "more than" or "less than" the month before', async () => {
+    const g = await show();
+    expect(within(sub(g, 'Groceries', '2099-02')).queryByRole('img', { name: /^4\s000 more than 2099-01$/ })).not.toBeNull();
+    expect(within(sub(g, 'Groceries', '2099-03')).queryByRole('img', { name: /^4\s000 less than 2099-02$/ })).not.toBeNull();
+  });
+
+  it('MF-51: subcategory cells are is-same, is-changed, or neither when change is null or missing', async () => {
+    const g = await show();
+    expect(classes(sub(g, 'Markets', '2099-02'))).toEqual({ same: true, changed: false });
+    expect(classes(sub(g, 'Groceries', '2099-02'))).toEqual({ same: false, changed: true });
+    expect(classes(sub(g, 'Groceries', '2099-03'))).toEqual({ same: false, changed: true });
+    expect(classes(sub(g, 'Markets', '2099-01'))).toEqual({ same: false, changed: false });
+    expect(classes(sub(g, 'Sweets', '2099-02'))).toEqual({ same: false, changed: false });
+  });
+
+  it('MF-51: a category row follows the same rule', async () => {
+    const g = await show();
+    expect(classes(catTd(g, '2099-01'))).toEqual({ same: false, changed: false });
+    expect(classes(catTd(g, '2099-02'))).toEqual({ same: false, changed: true });
+    expect(classes(catTd(g, '2099-03'))).toEqual({ same: true, changed: false });
+    expect(pill(catTd(g, '2099-02'))).not.toBeNull();
+    expect(pill(catTd(g, '2099-03'))).toBeNull();
+  });
+
+  it('MF-51: the total row is "Total planned" and has neither class and no pill', async () => {
+    const g = await show();
+    const total = g.querySelector('tr.plan-total') as HTMLElement;
+    expect(total.querySelector('td')?.textContent).toBe('Total planned');
+    for (const m of CHG.months) {
+      expect(classes(tdOf(total, m))).toEqual({ same: false, changed: false });
+      expect(pill(tdOf(total, m))).toBeNull();
+    }
+  });
+
+  it('MF-51: the pill stands before the amount button, outside it, and the button keeps its name', async () => {
+    const td = sub(await show(), 'Groceries', '2099-02');
+    const button = within(td).getByRole('button');
+    expect(button).toHaveAccessibleName('Edit Groceries, 2099-02');
+    expect(button.textContent).toBe(money('5000.00', 'UAH'));
+    const p = pill(td);
+    expect(p).not.toBeNull();
+    expect(button.contains(p)).toBe(false);
+    expect((p as Element).compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('MF-51: each month header holds a .plan-month with the month alone, data-open-month stays on the th', async () => {
+    const g = await show();
+    const heads = within(g).getAllByRole('columnheader').slice(1);
+    expect(heads.map((h) => h.querySelector('.plan-month')?.textContent)).toEqual(CHG.months);
+    expect(heads.map((h) => h.textContent)).toEqual(CHG.months);
+    expect(heads.map((h) => h.hasAttribute('data-open-month'))).toEqual([false, true, false]);
+    expect(g.querySelector('.plan-month[data-open-month]')).toBeNull();
   });
 });

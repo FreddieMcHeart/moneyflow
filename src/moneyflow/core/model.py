@@ -181,6 +181,7 @@ class RulingChange:
     new: dict | None
     source: str
     created_at: datetime
+    who: str | None
 
 
 @dataclass(frozen=True)

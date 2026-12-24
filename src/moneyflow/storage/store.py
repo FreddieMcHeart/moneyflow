@@ -40,8 +40,8 @@ def _backend(url: str):
     raise ValueError(f"unsupported storage scheme {scheme if separator else ''!r}")
 
 
-def connect(url: str):
-    return _backend(url).connect(url)
+def connect(url: str, who: str = "command line"):
+    return _backend(url).connect(url, who)
 
 
 def migrate(url: str) -> None:

@@ -42,6 +42,7 @@ class PlanCell(BaseModel):
     amount: Money
     currency: str | None = None
     native: Money | None = None
+    change: Money | None = None
 
 
 class Meta(BaseModel):
@@ -253,6 +254,7 @@ class RulingChangeOut(BaseModel):
     new: dict | None
     source: str
     created_at: datetime
+    who: str | None
 
 
 class ColourOut(BaseModel):

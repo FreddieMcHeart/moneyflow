@@ -34,8 +34,8 @@ describe('Plan months row stays in view', () => {
     const th = rule(PLAN + ' .data-table thead th');
     expect(th).toContain('animation: plan-head-pin linear both;');
     expect(th).toContain('animation-timeline: --plan-table;');
-    // --s2 is the border-spacing above the header row
-    expect(th).toContain('animation-range: exit-crossing var(--s2) exit-crossing calc(20000px + var(--s2));');
+    // no border-spacing above the header row, so the pin starts at once
+    expect(th).toContain('animation-range: exit-crossing 0px exit-crossing 20000px;');
     // the shorthand resets the timeline, so it has to come first
     expect(th.indexOf('animation:')).toBeLessThan(th.indexOf('animation-timeline:'));
   });
