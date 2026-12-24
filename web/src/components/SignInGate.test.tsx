@@ -121,6 +121,34 @@ describe('SignInGate', () => {
     }
   })
 
+  it('a change refused while the dialog waits: the warning shows at once', () => {
+    vi.useFakeTimers()
+    renderGate()
+    refuse(401)
+    fireEvent.click(button('Sign in'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    refuse(401, '', 'PUT')
+    const d = dialog('Waiting for the sign-in')
+    says(d, 'Your last change was not saved.', 'Save it again after you sign in.')
+    expect(screen.queryByRole('alert')).toHaveTextContent('Your last change was not saved.')
+  })
+
+  it('the lines of the dialog are its description', () => {
+    renderGate()
+    refuse(401)
+    expect(dialog('Your session ended')).toHaveAccessibleDescription('Sign in with Google to go on. What you typed on this page is still here.')
+  })
+
+  it('a button that was disabled and lost the focus before the dialog gets it back', () => {
+    renderGate()
+    const field = screen.getByLabelText('Page field')
+    field.focus()
+    field.blur() // a browser does this to a focused button that becomes disabled
+    refuse(401)
+    act(() => resetSignIn())
+    expect(field).toHaveFocus()
+  })
+
   it('waiting: focus is on "Open the tab again"', () => {
     vi.useFakeTimers()
     renderGate()

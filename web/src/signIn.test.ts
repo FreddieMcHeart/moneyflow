@@ -60,6 +60,13 @@ describe('reportRefusal', () => {
     expect(s.current).toEqual({ kind: 'ended', lost: true, waiting: false })
   })
 
+  it('no access stays after a late 401', () => {
+    const s = state()
+    refuse(403, 'no access')
+    refuse(401)
+    expect(s.current).toEqual({ kind: 'no-access' })
+  })
+
   it('lost stays true after a later GET 401', () => {
     const s = state()
     refuse(401, '', 'PUT')

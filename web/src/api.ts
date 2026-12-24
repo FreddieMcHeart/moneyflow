@@ -111,6 +111,10 @@ export class ApiError extends Error {
   }
 }
 
+/** A page shows its error. Not for a 401 on a reload: the sign-in dialog says it, and an open form with typed text must stay. */
+export const loadFailed = (q: { isError: boolean; error: Error | null; data: unknown }): boolean =>
+  q.isError && !(q.data !== undefined && q.error instanceof ApiError && q.error.status === 401)
+
 const isMock = (): boolean => import.meta.env.VITE_MOCK === '1'
 
 async function throwApiError(res: Response, method: string): Promise<never> {

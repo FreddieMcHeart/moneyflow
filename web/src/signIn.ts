@@ -30,6 +30,7 @@ export function useSignIn(): SignInState {
 
 export function reportRefusal(status: number, detail: string, method: string): void {
   if (status === 401) {
+    if (state.kind === 'no-access') return
     const ended = state.kind === 'ended' ? state : null
     set({ kind: 'ended', lost: method !== 'GET' || (ended?.lost ?? false), waiting: ended?.waiting ?? false })
   } else if (status === 403 && detail === 'no access') {

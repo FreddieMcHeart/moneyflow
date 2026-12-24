@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCategoryColour } from '../categoryColour';
 import { catVars } from '../palette';
-import { clearTransactionCategory, getMeta, getTransactions, type Meta, type TxGroup, type TxRow } from '../api';
+import { clearTransactionCategory, getMeta, getTransactions, type Meta, type TxGroup, type TxRow, loadFailed } from '../api';
 import { CategorySelect } from '../components/CategorySelect';
 import { DataTable, type Column } from '../components/DataTable';
 import { ChevronRight, PencilIcon } from '../components/Icons';
@@ -153,7 +153,7 @@ export function TransactionsScreen() {
     setParams(next);
   }
 
-  const metaFailed = meta.isError && meta.data === undefined;
+  const metaFailed = loadFailed(meta);
   return (
     <>
       <header className="headline page-head">

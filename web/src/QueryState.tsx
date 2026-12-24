@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { loadFailed } from './api';
 import { EmptyState } from './components/EmptyState';
 import { CheckCircleIcon } from './components/Icons';
 
@@ -22,8 +23,7 @@ export function QueryState<T>({
   children,
 }: QueryStateProps<T>): ReactNode {
   if (isPending) return <div role="status">Loading…</div>;
-  // A failed reload keeps what is on screen, so an open form and its typed text survive.
-  if (isError && data === undefined) {
+  if (loadFailed({ isError, error, data })) {
     return (
       <div>
         <p>{error?.message ?? 'Something went wrong'}</p>

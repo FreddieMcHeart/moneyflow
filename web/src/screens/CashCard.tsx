@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ApiError, getCashEdits, getCategories, recordCashEdit, undoCashEdit } from '../api';
+import { ApiError, getCashEdits, getCategories, recordCashEdit, undoCashEdit, loadFailed } from '../api';
 import type { AccountRow, CashEdit, CashEditKind } from '../api';
 import { ChevronDown, PencilIcon } from '../components/Icons';
 import { Select } from '../components/Select';
@@ -216,7 +216,7 @@ export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }
           </li>
         </ul>
         {open ? <CashEditor expected={expected} onCancel={close} onSaved={onSaved} /> : null}
-        {!open && edits.isError && edits.data === undefined ? <p className="stat-note acct-cash-failed">Past edits didn't load</p> : null}
+        {!open && loadFailed(edits) ? <p className="stat-note acct-cash-failed">Past edits didn't load</p> : null}
         {!open && rows.length > 0 ? (
           <>
             <button type="button" className="acct-cash-toggle" aria-expanded={pastOpen} onClick={() => setPastOpen((v) => !v)}>
