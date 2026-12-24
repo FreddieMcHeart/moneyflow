@@ -13,6 +13,7 @@ from moneyflow.core.names import InUse, NameChange, NamedInCode, NameTaken, NoSu
 from moneyflow.core.reports import MonthSummary
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import INPUT_COLLECTIONS, StoreRefused
+from tests.conftest import wait_for_indexes
 from tests.core._builders import account, owner, rule, ruling, tx
 from tests.seed_ledger import seed_ledger
 from tests.store_rows import insert_row
@@ -115,8 +116,14 @@ def test_mixed_case_ids_load_as_the_same_rows_on_both_backends(store_conn):
     assert sorted(store.load_ledger(store_conn), key=key) == sorted(ledger, key=key)
 
 
+def _created(collection: str) -> set[str]:
+    """The names `migrate` gives the indexes of one collection."""
+    names = {name for c, _, name, _ in mongo._INDEXES if c == collection}
+    return names | ({f"{collection}_seq"} if collection in ("name_changes", "ruling_changes") else set())
+
+
 def _indexes(connection) -> dict[str, list[str]]:
-    return {c: sorted(connection.db[c].index_information()) for c in mongo.COLLECTIONS}
+    return {c: sorted(wait_for_indexes(connection.db[c], _created(c))) for c in mongo.COLLECTIONS}
 
 
 def test_migrate_twice_changes_nothing(mongo_db_url, mongo_conn):
@@ -250,7 +257,8 @@ def test_the_two_new_collections_are_store_collections_and_not_build_inputs():
 
 def _unique_indexes(connection, collection: str) -> list[list[str]]:
     return [
-        [k for k, _ in spec["key"]] for spec in connection.db[collection].index_information().values() if spec.get("unique")
+        [k for k, _ in spec["key"]]
+        for spec in wait_for_indexes(connection.db[collection], _created(collection)).values() if spec.get("unique")
     ]
 
 

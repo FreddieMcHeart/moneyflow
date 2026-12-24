@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from functools import cache
 from typing import NamedTuple
 
 from bson import ObjectId
@@ -54,6 +55,8 @@ _INDEXES = (
     ("transactions", ("source", "date"), "transactions_source_date_idx", False),
     ("fx_rates", ("kind",), "fx_rates_kind_idx", False),
 )
+# Firestore refuses the second page of a cursor inside a transaction (the first is 101 documents by default).
+_ONE_PAGE = 100_000
 _CENT = Decimal("0.01")
 _MAX_DIGITS = 14  # money columns are numeric(14,2): 12 integer digits, 2 decimals
 
@@ -65,31 +68,38 @@ class MongoStore:
     who: str = "command line"
 
 
+@cache
+def _client(url: str) -> MongoClient:
+    return MongoClient(url, tz_aware=False)
+
+
 @contextmanager
 def connect(url: str, who: str = "command line") -> Iterator[MongoStore]:
-    """A store on the database named in the URL; `who` goes on the records of its changes. The client is closed on exit."""
+    """A store on the database named in the URL; `who` goes on the records of its changes.
+
+    The client is shared by every call with this URL and is not closed on exit: a new one per request would
+    mean a new TLS connection and sign-in each time.
+    """
     name = parse_uri(url)["database"]
     if not name:
         raise ValueError("mongodb URL has no database name")
-    client: MongoClient = MongoClient(url, tz_aware=False)
-    try:
-        yield MongoStore(client, client[name], who)
-    finally:
-        client.close()
+    client = _client(url)
+    yield MongoStore(client, client[name], who)
 
 
 def migrate(url: str) -> None:
-    """Create every index; running it again changes nothing."""
+    """Create every collection and index; running it again changes nothing."""
     with connect(url) as store:
+        # The app's account on Firestore may not create a collection, so none is left to the first write.
+        existing = set(store.db.list_collection_names())
+        for collection in COLLECTIONS:
+            if collection not in existing:
+                store.db.create_collection(collection)
         for collection, fields, name, unique in _INDEXES:
             store.db[collection].create_index([(f, ASCENDING) for f in fields], name=name, unique=unique)
         # Sparse: a mark written without `seq` does not count; `_id` is the seq the loaders read.
         store.db.name_changes.create_index([("seq", ASCENDING)], name="name_changes_seq", unique=True, sparse=True)
         store.db.ruling_changes.create_index([("seq", ASCENDING)], name="ruling_changes_seq", unique=True, sparse=True)
-        # The backstop beside the app check `owners_one_budget`: at most one owner with budget true.
-        store.db.owners.create_index(
-            [("budget", ASCENDING)], name="owners_one_budget", unique=True, partialFilterExpression={"budget": True}
-        )
 
 
 
@@ -362,14 +372,14 @@ def _write_input[T](store: MongoStore, body: Callable[[ClientSession], T]) -> T:
 
 def _people_move(db: Database, session: ClientSession) -> tuple[list[tuple[str, str]], list[dict]]:
     """(account id, kind) to set, and the debt account documents to insert; refuses before anything is written."""
-    accounts = list(db.accounts.find(session=session))
-    people = list(db.people.find(session=session))
+    accounts = list(db.accounts.find(session=session, batch_size=_ONE_PAGE))
+    people = list(db.people.find(session=session, batch_size=_ONE_PAGE))
     clash = sorted({p["_id"] for p in people} & {a["_id"] for a in accounts})
     if clash:
         raise AccountRefused(f"a person id is an account id: {', '.join(clash)}")
     if sum(1 for a in accounts if a.get("cash_from") is not None) > 1:
         raise AccountRefused("more than one account has cash_from")
-    budget = [o["_id"] for o in db.owners.find({"budget": True}, session=session)]
+    budget = [o["_id"] for o in db.owners.find({"budget": True}, session=session, batch_size=_ONE_PAGE)]
     if len(budget) != 1:
         raise AccountRefused(f"expected exactly one budget owner, found {len(budget)}")
     kinds = [(a["_id"], "cash" if a.get("cash_from") is not None else "bank") for a in accounts if a.get("kind") is None]
@@ -430,7 +440,7 @@ def save_balances(
     skipped: list[str] = []
     db = store.db
     with store.client.start_session() as session, session.start_transaction():
-        currencies = {d["_id"]: d["currency"] for d in db.accounts.find({}, {"currency": 1}, session=session)}
+        currencies = {d["_id"]: d["currency"] for d in db.accounts.find({}, {"currency": 1}, session=session, batch_size=_ONE_PAGE)}
         for doc in balance_docs:
             if currencies.get(doc["_id"]) != doc["currency"]:
                 skipped.append(doc["_id"])
@@ -580,7 +590,7 @@ def latest_bank_day(store: MongoStore) -> date | None:
 
 
 def _read_rows(store: MongoStore, collection: str, session: ClientSession | None) -> list[dict]:
-    return [_from_document(collection, d) for d in store.db[collection].find({}, session=session)]
+    return [_from_document(collection, d) for d in store.db[collection].find({}, session=session, batch_size=_ONE_PAGE)]
 
 
 def load_category_colours(store: MongoStore) -> dict[str, str]:
@@ -786,7 +796,7 @@ def _refuse_operator_collision(store: MongoStore, rulings: tuple[Ruling, ...], s
     held = {
         d["_id"]
         for d in store.db.rulings.find(
-            {"created_by": {"$ne": "import"}, "_id": {"$in": [g.id for g in rulings]}}, {"_id": 1}, session=session
+            {"created_by": {"$ne": "import"}, "_id": {"$in": [g.id for g in rulings]}}, {"_id": 1}, session=session, batch_size=_ONE_PAGE
         )
     }
     for g in rulings:
@@ -947,7 +957,7 @@ def counts(store: MongoStore) -> dict[str, int]:
 
 def _entries_by_transaction(store: MongoStore, ids: list[str], session: ClientSession) -> dict[str, list[dict]]:
     grouped: dict[str, list[dict]] = {}
-    for doc in store.db.ledger_entries.find({"transaction_id": {"$in": ids}}, session=session):
+    for doc in store.db.ledger_entries.find({"transaction_id": {"$in": ids}}, session=session, batch_size=_ONE_PAGE):
         grouped.setdefault(doc["transaction_id"], []).append(doc)
     return grouped
 
@@ -977,7 +987,7 @@ def find_transactions(
         query["account_id"] = account_id
     with store.client.start_session() as session, session.start_transaction():
         facts = [
-            f for f in (_from_document("transactions", d) for d in store.db.transactions.find(query, session=session))
+            f for f in (_from_document("transactions", d) for d in store.db.transactions.find(query, session=session, batch_size=_ONE_PAGE))
             if _matches(f, text)
         ]
         entries = _entries_by_transaction(store, [f["id"] for f in facts], session)
@@ -1062,7 +1072,7 @@ def set_due_day(
 
     def body(session: ClientSession) -> int:
         changed = sorted(
-            (line for line in store.db.plan_lines.find(query, session=session) if stored(line) != fields),
+            (line for line in store.db.plan_lines.find(query, session=session, batch_size=_ONE_PAGE) if stored(line) != fields),
             key=lambda line: (line["budget_month"], line["currency"]),
         )
         matched = store.db.plan_lines.update_many(query, {"$set": fields}, session=session).matched_count
@@ -1083,7 +1093,7 @@ def set_line_closed(store: MongoStore, month: str, category: str, subcategory: s
     query = {"budget_month": month, "category": category, "subcategory": subcategory}
 
     def body(session: ClientSession) -> int:
-        lines = list(store.db.plan_lines.find(query, session=session))
+        lines = list(store.db.plan_lines.find(query, session=session, batch_size=_ONE_PAGE))
         matched = store.db.plan_lines.update_many(query, {"$set": {"closed": closed}}, session=session).matched_count
         if any(bool(line.get("closed")) != closed for line in lines):
             _record(store, session, "plan.closed", f"{month}|{category}|{subcategory}", not closed, closed)
@@ -1116,7 +1126,7 @@ def _insert_investment_account(
     """A new investment account of the budget owner, and its subcategory when nothing has it yet."""
     if any(a.kind == "investment" and a.name == name for a in accounts):
         raise AccountRefused(f"another investment account is named {name}")
-    budget = [o["_id"] for o in db.owners.find({"budget": True}, session=session)]
+    budget = [o["_id"] for o in db.owners.find({"budget": True}, session=session, batch_size=_ONE_PAGE)]
     if len(budget) != 1:
         raise AccountRefused(f"expected exactly one budget owner, found {len(budget)}")
     account = Account(id, name, "UAH", budget[0], "investment", False, None, Decimal(1), None, "investment", opening, note)
@@ -1180,7 +1190,7 @@ def move_files(store: MongoStore, fields: Mapping[str, tuple[str, str | None]]) 
     def body(session: ClientSession) -> int:
         if files_moved_at(store, session) is not None:
             raise FilesMoved("the files were moved already")
-        ids = [d["_id"] for d in db.accounts.find(session=session)]
+        ids = [d["_id"] for d in db.accounts.find(session=session, batch_size=_ONE_PAGE)]
         unknown = sorted(set(fields) - set(ids))
         if unknown:
             raise AccountRefused(f"no stored account: {', '.join(unknown)}")
@@ -1286,7 +1296,7 @@ def _move_name_rows(
     db.cash_edits.update_many(ledger, {"$set": set_ledger}, session=session)
     db.rules.update_many(rule_q, {"$set": set_rule}, session=session)
     db.rulings.update_many(ruling_q, {"$set": set_ruling}, session=session)
-    for old in list(db.plan_lines.find(ledger, session=session)):
+    for old in list(db.plan_lines.find(ledger, session=session, batch_size=_ONE_PAGE)):
         category = new_category
         sub = new_subcategory if pair else old["subcategory"]
         new_id = f"{old['budget_month']}|{category}|{sub}|{old['currency']}"
@@ -1299,7 +1309,7 @@ def _move_name_cells(db: Database, session: ClientSession, match: dict, renamed:
 
     A month without the name is not written.
     """
-    for month in list(db.month_totals.find({"cells": {"$elemMatch": match}}, session=session)):
+    for month in list(db.month_totals.find({"cells": {"$elemMatch": match}}, session=session, batch_size=_ONE_PAGE)):
         cells = [cell | renamed if match.items() <= cell.items() else cell for cell in month["cells"]]
         cells.sort(key=lambda c: cell_order(c["category"], c["subcategory"] or None, c["currency"]))
         db.month_totals.update_one({"_id": month["_id"]}, {"$set": {"cells": cells}}, session=session)
@@ -1341,7 +1351,7 @@ def rename_category(store: MongoStore, old: str, new: str) -> None:
             raise NameTaken("already exists")
         db.categories.insert_one({**doc, "_id": new, "name": new}, session=session)
         db.categories.delete_one({"_id": old}, session=session)
-        for sub in list(db.subcategories.find({"category": old}, session=session)):
+        for sub in list(db.subcategories.find({"category": old}, session=session, batch_size=_ONE_PAGE)):
             db.subcategories.insert_one(
                 {**sub, "_id": f"{new}|{sub['name']}", "category": new}, session=session
             )
@@ -1459,7 +1469,7 @@ def check_stored_inputs(store: MongoStore, session: ClientSession) -> None:
 
 def _check_stored(store: MongoStore, collections: Iterable[str], session: ClientSession) -> None:
     check_inputs({
-        c: [_from_document(c, d) | {"_id": d["_id"]} for d in store.db[c].find({}, session=session)]
+        c: [_from_document(c, d) | {"_id": d["_id"]} for d in store.db[c].find({}, session=session, batch_size=_ONE_PAGE)]
         for c in collections
     })
 
@@ -1490,7 +1500,7 @@ def _refuse_unknown_transaction(db: Database, session: ClientSession, transactio
 
 
 def _category_rulings(db: Database, session: ClientSession, transaction_id: str) -> list[dict]:
-    return list(db.rulings.find({"transaction_id": transaction_id, "kind": "category"}, session=session))
+    return list(db.rulings.find({"transaction_id": transaction_id, "kind": "category"}, session=session, batch_size=_ONE_PAGE))
 
 
 def _refuse_uncategorizable(db: Database, session: ClientSession, transaction_id: str) -> None:
@@ -1498,7 +1508,7 @@ def _refuse_uncategorizable(db: Database, session: ClientSession, transaction_id
     owners = {r["created_by"] for r in _category_rulings(db, session, transaction_id)}
     if "import" in owners:
         raise ImportedRuling(transaction_id)
-    entries = list(db.ledger_entries.find({"transaction_id": transaction_id}, session=session))
+    entries = list(db.ledger_entries.find({"transaction_id": transaction_id}, session=session, batch_size=_ONE_PAGE))
     whole_row = len(entries) == 1 and entries[0]["part"] == 0
     status, decided_by = (entries[0]["status"], entries[0]["decided_by"]) if entries else ("", None)
     owner = "operator" if owners else None
@@ -1624,13 +1634,13 @@ def _mark(db: Database, session: ClientSession, transaction_id: str) -> dict | N
 
 
 def _refuse_excluded(db: Database, session: ClientSession, transaction_id: str) -> None:
-    entries = list(db.ledger_entries.find({"transaction_id": transaction_id}, session=session))
+    entries = list(db.ledger_entries.find({"transaction_id": transaction_id}, session=session, batch_size=_ONE_PAGE))
     if entries and all(e["status"] == "excluded" for e in entries):
         raise CannotLeaveOut(f"this transaction is already not counted: {entries[0]['reason']}")
 
 
 def _refuse_ruled(db: Database, session: ClientSession, transaction_id: str) -> None:
-    found = {r["kind"]: r for r in db.rulings.find({"transaction_id": transaction_id}, session=session)}
+    found = {r["kind"]: r for r in db.rulings.find({"transaction_id": transaction_id}, session=session, batch_size=_ONE_PAGE)}
     for kind in _ENTRY_KINDS:
         if kind in found:
             raise CannotLeaveOut(f"this transaction has a {kind.replace('_', '-')} entry, remove that first")
@@ -1797,7 +1807,7 @@ def stored_documents(
     found = {
         (collection, d["_id"]): d
         for collection, query in wanted
-        for d in store.db[collection].find(query, session=session)
+        for d in store.db[collection].find(query, session=session, batch_size=_ONE_PAGE)
     }
     return tuple(StoredDocument(key[0], found[key]) for key in sorted(found))
 
