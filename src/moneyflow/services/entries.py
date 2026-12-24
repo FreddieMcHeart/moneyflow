@@ -4,7 +4,6 @@ An entry is a set of stored documents. A kind gives its parser, the filters that
 way back to JSON; everything else is the same for all kinds.
 """
 
-import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -14,7 +13,7 @@ from moneyflow.core.kinds import debt
 from moneyflow.core.model import EntryChange, FxRate, Inputs, StoredDocument
 from moneyflow.services.change import Proposed, no_check
 from moneyflow.services.entry_checks import (
-    Documents, EntryRefused, Kind, bad, day, fields, money, names, no_rate, operator_ruling,
+    Documents, EntryRefused, Kind, bad, day, fields, money, month, names, no_rate, operator_ruling,
 )
 from moneyflow.services.entry_inputs import INPUT_KINDS
 from moneyflow.services.entry_manual import MANUAL
@@ -32,8 +31,6 @@ class EntryProposed(Proposed[EntryChange]):
 
 _Propose = Callable[[Inputs], EntryProposed]
 _EXCLUDE_REASONS = ("cross-owner-unpaired", "internal-transfer", "credit-drawdown")  # not the app's own mark
-_MONTH = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
-
 
 def _transaction(entry: dict, inputs: Inputs) -> str:
     key = entry["transaction"]
@@ -65,6 +62,8 @@ def _white_card(raw: object, now: datetime, inputs: Inputs, conn: store.Connecti
     key, category, subcategory = _transaction(entry, inputs), entry["category"], entry["subcategory"]
     if category is None and subcategory is not None:
         raise EntryRefused("missing field: category")
+    if category is None and store.stored_documents(conn, _of_kind("category")(key)):
+        raise EntryRefused("missing field: category, one is stored")
     documents = [operator_ruling(f"white_card:{key}", key, "white_card", {}, now)]
     if category is not None:
         names(conn, category, subcategory)
@@ -128,6 +127,17 @@ def _splits(documents: Documents) -> dict[str, dict]:
     return found
 
 
+def _guard_split(before: Documents, after: Documents, inputs: Inputs, conn: store.Connection) -> None:
+    """The number of parts stays while a counted_on ruling names one of them."""
+    if len(before) == len(after):
+        return
+    split = {d.document["transaction_id"] for d in (*before, *after)}
+    for r in inputs.rulings:
+        if r.kind == "counted_on" and r.transaction_id in split and r.payload.get("part") is not None:
+            key = f"{r.transaction_id}:{r.payload['part']}"
+            raise EntryRefused(f"the counted-on entry {key} names a part of this split, remove it first")
+
+
 def _debt(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
     table = {"transaction": (str, True), "person": (str, True), "kind": (str, True), "note": (str, False)}
     entry = fields(raw, table)
@@ -149,10 +159,9 @@ def _reimbursement(raw: object, now: datetime, inputs: Inputs, conn: store.Conne
 
 def _month(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
     entry = fields(raw, {"transaction": (str, True), "budget_month": (str, True)})
-    key, month = _transaction(entry, inputs), entry["budget_month"]
-    if not _MONTH.fullmatch(month):
-        raise bad("budget_month")
-    return key, (operator_ruling(f"attribute:{key}", key, "attribute", {"budget_month": month}, now),)
+    key = _transaction(entry, inputs)
+    payload = {"budget_month": month(entry["budget_month"], "budget_month")}
+    return key, (operator_ruling(f"attribute:{key}", key, "attribute", payload, now),)
 
 
 def _counted_on(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
@@ -200,7 +209,7 @@ _KINDS = {
     **INPUT_KINDS,
     "manual": MANUAL,
     "white-card": Kind(_white_card, _white_card_wanted, _white_cards),
-    "split": Kind(_split, _of_kind("split"), _splits),
+    "split": Kind(_split, _of_kind("split"), _splits, _guard_split),
     "debt": Kind(_debt, _of_kind("debt"), _by_transaction),
     "reimbursement": Kind(_reimbursement, _of_kind("reimbursement"), _by_transaction),
     "month": Kind(_month, _of_kind("attribute"), _by_transaction),
@@ -283,6 +292,14 @@ def to_remove(conn: store.Connection, kind: str, key: str) -> _Propose:
     return _replacing(conn, decide)
 
 
+def _check_names(documents: Documents, conn: store.Connection) -> None:
+    """Every category and subcategory that rules and rulings hold; the build does not check subcategories."""
+    for d in documents:
+        held = d.document.get("payload") or d.document.get("result") or {}
+        if held.get("category") is not None:
+            names(conn, held["category"], held.get("subcategory"))
+
+
 def to_undo(conn: store.Connection, number: int) -> _Propose:
     """A change that puts back what was there before the change with this number."""
 
@@ -297,6 +314,7 @@ def to_undo(conn: store.Connection, number: int) -> _Propose:
             if later:
                 raise EntryRefused(f"{done.kind} {done.key} changed later by {later[0]}, undo that first")
             raise EntryRefused(f"{done.kind} {done.key} was changed outside this command")
+        _check_names(done.before, conn)
         return done.kind, done.key, before, done.before
 
     return _replacing(conn, decide)

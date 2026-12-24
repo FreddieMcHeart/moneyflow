@@ -12,7 +12,8 @@ from moneyflow.core.names import NoSuchName
 from moneyflow.storage import store
 
 Documents = tuple[StoredDocument, ...]
-_MONEY = re.compile(r"[0-9]+(\.[0-9]{1,2})?")
+_MONEY = re.compile(r"[0-9]{1,12}(\.[0-9]{1,2})?")  # 12 digits before the point, as in the app
+_MONTH = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
 _NOT_EMPTY = ("key", "description", "id", "name")
 
 
@@ -78,6 +79,12 @@ def bad(field: str) -> EntryRefused:
 
 def day(value: str, field: str) -> str:
     if parse_day(value) is None:
+        raise bad(field)
+    return value
+
+
+def month(value: str, field: str) -> str:
+    if not _MONTH.fullmatch(value):
         raise bad(field)
     return value
 

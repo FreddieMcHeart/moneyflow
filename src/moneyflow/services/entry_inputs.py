@@ -30,7 +30,7 @@ def _stored(conn: store.Connection, collection: str, query: dict) -> Documents:
 
 
 def _check_match(match: dict, inputs: Inputs) -> None:
-    if not match or any(type(value) is not _MATCH_TYPES.get(key) for key, value in match.items()):
+    if not match or any(type(value) is not _MATCH_TYPES.get(key) or value == "" for key, value in match.items()):
         raise bad("match")
     for key in ("amount_lt", "amount_gte"):
         if key in match:
@@ -208,7 +208,7 @@ def _owner(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -
     entry = fields(raw, {
         "id": (str, True), "display": (str, True), "counterparty_strings": (list, True), "budget": (bool, True),
     })
-    if any(type(text) is not str for text in entry["counterparty_strings"]):
+    if any(type(text) is not str or not text for text in entry["counterparty_strings"]):
         raise bad("counterparty_strings")
     return entry["id"], (store.to_document("owners", entry),)
 

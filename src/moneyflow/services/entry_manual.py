@@ -8,14 +8,15 @@ from moneyflow.adapters import rates
 from moneyflow.core.cycles import parse_day
 from moneyflow.core.model import FxRate, Inputs
 from moneyflow.services.entry_checks import (
-    Documents, EntryRefused, Kind, bad, day, fields, money, names, no_rate, operator_ruling, stored_amount,
+    Documents, EntryRefused, Kind, bad, day, fields, money, month, names, no_rate, operator_ruling, stored_amount,
 )
 from moneyflow.storage import store
 
 
 def _manual(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
     required = ("key", "date", "account", "amount", "direction", "category", "description", "note")
-    entry = fields(raw, {**{name: (str, True) for name in required}, "subcategory": (str, False)})
+    optional = ("subcategory", "budget_month")
+    entry = fields(raw, {**{name: (str, True) for name in required}, **{name: (str, False) for name in optional}})
     key = entry["key"]
     if any(t.id == key and t.source != "manual" for t in inputs.transactions):
         raise EntryRefused(f"bad value of field: key, {key} is a bank row")
@@ -33,22 +34,36 @@ def _manual(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) 
         "source": "manual",
     }
     payload = {name: entry[name] for name in ("category", "subcategory", "note")}
-    return key, (store.to_document("transactions", row), operator_ruling(f"manual:{key}", key, "category", payload, now))
+    documents = [store.to_document("transactions", row), operator_ruling(f"manual:{key}", key, "category", payload, now)]
+    return key, (*documents, *_month_ruling(key, entry["budget_month"], now, conn))
+
+
+def _month_ruling(key: str, budget_month: str | None, now: datetime, conn: store.Connection) -> Documents:
+    """The ruling the kind `month` writes; a stored one is never dropped by leaving the field out."""
+    if budget_month is None:
+        if store.stored_documents(conn, [("rulings", {"transaction_id": key, "kind": "attribute"})]):
+            raise EntryRefused("missing field: budget_month, one is stored")
+        return ()
+    payload = {"budget_month": month(budget_month, "budget_month")}
+    return (operator_ruling(f"attribute:{key}", key, "attribute", payload, now),)
 
 
 def _wanted(key: str | None) -> list[tuple[str, dict]]:
-    """The row and its category, the one set here (manual:) or the one edited in the app (category:)."""
+    """The row, its month, and its category: the one set here (manual:) or the one edited in the app (category:)."""
     if key is None:
-        return [("transactions", {"source": "manual"}), ("rulings", {"kind": "category"})]
+        return [("transactions", {"source": "manual"}), ("rulings", {"kind": {"$in": ["category", "attribute"]}})]
     return [
         ("transactions", {"_id": key, "source": "manual"}),
         ("rulings", {"_id": {"$in": [f"manual:{key}", f"category:{key}"]}}),
+        ("rulings", {"transaction_id": key, "kind": "attribute"}),
     ]
 
 
 def _entries(documents: Documents) -> dict[str, dict]:
     # a row has one category ruling, the build refuses two
-    ruled = {d.document["transaction_id"]: d.document for d in documents if d.collection == "rulings"}
+    rulings = [d.document for d in documents if d.collection == "rulings"]
+    ruled = {r["transaction_id"]: r for r in rulings if r["kind"] == "category"}
+    months = {r["transaction_id"]: r["payload"]["budget_month"] for r in rulings if r["kind"] == "attribute"}
     found = {}
     for t in (d.document for d in documents if d.collection == "transactions"):
         ruling = ruled.get(t["_id"], {})
@@ -56,7 +71,8 @@ def _entries(documents: Documents) -> dict[str, dict]:
         found[t["_id"]] = {
             "key": t["_id"], "date": t["date"].date().isoformat(), "account": t["account_id"],
             "amount": stored_amount(t["amount"]), "direction": t["direction"], "category": payload.get("category"),
-            "subcategory": payload.get("subcategory"), "description": t["description"], "note": t["comment"],
+            "subcategory": payload.get("subcategory"), "budget_month": months.get(t["_id"]),
+            "description": t["description"], "note": t["comment"],
             "created_by": ruling.get("created_by"),
         }
     return found
