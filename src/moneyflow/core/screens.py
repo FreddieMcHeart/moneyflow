@@ -184,10 +184,34 @@ class TxGroup:
     rows: tuple[TxRow, ...]
 
 @dataclass(frozen=True)
+class MarkedRow:
+    """A ledger entry the operator marked as not counted, with what a page shows of it."""
+
+    entry: LedgerEntry
+    description: str
+    comment: str
+    note: str
+    category: str | None  # the stored category ruling's, the entry itself has none
+
+
+@dataclass(frozen=True)
+class NotCountedRow:
+    transaction_id: str
+    date: date
+    description: str
+    account: str
+    amount: Decimal
+    currency: str
+    note: str
+
+
+@dataclass(frozen=True)
 class TransactionsScreen:
     month: str
     to_review: tuple[TxRow, ...]
     groups: tuple[TxGroup, ...]
+    not_counted: tuple[NotCountedRow, ...]
+
 
 @dataclass(frozen=True)
 class PlanCell:
@@ -313,7 +337,7 @@ def resolve_month(summaries: tuple[CycleDays, ...], month: str | None) -> str:
     return cast(str, target)
 
 
-def _summary(summaries: tuple[CycleDays, ...], month: str) -> CycleDays:
+def summary_of(summaries: tuple[CycleDays, ...], month: str) -> CycleDays:
     return next(s for s in summaries if s.budget_month == month)
 
 
@@ -525,7 +549,7 @@ def cycle_screen(
     account_names: Mapping[str, str], bank_to: date | None,
 ) -> CycleScreen:
     month = resolve_month(budget.summaries, month)
-    s = _summary(budget.summaries, month)
+    s = summary_of(budget.summaries, month)
     plan, spent = _plan_of(budget, s, view), _spent_cells(cells, view)
     closed = _closed_keys(budget, month)
     lines = _category_lines(_merge(plan, spent), closed)
@@ -583,8 +607,9 @@ def months_screen(budget: Budget, totals: Mapping[str | None, Cells], view: View
 # ---------------------------------------------------------------- Transactions
 
 
-def _wanted(row: StoredRow, category: str | None, text: str | None) -> bool:
-    if category is not None and row.entry.category != category:
+def _wanted(row: StoredRow | MarkedRow, has: str | None, category: str | None, text: str | None) -> bool:
+    """Does a row with the category `has` pass the page's category and text filters."""
+    if category is not None and has != category:
         return False
     if text is None:
         return True
@@ -604,18 +629,40 @@ def _group(
 
 def transactions_screen(
     rows: Iterable[StoredRow], month: str, view: View, category: str | None, text: str | None, *,
-    account_names: Mapping[str, str],
+    account_names: Mapping[str, str], not_counted: tuple[NotCountedRow, ...],
 ) -> TransactionsScreen:
     rows = tuple(rows)
     grouped: dict[tuple[str | None, str | None], list[tuple[StoredRow, Decimal]]] = {}
     for row in rows:
-        if row.entry.status == "kept" and _wanted(row, category, text):
+        if row.entry.status == "kept" and _wanted(row, row.entry.category, category, text):
             amount = value(row.entry, view)
             if amount is not None:
                 grouped.setdefault((row.entry.category, row.entry.subcategory), []).append((row, amount))
     keys = sorted(grouped, key=lambda k: (_name_key(k[0]), _name_key(k[1])))
     return TransactionsScreen(month=month, to_review=_to_review(rows, account_names),
-                              groups=tuple(_group(k, grouped[k], account_names) for k in keys))
+                              groups=tuple(_group(k, grouped[k], account_names) for k in keys),
+                              not_counted=not_counted)
+
+
+def not_counted_rows(
+    marked: Iterable[MarkedRow], cycle: CycleDays, view: View, category: str | None, text: str | None, *,
+    account_names: Mapping[str, str],
+) -> tuple[NotCountedRow, ...]:
+    """The marked rows dated inside the cycle, both ends in, in the currency of the view; All shows both."""
+    end = cycle.cycle_end or date.max
+    shown = [
+        r for r in marked
+        if cycle.cycle_start <= r.entry.date <= end and view in ("ALL", r.entry.currency)
+        and _wanted(r, r.category, category, text)
+    ]
+    return tuple(
+        NotCountedRow(
+            transaction_id=e.transaction_id, date=e.date, description=r.description,
+            account=account_names[e.account_id], amount=e.amount, currency=e.currency, note=r.note,
+        )
+        for r in sorted(shown, key=lambda r: _row_order(r.entry))
+        for e in (r.entry,)
+    )
 
 
 # ---------------------------------------------------------------- Plan ahead

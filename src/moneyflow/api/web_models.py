@@ -172,10 +172,26 @@ class TxGroup(BaseModel):
     rows: list[TxRow]
 
 
+class NotCountedRow(BaseModel):
+    transaction_id: str
+    date: date
+    description: str
+    account: str
+    amount: Money
+    currency: str
+    note: str
+
+
+class NotCountedOut(BaseModel):
+    transaction_id: str
+    note: str | None
+
+
 class TransactionsScreen(BaseModel):
     month: str
     to_review: list[TxRow]
     groups: list[TxGroup]
+    not_counted: list[NotCountedRow]
 
 
 class PlanSubCell(PlanCell):
