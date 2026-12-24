@@ -60,11 +60,11 @@ const phoneRowIsGrid = (section: string) =>
   );
 
 describe('MF-29/T6 review: phone rules are not overridden by later equal-specificity base rules', () => {
-  it('Important 1: Plan category column 164px on phones (base 200px rule scoped to min-width 640px, or phone rule later in source)', () => {
+  it('Important 1: Plan category column 100px on phones (base 200px rule scoped to min-width 640px, or phone rule later in source)', () => {
     const base = all.filter((r) => r.sel.split(',').map((s) => s.trim()).includes(PLAN_TH) && declOf(r, 'width') === '200px');
-    const mobile = all.filter((r) => phone(r) && r.sel.includes('plan-ahead') && declOf(r, 'width') === '164px');
+    const mobile = all.filter((r) => phone(r) && r.sel.includes('plan-ahead') && declOf(r, 'width') === '100px');
     expect(base.length, 'base 200px rule not found').toBeGreaterThan(0);
-    expect(mobile.length, 'phone 164px rule not found').toBeGreaterThan(0);
+    expect(mobile.length, 'phone 100px rule not found').toBeGreaterThan(0);
     for (const b of base) {
       const scoped = desktopOnly(b);
       const beaten = mobile.every((m) => m.i > b.i);

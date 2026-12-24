@@ -220,6 +220,7 @@ class PlanCell:
     currency: str | None = None
     native: Decimal | None = None
     due_day: int | None = None  # set on subcategory cells only
+    change: Decimal | None = None
 
 @dataclass(frozen=True)
 class PlanSub:
@@ -721,15 +722,31 @@ def _plan_rate(budget: Budget, view: View, months: tuple[str, ...]) -> PlanRate 
     return PlanRate(day, found[0]) if found else None
 
 
+def _with_change(keys: list[Key], cells: tuple[PlanCell, ...], was: dict[str, dict[Key, Decimal]]) -> tuple[PlanCell, ...]:
+    """`was` holds the previous month's lines at this month's rate, so a moving rate alone is no change of the plan."""
+    return tuple(
+        replace(c, change=c.amount - sum((was[c.month].get(k, ZERO) for k in keys), ZERO)) if c.month in was else c
+        for c in cells
+    )
+
+
 def plan_screen(budget: Budget, view: View) -> PlanScreen:
     months = _plan_months(budget)
     per_month = {m: plan_cells(budget.plan_lines, m, view, _rate_day(budget, m), budget.fx_rates) for m in months}
     keys = sorted({k for cells in per_month.values() for k in cells}, key=lambda k: (k[0], _name_key(k[1])))
+    was = {
+        month: plan_cells(budget.plan_lines, before, view, _rate_day(budget, month), budget.fx_rates)
+        for before, month in zip(months, months[1:])
+    }
     categories = []
     for category in sorted({k[0] for k in keys}):
         own = [k for k in keys if k[0] == category]
-        subs = tuple(PlanSub(k[1], _plan_sub_cells(budget, k, months, per_month)) for k in own)
-        categories.append(PlanCategory(category, _plan_cells_of(own, months, per_month), subs))
+        subs = tuple(
+            PlanSub(k[1], _with_change([k], _plan_sub_cells(budget, k, months, per_month), was))
+            for k in own
+        )
+        cells = _with_change(own, _plan_cells_of(own, months, per_month), was)
+        categories.append(PlanCategory(category, cells, subs))
     return PlanScreen(
         months=months, categories=tuple(categories), total=_plan_cells_of([k for k in keys if k[0] != INCOME], months, per_month),
         rate=_plan_rate(budget, view, months),

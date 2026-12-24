@@ -247,12 +247,12 @@ def test_transactions_category_filter(client):
 # ---------------------------------------------------------------- plan and categories
 
 
-def _plan_cell(month, amount, currency=None, native=None):
-    return {"month": month, "amount": amount, "currency": currency, "native": native}
+def _plan_cell(month, amount, currency=None, native=None, change=None):
+    return {"month": month, "amount": amount, "currency": currency, "native": native, "change": change}
 
 
-def _sub_cell(month, amount, currency=None, native=None, due_day=None):
-    return {**_plan_cell(month, amount, currency, native), "due_day": due_day}
+def _sub_cell(month, amount, currency=None, native=None, due_day=None, change=None):
+    return {**_plan_cell(month, amount, currency, native, change), "due_day": due_day}
 
 
 def test_plan_ahead(client):
@@ -262,10 +262,20 @@ def test_plan_ahead(client):
     assert body["rate"] is None
     assert body["total"] == [_plan_cell("2026-02", "1260.00"), _plan_cell("2026-03", "310.00")]
     food = next(c for c in body["categories"] if c["category"] == "Food")
-    assert food["cells"] == [_plan_cell("2026-02", "400.00"), _plan_cell("2026-03", "310.00")]
+    assert food["cells"] == [_plan_cell("2026-02", "400.00"), _plan_cell("2026-03", "310.00", change="-90.00")]
     groceries = next(s for s in food["subcategories"] if s["subcategory"] == "Groceries")
     # one UAH line in 2026-02; a UAH and a USD line in 2026-03, so that cell is not editable
-    assert groceries["cells"] == [_sub_cell("2026-02", "300.00", "UAH", "300.00"), _sub_cell("2026-03", "310.00")]
+    assert groceries["cells"] == [_sub_cell("2026-02", "300.00", "UAH", "300.00"), _sub_cell("2026-03", "310.00", change="10.00")]
+
+
+def test_plan_ahead_cells_carry_the_change_against_the_month_before(client):
+    body = _get(client, "/api/plan", currency="UAH")
+    assert body["months"] == ["2026-02", "2026-03"]
+    food = next(c for c in body["categories"] if c["category"] == "Food")
+    assert [c["change"] for c in food["cells"]] == [None, "-90.00"]  # 400 -> 310
+    subs = {s["subcategory"]: [c["change"] for c in s["cells"]] for s in food["subcategories"]}
+    assert subs == {"Cafe": [None, "-100.00"], "Groceries": [None, "10.00"]}
+    assert [c["change"] for c in body["total"]] == [None, None]
 
 
 def test_plan_ahead_all_view(client):
@@ -596,7 +606,7 @@ def test_plan_put_writes_the_amount_and_plan_cycle_and_months_carry_it(plan_writ
     months, subs = _groceries_cells(plan_writer)
     assert months[0] == "2026-02"
     assert subs["Groceries"][0] == {
-        "month": "2026-02", "amount": "350.50", "currency": "UAH", "native": "350.50", "due_day": None}
+        "month": "2026-02", "amount": "350.50", "currency": "UAH", "native": "350.50", "due_day": None, "change": None}
     assert after["/api/cycle"]["stats"]["plan"] == "1310.50" != before["/api/cycle"]["stats"]["plan"]
     assert after["/api/months"]["overview"][0]["plan"] == "1310.50"
 
@@ -608,7 +618,7 @@ def test_plan_put_creates_a_line_for_a_month_ahead_and_a_new_currency(plan_write
     plan = _get(plan_writer, "/api/plan", currency="USD")
     transport = next(c for c in plan["categories"] if c["category"] == "Transport")
     assert [(s["subcategory"], s["cells"][-1]) for s in transport["subcategories"]] == [
-        ("Bus", {"month": "2026-04", "amount": "7.50", "currency": "USD", "native": "7.50", "due_day": None})]
+        ("Bus", {"month": "2026-04", "amount": "7.50", "currency": "USD", "native": "7.50", "due_day": None, "change": "7.50"})]
 
 
 def test_plan_put_accepts_an_empty_subcategory_and_zero(plan_writer):

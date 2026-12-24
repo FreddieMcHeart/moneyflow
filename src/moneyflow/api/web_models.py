@@ -42,6 +42,7 @@ class PlanCell(BaseModel):
     amount: Money
     currency: str | None = None
     native: Money | None = None
+    change: Money | None = None
 
 
 class Meta(BaseModel):
