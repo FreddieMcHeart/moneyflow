@@ -9,7 +9,7 @@ from decimal import Decimal
 
 import pytest
 
-from moneyflow.services import queries, screens
+from moneyflow.services import queries, screens, transfers
 from moneyflow.services.check import Difference, check
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
@@ -100,3 +100,12 @@ def test_a_row_counted_on_a_later_day_is_stored_in_that_month(seeded):
     assert "gifts" not in cells["2026-12"]
     assert cells["2027-01"]["gifts"]["spent_count"] == 1
     assert cells["2027-01"]["gifts"]["last_kept"] == datetime(2026, 12, 30)
+
+
+def _cash_row(conn, today: date):
+    return next(r["balance"] for r in transfers.accounts(conn, today=today)["accounts"] if r["id"] == "cash")
+
+
+def test_the_cash_balance_is_right_in_a_cycle_that_started_with_no_rebuild(seeded):
+    rebuild(seeded, today=_OLD_YEAR)
+    assert (_cash_row(seeded, _OLD_YEAR), _cash_row(seeded, _NEW_YEAR)) == (Decimal("950.00"), Decimal("880.00"))

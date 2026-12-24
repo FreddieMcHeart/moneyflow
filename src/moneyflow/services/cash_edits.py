@@ -10,7 +10,7 @@ from pymongo.client_session import ClientSession
 from moneyflow.core import names
 from moneyflow.core.cash_edits import INCOME, NOT_SPENDING
 from moneyflow.core.model import BuildRefused, CashEdit, Inputs
-from moneyflow.services import queries
+from moneyflow.services import transfers
 from moneyflow.services.change import Proposed, change, no_check
 from moneyflow.services.transfers import plain_refusals
 from moneyflow.storage import store
@@ -29,7 +29,7 @@ class Stale(Exception):
 
 
 def _difference(conn: store.Connection, counted: Decimal, expected: Decimal, kind: str, today: dt.date) -> Decimal:
-    current = queries.month_summary(conn, None, today=today).cash_in_hand
+    current = transfers.cash_in_hand(conn, today=today)
     if current is None:
         raise BuildRefused("no cash account to edit", None)
     if expected != current:
@@ -116,5 +116,5 @@ def undo(conn: store.Connection, edit_id: str, *, today: dt.date) -> None:
 
 def listing(conn: store.Connection, *, today: dt.date) -> list[CashEdit]:
     """Every stored edit by (created_at, id), the latest first."""
-    edits = store.load_inputs(conn, today=today).cash_edits
+    edits = store.load_cash_edits(conn)
     return sorted(edits, key=lambda e: (e.created_at, e.id), reverse=True)

@@ -10,12 +10,13 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
+from bson.decimal128 import Decimal128
 
 from moneyflow.core.kinds import debt
 from moneyflow.core.kinds.investment import position
 from moneyflow.core.model import BalanceRate, BankBalance, BuildRefused, Transfer
 from moneyflow.core.transfers import expand
-from moneyflow.services import queries, transfers
+from moneyflow.services import cash_edits, queries, transfers
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.core._builders import TODAY, account, attribute_ruling, debt_account, investment_account, owner, ruling, tx
@@ -480,3 +481,109 @@ def test_t3_bank_cash_and_debt_rows_have_a_null_investment(store_conn):
     rows = _rows(store_conn)[0]
     assert {k: r.get("investment", "no key") for k, r in rows.items() if r["kind"] != "investment"} == {
         "acc1": None, "inc": None, "cash": None, "alice": None}
+
+
+# ---------------------------------------------------------------- MF-46/T4: balances from the stored totals
+
+
+def _balances(conn, today=TODAY):
+    return {r["id"]: r["balance"] for r in transfers.accounts(conn, today=today)["accounts"]}
+
+
+def test_accounts_gives_the_numbers_of_the_full_build(store_conn):
+    seed_inv(store_conn, bank("b1", "-250.00", 10), bank("b2", "90.00", 12), opening="1000.00")
+    record_ok(store_conn, "alice", "cash", "200.00", day=11)  # a debt transfer, cash in
+    record_ok(store_conn, "cash", "alice", "30.00", day=12)  # cash out
+    record_ok(store_conn, "cash", "fund", "40.00", day=13)
+    cash_edits.record(
+        store_conn, counted=D("1000.00"), expected=D("1130.00"), kind="spending", category="Food", subcategory=None,
+        today=TODAY, now=NOW)
+    cash_edits.record(
+        store_conn, counted=D("995.00"), expected=D("1000.00"), kind="correction", category=None, subcategory=None,
+        today=TODAY, now=NOW)
+    inputs = store.load_inputs(store_conn, today=TODAY)
+    full = dict(debt.balances(expand(inputs)))
+    full["cash"] = queries.month_summary(store_conn, None, today=TODAY).cash_in_hand
+    assert (full["alice"], full["cash"], inv_position(store_conn).balance) == (
+        D("330.00"), D("995.00"), D("1200.00"))
+    got = _balances(store_conn)
+    assert (got["alice"], got["cash"]) == (full["alice"], full["cash"])
+    assert _rows(store_conn)[0]["fund"]["investment"] == _inv("1000.00", "290.00", "90.00", "0.00")
+    assert got["fund"] == inv_position(store_conn).balance
+
+
+def test_an_atm_withdrawal_and_a_correction_are_in_the_cash_balance(store_conn):
+    seed_inv(store_conn, (dataclasses.replace(tx("atm", amount="300.00", day=14), mcc=6011), None, None))
+    assert _balances(store_conn)["cash"] == D("1300.00")
+    cash_edits.record(
+        store_conn, counted=D("1250.00"), expected=D("1300.00"), kind="correction", category=None, subcategory=None,
+        today=TODAY, now=NOW)
+    assert _balances(store_conn)["cash"] == D("1250.00")
+
+
+def test_a_cash_movement_dated_after_today_counts_only_from_its_day(store_conn):
+    later = tx("later", account_id="cash", amount="50.00", day=3, month=2)
+    seed_inv(store_conn, (later, "Food", None))
+    assert _balances(store_conn)["cash"] == D("1000.00")
+    assert _balances(store_conn, date(2026, 2, 2))["cash"] == D("1000.00")
+    assert _balances(store_conn, date(2026, 2, 3))["cash"] == D("950.00")
+
+
+@pytest.mark.parametrize("account_id,expected", [("alice", "777.00"), ("fund", "777.00")])
+def test_a_changed_opening_balance_shows_with_no_rebuild(store_conn, account_id, expected):
+    seed_inv(store_conn, opening="100.00")
+    store_conn.db.accounts.update_one({"_id": account_id}, {"$set": {"opening_balance": Decimal128("777.00")}})
+    assert _balances(store_conn)[account_id] == D(expected)
+
+
+@pytest.mark.parametrize("cash_from", [None, datetime(2026, 2, 1)], ids=["no start", "starts after today"])
+def test_cash_that_has_not_started_has_no_balance(seeded, cash_from):
+    seeded.db.accounts.update_one({"_id": "cash"}, {"$set": {"cash_from": cash_from}})
+    assert _balances(seeded)["cash"] is None
+
+
+def _seed_without_cycles(conn, *accounts):
+    store.replace_imported(
+        conn, owners=(owner(),), accounts=accounts, transactions=(), rules=(), rulings=(), categories=("Debts",),
+        fx_rates=(), category_colours={})
+    rebuild(conn, today=TODAY)
+
+
+def test_accounts_with_cash_and_no_cycle_are_refused(store_conn):
+    cash = dataclasses.replace(account("cash", kind="cash", cash_from=date(2026, 1, 1)), cash_opening=D("1000.00"))
+    _seed_without_cycles(store_conn, cash)
+    with pytest.raises(BuildRefused) as refused:
+        transfers.accounts(store_conn, today=TODAY)
+    assert str(refused.value) == str(BuildRefused("no open cycle", None))
+
+
+def test_accounts_with_no_cash_account_and_no_cycle_open(store_conn):
+    _seed_without_cycles(store_conn, account("acc1"), debt_account("alice", "Alice", "5.00"))
+    assert _balances(store_conn)["alice"] == D("5.00")
+
+
+_OLD = str(BuildRefused("the stored results are from an older version, run: python -m moneyflow rebuild", None))
+
+
+def _refusal_of(read, conn):
+    with pytest.raises(BuildRefused) as refused:
+        read(conn, today=TODAY)
+    return str(refused.value)
+
+
+@pytest.mark.parametrize("read", [transfers.accounts, transfers.listing], ids=["accounts", "transfers"])
+def test_results_of_an_older_shape_refuse_the_page(seeded, read):
+    seeded.db.build_state.update_one({"_id": "ledger"}, {"$set": {"shape": 1}})
+    assert _refusal_of(read, seeded) == _OLD
+
+
+def test_results_of_an_older_shape_do_not_close_the_cash_edits(seeded):
+    seeded.db.build_state.update_one({"_id": "ledger"}, {"$set": {"shape": 1}})
+    assert cash_edits.listing(seeded, today=TODAY) == []
+
+
+@pytest.mark.parametrize("account_id", ["cash", "alice", "fund"])
+def test_a_missing_totals_document_refuses_the_accounts(store_conn, account_id):
+    seed_inv(store_conn)
+    assert store_conn.db.account_totals.delete_one({"_id": account_id}).deleted_count == 1
+    assert _refusal_of(transfers.accounts, store_conn) == _OLD

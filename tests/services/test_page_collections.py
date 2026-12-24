@@ -4,9 +4,10 @@ import pytest
 from pymongo import MongoClient, monitoring
 from pymongo.uri_parser import parse_uri
 
-from moneyflow.services import screens
+from moneyflow.services import cash_edits, screens, transfers
 from moneyflow.storage import mongo
 from tests.services.test_screens import TODAY, seed
+from tests.services.test_transfers import bank, record_ok, seed_inv
 
 _READS = ("find", "aggregate", "count", "distinct", "getMore")
 
@@ -56,6 +57,17 @@ _PAGES = {
         lambda c: screens.known_subcategories(c),
         _ALWAYS | {"month_totals", "plan_lines", "categories", "subcategories"}),
 }
+_ACCOUNT_PAGES = {  # seeded with cash, debt and investment accounts, so every read has something to be for
+    "accounts": (
+        lambda c: transfers.accounts(c, today=TODAY),
+        _ALWAYS | {"accounts", "owners", "balances", "balance_rates", "account_totals"}),
+    "transfers": (
+        lambda c: transfers.listing(c, today=TODAY),
+        {"build_state", "accounts", "transfers", "ledger_entries"}),
+    "cash_edits": (
+        lambda c: cash_edits.listing(c, today=TODAY),
+        {"cash_edits"}),
+}
 
 
 def _reads_of(url: str, call) -> dict[str, int]:
@@ -76,3 +88,19 @@ def test_this_cycle_takes_one_transaction_for_the_day_the_statements_reach(store
     seed(store_conn)
     reads = _reads_of(store_url, _PAGES["cycle"][0])
     assert reads["transactions"] == 1
+
+
+@pytest.mark.parametrize("page", _ACCOUNT_PAGES)
+def test_an_account_page_reads_only_the_collections_it_shows(store_conn, store_url, page):
+    seed_inv(store_conn)
+    call, collections = _ACCOUNT_PAGES[page]
+    assert set(_reads_of(store_url, call)) == collections
+
+
+def test_the_transfer_list_takes_only_the_investment_rows_of_the_ledger(store_conn, store_url):
+    seed_inv(store_conn, bank("b1", "-200.00", 10), bank("b2", "-7.00", 11, category="Food", sub=None))
+    record_ok(store_conn, "cash", "fund", "50.00")
+    investments = store_conn.db.ledger_entries.count_documents({"category": "Investments"})
+    assert 0 < investments < store_conn.db.ledger_entries.count_documents({})
+    reads = _reads_of(store_url, _ACCOUNT_PAGES["transfers"][0])
+    assert reads.get("ledger_entries") == investments
