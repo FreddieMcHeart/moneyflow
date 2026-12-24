@@ -243,6 +243,9 @@ class PlanScreen:
     months: tuple[str, ...]
     categories: tuple[PlanCategory, ...]
     total: tuple[PlanCell, ...]
+    income: tuple[PlanSub, ...]
+    income_total: tuple[PlanCell, ...]
+    left: tuple[PlanCell, ...]  # empty until a shown month has expected income
     rate: PlanRate | None = None
     open_month: str | None = None
 
@@ -738,17 +741,23 @@ def plan_screen(budget: Budget, view: View) -> PlanScreen:
         month: plan_cells(budget.plan_lines, before, view, _rate_day(budget, month), budget.fx_rates)
         for before, month in zip(months, months[1:])
     }
+
+    def subs_of(own: list[Key]) -> tuple[PlanSub, ...]:
+        return tuple(PlanSub(k[1], _with_change([k], _plan_sub_cells(budget, k, months, per_month), was)) for k in own)
+
     categories = []
-    for category in sorted({k[0] for k in keys}):
+    for category in sorted({k[0] for k in keys} - {INCOME}):
         own = [k for k in keys if k[0] == category]
-        subs = tuple(
-            PlanSub(k[1], _with_change([k], _plan_sub_cells(budget, k, months, per_month), was))
-            for k in own
-        )
         cells = _with_change(own, _plan_cells_of(own, months, per_month), was)
-        categories.append(PlanCategory(category, cells, subs))
+        categories.append(PlanCategory(category, cells, subs_of(own)))
+    income_keys = [k for k in keys if k[0] == INCOME]
+    total = _plan_cells_of([k for k in keys if k[0] != INCOME], months, per_month)
+    income_total = _plan_cells_of(income_keys, months, per_month)
+    expected = any(l.category == INCOME and l.budget_month in months and l.amount > 0 for l in budget.plan_lines)
+    left = tuple(PlanCell(i.month, i.amount - t.amount) for i, t in zip(income_total, total)) if expected else ()
     return PlanScreen(
-        months=months, categories=tuple(categories), total=_plan_cells_of([k for k in keys if k[0] != INCOME], months, per_month),
+        months=months, categories=tuple(categories), total=total,
+        income=subs_of(income_keys), income_total=income_total, left=left,
         rate=_plan_rate(budget, view, months),
         open_month=_open_month(budget.summaries),
     )

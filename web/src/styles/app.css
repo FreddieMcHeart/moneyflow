@@ -581,6 +581,8 @@ a { color: inherit; text-decoration: none; }
 .al-card { background: var(--bg); border: 1px solid var(--border-card-soft); border-radius: var(--r-row); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .al-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .al-select { appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23777777' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; height: 34px; padding: 0 24px 0 8px; border-radius: var(--r-sm); border: 1px solid var(--field-border); background-color: var(--field-bg); color: var(--field-ink); font-family: inherit; font-size: calc(var(--fs-body) * var(--fs-scale)); line-height: 16px; cursor: pointer; transition: border-color 150ms ease; }
+.al-buttons { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.al-fixed { font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 500; }
 .al-select:focus { border-color: var(--ink); }
 .al-select.is-placeholder { color: var(--placeholder-ink); }
 .al-amount { display: inline-flex; align-items: center; gap: var(--s2); }
@@ -745,7 +747,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
   /* the pinned months row also covers the gap between two months */
   [aria-labelledby="plan-ahead"] .data-table thead th + th::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 12px; background: var(--plan-under); }
 }
-[aria-labelledby="plan-ahead"] .data-table tbody :is(button, input) { scroll-margin-top: var(--s8); }
+[aria-labelledby="plan-ahead"] .data-table tbody :is(button, input) { scroll-margin-top: calc(var(--s8) + var(--s6)); }
 /* MF-51: no card rows, one line under each month's cell. Before MF-28, so the pinned column keeps its edge. */
 [aria-labelledby="plan-ahead"].card-rows .data-table td { background: none; border-top: 0; border-right: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
 [aria-labelledby="plan-ahead"].card-rows .data-table tr.plan-total td { border-bottom: 0; border-left: 0; }
@@ -795,6 +797,13 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 /* MF-51: a month header is a card; an unchanged amount is quiet, a changed one carries the difference */
 [aria-labelledby="plan-ahead"] .data-table th.num { padding: 4px 0; }
 [aria-labelledby="plan-ahead"] .plan-month { display: block; padding: 8px 12px; background: var(--row); border: 1px solid var(--line); border-radius: var(--r-row); color: var(--ink); font-weight: 600; }
+[aria-labelledby="plan-ahead"] .plan-month.is-short { background: var(--over-bg); }
+[aria-labelledby="plan-ahead"] .plan-left { display: block; font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 600; }
+[aria-labelledby="plan-ahead"] .plan-left.is-plus { color: var(--ok); }
+[aria-labelledby="plan-ahead"] .plan-month.is-short .plan-left { color: var(--over); }
+[aria-labelledby="plan-ahead"] .plan-left-note { display: block; color: var(--ink-2); font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); font-weight: 400; }
+[aria-labelledby="plan-ahead"] .data-table tr.plan-section td:first-child,
+[aria-labelledby="plan-ahead"] .data-table tr.plan-section td:not(:first-child) { padding-top: var(--s2); padding-bottom: var(--s2); border-bottom: 0; color: var(--ink-3); font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); font-weight: 600; text-transform: uppercase; }
 [aria-labelledby="plan-ahead"] th[data-open-month] .plan-month { outline: 2px solid var(--fill-strong); outline-offset: -2px; }
 [aria-labelledby="plan-ahead"] .data-table td.is-same { color: var(--ink-3); }
 [aria-labelledby="plan-ahead"] .data-table td.is-changed { color: var(--ink); font-weight: 600; }

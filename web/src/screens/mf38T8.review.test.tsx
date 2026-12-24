@@ -30,6 +30,9 @@ const PLAN = {
     { subcategory: 'Groceries', cells: [cell('2099-01', '800.00'), cell('2099-02', '850.00')] },
   ] }],
   total: [cell('2099-01', '1000.00'), cell('2099-02', '1100.00')],
+  income: [],
+  income_total: [],
+  left: [],
   open_month: '2099-01',
 };
 function stub() {

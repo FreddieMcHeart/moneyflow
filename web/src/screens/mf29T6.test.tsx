@@ -14,6 +14,9 @@ const FOOD = fixture.presets[2] as string;
 const FD = (fixture.derived as Record<string, Record<string, string>>)[FOOD] as Record<string, string>;
 
 const DATA: PlanData = {
+  income: [],
+  income_total: [],
+  left: [],
   months: ['2099-01', '2099-02'],
   categories: [
     {

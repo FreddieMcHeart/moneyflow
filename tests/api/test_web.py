@@ -23,7 +23,7 @@ from moneyflow.storage import store
 from tests.core._builders import TODAY as BUILD_TODAY
 from tests.core._builders import account, attribute_ruling, debt_account, fx_rate, owner, tx
 from tests.storage.test_category_rulings import seed_rebuildable
-from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _rates, seed, seed_days, unconvert
+from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _p, _plan, _rates, seed, seed_days, unconvert
 
 MONTH_ROUTES = ("/api/cycle", "/api/transactions")
 CURRENCY_ROUTES = ("/api/cycle", "/api/months", "/api/transactions", "/api/plan")
@@ -289,6 +289,36 @@ def test_plan_ahead_all_view_without_a_rate_on_the_first_of_the_month_uses_the_l
     body = _get(_client(mongo_db_url), "/api/plan", currency="ALL")
     assert body["total"][1:] == [_plan_cell("2026-03", "706.00")]  # 310 + 4 x 99
     assert body["rate"] == {"day": "2026-02-02", "rate": "99.00"}
+
+
+@pytest.fixture
+def income_client(mongo_db_url, mongo_conn):
+    """The seeded plan plus one made-up income source: 2000.00 in February, 100.00 in March."""
+    seed(mongo_conn, plan=(*_plan(), _p("i2", "2026-02", "Income", "Main job", "2000.00"),
+                           _p("i3", "2026-03", "Income", "Main job", "100.00")))
+    return _client(mongo_db_url)
+
+
+def test_plan_json_lists_income_sources_with_string_amounts(income_client):
+    body = _get(income_client, "/api/plan", currency="UAH")
+    assert body["income"] == [{"subcategory": "Main job", "cells": [
+        _sub_cell("2026-02", "2000.00", "UAH", "2000.00"),
+        _sub_cell("2026-03", "100.00", "UAH", "100.00", change="-1900.00")]}]
+
+
+def test_plan_json_carries_the_income_total_per_month(income_client):
+    body = _get(income_client, "/api/plan", currency="UAH")
+    assert body["income_total"] == [_plan_cell("2026-02", "2000.00"), _plan_cell("2026-03", "100.00")]
+
+
+def test_plan_json_carries_what_is_left_per_month(income_client):
+    body = _get(income_client, "/api/plan", currency="UAH")
+    assert body["left"] == [_plan_cell("2026-02", "740.00"), _plan_cell("2026-03", "-210.00")]
+
+
+def test_plan_json_categories_leave_income_out(income_client):
+    body = _get(income_client, "/api/plan", currency="UAH")
+    assert [c["category"] for c in body["categories"]] == ["Food", "Rent", "Transport"]
 
 
 def test_categories_list_every_category_with_its_subcategories_and_nothing_else(client):

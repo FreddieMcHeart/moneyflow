@@ -501,6 +501,64 @@ describe('putPlanAmount', () => {
       expect(subCells!.find((x) => x.month === p.months[0])!.change ?? null).toBeNull()
     })
 
+    const INC_LINE = { month: '2099-03', category: 'Income', subcategory: 'Side job', currency: 'USD', amount: '1234.56' }
+    const kop = (v: string) => Math.round(Number(v) * 100)
+    const money2 = (k: number) => (k / 100).toFixed(2)
+    const source = (p: PlanScreen, name: string) => p.income.find((s) => s.subcategory === name)?.cells ?? []
+    const at = (cells: { month: string; amount: string; change?: string | null }[], month: string) => cells.find((x) => x.month === month)
+    const sumsAdd = (p: PlanScreen) => {
+      for (const [i, month] of p.months.entries()) {
+        const income = p.income.reduce((a, s) => a + kop(at(s.cells, month)!.amount), 0)
+        expect(at(p.income_total, month)?.amount, month).toBe(money2(income))
+        expect(at(p.left, month)?.amount, month).toBe(money2(income - kop(p.total[i]!.amount)))
+        expect(at(p.income_total, month)?.change ?? null).toBeNull()
+        expect(at(p.left, month)?.change ?? null).toBeNull()
+      }
+    }
+
+    it('MF-51: the plan mocks carry two sources whose sums and left are exact, with a short month', async () => {
+      vi.stubEnv('VITE_MOCK', '1')
+      for (const view of ['UAH', 'USD', 'ALL'] as const) {
+        const p = await getPlan(view)
+        expect(p.income.map((s) => s.subcategory)).toEqual(['Main job', 'Side job'])
+        expect(p.categories.map((c) => c.category)).not.toContain('Income')
+        sumsAdd(p)
+        expect(p.left.some((c) => c.amount.startsWith('-')), view).toBe(true)
+      }
+    })
+
+    it('MF-51: an edit of an Income line recomputes income, income_total, left and change, not spending', async () => {
+      vi.stubEnv('VITE_MOCK', '1')
+      const before = await getPlan('UAH')
+      await putPlanAmount(INC_LINE).catch(() => undefined)
+      const p = await getPlan('UAH')
+      const cells = source(p, 'Side job')
+      expect(at(cells, '2099-03')?.amount).toBe('1234.56')
+      const m = p.months.indexOf('2099-03')
+      for (const i of [m, m + 1]) {
+        expect(at(cells, p.months[i]!)?.change).toBe(money2(kop(at(cells, p.months[i]!)!.amount) - kop(at(cells, p.months[i - 1]!)!.amount)))
+      }
+      sumsAdd(p)
+      expect(p.categories).toEqual(before.categories)
+      expect(p.total).toEqual(before.total)
+    })
+
+    it('MF-51: a new Income source is added to income, not to categories', async () => {
+      vi.stubEnv('VITE_MOCK', '1')
+      const before = await getPlan('UAH')
+      await putPlanAmount({ ...INC_LINE, subcategory: 'Gifts' }).catch(() => undefined)
+      const p = await getPlan('UAH')
+      const cells = source(p, 'Gifts')
+      expect(cells.map((c) => c.month)).toEqual(p.months)
+      expect(at(cells, '2099-03')?.amount).toBe('1234.56')
+      expect(at(cells, '2099-03')?.change).toBe('1234.56')
+      expect(at(cells, '2099-04')?.change).toBe('-1234.56')
+      expect(at(cells, p.months[0]!)?.change ?? null).toBeNull()
+      sumsAdd(p)
+      expect(p.categories).toEqual(before.categories)
+      expect(p.total).toEqual(before.total)
+    })
+
     it('resetMockPlan restores the mock file values', async () => {
       vi.stubEnv('VITE_MOCK', '1')
       const before = await getPlan('UAH')

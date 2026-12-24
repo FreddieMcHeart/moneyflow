@@ -2020,15 +2020,14 @@ def test_months_plan_average_and_history_leave_out_income_plan_lines():
     assert [r.category for r in screen.history.rows] == ["Food", "Home"]
 
 
-def test_plan_page_keeps_the_income_category_and_leaves_it_out_of_the_total():
+def test_plan_page_lists_income_apart_from_the_categories_and_leaves_it_out_of_the_total():
     plan = (*income_plan_lines(currency="USD"), *income_plan_lines("2026-02"))
     data = make_data(ledger=income_plan_ledger(), plan=plan, fx=(fx_rate(1, "40"),), summaries=(jan(),))
     screen = plan_screen(data, "ALL")
     assert screen.months == ("2026-01", "2026-02")
-    income = next(c for c in screen.categories if c.category == "Income")
-    assert [c.amount for c in income.cells] == [D("4000000.00"), D("100000")]
-    assert [s.subcategory for s in income.subcategories] == ["Salary"]
-    assert [(c.amount, c.native, c.currency) for c in income.subcategories[0].cells] == [
+    assert [s.subcategory for s in screen.income] == ["Salary"]
+    assert [c.amount for c in screen.income_total] == [D("4000000.00"), D("100000")]
+    assert [(c.amount, c.native, c.currency) for c in screen.income[0].cells] == [
         (D("4000000.00"), D("100000"), "USD"), (D("100000"), D("100000"), "UAH")]
     assert [(c.month, c.amount) for c in screen.total] == [("2026-01", D("1500")), ("2026-02", D("1500"))]
 
@@ -2048,6 +2047,141 @@ def test_a_category_that_only_contains_the_word_income_is_ordinary_plan():
     assert [r.plan for r in months.overview] == [D("1400")]
     assert [r.category for r in months.history.rows] == ["Food", "Income tax"]
     assert [c.amount for c in plan_screen(data, "UAH").total] == [D("1400")]
+
+
+# ---------------------------------------------------------------- the income block and what is left (MF-51/T2)
+
+
+def money_lines(*income: PlanLine) -> tuple[PlanLine, ...]:
+    """February plans 1500.50 of spending and March 1200.25."""
+    return (
+        pl("f2", "2026-02", "Food", "Cafe", "1000.50"), pl("h2", "2026-02", "Home", "Rent", "500.00"),
+        pl("f3", "2026-03", "Food", "Cafe", "700.25"), pl("h3", "2026-03", "Home", "Rent", "500.00"),
+        *income,
+    )
+
+
+def inc(pid: str, month: str, source: str | None, amount: str, currency: str = "UAH", **kwargs) -> PlanLine:
+    return pl(pid, month, "Income", source, amount, currency, **kwargs)  # type: ignore[arg-type]
+
+
+def amounts(cells) -> list[tuple[str, D]]:
+    return [(c.month, c.amount) for c in cells]
+
+
+def both(feb: str, mar: str) -> list[tuple[str, D]]:
+    return [("2026-02", D(feb)), ("2026-03", D(mar))]
+
+
+def test_plan_income_is_listed_in_income_and_not_in_categories():
+    lines = money_lines(inc("i2", "2026-02", "Main job", "2000.00"), inc("i3", "2026-03", "Main job", "2000.00"))
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert [c.category for c in screen.categories] == ["Food", "Home"]
+    assert [(s.subcategory, amounts(s.cells)) for s in screen.income] == [("Main job", both("2000.00", "2000.00"))]
+
+
+def test_plan_income_sources_are_sorted_like_subcategories():
+    lines = money_lines(
+        inc("a", "2026-02", "Side job", "1.00"), inc("b", "2026-02", "Main job", "2.00"),
+        inc("c", "2026-03", None, "3.00"), inc("d", "2026-03", "Bonus", "4.00"),
+    )
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert [s.subcategory for s in screen.income] == [None, "Bonus", "Main job", "Side job"]
+
+
+def test_plan_income_total_adds_the_sources_of_each_month():
+    lines = money_lines(
+        inc("a", "2026-02", "Main job", "2000.10"), inc("b", "2026-02", "Side job", "300.05"),
+        inc("c", "2026-03", "Main job", "2000.10"),
+    )
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert amounts(screen.income_total) == both("2300.15", "2000.10")
+
+
+def test_plan_income_total_is_zero_in_every_shown_month_without_income_lines():
+    screen = plan_screen(editable_data(money_lines()), "UAH")
+    assert amounts(screen.income_total) == both("0", "0")
+
+
+@pytest.mark.parametrize("income, left", [
+    ("2000.00", ("499.50", "799.75")),
+    ("1500.50", ("0.00", "300.25")),
+    ("1000.01", ("-500.49", "-200.24")),
+])
+def test_plan_left_is_income_minus_the_planned_total_to_the_kopeck(income, left):
+    lines = money_lines(inc("i2", "2026-02", "Main job", income), inc("i3", "2026-03", "Main job", income))
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert amounts(screen.left) == both(*left)
+
+
+def test_plan_left_shows_only_once_an_income_line_is_above_zero():
+    def left(*income: PlanLine):
+        return amounts(plan_screen(editable_data(money_lines(*income)), "UAH").left)
+
+    assert left() == []
+    assert left(inc("z", "2026-02", "Main job", "0")) == []
+    assert left(inc("k", "2026-02", "Main job", "0.01")) == both("-1500.49", "-1200.25")
+
+
+def test_plan_left_with_income_in_one_month_covers_every_month():
+    lines = money_lines(inc("i3", "2026-03", "Side job", "5000.00"))
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert amounts(screen.left) == both("-1500.50", "3799.75")
+
+
+def test_plan_left_stays_in_usd_view_when_the_only_source_is_uah():
+    lines = money_lines(
+        inc("i2", "2026-02", "Main job", "2000.00"), pl("u", "2026-02", "Food", "Cafe", "10.00", "USD"))
+    screen = plan_screen(editable_data(lines), "USD")
+    assert amounts(screen.income_total) == [("2026-02", D("0")), ("2026-03", D("0"))]
+    assert amounts(screen.left) == [("2026-02", D("-10.00")), ("2026-03", D("0"))]
+
+
+@pytest.mark.parametrize("view, income, left", [
+    ("UAH", ("0", "0"), ("-1500.50", "-1200.25")),
+    ("USD", ("100.00", "100.00"), ("100.00", "100.00")),
+    ("ALL", ("4000.00", "4100.00"), ("2499.50", "2899.75")),
+])
+def test_plan_usd_income_in_each_view(view, income, left):
+    lines = money_lines(inc("i2", "2026-02", "Side job", "100.00", "USD"), inc("i3", "2026-03", "Side job", "100.00", "USD"))
+    screen = plan_screen(two_month_rates_data(*lines), view)
+    assert amounts(screen.income_total) == both(*income)
+    assert amounts(screen.left) == both(*left)
+
+
+def test_plan_income_source_cells_carry_change_currency_and_native():
+    screen = plan_screen(two_month_rates_data(
+        inc("a", "2026-02", "Side job", "100.00", "USD"), inc("b", "2026-03", "Side job", "90.00", "USD"),
+    ), "ALL")
+    assert [(s.subcategory, [(c.amount, c.change, c.currency, c.native) for c in s.cells]) for s in screen.income] == [
+        ("Side job", [(D("4000.00"), None, "USD", D("100.00")), (D("3690.00"), D("-410.00"), "USD", D("90.00"))])]
+
+
+def test_plan_income_source_cells_carry_the_due_day():
+    lines = money_lines(inc("a", "2026-02", "Main job", "1.00", due_day=25), inc("b", "2026-03", "Main job", "1.00"))
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert [[c.due_day for c in s.cells] for s in screen.income] == [[25, None]]
+
+
+def test_plan_income_total_and_left_carry_no_change():
+    lines = money_lines(inc("i2", "2026-02", "Main job", "2000.00"), inc("i3", "2026-03", "Main job", "3000.00"))
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert [c.change for c in screen.income_total] == [None, None]
+    assert [c.change for c in screen.left] == [None, None]
+
+
+def test_plan_income_lines_do_not_move_categories_or_total():
+    lines = money_lines(inc("i2", "2026-02", "Main job", "2000.00"), inc("i3", "2026-03", "Side job", "50.00"))
+    with_income = plan_screen(editable_data(lines), "UAH")
+    without = plan_screen(editable_data(money_lines()), "UAH")
+    assert (with_income.categories, with_income.total) == (without.categories, without.total)
+
+
+def test_plan_income_only_before_the_open_month_shows_no_left_until_it_is_moved_to_a_shown_month():
+    old = plan_screen(editable_data(money_lines(inc("i1", "2026-01", "Main job", "2000.00"))), "UAH")
+    assert (amounts(old.left), old.income, amounts(old.income_total)) == ([], (), both("0", "0"))
+    moved = plan_screen(editable_data(money_lines(inc("i1", "2026-02", "Main job", "2000.00"))), "UAH")
+    assert amounts(moved.left) == both("499.50", "-1200.25")
 
 
 # ---------------------------------------------------------------- a cycle that has not started

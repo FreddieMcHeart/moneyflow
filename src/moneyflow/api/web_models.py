@@ -220,6 +220,9 @@ class PlanScreen(BaseModel):
     total: list[PlanCell]
     rate: PlanRate | None = None
     open_month: str | None = None
+    income: list[PlanSub]
+    income_total: list[PlanCell]
+    left: list[PlanCell]
 
 
 class CatEntry(BaseModel):

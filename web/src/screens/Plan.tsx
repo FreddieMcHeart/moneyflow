@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, useCallback, type KeyboardEvent } f
 import { useSearchParams } from 'react-router-dom';
 import { getCategories, getPlan, putPlanAmount, putPlanDueDay, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
-import { isNegative, isZero, money, plain, planText, toKopecks, type View } from '../format';
+import { approx, isNegative, isZero, money, plain, planText, signed, toKopecks, type View } from '../format';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { Select } from '../components/Select';
@@ -15,6 +15,8 @@ type Target = { category: string; subcategory: string | null; openMonth: string 
 
 // no line comes as currency "UAH" with native null; two lines have both null
 const hasLine = (c: Cell) => !(c.native === null && c.currency !== null);
+
+const INCOME = 'Income';
 
 type Skipped = { month: string; currency: string | null };
 
@@ -376,6 +378,36 @@ function DueDayForm({ category, subcategory, months, day, pendingRef, onDone }: 
   );
 }
 
+// One row per plan line name: a category's subcategory, or an income source.
+function LineRow({ category, line, className, months, view, openMonth, due }: { category: string; line: PlanData['income'][number]; className: string; months: string[]; view: View; openMonth: string | null; due?: boolean }) {
+  const colour = useCategoryColour()(category);
+  const name = line.subcategory ?? 'No subcategory';
+  return (
+    <tr className={className} style={colour}>
+      <td title={name}>
+        <div className="due-name">
+          <span className="cat-dot" aria-hidden="true" style={colour} />
+          <span className="due-name-text">{name}</span>
+          {due && openMonth ? <DueDayButton category={category} subcategory={line.subcategory} cells={line.cells} openMonth={openMonth} /> : null}
+        </div>
+      </td>
+      <Cells months={months} cells={line.cells} view={view} target={openMonth ? { category, subcategory: line.subcategory, openMonth } : undefined} />
+    </tr>
+  );
+}
+
+// The label over a block of rows. Empty cells, not a colSpan, keep the first column pinned and the gaps between months.
+function SectionRow({ label, months }: { label: string; months: string[] }) {
+  return (
+    <tr className="plan-section">
+      <td>{label}</td>
+      {months.map((m) => (
+        <td key={m} />
+      ))}
+    </tr>
+  );
+}
+
 function CategoryRows({ cat, months, view, openMonth }: { cat: PlanData['categories'][number]; months: string[]; view: View; openMonth: string | null }) {
   const [open, setOpen] = useState(false);
   const colour = useCategoryColour()(cat.category);
@@ -391,22 +423,8 @@ function CategoryRows({ cat, months, view, openMonth }: { cat: PlanData['categor
         <Cells months={months} cells={cat.cells} view={view} />
       </tr>
       {open
-        ? cat.subcategories.map((s, i) => (
-            <tr key={s.subcategory ?? 'none-' + i} className="plan-sub" style={colour}>
-              <td title={s.subcategory ?? 'No subcategory'}>
-                <div className="due-name">
-                  <span className="cat-dot" aria-hidden="true" style={colour} />
-                  <span className="due-name-text">{s.subcategory ?? 'No subcategory'}</span>
-                  {openMonth ? <DueDayButton category={cat.category} subcategory={s.subcategory} cells={s.cells} openMonth={openMonth} /> : null}
-                </div>
-              </td>
-              <Cells
-                months={months}
-                cells={s.cells}
-                view={view}
-                target={openMonth ? { category: cat.category, subcategory: s.subcategory, openMonth } : undefined}
-              />
-            </tr>
+        ? cat.subcategories.map((sub, i) => (
+            <LineRow key={sub.subcategory ?? 'none-' + i} className="plan-sub" category={cat.category} line={sub} months={months} view={view} openMonth={openMonth} due />
           ))
         : null}
     </>
@@ -486,6 +504,7 @@ function useAddSave(months: string[], draft: Draft, onDone: () => void) {
   const [pending, setPending] = useState(false);
   const save = async () => {
     if (pending || !draft.category) return;
+    if (draft.category === INCOME && !draft.subcategory) return;
     const refetch = () => void Promise.all(['plan', 'cycle', 'months'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
     setPending(true);
     setError(null);
@@ -507,19 +526,31 @@ function useAddSave(months: string[], draft: Draft, onDone: () => void) {
   return { save, error, pending };
 }
 
-type FormProps = { months: string[]; openMonth: string; draft: Draft; patch: (p: Partial<Draft>) => void; onSaved: () => void; onCancel: () => void };
+type FormProps = { income: boolean; sources: (string | null)[]; months: string[]; openMonth: string; draft: Draft; patch: (p: Partial<Draft>) => void; onSaved: () => void; onCancel: () => void };
 
-function AddLineForm({ months, openMonth, draft, patch, onSaved, onCancel }: FormProps) {
+function AddLineForm({ income, sources, months, openMonth, draft, patch, onSaved, onCancel }: FormProps) {
   const cats = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const { save, error, pending } = useAddSave(months, draft, onSaved);
   const list = cats.data?.categories ?? [];
-  const catOpts: Opt[] = [['', 'Choose a category'], ...list.map((c): Opt => [c.category, c.category])];
+  const catOpts: Opt[] = [['', 'Choose a category'], ...list.filter((c) => c.category !== INCOME).map((c): Opt => [c.category, c.category])];
+  // the categories list hides a name long unused, so the plan's own sources are joined in
+  const names = [...(list.find((c) => c.category === INCOME)?.subcategories ?? []), ...sources].filter((n): n is string => !!n);
+  const sourceOpts: Opt[] = [['', 'Choose a source'], ...[...new Set(names)].map((n): Opt => [n, n])];
   const monthOpts = months.filter((m) => m >= openMonth).map((m): Opt => [m, m]);
   return (
     <div className="al-card">
       <div className="al-row">
-        <Pick label="Category" value={draft.category} options={catOpts} placeholder={!draft.category} autoFocus onChange={(category) => patch({ category, subcategory: '' })} />
-        <Pick label="Subcategory" value={draft.subcategory} options={subOptions(list, draft.category)} onChange={(subcategory) => patch({ subcategory })} />
+        {income ? (
+          <>
+            <span className="al-fixed">{INCOME}</span>
+            <Pick label="Source" value={draft.subcategory} options={sourceOpts} placeholder={!draft.subcategory} autoFocus onChange={(subcategory) => patch({ subcategory })} />
+          </>
+        ) : (
+          <>
+            <Pick label="Category" value={draft.category} options={catOpts} placeholder={!draft.category} autoFocus onChange={(category) => patch({ category, subcategory: '' })} />
+            <Pick label="Subcategory" value={draft.subcategory} options={subOptions(list, draft.category)} onChange={(subcategory) => patch({ subcategory })} />
+          </>
+        )}
         <Pick label="Month" value={draft.month} options={monthOpts} onChange={(month) => patch({ month })} />
         <span className={error ? 'al-amount has-error' : 'al-amount'}>
           <span className="field-suffix">
@@ -529,7 +560,7 @@ function AddLineForm({ months, openMonth, draft, patch, onSaved, onCancel }: For
         </span>
         <ScopeSwitch scope={draft.scope} onChange={(scope) => patch({ scope })} />
         <div className="al-actions">
-          <button type="button" className="btn btn-primary" disabled={!draft.category || pending} onClick={() => void save()}>
+          <button type="button" className="btn btn-primary" disabled={!draft.category || (income && !draft.subcategory) || pending} onClick={() => void save()}>
             Save
           </button>
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
@@ -546,37 +577,78 @@ function AddLineForm({ months, openMonth, draft, patch, onSaved, onCancel }: For
   );
 }
 
-export function AddPlanLine({ months, openMonth }: { months: string[]; openMonth: string }) {
-  const [open, setOpen] = useState(false);
-  const openRef = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef(false);
+type AddKind = 'spending' | 'income';
+const ADD_LABEL: Record<AddKind, string> = { spending: 'Add a plan line', income: 'Add income' };
+
+export function AddPlanLine({ months, openMonth, sources = [] }: { months: string[]; openMonth: string; sources?: (string | null)[] }) {
+  const [open, setOpen] = useState<AddKind | null>(null);
+  const buttons = useRef<Partial<Record<AddKind, HTMLButtonElement | null>>>({});
+  const restoreFocus = useRef<AddKind | null>(null);
   useEffect(() => {
     if (!open && restoreFocus.current) {
-      restoreFocus.current = false;
-      openRef.current?.focus();
+      buttons.current[restoreFocus.current]?.focus();
+      restoreFocus.current = null;
     }
   }, [open]);
   const close = () => {
-    restoreFocus.current = true;
-    setOpen(false);
+    restoreFocus.current = open;
+    setOpen(null);
   };
-  const [draft, setDraft] = useState<Draft>({ category: '', subcategory: '', month: openMonth, amount: '', scope: 'only' });
-  const patch = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
+  const empty = (category: string): Draft => ({ category, subcategory: '', month: openMonth, amount: '', scope: 'only' });
+  const [drafts, setDrafts] = useState<Record<AddKind, Draft>>(() => ({ spending: empty(''), income: empty(INCOME) }));
+  const patch = (kind: AddKind, p: Partial<Draft>) => setDrafts((d) => ({ ...d, [kind]: { ...d[kind], ...p } }));
   // After a successful save the control collapses; the pickers stay in this state for the next line.
-  const saved = () => {
-    patch({ amount: '' });
+  const saved = (kind: AddKind) => {
+    patch(kind, { amount: '' });
     close();
   };
+  const trigger = (kind: AddKind) => (
+    <button
+      type="button"
+      className="btn btn-secondary"
+      ref={(el) => {
+        buttons.current[kind] = el;
+      }}
+      onClick={() => setOpen(kind)}
+    >
+      {ADD_LABEL[kind]}
+    </button>
+  );
   return (
     <div className="al-wrap">
       {open ? (
-        <AddLineForm months={months} openMonth={openMonth} draft={draft} patch={patch} onSaved={saved} onCancel={close} />
+        <AddLineForm
+          key={open}
+          income={open === 'income'}
+          sources={sources}
+          months={months}
+          openMonth={openMonth}
+          draft={drafts[open]}
+          patch={(p) => patch(open, p)}
+          onSaved={() => saved(open)}
+          onCancel={close}
+        />
       ) : (
-        <button type="button" className="btn btn-secondary" ref={openRef} onClick={() => setOpen(true)}>
-          Add a plan line
-        </button>
+        <div className="al-buttons">
+          {trigger('spending')}
+          {trigger('income')}
+        </div>
       )}
     </div>
+  );
+}
+
+// The month's header card; with a left amount it says what remains of the expected income.
+function MonthCard({ month, left, view }: { month: string; left: string | undefined; view: View }) {
+  if (left === undefined) return <span className="plan-month">{month}</span>;
+  const short = isNegative(left);
+  const text = signed(left, view);
+  return (
+    <span className={short ? 'plan-month is-short' : 'plan-month'}>
+      {month}
+      <span className={short || isZero(left) ? 'plan-left' : 'plan-left is-plus'}>{view === 'ALL' ? approx(text) : text}</span>
+      <span className="plan-left-note">left after plan</span>
+    </span>
   );
 }
 
@@ -592,7 +664,7 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
           USD lines are converted at the NBU rate of {data.rate.day}: {data.rate.rate} UAH. Amounts for months ahead are estimates.
         </p>
       ) : null}
-      {data.open_month ? <AddPlanLine months={data.months} openMonth={data.open_month} /> : null}
+      {data.open_month ? <AddPlanLine months={data.months} openMonth={data.open_month} sources={data.income.map((x) => x.subcategory)} /> : null}
       <div className="data-table-wrap">
         <table className="data-table">
           <thead>
@@ -600,12 +672,23 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
               <th>Category</th>
               {data.months.map((m) => (
                 <th key={m} className="num" data-open-month={m === data.open_month ? '' : undefined}>
-                  <span className="plan-month">{m}</span>
+                  <MonthCard month={m} left={data.left.find((c) => c.month === m)?.amount} view={view} />
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
+            <SectionRow label="Expected income" months={data.months} />
+            {data.income.map((x, i) => (
+              <LineRow key={x.subcategory ?? 'none-' + i} className="plan-source" category={INCOME} line={x} months={data.months} view={view} openMonth={data.open_month} />
+            ))}
+            {data.income.length || data.left.length ? (
+              <tr className="plan-total">
+                <td>Expected income</td>
+                <Cells months={data.months} cells={data.income_total} view={view} total />
+              </tr>
+            ) : null}
+            <SectionRow label="Planned spending" months={data.months} />
             {data.categories.map((c) => (
               <CategoryRows key={c.category} cat={c} months={data.months} view={view} openMonth={data.open_month} />
             ))}
@@ -657,7 +740,7 @@ export function PlanScreen() {
         isEmpty={() => false}
       >
         {(d) => (
-          <div className="cycle">{d.categories.length === 0 ? <PlanEmpty /> : <Grid data={d} view={view} />}</div>
+          <div className="cycle">{d.categories.length === 0 && d.income.length === 0 ? <PlanEmpty /> : <Grid data={d} view={view} />}</div>
         )}
       </QueryState>
     </>

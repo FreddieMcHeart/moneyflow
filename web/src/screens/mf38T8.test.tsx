@@ -45,6 +45,9 @@ const PLAN = {
     ] },
   ],
   total: [cell('2099-01', '1000.00'), cell('2099-02', '1100.00')],
+  income: [],
+  income_total: [],
+  left: [],
   open_month: '2099-01',
 };
 
@@ -285,7 +288,7 @@ describe('V14: the inline editor closes on Escape', () => {
 
 describe('V20: Plan with no rows shows the kit empty state', () => {
   it('V20: an empty plan renders a status region with a title', async () => {
-    stub({ plan: { months: [], categories: [], total: [], open_month: null } });
+    stub({ plan: { months: [], categories: [], total: [], income: [], income_total: [], left: [], open_month: null } });
     mount(<PlanScreen />, '/plan?currency=UAH');
     await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
     const status = screen.queryByRole('status');

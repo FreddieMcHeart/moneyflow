@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../palette.fixture.json';
 import { listOptions, pickOption } from '../test/select';
 import type { PlanScreen as PlanData } from '../api';
-import { approx, money } from '../format';
+import { approx, money, signed } from '../format';
 import { PlanScreen } from './Plan';
 
 const cell = (month: string, amount: string) => ({ month, amount });
@@ -32,6 +32,9 @@ const DATA: PlanData = {
     },
   ],
   total: [cell('2099-01', '7777.00'), cell('2099-02', '8888.00'), cell('2099-03', '9999.00')],
+  income: [],
+  income_total: [],
+  left: [],
   open_month: null,
 };
 
@@ -104,7 +107,7 @@ describe('PlanScreen states', () => {
   });
 
   it('shows the empty state when there are no categories', async () => {
-    stubFetch(() => json({ months: [], categories: [], total: [] }));
+    stubFetch(() => json({ months: [], categories: [], total: [], income: [], income_total: [], left: [] }));
     renderScreen();
     expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Plan ahead' })).toBeNull();
@@ -120,18 +123,19 @@ describe('PlanScreen grid', () => {
   });
 
   it('has one column header per month in data.months, after the Category column', async () => {
-    stubFetch(() => json(DATA));
-    renderScreen();
+    const left = DATA.months.map((m) => cell(m, '10.00'));
+    stubFetch(() => json({ ...DATA, left }));
+    renderScreen('?currency=UAH');
     const g = await grid();
     const headers = within(g).getAllByRole('columnheader').map((h) => h.textContent);
-    expect(headers).toEqual(['Category', ...DATA.months]);
+    expect(headers).toEqual(['Category', ...DATA.months.map((m) => m + signed('10.00', 'UAH') + 'left after plan')]);
   });
 
   it('has one row per category with its cells formatted as money', async () => {
     stubFetch(() => json(DATA));
     renderScreen();
     const g = await grid();
-    const rows = bodyRows(g).filter((r) => !r.textContent?.includes('Total planned'));
+    const rows = bodyRows(g).filter((r) => !r.classList.contains('plan-section') && !r.textContent?.includes('Total planned'));
     expect(rows).toHaveLength(DATA.categories.length);
     for (const c of DATA.categories) {
       const row = rowWith(g, c.category);
@@ -205,6 +209,9 @@ describe('PlanScreen subcategory toggle', () => {
         },
       ],
       total: [cell('2099-01', '500.00')],
+      income: [],
+      income_total: [cell('2099-01', '0.00')],
+      left: [],
     };
     stubFetch(() => json(withNulls));
     renderScreen();
@@ -387,6 +394,9 @@ const lc = (month: string, amount: string, currency: string | null, native: stri
 // open_month 2099-02: 2099-01 is closed. Markets is a USD line (native differs from the UAH-view amount).
 // Other has no line in 2099-03 (currency null). The null-name sub has a UAH line in 2099-03.
 const EDIT: PlanData = {
+  income: [],
+  income_total: [],
+  left: [],
   months: ['2099-01', '2099-02', '2099-03'],
   open_month: '2099-02',
   categories: [
@@ -972,6 +982,9 @@ describe('PlanScreen add a plan line fixes (MF-22/T2 fix round)', () => {
 // MF-26/T1 fixture. open_month 2099-02. Cafe: UAH 100.00 in 01, 02, 04, 05; no line in 03 (currency UAH, native null).
 // Fuel: UAH line in 02, no cell in 03, USD line in 04, two lines (currency null) in 05.
 const FORWARD: PlanData = {
+  income: [],
+  income_total: [],
+  left: [],
   months: ['2099-01', '2099-02', '2099-03', '2099-04', '2099-05'],
   open_month: '2099-02',
   categories: [
@@ -1174,6 +1187,9 @@ const totals = [M1, M2, M3, M4].map((m) => cell(m, '1000.00'));
 
 // open_month 2099-02: 2099-01 is closed.
 const DUE: PlanData = {
+  income: [],
+  income_total: [],
+  left: [],
   months: [M1, M2, M3, M4],
   open_month: M2,
   categories: [
@@ -1541,6 +1557,9 @@ const chg = (month: string, amount: string, change?: string | null) => ({
   ...(change === undefined ? {} : { change }),
 });
 const CHG: PlanData = {
+  income: [],
+  income_total: [],
+  left: [],
   months: ['2099-01', '2099-02', '2099-03'],
   open_month: '2099-02',
   categories: [
@@ -1675,5 +1694,227 @@ describe('MF-51 change against the month before', () => {
     expect(heads.map((h) => h.textContent)).toEqual(CHG.months);
     expect(heads.map((h) => h.hasAttribute('data-open-month'))).toEqual([false, true, false]);
     expect(g.querySelector('.plan-month[data-open-month]')).toBeNull();
+  });
+});
+
+// --- MF-51/T2: expected income on top, the left amount in each month header ---
+const inc = (month: string, amount: string, change: string | null = null) => ({ month, amount, currency: 'UAH', native: amount, change });
+const INC_MONTHS = ['2099-01', '2099-02', '2099-03'];
+const perMonth = (a: string, b: string, c: string) => [a, b, c].map((amount, i) => ({ month: INC_MONTHS[i] as string, amount, change: null }));
+const INCOME: PlanData = {
+  months: INC_MONTHS,
+  open_month: '2099-02',
+  categories: [
+    { category: 'Food', cells: perMonth('1000.00', '1000.00', '1000.00'), subcategories: [] },
+    { category: 'Rent', cells: perMonth('300.00', '300.00', '300.00'), subcategories: [] },
+  ],
+  total: perMonth('1300.00', '1300.00', '1300.00'),
+  income: [
+    { subcategory: 'Main job', cells: [inc('2099-01', '900.00'), inc('2099-02', '900.00', '0.00'), inc('2099-03', '900.00', '0.00')] },
+    { subcategory: 'Side job', cells: [inc('2099-01', '4200.50'), inc('2099-02', '200.00', '-4000.50'), inc('2099-03', '400.00', '200.00')] },
+  ],
+  income_total: perMonth('5100.50', '1100.00', '1300.00'),
+  left: perMonth('3800.50', '-200.00', '0.00'),
+};
+const NO_INCOME: PlanData = { ...INCOME, income: [], income_total: perMonth('0.00', '0.00', '0.00'), left: [] };
+
+describe('MF-51 expected income and what is left', () => {
+  const show = async (data: PlanData = INCOME, view = 'UAH') => {
+    stubFetch(() => json(data));
+    renderScreen('?currency=' + view);
+    return grid();
+  };
+  const firstCells = (g: HTMLElement) => bodyRows(g).map((r) => r.querySelector('td')?.textContent?.trim().toLowerCase() ?? '');
+  const rowNamed = (g: HTMLElement, name: string) =>
+    bodyRows(g).find((r) => r.querySelector('td')?.textContent?.trim() === name) as HTMLElement | undefined;
+  const incomeTotal = (g: HTMLElement) =>
+    bodyRows(g).filter((r) => !r.classList.contains('plan-section') && r.querySelector('td')?.textContent?.trim() === 'Expected income')[0];
+  const tdOf = (row: HTMLElement | undefined, month: string) => row?.querySelectorAll('td')[1 + INC_MONTHS.indexOf(month)] as HTMLElement;
+  const cards = (g: HTMLElement) => within(g).getAllByRole('columnheader').slice(1).map((h) => h.querySelector('.plan-month') as HTMLElement);
+  const leftTexts = (g: HTMLElement) => cards(g).map((c) => c.querySelector('.plan-left')?.textContent);
+
+  it('MF-51: rows go label, sources, income total, spending label, categories, total planned; the count is spending only', async () => {
+    const g = await show();
+    expect(firstCells(g)).toEqual(['expected income', 'main job', 'side job', 'expected income', 'planned spending', 'food', 'rent', 'total planned']);
+    const rows = bodyRows(g);
+    expect([0, 4].map((i) => rows[i]?.classList.contains('plan-section'))).toEqual([true, true]);
+    expect(rows.filter((r) => r.classList.contains('plan-section'))).toHaveLength(2);
+    expect(g.querySelector('.chip-count')?.textContent).toBe('2');
+  });
+
+  it('MF-51: a source row shows its amounts and the total row shows income_total', async () => {
+    const g = await show();
+    expect(tdOf(rowNamed(g, 'Side job'), '2099-01')?.textContent).toContain(money('4200.50', 'UAH'));
+    const total = incomeTotal(g);
+    expect(INC_MONTHS.map((m) => tdOf(total, m)?.textContent)).toEqual(['5100.50', '1100.00', '1300.00'].map((v) => money(v, 'UAH')));
+  });
+
+  it('MF-51: each month header shows the left amount and "left after plan": plus, minus, and 0 with no sign', async () => {
+    const g = await show();
+    expect(leftTexts(g)).toEqual([signed('3800.50', 'UAH'), signed('-200.00', 'UAH'), money('0.00', 'UAH')]);
+    expect(cards(g).map((c) => c.textContent)).toEqual(
+      INC_MONTHS.map((m, i) => m + [signed('3800.50', 'UAH'), signed('-200.00', 'UAH'), money('0.00', 'UAH')][i] + 'left after plan'),
+    );
+    expect(cards(g).map((c) => c.querySelector('.plan-left-note')?.textContent)).toEqual(Array(3).fill('left after plan'));
+    expect(cards(g).map((c) => c.querySelector('.plan-left')?.classList.contains('is-plus'))).toEqual([true, false, false]);
+  });
+
+  it('MF-51: in view All the left amount has ≈ before the sign', async () => {
+    const g = await show(INCOME, 'ALL');
+    expect(leftTexts(g)).toEqual(['3800.50', '-200.00', '0.00'].map((v) => approx(signed(v, 'ALL'))));
+  });
+
+  it('MF-51: in view USD the left amount is in dollars', async () => {
+    const g = await show(INCOME, 'USD');
+    expect(leftTexts(g)).toEqual(['3800.50', '-200.00', '0.00'].map((v) => signed(v, 'USD')));
+  });
+
+  it('MF-51: only a short month has is-short on its card', async () => {
+    const g = await show();
+    expect(cards(g).map((c) => c.classList.contains('is-short'))).toEqual([false, true, false]);
+  });
+
+  it('MF-51: with left empty the header holds the month alone, the income rows still show', async () => {
+    const g = await show({ ...INCOME, left: [] });
+    expect(rowNamed(g, 'Main job'), 'positive control').toBeDefined();
+    expect(cards(g).map((c) => c.textContent)).toEqual(INC_MONTHS);
+  });
+
+  it('MF-51: a source amount opens the editor and saves with category Income', async () => {
+    const { puts } = renderEdit({ data: INCOME });
+    const g = await grid();
+    const td = tdOf(rowNamed(g, 'Side job'), '2099-02');
+    expect(td).toBeDefined();
+    await userEvent.click(within(td).getByRole('button', { name: 'Edit Side job, 2099-02' }));
+    const d = await screen.findByRole('dialog', { name: 'Plan amount for Side job, 2099-02' });
+    const input = within(d).getByRole('textbox', { name: 'Amount for Side job, 2099-02' });
+    await userEvent.clear(input);
+    await userEvent.type(input, '750');
+    await userEvent.click(within(d).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]?.body).toEqual({ month: '2099-02', category: 'Income', subcategory: 'Side job', currency: 'UAH', amount: '750' });
+  });
+
+  it('MF-51: a changed source cell has the pill, the income total never has one', async () => {
+    const data = { ...INCOME, income_total: INCOME.income_total.map((c) => ({ ...c, change: '10.00' })) };
+    const g = await show(data);
+    const td = tdOf(rowNamed(g, 'Side job'), '2099-02');
+    expect(td).toBeDefined();
+    expect(within(td).queryByRole('img', { name: /^4\s001 less than 2099-01$/ })).not.toBeNull();
+    expect(td.classList.contains('is-changed')).toBe(true);
+    const total = incomeTotal(g);
+    expect(total).toBeDefined();
+    expect(total?.querySelector('.plan-change, .is-changed, .is-same')).toBeNull();
+  });
+
+  it('MF-51: with no income at all there is the label row only', async () => {
+    const g = await show(NO_INCOME);
+    expect(firstCells(g)).toEqual(['expected income', 'planned spending', 'food', 'rent', 'total planned']);
+  });
+
+  it('MF-51: income planned only in the other currency keeps the total row with zeros', async () => {
+    const zeros = perMonth('0.00', '0.00', '0.00');
+    const g = await show({ ...NO_INCOME, income: [], income_total: zeros, left: perMonth('-10.00', '-10.00', '-10.00') });
+    expect(firstCells(g)).toEqual(['expected income', 'expected income', 'planned spending', 'food', 'rent', 'total planned']);
+  });
+
+  it('MF-51: the empty state shows only with neither categories nor income', async () => {
+    stubFetch(() => json({ ...INCOME, categories: [], total: perMonth('0.00', '0.00', '0.00') }));
+    const first = renderScreen('?currency=UAH');
+    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+    expect(screen.queryByText('Nothing here yet')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Plan ahead' })).toHaveTextContent('Side job');
+    first.unmount();
+    stubFetch(() => json({ ...NO_INCOME, categories: [] }));
+    renderScreen('?currency=UAH');
+    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+  });
+
+  it('MF-51: the dot of a source has the colour of the category Income', async () => {
+    const meta = { ...META_C, category_colours: { ...CAT_COLOURS, Income: FOOD } };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['meta'], meta);
+    stubFetch((url) => json(url.startsWith('/api/meta') ? meta : INCOME));
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/plan']}>
+          <PlanScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const g = await grid();
+    const dot = rowNamed(g, 'Side job')?.querySelector('td .cat-dot');
+    expect(dot).toBeTruthy();
+    await waitFor(() => expect(pairOf(dot)).toEqual([FOOD, FD.dBase]));
+  });
+});
+
+describe('MF-51 Add income', () => {
+  const CATS = {
+    categories: [
+      { category: 'Food', subcategories: ['Groceries'] },
+      { category: 'Income', subcategories: [null, 'Main job', 'Gifts'] },
+    ],
+  };
+  function renderIncome() {
+    const puts: Put[] = [];
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'PUT') {
+        puts.push(JSON.parse(String(init.body)) as Put);
+        return Promise.resolve(json(puts[puts.length - 1]));
+      }
+      if (url.startsWith('/api/categories')) return Promise.resolve(json(CATS));
+      return Promise.resolve(url.startsWith('/api/plan') ? json(INCOME) : json({}, 404));
+    });
+    renderScreen('?currency=UAH');
+    return { puts };
+  }
+  const openIncome = async () => {
+    const g = await grid();
+    const button = within(g).queryByRole('button', { name: 'Add income' });
+    expect(button).not.toBeNull();
+    await userEvent.click(button as HTMLElement);
+    return g;
+  };
+  const sources = async (g: HTMLElement) =>
+    (await listOptions(userEvent, within(g).getByRole('combobox', { name: 'Source' }))).filter((n) => n !== 'Choose a source');
+
+  it('MF-51: "Add income" opens a form with the text "Income" and no category select', async () => {
+    renderIncome();
+    const g = await openIncome();
+    expect(within(g).queryByRole('combobox', { name: 'Category' })).toBeNull();
+    expect(within(g).queryByRole('combobox', { name: 'Subcategory' })).toBeNull();
+    expect(within(g).getByText('Income', { exact: true })).toBeInTheDocument();
+    expect(within(g).getByRole('textbox', { name: 'Amount' })).toBeInTheDocument();
+  });
+
+  it('MF-51: the source select says "Choose a source" and Save waits for one', async () => {
+    const { puts } = renderIncome();
+    const g = await openIncome();
+    const source = within(g).getByRole('combobox', { name: 'Source' });
+    expect(source).toHaveTextContent('Choose a source');
+    const save = within(g).getByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    await pickOption(userEvent, source, 'Gifts');
+    expect(save).toBeEnabled();
+    await userEvent.type(within(g).getByRole('textbox', { name: 'Amount' }), '125');
+    await userEvent.click(save);
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toEqual({ month: '2099-02', category: 'Income', subcategory: 'Gifts', currency: 'UAH', amount: '125' });
+  });
+
+  it('MF-51: the source list joins the Income subcategories and the plan sources, without doubles or "No subcategory"', async () => {
+    renderIncome();
+    const g = await openIncome();
+    await waitFor(async () => expect((await sources(g)).sort()).toEqual(['Gifts', 'Main job', 'Side job']));
+  });
+
+  it('MF-51: "Add a plan line" does not offer Income', async () => {
+    renderIncome();
+    const g = await openAdd();
+    const category = within(g).getByLabelText('Category');
+    await waitFor(async () => expect(await optionNames(category)).toContain('Food'));
+    expect(await optionNames(category)).not.toContain('Income');
   });
 });
