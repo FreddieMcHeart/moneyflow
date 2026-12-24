@@ -740,7 +740,9 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 [aria-labelledby="plan-ahead"] tr.plan-source .plan-change { line-height: 1; }
 .pay-line { margin-top: 2px; line-height: 14px; font-weight: 400; }
 .pay-line, .pay-btn { font-size: calc(var(--fs-small) * var(--fs-scale)); }
-.pay-btn { display: inline-block; padding: 0; border: 0; background: none; font-family: inherit; font-weight: inherit; line-height: inherit; cursor: pointer; }
+.pay-btn { position: relative; display: inline-block; padding: 0; border: 0; background: none; font-family: inherit; font-weight: inherit; line-height: inherit; cursor: pointer; }
+/* a finger gets 22px of height for the date, nothing moves and the amount keeps its own area */
+.pay-btn::after { content: ""; position: absolute; inset: -2px -4px -6px; }
 .pay-date { color: var(--ink-3); }
 .pay-unset { color: var(--accent-ink); }
 .pay-fields { grid-template-columns: 90px minmax(0, 1fr); gap: var(--s2); }
