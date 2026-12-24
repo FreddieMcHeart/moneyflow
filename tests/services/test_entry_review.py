@@ -338,6 +338,15 @@ def test_control_the_same_number_of_parts_under_counted_on(make):
     assert_results_are_a_fresh_build(conn)
 
 
+def test_control_another_split_under_counted_on(make):
+    conn = make(rulings_seed)
+    do_set(conn, "split", {**parts(2), "transaction": "e2"})
+    do_set(conn, "counted-on", {"transaction": "e2", "date": "2026-02-12", "part": 1})
+    do_set(conn, "split", parts(2))
+    do_set(conn, "split", parts(3))
+    assert_results_are_a_fresh_build(conn)
+
+
 def test_control_counted_on_on_the_whole_row(make):
     """A split row has no whole row to count, so the build refuses the split itself; we add no refusal."""
     conn = make(rulings_seed)
