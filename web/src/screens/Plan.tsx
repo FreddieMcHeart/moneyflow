@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState, useCallback, type KeyboardEvent } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, useCallback, type KeyboardEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { getCategories, getPlan, putPlanAmount, putPlanDueDay, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
+import { getCategories, getPlan, putPlanAmount, putPlanDueDay, type IncomeCell, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
-import { approx, isNegative, isZero, money, plain, planText, signed, toKopecks, type View } from '../format';
+import { approx, dayMonth, isNegative, isZero, money, MONTHS, plain, planText, signed, toKopecks, type View } from '../format';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { Select } from '../components/Select';
@@ -199,7 +199,7 @@ function Change({ cell, prevMonth }: { cell: Cell; prevMonth: string }) {
   );
 }
 
-function Cells({ months, cells, view, target, total }: { months: string[]; cells: Cell[]; view: View; target?: Target; total?: boolean }) {
+function Cells({ months, cells, view, target, total, under }: { months: string[]; cells: Cell[]; view: View; target?: Target; total?: boolean; under?: (cell: Cell) => ReactNode }) {
   return (
     <>
       {months.map((m, i) => {
@@ -210,6 +210,7 @@ function Cells({ months, cells, view, target, total }: { months: string[]; cells
           <td key={m} className={change === null ? 'num' : isZero(change) ? 'num is-same' : 'num is-changed'}>
             {c && change !== null ? <Change cell={c} prevMonth={months[i - 1] ?? ''} /> : null}
             {c && editable ? <EditableCell cell={{ ...c, currency: c.currency as string }} target={target} view={view} months={months} row={cells} /> : c ? planText(c.amount, view) : '—'}
+            {c ? under?.(c) : null}
           </td>
         );
       })}
@@ -217,12 +218,19 @@ function Cells({ months, cells, view, target, total }: { months: string[]; cells
   );
 }
 
-type DueProps = { category: string; subcategory: string | null; cells: PlanSubCell[]; openMonth: string };
+// What a save inside a popover needs: the in-flight flag and the way out.
+const PopoverShell = createContext<{ pendingRef: { current: boolean }; onDone: () => void } | null>(null);
 
-const DAY_OPTIONS: Opt[] = [['', 'No day'], ...Array.from({ length: 31 }, (_, i): Opt => [String(i + 1), String(i + 1)])];
+// One editor button and its popover.
+type PopoverButtonProps = {
+  className: string;
+  name: string;
+  face: ReactNode;
+  label: string;
+  children: ReactNode;
+};
 
-// The button after a subcategory name and its popover. Separate from the amount editor, so a day never moves an amount.
-function DueDayButton({ category, subcategory, cells, openMonth }: DueProps) {
+function PopoverButton({ className, name, face, label, children }: PopoverButtonProps) {
   const [open, setOpen] = useState(false);
   const uid = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -240,12 +248,6 @@ function DueDayButton({ category, subcategory, cells, openMonth }: DueProps) {
       buttonRef.current?.focus();
     }
   }, [open]);
-
-  const lines = cells.filter((c) => c.month >= openMonth && hasLine(c)).sort((a, b) => a.month.localeCompare(b.month));
-  const shown = lines[0];
-  if (!shown) return null;
-  const day = shown.due_day ?? null;
-  const name = subcategory ?? 'No subcategory';
 
   const toggle = () => {
     if (pending.current) return;
@@ -265,21 +267,13 @@ function DueDayButton({ category, subcategory, cells, openMonth }: DueProps) {
 
   return (
     <>
-      <button
-        type="button"
-        className={day === null ? 'due-btn' : 'due-btn chip'}
-        ref={buttonRef}
-        aria-label={`Due day for ${name}: ${day === null ? 'not set' : `day ${day}`}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={toggle}
-      >
-        {day === null ? <CalendarIcon /> : `day ${day}`}
+      <button type="button" className={className} ref={buttonRef} aria-label={name} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
+        {face}
       </button>
       {open ? (
         <AnchoredPopover
           anchor={buttonRef}
-          label={`Due day, ${category} · ${name}`}
+          label={label}
           onDismiss={(by) => {
             if (pending.current) return;
             if (by === 'key') close();
@@ -288,14 +282,7 @@ function DueDayButton({ category, subcategory, cells, openMonth }: DueProps) {
           }}
         >
           <div className="due-day" ref={panelRef}>
-            <DueDayForm
-              category={category}
-              subcategory={subcategory}
-              months={lines.map((c) => c.month)}
-              day={day}
-              pendingRef={pending}
-              onDone={done}
-            />
+            <PopoverShell.Provider value={{ pendingRef: pending, onDone: done }}>{children}</PopoverShell.Provider>
           </div>
         </AnchoredPopover>
       ) : null}
@@ -303,20 +290,16 @@ function DueDayButton({ category, subcategory, cells, openMonth }: DueProps) {
   );
 }
 
-type DueFormProps = {
-  category: string;
-  subcategory: string | null;
-  months: string[];
-  day: number | null;
-  pendingRef: { current: boolean };
-  onDone: () => void;
+type PopoverFormProps = {
+  title: string;
+  sub: string;
+  write: () => Promise<unknown>;
+  children: ReactNode;
 };
 
-function DueDayForm({ category, subcategory, months, day, pendingRef, onDone }: DueFormProps) {
+function PopoverForm({ title, sub, write, children }: PopoverFormProps) {
+  const { pendingRef, onDone } = useContext(PopoverShell)!;
   const queryClient = useQueryClient();
-  const [picked, setPicked] = useState(day === null ? '' : String(day));
-  const [month, setMonth] = useState(months[0] ?? '');
-  const [scope, setScope] = useState<Scope>('every');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -326,8 +309,7 @@ function DueDayForm({ category, subcategory, months, day, pendingRef, onDone }: 
     setPending(true);
     setError(null);
     try {
-      const due_day = picked === '' ? null : Number(picked);
-      await putPlanDueDay({ month, category, subcategory: subcategory ?? '', due_day, forward: scope === 'every' });
+      await write();
       onDone();
       void Promise.all(['plan', 'cycle'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
     } catch (e) {
@@ -341,26 +323,10 @@ function DueDayForm({ category, subcategory, months, day, pendingRef, onDone }: 
   return (
     <>
       <div>
-        <h3 className="due-title">Due day</h3>
-        <div className="due-sub">
-          {category} · {subcategory ?? 'No subcategory'}
-        </div>
+        <h3 className="due-title">{title}</h3>
+        <div className="due-sub">{sub}</div>
       </div>
-      <div className="due-fields">
-        <div>
-          <span className="due-label">Day</span>
-          <Pick label="Day" value={picked} options={DAY_OPTIONS} autoFocus onChange={setPicked} />
-        </div>
-        <div>
-          <span className="due-label">From month</span>
-          <Pick label="From month" value={month} options={months.map((m): Opt => [m, m])} onChange={setMonth} />
-        </div>
-      </div>
-      <ScopeSwitch scope={scope} onChange={setScope} />
-      <div className="due-notes">
-        <div>Day 31 is the last day of a shorter month.</div>
-        <div>Plan amounts do not change.</div>
-      </div>
+      {children}
       {error ? (
         <div className="al-error" role="alert">
           {error}
@@ -378,6 +344,129 @@ function DueDayForm({ category, subcategory, months, day, pendingRef, onDone }: 
   );
 }
 
+type DueProps = { category: string; subcategory: string | null; cells: PlanSubCell[]; openMonth: string };
+
+const DAY_OPTIONS: Opt[] = [['', 'No day'], ...Array.from({ length: 31 }, (_, i): Opt => [String(i + 1), String(i + 1)])];
+
+function DayField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <span className="due-label">Day</span>
+      <Pick label="Day" value={value} options={DAY_OPTIONS} autoFocus onChange={onChange} />
+    </div>
+  );
+}
+
+// The button after a subcategory name and its popover. Separate from the amount editor, so a day never moves an amount.
+function DueDayButton({ category, subcategory, cells, openMonth }: DueProps) {
+  const lines = cells.filter((c) => c.month >= openMonth && hasLine(c)).sort((a, b) => a.month.localeCompare(b.month));
+  const shown = lines[0];
+  if (!shown) return null;
+  const day = shown.due_day ?? null;
+  const name = subcategory ?? 'No subcategory';
+  return (
+    <PopoverButton
+      className={day === null ? 'due-btn' : 'due-btn chip'}
+      name={`Due day for ${name}: ${day === null ? 'not set' : `day ${day}`}`}
+      face={day === null ? <CalendarIcon /> : `day ${day}`}
+      label={`Due day, ${category} · ${name}`}
+    >
+      <DueDayForm category={category} subcategory={subcategory} months={lines.map((c) => c.month)} day={day} />
+    </PopoverButton>
+  );
+}
+
+type DueFormProps = {
+  category: string;
+  subcategory: string | null;
+  months: string[];
+  day: number | null;
+};
+
+function DueDayForm({ category, subcategory, months, day }: DueFormProps) {
+  const [picked, setPicked] = useState(day === null ? '' : String(day));
+  const [month, setMonth] = useState(months[0] ?? '');
+  const [scope, setScope] = useState<Scope>('every');
+  const write = () =>
+    putPlanDueDay({ month, category, subcategory: subcategory ?? '', due_day: picked === '' ? null : Number(picked), forward: scope === 'every' });
+
+  return (
+    <PopoverForm title="Due day" sub={`${category} · ${subcategory ?? 'No subcategory'}`} write={write}>
+      <div className="due-fields">
+        <DayField value={picked} onChange={setPicked} />
+        <div>
+          <span className="due-label">From month</span>
+          <Pick label="From month" value={month} options={months.map((m): Opt => [m, m])} onChange={setMonth} />
+        </div>
+      </div>
+      <ScopeSwitch scope={scope} onChange={setScope} />
+      <div className="due-notes">
+        <div>Day 31 is the last day of a shorter month.</div>
+        <div>Plan amounts do not change.</div>
+      </div>
+    </PopoverForm>
+  );
+}
+
+type PayProps = { source: string | null; cell: IncomeCell; openMonth: string | null };
+
+// The date under an income amount. It is information only: a past month shows it as text.
+function PayoutDate({ source, cell, openMonth }: PayProps) {
+  if (!hasLine(cell)) return null;
+  const date = cell.payout_date ? dayMonth(cell.payout_date) : null;
+  if (!openMonth || cell.month < openMonth) return date ? <div className="pay-line pay-date">{date}</div> : null;
+  const name = source ?? 'No subcategory';
+  return (
+    <div className="pay-line">
+      <PopoverButton
+        className={date ? 'pay-btn pay-date' : 'pay-btn pay-unset'}
+        name={`Payout date for ${name}, ${cell.month}: ${date ?? 'not set'}`}
+        face={date ?? 'set date'}
+        label={`Payout date, ${name}, ${cell.month}`}
+      >
+        <PayoutForm source={source} cell={cell} />
+      </PopoverButton>
+    </div>
+  );
+}
+
+function PayoutForm({ source, cell }: { source: string | null; cell: IncomeCell }) {
+  const [day, setDay] = useState(cell.due_day == null ? '' : String(cell.due_day));
+  const [paidIn, setPaidIn] = useState(cell.due_prev_month ? 'before' : 'this');
+  const [scope, setScope] = useState<Scope>('only');
+  const index = Number(cell.month.slice(5, 7)) - 1;
+  const months: Opt[] = [
+    ['this', `This month (${MONTHS[index]})`],
+    ['before', `The month before (${MONTHS[(index + 11) % 12]})`],
+  ];
+  const write = () =>
+    putPlanDueDay({
+      month: cell.month,
+      category: INCOME,
+      subcategory: source ?? '',
+      due_day: day === '' ? null : Number(day),
+      forward: scope === 'every',
+      previous_month: day !== '' && paidIn === 'before',
+    });
+
+  return (
+    <PopoverForm title="Payout date" sub={`${source ?? 'No subcategory'} · ${cell.month}`} write={write}>
+      <div className="due-fields pay-fields">
+        <DayField value={day} onChange={setDay} />
+        <div>
+          <span className="due-label">Month</span>
+          <Pick label="Month" value={paidIn} options={months} onChange={setPaidIn} />
+        </div>
+      </div>
+      <ScopeSwitch scope={scope} onChange={setScope} />
+      <div className="due-notes">For information only: it opens no cycle and is not shown in Coming up.</div>
+      <button type="button" className="pay-remove" onClick={() => setDay('')}>
+        Remove the date
+      </button>
+    </PopoverForm>
+  );
+}
+
 // One row per plan line name: a category's subcategory, or an income source.
 function LineRow({ category, line, className, months, view, openMonth, due }: { category: string; line: PlanData['income'][number]; className: string; months: string[]; view: View; openMonth: string | null; due?: boolean }) {
   const colour = useCategoryColour()(category);
@@ -391,7 +480,14 @@ function LineRow({ category, line, className, months, view, openMonth, due }: { 
           {due && openMonth ? <DueDayButton category={category} subcategory={line.subcategory} cells={line.cells} openMonth={openMonth} /> : null}
         </div>
       </td>
-      <Cells months={months} cells={line.cells} view={view} target={openMonth ? { category, subcategory: line.subcategory, openMonth } : undefined} />
+      <Cells
+        months={months}
+        cells={line.cells}
+        view={view}
+        target={openMonth ? { category, subcategory: line.subcategory, openMonth } : undefined}
+        // rows with no due day are the income sources
+        under={due ? undefined : (c) => <PayoutDate source={line.subcategory} cell={c as IncomeCell} openMonth={openMonth} />}
+      />
     </tr>
   );
 }

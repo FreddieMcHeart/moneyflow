@@ -735,6 +735,19 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .due-day .al-scope { display: flex; border-radius: var(--r-pill); background: var(--chip-bg); }
 .due-day .al-scope button { flex: auto; padding: var(--s1); border-radius: var(--r-pill); }
 .due-actions { display: flex; justify-content: flex-end; gap: var(--s3); }
+/* MF-51: the payout date under an income amount, 46 px rows with the two lines centred at 16 and 33 */
+[aria-labelledby="plan-ahead"] .data-table tr.plan-source td.num { height: 46px; padding-top: var(--s2); padding-bottom: 5px; line-height: 16px; vertical-align: top; }
+[aria-labelledby="plan-ahead"] tr.plan-source .plan-change { line-height: 1; }
+.pay-line { margin-top: 2px; line-height: 14px; font-weight: 400; }
+.pay-line, .pay-btn { font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.pay-btn { position: relative; display: inline-block; padding: 0; border: 0; background: none; font-family: inherit; font-weight: inherit; line-height: inherit; cursor: pointer; }
+/* a finger gets 22px of height for the date, nothing moves and the amount keeps its own area */
+.pay-btn::after { content: ""; position: absolute; inset: -2px -4px -6px; }
+.pay-date { color: var(--ink-3); }
+.pay-unset { color: var(--accent-ink); }
+.pay-fields { grid-template-columns: 90px minmax(0, 1fr); gap: var(--s2); }
+.due-day .pay-fields .select-trigger.al-select { padding: 0 var(--s2); }
+.pay-remove { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--accent-ink); font-family: inherit; font-size: calc(var(--fs-small) * var(--fs-scale)); font-weight: 500; cursor: pointer; }
 /* The Plan months row stays in view when the page scrolls down. The wrapper scrolls sideways, so a sticky top would stick to it and not to the page.
    Instead the page scroll drives the header: 1px down for every 1px the table goes above the window. 20000px is only a length no table reaches.
    A browser with no scroll timelines keeps the header in its place. */

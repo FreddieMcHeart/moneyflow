@@ -2163,6 +2163,60 @@ def test_plan_income_source_cells_carry_the_due_day():
     assert [[c.due_day for c in s.cells] for s in screen.income] == [[25, None]]
 
 
+def dated(line: PlanLine, day: int, prev: bool = False) -> PlanLine:
+    return dataclasses.replace(line, due_day=day, due_prev_month=prev)
+
+
+def payouts(cells) -> list[tuple[int | None, bool, date | None]]:
+    return [(c.due_day, c.due_prev_month, c.payout_date) for c in cells]
+
+
+def test_plan_income_cell_carries_day_flag_and_date():
+    lines = money_lines(dated(inc("a", "2026-02", "Main job", "1.00"), 30, True),
+                        dated(inc("b", "2026-03", "Main job", "1.00"), 25))
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert payouts(screen.income[0].cells) == [(30, True, date(2026, 1, 30)), (25, False, date(2026, 3, 25))]
+
+
+def test_plan_income_cell_without_a_day_has_no_payout_date():
+    lines = money_lines(inc("a", "2026-02", "Main job", "1.00"))
+    screen = plan_screen(editable_data(lines), "UAH")
+    assert payouts(screen.income[0].cells) == [(None, False, None), (None, False, None)]
+
+
+@pytest.mark.parametrize("view", ["UAH", "USD", "ALL"])
+def test_plan_income_cell_of_two_lines_takes_the_earliest_date_and_its_day_in_every_view(view):
+    screen = plan_screen(two_month_rates_data(
+        dated(inc("a", "2026-02", "Job", "1.00"), 5), dated(inc("b", "2026-02", "Job", "1.00", "USD"), 25, True),
+        dated(inc("c", "2026-03", "Job", "1.00"), 20, True), dated(inc("d", "2026-03", "Job", "1.00", "USD"), 3),
+    ), view)
+    assert payouts(screen.income[0].cells) == [(25, True, date(2026, 1, 25)), (20, True, date(2026, 2, 20))]
+
+
+def test_plan_spending_cell_has_no_payout_date():
+    lines = money_lines(dated(pl("r", "2026-02", "Home", "Water", "1.00"), 5))
+    screen = plan_screen(editable_data(lines), "UAH")
+    cells = [c for cat in screen.categories for sub in cat.subcategories for c in sub.cells]
+    assert {(c.due_prev_month, c.payout_date) for c in cells} == {(False, None)}
+
+
+def test_plan_change_does_not_move_with_the_payout_date():
+    plain = (inc("a", "2026-02", "Main job", "1.00"), inc("b", "2026-03", "Main job", "3.00"))
+    moved = (dated(plain[0], 30, True), dated(plain[1], 2))
+    changes = [[c.change for c in plan_screen(editable_data(money_lines(*lines)), "UAH").income[0].cells]
+               for lines in (plain, moved)]
+    assert changes == [[None, D("2.00")], [None, D("2.00")]]
+
+
+def test_this_cycle_is_the_same_with_and_without_payout_dates():
+    spending = pl("r", "2026-01", "Home", "Rent", "500", due_day=25)
+    plain = inc("i", "2026-01", "Salary", "100000")
+    screens_ = [cycle_screen(make_data(plan=(spending, line), summaries=(jan(),)), "2026-01", "UAH")
+                for line in (plain, dated(plain, 30, True), dated(plain, 24))]
+    assert screens_[0] == screens_[1] == screens_[2]
+    assert names(screens_[0]) == [("Home", "Rent")]
+
+
 def test_plan_income_total_and_left_carry_no_change():
     lines = money_lines(inc("i2", "2026-02", "Main job", "2000.00"), inc("i3", "2026-03", "Main job", "3000.00"))
     screen = plan_screen(editable_data(lines), "UAH")

@@ -127,6 +127,7 @@ _BAD = {
     "plan_lines_budget_month_check": ("plan_lines", {"budget_month": "2026-13"}),
     "plan_lines_due_day_check": ("plan_lines", {"due_day": 0}),
     "plan_lines_closed_check": ("plan_lines", {"closed": 1}),
+    "plan_lines_due_prev_month_check": ("plan_lines", {"due_prev_month": 1}),
     "transfers_amount_check": ("transfers", {"amount": Decimal("0.00")}),
     "transfers_currency_check": ("transfers", {"currency": "USD"}),
     "transfers_created_by_check": ("transfers", {"created_by": "robot"}),
@@ -170,6 +171,21 @@ def test_plan_line_closed_refused(mark):
 
 @pytest.mark.parametrize("change", [{"closed": True}, {"closed": False}, {}], ids=["true", "false", "missing"])
 def test_plan_line_closed_taken(change):
+    docs = good()
+    docs["plan_lines"][0].update(change)
+    check_inputs(docs)
+
+
+@pytest.mark.parametrize("flag", [1, 0, "yes", "", None], ids=["1", "0", "yes", "empty", "null"])
+def test_plan_line_due_prev_month_refused(flag):
+    docs = good()
+    docs["plan_lines"][0]["due_prev_month"] = flag
+    refused(docs, "plan_lines_due_prev_month_check")
+
+
+@pytest.mark.parametrize("change", [{"due_prev_month": True}, {"due_prev_month": False}, {}],
+                         ids=["true", "false", "missing"])
+def test_plan_line_due_prev_month_taken(change):
     docs = good()
     docs["plan_lines"][0].update(change)
     check_inputs(docs)
@@ -293,6 +309,9 @@ def _incoming(**changes) -> dict:
 _END_TO_END = {
     "plan_lines_due_day_check": {
         "plan_lines": (PlanLine("l1", "2026-01", "food", "", "UAH", Decimal("1.00"), None, False, 32),)
+    },
+    "plan_lines_due_prev_month_check": {
+        "plan_lines": (PlanLine("l1", "2026-01", "food", "", "UAH", Decimal("1.00"), None, False, due_prev_month=1),)
     },
     "owners_one_budget": {"owners": (owner("o1"), owner("o2"))},
     "accounts_owner_fkey": {"accounts": (replace(account(), owner="ghost"),)},

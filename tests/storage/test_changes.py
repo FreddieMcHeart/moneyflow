@@ -205,6 +205,37 @@ def test_a_day_that_changes_no_line_leaves_no_record(conn):
     assert _records(conn) == []
 
 
+def _pay_line(conn, currency="UAH", **over):
+    line_id = f"2026-02|Income|Job|{currency}"
+    insert_row(conn, "plan_lines", {
+        "id": line_id, "budget_month": "2026-02", "category": "Income", "subcategory": "Job", "currency": currency,
+        "amount": D("1.00"), "source": "import", "handed_over": False, **over})
+
+
+def _paid(day, flag):
+    return {"month": "2026-02", "currency": "UAH", "due_day": day, "due_prev_month": flag}
+
+
+def test_a_payout_flag_that_alone_changes_is_recorded(conn):
+    _pay_line(conn, due_day=30)
+    store.set_due_day(conn, "2026-02", "Income", "Job", 30, False, prev_month=True)
+    assert _records(conn) == [_record(
+        "plan.due_day", "2026-02|Income|Job", [_paid(30, False)], {"due_day": 30, "due_prev_month": True})]
+
+
+def test_a_removed_payout_date_records_the_old_day_and_flag(conn):
+    _pay_line(conn, due_day=30, due_prev_month=True)
+    store.set_due_day(conn, "2026-02", "Income", "Job", None, False)
+    assert _records(conn) == [_record(
+        "plan.due_day", "2026-02|Income|Job", [_paid(30, True)], {"due_day": None, "due_prev_month": False})]
+
+
+def test_the_same_payout_date_again_leaves_no_record(conn):
+    _pay_line(conn, due_day=30, due_prev_month=True)
+    assert store.set_due_day(conn, "2026-02", "Income", "Job", 30, False, prev_month=True) == 1
+    assert _records(conn) == []
+
+
 # ---------------------------------------------------------------- closed (decision 7)
 
 

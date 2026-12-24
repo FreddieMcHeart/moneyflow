@@ -149,6 +149,11 @@ def _closed_ok(line: _Document) -> bool:
     return isinstance(line.get("closed", False), bool)
 
 
+def _due_prev_month_ok(line: _Document) -> bool:
+    """`due_prev_month` is missing, true or false."""
+    return isinstance(line.get("due_prev_month", False), bool)
+
+
 def _cash_edit_category_ok(doc: _Document) -> bool:
     """A correction has no category and no subcategory; spending and income have a category."""
     if doc["kind"] == "correction":
@@ -229,6 +234,7 @@ _INPUT_RULES = {
         ("plan_lines_budget_month_check", _field("budget_month", _matches(BUDGET_MONTH_PATTERN))),
         ("plan_lines_due_day_check", _due_day_ok),
         ("plan_lines_closed_check", _closed_ok),
+        ("plan_lines_due_prev_month_check", _due_prev_month_ok),
     ),
     "transfers": (
         ("transfers_amount_check", _field("amount", _positive)),

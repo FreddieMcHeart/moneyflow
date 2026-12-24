@@ -54,6 +54,7 @@ class PlanLine:
     handed_over: bool
     due_day: int | None = None  # 1..31, the day of the month the payment is due; None: no fixed day
     closed: bool = False  # closed by hand: nothing more is expected on the line this month
+    due_prev_month: bool = False  # Income only: due_day is a day of the month before the budget month
 
 
 @dataclass(frozen=True)
