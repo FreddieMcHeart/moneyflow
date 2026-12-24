@@ -1,3 +1,9 @@
+## [0.50.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.49.0...v0.50.0) (2026-12-24)
+
+### Features
+
+* **MF-51/T2:** the Plan page shows expected income and what is left each month ([#168](https://github.com/FreddieMcHeart/moneyflow/issues/168)) ([bc0d0f4](https://github.com/FreddieMcHeart/moneyflow/commit/bc0d0f47c992d3d3790df29100ea05d856e4392e))
+
 ## [0.49.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.48.0...v0.49.0) (2026-12-24)
 
 ### Features
