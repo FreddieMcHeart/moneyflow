@@ -315,6 +315,7 @@ def check_ledger(
 RULING_CHANGES_REQUIRED = ("seq", "transaction_id", "new", "source", "created_at")  # `new` may be None: a clear
 ENTRY_CHANGES_REQUIRED = ("seq", "kind", "key", "before", "after", "source", "created_at")
 RULING_CHANGES_SOURCE_CHECK = frozenset({"app"})
+CHANGES_REQUIRED = ("at", "who", "action", "target")
 
 
 def check_ruling_change(doc: _Document) -> None:
@@ -327,7 +328,13 @@ def check_ruling_change(doc: _Document) -> None:
 
 
 def check_change(doc: _Document) -> None:
-    """Raise StoreRefused for a `changes` document missing a required key."""
+    """Raise StoreRefused for a `changes` document missing a required key; `old` and `new` may be None."""
+    for field in CHANGES_REQUIRED:
+        if doc.get(field) is None or (field == "who" and not doc[field]):
+            raise StoreRefused(f"changes_{field}_not_null")
+    for field in ("old", "new"):
+        if field not in doc:
+            raise StoreRefused(f"changes_{field}_not_null")
 
 
 def check_entry_change(doc: _Document) -> None:

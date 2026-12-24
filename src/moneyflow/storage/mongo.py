@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import NamedTuple
 
+from bson import ObjectId
 from bson.decimal128 import Decimal128
 from pymongo import ASCENDING, MongoClient, ReturnDocument
 from pymongo.client_session import ClientSession
@@ -24,7 +25,8 @@ from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCod
 from moneyflow.core.screens import Cells, StoredRow, category_flags
 from moneyflow.core.totals import AccountTotal, TotalCell, cell_order
 from moneyflow.storage.mongo_checks import (
-    INPUT_COLLECTIONS, StoreRefused, check_balances, check_entry_change, check_inputs, check_ruling_change,
+    INPUT_COLLECTIONS, StoreRefused, check_balances, check_change, check_entry_change, check_inputs,
+    check_ruling_change,
 )
 
 COLLECTIONS = (
@@ -63,7 +65,7 @@ class MongoStore:
 
 @contextmanager
 def connect(url: str, who: str = "command line") -> Iterator[MongoStore]:
-    """A store on the database named in the URL; the client is closed on exit."""
+    """A store on the database named in the URL; `who` goes on the records of its changes. The client is closed on exit."""
     name = parse_uri(url)["database"]
     if not name:
         raise ValueError("mongodb URL has no database name")
@@ -974,12 +976,20 @@ def find_transactions(
     return rows[:limit]
 
 
-def _inherited_due_day(store: MongoStore, month: str, category: str, subcategory: str) -> int | None:
+def _in_transaction[T](store: MongoStore, body: Callable[[ClientSession], T]) -> T:
+    """One transaction for a write that leaves the version alone; `body` runs again after a write conflict."""
+    with store.client.start_session() as session:
+        return session.with_transaction(body)
+
+
+def _inherited_due_day(
+    store: MongoStore, month: str, category: str, subcategory: str, session: ClientSession
+) -> int | None:
     """The day of the key's nearest line up to month that has one, else of the nearest later one; lowest first."""
     for months, order in (({"$lte": month}, -1), ({"$gt": month}, 1)):
         found = store.db.plan_lines.find_one(
             {"category": category, "subcategory": subcategory, "budget_month": months, "due_day": {"$ne": None}},
-            sort=[("budget_month", order), ("due_day", 1)],
+            sort=[("budget_month", order), ("due_day", 1)], session=session,
         )
         if found is not None:
             return found["due_day"]
@@ -993,16 +1003,24 @@ def set_plan_amount(
     "app"; an inserted one takes the key's nearest due_day."""
     line_id = f"{month}|{category}|{subcategory}|{currency}"
     key = {"budget_month": month, "category": category, "subcategory": subcategory, "currency": currency}
-    doc = store.db.plan_lines.find_one_and_update(
-        key,
-        {"$set": {"amount": _money(amount), "source": "app"},
-         "$setOnInsert": {
-             "_id": line_id, "id": line_id, "handed_over": False,
-             "due_day": _inherited_due_day(store, month, category, subcategory),
-         }},
-        upsert=True, return_document=ReturnDocument.AFTER,
-    )
-    return _plan_line(doc)
+
+    def body(session: ClientSession) -> PlanLine:
+        stored = store.db.plan_lines.find_one(key, session=session)
+        doc = store.db.plan_lines.find_one_and_update(
+            key,
+            {"$set": {"amount": _money(amount), "source": "app"},
+             "$setOnInsert": {
+                 "_id": line_id, "id": line_id, "handed_over": False,
+                 "due_day": _inherited_due_day(store, month, category, subcategory, session),
+             }},
+            upsert=True, return_document=ReturnDocument.AFTER, session=session,
+        )
+        old = None if stored is None else stored["amount"]
+        if _decimal(old) != _decimal(doc["amount"]):
+            _record(store, session, "plan.amount", line_id, old, doc["amount"])
+        return _plan_line(doc)
+
+    return _in_transaction(store, body)
 
 
 def set_due_day(
@@ -1010,22 +1028,50 @@ def set_due_day(
 ) -> int:
     """Set the day on the key's existing lines of month (or month and later); returns how many lines matched."""
     months = {"$gte": month} if forward else month
-    return store.db.plan_lines.update_many(
-        {"budget_month": months, "category": category, "subcategory": subcategory}, {"$set": {"due_day": due_day}}
-    ).matched_count
+    query = {"budget_month": months, "category": category, "subcategory": subcategory}
+
+    def body(session: ClientSession) -> int:
+        changed = sorted(
+            (line for line in store.db.plan_lines.find(query, session=session) if line.get("due_day") != due_day),
+            key=lambda line: (line["budget_month"], line["currency"]),
+        )
+        matched = store.db.plan_lines.update_many(query, {"$set": {"due_day": due_day}}, session=session).matched_count
+        if changed:
+            old = [
+                {"month": line["budget_month"], "currency": line["currency"], "due_day": line.get("due_day")}
+                for line in changed
+            ]
+            _record(store, session, "plan.due_day", f"{month}|{category}|{subcategory}", old, due_day)
+        return matched
+
+    return _in_transaction(store, body)
 
 
 def set_line_closed(store: MongoStore, month: str, category: str, subcategory: str, closed: bool) -> int:
     """Mark the key's lines of month closed or open, every currency; returns how many lines matched."""
-    return store.db.plan_lines.update_many(
-        {"budget_month": month, "category": category, "subcategory": subcategory}, {"$set": {"closed": closed}}
-    ).matched_count
+    query = {"budget_month": month, "category": category, "subcategory": subcategory}
+
+    def body(session: ClientSession) -> int:
+        lines = list(store.db.plan_lines.find(query, session=session))
+        matched = store.db.plan_lines.update_many(query, {"$set": {"closed": closed}}, session=session).matched_count
+        if any(bool(line.get("closed")) != closed for line in lines):
+            _record(store, session, "plan.closed", f"{month}|{category}|{subcategory}", not closed, closed)
+        return matched
+
+    return _in_transaction(store, body)
 
 
 def set_category_colour(store: MongoStore, name: str, colour: str) -> None:
     """Set one category's colour; raises KeyError when no category has that name."""
-    if store.db.categories.update_one({"_id": name}, {"$set": {"colour": colour}}).matched_count == 0:
-        raise KeyError(name)
+
+    def body(session: ClientSession) -> None:
+        stored = store.db.categories.find_one_and_update({"_id": name}, {"$set": {"colour": colour}}, session=session)
+        if stored is None:
+            raise KeyError(name)
+        if stored.get("colour") != colour:
+            _record(store, session, "category.colour", name, stored.get("colour"), colour)
+
+    _in_transaction(store, body)
 
 
 class AccountRefused(ValueError):
@@ -1169,6 +1215,11 @@ def _pair_exists(db: Database, session: ClientSession, category: str, name: str)
 
 def _record(store: MongoStore, session: ClientSession, action: str, target: str, old: object, new: object) -> None:
     """Write one `changes` document for a change made in the app, in the caller's transaction."""
+    doc = {
+        "_id": ObjectId(), "at": now_ms(), "who": store.who, "action": action, "target": target, "old": old, "new": new,
+    }
+    check_change(doc)
+    store.db.changes.insert_one(doc, session=session)
 
 
 def _append_change(
@@ -1243,6 +1294,7 @@ def add_category(store: MongoStore, name: str) -> None:
         store.db.name_changes.delete_many(
             {"category": name, "subcategory": None, "new_category": None}, session=session
         )
+        _record(store, session, "category.add", name, None, name)
 
     _write_input(store, body)
 
@@ -1265,6 +1317,7 @@ def rename_category(store: MongoStore, old: str, new: str) -> None:
             db.subcategories.delete_one({"_id": sub["_id"]}, session=session)
         _move_name_rows(db, session, old, None, new, None)
         _append_change(db, session, old, None, new, None)
+        _record(store, session, "category.rename", old, old, new)
 
     _write_input(store, body)
 
@@ -1279,6 +1332,7 @@ def remove_category(store: MongoStore, name: str) -> None:
         _refuse_if_used(_uses(db, session, name))
         db.categories.delete_one({"_id": name}, session=session)
         _append_change(db, session, name, None, None, None)
+        _record(store, session, "category.remove", name, name, None)
 
     _write_input(store, body)
 
@@ -1295,6 +1349,7 @@ def add_subcategory(store: MongoStore, category: str, name: str) -> None:
         db.subcategories.insert_one(
             {"_id": f"{category}|{name}", "category": category, "name": name, "created_at": _now()}, session=session
         )
+        _record(store, session, "subcategory.add", f"{category}|{name}", None, name)
 
     _write_input(store, body)
 
@@ -1317,6 +1372,7 @@ def rename_subcategory(store: MongoStore, category: str, old: str, new: str) -> 
             db.subcategories.delete_one({"_id": declared["_id"]}, session=session)
         _move_name_rows(db, session, category, old, category, new)
         _append_change(db, session, category, old, category, new)
+        _record(store, session, "subcategory.rename", f"{category}|{old}", old, new)
 
     _write_input(store, body)
 
@@ -1333,6 +1389,7 @@ def remove_subcategory(store: MongoStore, category: str, name: str) -> None:
         _refuse_investment_name(db, session, category, name)
         _refuse_if_used(_uses(db, session, category, name))
         db.subcategories.delete_one({"_id": f"{category}|{name}"}, session=session)
+        _record(store, session, "subcategory.remove", f"{category}|{name}", name, None)
 
     _write_input(store, body)
 
@@ -1458,17 +1515,25 @@ def _ledger_values(db: Database, session: ClientSession, transaction_id: str) ->
 
 
 def _append_ruling_change(
-    db: Database, session: ClientSession, transaction_id: str, old: dict, new: dict | None
+    store: MongoStore, session: ClientSession, transaction_id: str, old: dict, new: dict | None
 ) -> RulingChange:
+    db = store.db
     seq = _next_seq(db.ruling_changes, session)
     created_at = now_ms()
     doc = {
         "_id": seq, "seq": seq, "transaction_id": transaction_id, "old": old, "new": new, "source": "app",
-        "created_at": created_at,
+        "created_at": created_at, "who": store.who,
     }
     check_ruling_change(doc)
     db.ruling_changes.insert_one(doc, session=session)
-    return RulingChange(seq, transaction_id, old, new, "app", created_at)
+    return RulingChange(seq, transaction_id, old, new, "app", created_at, store.who)
+
+
+def _category_of(values: dict) -> dict | None:
+    """The category and subcategory of ledger values as a `changes` document holds them, None without a category."""
+    if values["category"] is None:
+        return None
+    return {"category": values["category"], "subcategory": values["subcategory"]}
 
 
 def set_category_ruling(
@@ -1480,6 +1545,11 @@ def set_category_ruling(
     _refuse_uncategorizable(db, session, transaction_id)
     _refuse_unknown_names(db, session, category, subcategory)
     old = _ledger_values(db, session, transaction_id)
+    ruled_already = any(
+        r["created_by"] == "operator" and r["payload"]["category"] == category
+        and r["payload"].get("subcategory") == subcategory
+        for r in _category_rulings(db, session, transaction_id)
+    )
     db.rulings.delete_many({"transaction_id": transaction_id, "kind": "category"}, session=session)
     db.rulings.insert_one(
         _to_document("rulings", {
@@ -1489,7 +1559,10 @@ def set_category_ruling(
         }),
         session=session,
     )
-    return _append_ruling_change(db, session, transaction_id, old, {"category": category, "subcategory": subcategory})
+    new = {"category": category, "subcategory": subcategory}
+    if not ruled_already:
+        _record(store, session, "transaction.category", transaction_id, _category_of(old), new)
+    return _append_ruling_change(store, session, transaction_id, old, new)
 
 
 def clear_category_ruling(store: MongoStore, transaction_id: str, *, session: ClientSession) -> RulingChange:
@@ -1501,7 +1574,8 @@ def clear_category_ruling(store: MongoStore, transaction_id: str, *, session: Cl
         raise NoRuling(transaction_id)
     old = _ledger_values(db, session, transaction_id)
     db.rulings.delete_many({"transaction_id": transaction_id, "kind": "category"}, session=session)
-    return _append_ruling_change(db, session, transaction_id, old, None)
+    _record(store, session, "transaction.category", transaction_id, _category_of(old), None)
+    return _append_ruling_change(store, session, transaction_id, old, None)
 
 
 def insert_transfer(store: MongoStore, transfer: Transfer, *, session: ClientSession) -> None:
@@ -1512,27 +1586,35 @@ def insert_transfer(store: MongoStore, transfer: Transfer, *, session: ClientSes
         "to_account": transfer.to_account, "amount": transfer.amount, "currency": transfer.currency,
         "note": transfer.note, "created_by": "operator", "created_at": transfer.created_at,
     })
-    _insert_input(store, "transfers", doc, session)
+    _insert_input(store, "transfers", doc, "transfer.add", session)
 
 
-def _insert_input(store: MongoStore, collection: str, doc: dict, session: ClientSession) -> None:
+def _insert_input(store: MongoStore, collection: str, doc: dict, action: str, session: ClientSession) -> None:
     store.db[collection].insert_one(doc, session=session)
     # The stored rows were checked when written: the new row needs only itself and what it can point to.
     _check_stored(store, ("owners", "accounts", "categories", collection), session)
+    _record(store, session, action, doc["_id"], None, doc)
+
+
+def _delete_input(store: MongoStore, collection: str, doc_id: str, action: str, session: ClientSession) -> None:
+    doc = store.db[collection].find_one_and_delete({"_id": doc_id}, session=session)
+    if doc is not None:
+        _record(store, session, action, doc_id, doc, None)
 
 
 def delete_transfer(store: MongoStore, transfer_id: str, *, session: ClientSession) -> None:
-    store.db.transfers.delete_one({"_id": transfer_id}, session=session)
+    _delete_input(store, "transfers", transfer_id, "transfer.remove", session)
 
 
 def insert_cash_edit(store: MongoStore, edit: CashEdit, *, session: ClientSession) -> None:
     """Store one cash edit; checked and refused as `insert_transfer` is."""
-    _insert_input(store, "cash_edits", _to_document("cash_edits", asdict(edit) | {"created_by": "operator"}), session)
+    doc = _to_document("cash_edits", asdict(edit) | {"created_by": "operator"})
+    _insert_input(store, "cash_edits", doc, "cash_edit.add", session)
 
 
 def delete_cash_edit(store: MongoStore, edit_id: str, *, session: ClientSession) -> None:
     """Remove one cash edit."""
-    store.db.cash_edits.delete_one({"_id": edit_id}, session=session)
+    _delete_input(store, "cash_edits", edit_id, "cash_edit.remove", session)
 
 
 def transaction_exists(store: MongoStore, transaction_id: str) -> bool:
@@ -1541,7 +1623,7 @@ def transaction_exists(store: MongoStore, transaction_id: str) -> bool:
 
 def load_ruling_changes(store: MongoStore, transaction_id: str) -> tuple[RulingChange, ...]:
     return tuple(
-        RulingChange(d["_id"], d["transaction_id"], d["old"], d["new"], d["source"], d["created_at"])
+        RulingChange(d["_id"], d["transaction_id"], d["old"], d["new"], d["source"], d["created_at"], d.get("who"))
         for d in store.db.ruling_changes.find({"transaction_id": transaction_id}).sort("_id", ASCENDING)
     )
 
