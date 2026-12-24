@@ -1,0 +1,262 @@
+"""New bank rows, the rates they need and the entries they can't be built without, saved in one change."""
+
+import csv
+import re
+import sys
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import asdict, dataclass, field
+from datetime import date
+from pathlib import Path
+
+from moneyflow.adapters import bank_files, rates
+from moneyflow.core.build import entries_before
+from moneyflow.core.cycles import counted_days, salaries_without_month
+from moneyflow.core.model import Account, BuildRefused, FxRate, Inputs, Transaction
+from moneyflow.core.rate_dates import needed_dates
+from moneyflow.core.stages.cycles import cycles
+from moneyflow.services import entries
+from moneyflow.services.change import Proposed, apply_change, no_check
+from moneyflow.services.entry_checks import Documents, EntryRefused, refuse_unmoved
+from moneyflow.storage import store
+from moneyflow.storage.mongo_checks import StoreRefused
+
+_NOTE = "bank-import"
+
+
+@dataclass(frozen=True)
+class Options:
+    """What the operator says about rows of the pull, by transaction id."""
+
+    months: Mapping[str, str] = field(default_factory=dict)  # YYYY-MM
+    counted_on: Mapping[str, str] = field(default_factory=dict)  # YYYY-MM-DD
+    exclude: Mapping[str, str] = field(default_factory=dict)  # a reason
+    white_cards: Mapping[str, tuple[str, str | None]] = field(default_factory=dict)  # category, subcategory
+
+
+@dataclass(frozen=True)
+class Imported:
+    """What one run saved."""
+
+    added: tuple[str, ...]  # transaction ids, sorted
+    changed: tuple[str, ...]
+    rates: tuple[FxRate, ...]
+    entries: tuple[int, ...]  # their numbers in the log
+    no_sell_rate: bool  # Monobank gave no rate for today; the run went on
+
+
+@dataclass(frozen=True)
+class _Plan:
+    """What the files and the options change on one reading of the inputs."""
+
+    inputs: Inputs  # with the rows and the entries in them
+    before: Documents  # the stored rows that change
+    after: Documents  # the rows to store
+    entries: tuple[entries.Replacement, ...]
+
+    @property
+    def changed(self) -> tuple[str, ...]:
+        return tuple(sorted(d.document["_id"] for d in self.before))
+
+    @property
+    def added(self) -> tuple[str, ...]:
+        return tuple(sorted({d.document["_id"] for d in self.after} - set(self.changed)))
+
+
+def _read_files(directory: Path, accounts: tuple[Account, ...]) -> tuple[Transaction, ...]:
+    """The rows of the CSVs; a refusal names a file or an account, never what a cell holds."""
+    if not directory.is_dir():
+        raise EntryRefused(f"no directory: {directory}")
+    bank = tuple(a for a in accounts if a.kind == "bank")
+    known = {a.id for a in bank}
+    for path in sorted(directory.glob("*.csv")):
+        account_id = path.name.rsplit("_", 2)[0]
+        if account_id not in known:
+            raise EntryRefused(f"{path.name}: no bank account {account_id}")
+    try:
+        return bank_files.read_raw(directory, bank)
+    except (ValueError, ArithmeticError, TypeError, KeyError, AttributeError, OSError, csv.Error) as error:
+        raise EntryRefused(f"a row of a CSV file in {directory} can't be read") from error
+
+
+def _row_changes(conn: store.Connection, rows: tuple[Transaction, ...]) -> tuple[Documents, Documents]:
+    """The stored rows that change and the rows to store: the new and the changed, compared as documents."""
+    documents = [store.to_document("transactions", asdict(row)) for row in rows]
+    found = store.stored_documents(conn, [("transactions", {"_id": {"$in": [row.id for row in rows]}})])
+    stored = {d.document["_id"]: d for d in found}
+    manual = sorted(i for i, d in stored.items() if d.document["source"] == "manual")
+    if manual:
+        raise EntryRefused(f"a bank row has the id of a manual transaction: {', '.join(manual)}")
+    after = tuple(
+        d for d in documents if d.document["_id"] not in stored or stored[d.document["_id"]].document != d.document
+    )
+    before = tuple(stored[d.document["_id"]] for d in after if d.document["_id"] in stored)
+    return before, after
+
+
+def _asked(options: Options) -> Iterator[tuple[str, str, str, dict]]:
+    """Each option as (its name, the transaction, the kind of entry, the entry's JSON object)."""
+    for key, (category, subcategory) in sorted(options.white_cards.items()):
+        yield "--white-card", key, "white-card", {"category": category, "subcategory": subcategory}
+    for key, month in sorted(options.months.items()):
+        yield "--month", key, "month", {"budget_month": month}
+    for key, day in sorted(options.counted_on.items()):
+        yield "--counted-on", key, "counted-on", {"date": day}
+    for key, reason in sorted(options.exclude.items()):
+        yield "--exclude", key, "exclude", {"reason": reason, "note": _NOTE}
+
+
+def _entries(
+    conn: store.Connection, inputs: Inputs, options: Options, in_files: set[str]
+) -> tuple[Inputs, tuple[entries.Replacement, ...]]:
+    """The entries the options add or change, each made on the inputs with the ones before it."""
+    absent = sorted(set(options.white_cards) - in_files)
+    if absent:
+        raise EntryRefused(f"--white-card={absent[0]}: the row is not in the files of this pull")
+    found = []
+    for option, key, kind, raw in _asked(options):
+        try:
+            one = entries.replacement(conn, kind, {"transaction": key, **raw}, inputs)
+        except EntryRefused as refusal:
+            raise EntryRefused(f"{option}={key}: {refusal}") from refusal
+        if not one.same:
+            inputs = store.with_documents(inputs, one.before, one.after)
+            found.append(one)
+    return inputs, tuple(found)
+
+
+def _refuse_salaries(inputs: Inputs, months: Mapping[str, str]) -> None:
+    """A salary with no month, and one that would start its month before the 1st with no word about it."""
+    unnamed = salaries_without_month(entries_before(cycles, inputs), inputs)
+    if unnamed:
+        options = " ".join(f"--month={key}=YYYY-MM" for key in unnamed)
+        raise EntryRefused(
+            f"salaries with no budget month: {', '.join(unnamed)}; add {options}, and for one that came before "
+            "its month --counted-on=ID=YYYY-MM-DD"
+        )
+    dates = {t.id: t.date for t in inputs.transactions}
+    ruled = counted_days(inputs)
+    for key, month in sorted(months.items()):
+        first = date.fromisoformat(f"{month}-01")
+        if dates[key] < first and (key, 0) not in ruled:
+            raise EntryRefused(
+                f"{key} is dated {dates[key]}, before {month}: with --month={key}={month} add "
+                f"--counted-on={key}={first} to start the month on the 1st, or --counted-on={key}={dates[key]} "
+                "to start it that day"
+            )
+
+
+def _plan(conn: store.Connection, inputs: Inputs, rows: tuple[Transaction, ...], options: Options) -> _Plan:
+    before, after = _row_changes(conn, rows)
+    inputs, found = _entries(conn, store.with_documents(inputs, before, after), options, {row.id for row in rows})
+    _refuse_salaries(inputs, options.months)
+    return _Plan(inputs, before, after, found)
+
+
+def _rated(inputs: Inputs, found: tuple[FxRate, ...]) -> tuple[Inputs, Documents]:
+    """The inputs with the rates they don't have yet, and the documents of those."""
+    documents: Documents = ()
+    stored = {r.id for r in inputs.fx_rates}
+    for rate in found:
+        if rate.id not in stored:
+            inputs, added = entries.with_rate(inputs, rate)
+            documents += added
+    return inputs, documents
+
+
+def _fetch_rates(inputs: Inputs, fetch: Callable[[str], bytes]) -> tuple[tuple[FxRate, ...], bool]:
+    """Today's sell rate and the official rates the rows need; True when Monobank gave none."""
+    found: tuple[FxRate, ...] = ()
+    no_sell = False
+    if not any(r.kind == "sell" and r.date == inputs.today for r in inputs.fx_rates):
+        try:
+            found = (rates.monobank_sell(inputs.today, fetch),)
+        except rates.NoRate:
+            no_sell = True
+    days = needed_dates(_rated(inputs, found)[0])
+    return found + tuple(rates.official_usd(day, fetch) for day in days), no_sell
+
+
+def _proposal(
+    conn: store.Connection, plan: _Plan, fetched: tuple[FxRate, ...], no_sell: bool
+) -> Proposed[Imported]:
+    inputs, rate_documents = _rated(plan.inputs, fetched)
+    saved = {d.document["_id"] for d in rate_documents}
+
+    def write(session) -> Imported:
+        before = (*plan.before, *(d for e in plan.entries for d in e.before))
+        after = (*plan.after, *rate_documents, *(d for e in plan.entries for d in e.after))
+        if before or after:  # a save of stale results alone validates nothing, as `rebuild`
+            store.replace_documents(conn, before, after, session=session)
+        numbers = tuple(
+            store.append_entry_change(
+                conn, kind=e.kind, key=e.key, before=e.before, after=e.after, session=session
+            ).seq
+            for e in plan.entries
+        )
+        return Imported(plan.added, plan.changed, tuple(r for r in fetched if r.id in saved), numbers, no_sell)
+
+    return Proposed(inputs, write, no_check)
+
+
+def _without_amounts(refusal: BuildRefused) -> BuildRefused:
+    """The refusals of the build that carry amounts, said again without them."""
+    key = refusal.transaction_id
+    if refusal.reason.startswith("repaid "):
+        return BuildRefused("a debt row repays more than is owed", key)
+    if not refusal.reason.startswith("cross-owner transfer"):
+        return refusal
+    if "white-card leg(s) listed" in refusal.reason:
+        return BuildRefused("the money reached the other owner's pulled card, it is no white-card spending", key)
+    counts = re.search(r"(\d+) detected expense leg\(s\) but (\d+) income partner", refusal.reason)
+    if counts and counts[2] != "0":
+        return BuildRefused(
+            f"{counts[1]} transfer(s) to the other owner's card but {counts[2]} income row(s) there; "
+            f"if this one has no pair, add --exclude={key}=cross-owner-unpaired", key
+        )
+    return BuildRefused(
+        "a transfer to the other owner's card that has no income row of its own there; if it is spending, "
+        f"add --white-card={key}=CATEGORY[/SUBCATEGORY]", key
+    )
+
+
+def _import(
+    conn: store.Connection, directory: Path, options: Options, today: date, fetch: Callable[[str], bytes]
+) -> Imported:
+    refuse_unmoved(conn)
+    inputs = store.load_inputs(conn, today=today)
+    rows = _read_files(directory, inputs.accounts)
+    first = _plan(conn, inputs, rows, options)
+    fetched, no_sell = _fetch_rates(first.inputs, fetch)  # never inside the change
+
+    def propose(current: Inputs) -> Proposed[Imported]:
+        return _proposal(conn, _plan(conn, current, rows, options), fetched, no_sell)
+
+    nothing = not (first.after or first.entries or fetched)
+    _, saved = apply_change(conn, propose, today=today, only_if_different=nothing)
+    return saved or Imported((), (), (), (), no_sell)
+
+
+def bank_import(
+    conn: store.Connection, directory: Path, options: Options, *, today: date,
+    fetch: Callable[[str], bytes] = rates.fetch_url,
+) -> Imported:
+    """Save the rows of `directory`/*.csv, or raise EntryRefused, BuildRefused, NoRate, StoreRefused or Busy with nothing written."""
+    try:
+        return _import(conn, directory, options, today, fetch)
+    except BuildRefused as refusal:
+        raise _without_amounts(refusal) from refusal
+
+
+def import_balances(path: Path, conn: store.Connection) -> None:
+    """The bank balances side file. A broken one is reported, not fatal: the rows are already saved."""
+    if not path.exists():
+        print("balances: no file")
+        return
+    try:
+        balances, balance_rates = bank_files.read_balances(path)
+        skipped = store.save_balances(conn, balances, balance_rates)
+    except (ValueError, StoreRefused) as refused:
+        print(f"balances: REFUSED {refused}", file=sys.stderr)
+        return
+    if skipped:
+        print(f"balances: skipped {', '.join(skipped)}", file=sys.stderr)

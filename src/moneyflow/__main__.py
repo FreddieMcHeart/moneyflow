@@ -1,6 +1,7 @@
 """Command line: `python -m moneyflow serve --db URL [--host H] [--port N]`, `python -m moneyflow rebuild --db URL`,
 `python -m moneyflow check --db URL`, `python -m moneyflow migrate --db URL`, `python -m moneyflow mcp --db URL`,
-`python -m moneyflow entries ACTION --db URL` (entries_cli.py).
+`python -m moneyflow entries ACTION --db URL` (entries_cli.py), `python -m moneyflow bank-import --db URL --files DIR`,
+`python -m moneyflow pull-list --db URL` (bank_import_cli.py).
 
 `serve` is the only way to start the app. It reads MONEYFLOW_AUTH (`local` or `iap`) and, for `iap`,
 MONEYFLOW_IAP_AUDIENCE and MONEYFLOW_PEOPLE; a wrong setting is one line on stderr and exit 2."""
@@ -12,7 +13,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import date
 
-from moneyflow import entries_cli
+from moneyflow import bank_import_cli, entries_cli
 from moneyflow.adapters import rates
 from moneyflow.api.gate import Local, gate_from_env
 from moneyflow.core.model import BuildRefused
@@ -40,6 +41,7 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
     entries_cli.add_parser(sub, default)
+    bank_import_cli.add_parsers(sub, default)
     return parser
 
 
@@ -114,6 +116,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "entries":
         return _build(lambda conn: entries_cli.run(conn, args, today=date.today()), args.db)
+    if args.command in ("bank-import", "pull-list"):
+        return _build(lambda conn: bank_import_cli.run(conn, args, today=date.today()), args.db)
     return _build(_check if args.command == "check" else _rebuild, args.db)
 
 

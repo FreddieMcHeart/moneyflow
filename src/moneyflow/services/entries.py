@@ -13,7 +13,7 @@ from moneyflow.core.kinds import debt
 from moneyflow.core.model import EntryChange, FxRate, Inputs, StoredDocument
 from moneyflow.services.change import Proposed, no_check
 from moneyflow.services.entry_checks import (
-    Documents, EntryRefused, Kind, bad, day, fields, money, month, names, no_rate, operator_ruling,
+    Documents, EntryRefused, Kind, bad, day, fields, money, month, names, no_rate, operator_ruling, refuse_unmoved,
 )
 from moneyflow.services.entry_inputs import INPUT_KINDS
 from moneyflow.services.entry_manual import MANUAL
@@ -30,7 +30,7 @@ class EntryProposed(Proposed[EntryChange]):
 
 
 _Propose = Callable[[Inputs], EntryProposed]
-_EXCLUDE_REASONS = ("cross-owner-unpaired", "internal-transfer", "credit-drawdown")  # not the app's own mark
+EXCLUDE_REASONS = ("cross-owner-unpaired", "internal-transfer", "credit-drawdown")  # not the app's own mark
 
 def _transaction(entry: dict, inputs: Inputs) -> str:
     key = entry["transaction"]
@@ -192,8 +192,8 @@ def _counted_ons(documents: Documents) -> dict[str, dict]:
 def _exclude(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
     entry = fields(raw, {"transaction": (str, True), "reason": (str, True), "note": (str, True)})
     key, reason = _transaction(entry, inputs), entry["reason"]
-    if reason not in _EXCLUDE_REASONS:
-        raise bad("reason")
+    if reason not in EXCLUDE_REASONS:
+        raise EntryRefused(f"{bad('reason')}, it is one of: {', '.join(EXCLUDE_REASONS)}")
     payload = {"reason": reason, "note": entry["note"]}
     return key, (operator_ruling(f"exclude:{reason}:{key}", key, "exclude", payload, now),)
 
@@ -201,8 +201,8 @@ def _exclude(raw: object, now: datetime, inputs: Inputs, conn: store.Connection)
 def _exclude_wanted(key: str | None) -> list[tuple[str, dict]]:
     """By id or by reason, so a mark made in the app (exclude:operator:TX) is never found."""
     if key is None:
-        return [("rulings", {"kind": "exclude", "payload.reason": {"$in": list(_EXCLUDE_REASONS)}})]
-    return [("rulings", {"_id": {"$in": [f"exclude:{reason}:{key}" for reason in _EXCLUDE_REASONS]}})]
+        return [("rulings", {"kind": "exclude", "payload.reason": {"$in": list(EXCLUDE_REASONS)}})]
+    return [("rulings", {"_id": {"$in": [f"exclude:{reason}:{key}" for reason in EXCLUDE_REASONS]}})]
 
 
 _KINDS = {
@@ -229,7 +229,7 @@ def _sorted(documents: Documents) -> Documents:
     return tuple(sorted(documents, key=lambda d: (d.collection, d.document["_id"])))
 
 
-def _with_rate(inputs: Inputs, rate: FxRate | None) -> tuple[Inputs, Documents]:
+def with_rate(inputs: Inputs, rate: FxRate | None) -> tuple[Inputs, Documents]:
     """The inputs with the rate in them, and the document to insert for it; it is no part of the entry."""
     if rate is None:
         return inputs, ()
@@ -237,21 +237,54 @@ def _with_rate(inputs: Inputs, rate: FxRate | None) -> tuple[Inputs, Documents]:
     return replace(inputs, fx_rates=tuple(sorted((*inputs.fx_rates, rate), key=lambda r: r.id))), (document,)
 
 
+def _said(documents: Documents) -> list[tuple[str, dict]]:
+    """What the documents say, without the time they were written."""
+    return [(d.collection, {k: v for k, v in d.document.items() if k != "created_at"}) for d in documents]
+
+
+@dataclass(frozen=True)
+class Replacement:
+    """The documents of one entry: the stored ones and the ones to store instead."""
+
+    kind: str
+    key: str
+    before: Documents
+    after: Documents
+
+    @property
+    def same(self) -> bool:
+        """The stored entry already says this."""
+        return _said(self.before) == _said(self.after)
+
+
+def _guarded(
+    conn: store.Connection, kind: str, key: str, before: Documents, after: Documents, inputs: Inputs
+) -> Replacement:
+    _kind(kind).guard(before, after, inputs, conn)
+    return Replacement(kind, key, before, after)
+
+
+def replacement(conn: store.Connection, kind: str, raw: object, inputs: Inputs) -> Replacement:
+    """One entry from its JSON object, for a change that saves it; refused as `entries set` refuses it."""
+    table = _kind(kind)
+    key, after = table.parse(raw, store.now_ms(), inputs, conn)
+    return _guarded(conn, kind, key, store.stored_documents(conn, table.wanted(key)), _sorted(after), inputs)
+
+
 def _replacing(
-    conn: store.Connection, decide: Callable[[Inputs], tuple[str, str, Documents, Documents]],
+    conn: store.Connection, decide: Callable[[Inputs], Replacement],
     rate: Callable[[Inputs], FxRate | None] = no_rate,
 ) -> _Propose:
-    """The change that replaces documents and logs it; `decide` gives kind, key, the stored and the new documents.
+    """The change that replaces documents and logs it; `decide` says which.
 
     It reads the store inside `propose`, so a second try sees what was saved meanwhile.
     """
 
     def propose(inputs: Inputs) -> EntryProposed:
-        if store.files_moved_at(conn) is None:
-            raise EntryRefused("the account fields are not moved yet, run python -m tools.move_files first")
-        kind, key, before, after = decide(inputs)
-        _kind(kind).guard(before, after, inputs, conn)
-        rated, added = _with_rate(inputs, rate(inputs))
+        refuse_unmoved(conn)
+        found = decide(inputs)
+        kind, key, before, after = found.kind, found.key, found.before, found.after
+        rated, added = with_rate(inputs, rate(inputs))
 
         def write(session) -> EntryChange:
             store.replace_documents(conn, before, (*after, *added), session=session)
@@ -270,24 +303,19 @@ def to_set(
     A rate the entry needs and the store lacks is read with `fetch` here, before the change.
     """
 
-    def decide(inputs: Inputs) -> tuple[str, str, Documents, Documents]:
-        table = _kind(kind)
-        key, after = table.parse(raw, store.now_ms(), inputs, conn)
-        return kind, key, store.stored_documents(conn, table.wanted(key)), _sorted(after)
-
     needed = _KINDS[kind].rate(raw, conn, fetch) if kind in _KINDS else no_rate
-    return _replacing(conn, decide, needed)
+    return _replacing(conn, lambda inputs: replacement(conn, kind, raw, inputs), needed)
 
 
 def to_remove(conn: store.Connection, kind: str, key: str) -> _Propose:
     """A change that deletes one entry."""
 
-    def decide(inputs: Inputs) -> tuple[str, str, Documents, Documents]:
+    def decide(inputs: Inputs) -> Replacement:
         table = _kind(kind)
         before = store.stored_documents(conn, table.wanted(key))
         if key not in table.entries(before):
             raise EntryRefused(f"no {kind} entry: {key}")
-        return kind, key, before, ()
+        return _guarded(conn, kind, key, before, (), inputs)
 
     return _replacing(conn, decide)
 
@@ -303,7 +331,7 @@ def _check_names(documents: Documents, conn: store.Connection) -> None:
 def to_undo(conn: store.Connection, number: int) -> _Propose:
     """A change that puts back what was there before the change with this number."""
 
-    def decide(inputs: Inputs) -> tuple[str, str, Documents, Documents]:
+    def decide(inputs: Inputs) -> Replacement:
         changes = log(conn)
         done = next((c for c in changes if c.seq == number), None)
         if done is None:
@@ -315,7 +343,7 @@ def to_undo(conn: store.Connection, number: int) -> _Propose:
                 raise EntryRefused(f"{done.kind} {done.key} changed later by {later[0]}, undo that first")
             raise EntryRefused(f"{done.kind} {done.key} was changed outside this command")
         _check_names(done.before, conn)
-        return done.kind, done.key, before, done.before
+        return _guarded(conn, done.kind, done.key, before, done.before, inputs)
 
     return _replacing(conn, decide)
 

@@ -1,3 +1,9 @@
+## [0.52.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.51.0...v0.52.0) (2026-12-24)
+
+### Features
+
+* **MF-48/T5:** new bank rows and rates come in with no old repo file ([#170](https://github.com/FreddieMcHeart/moneyflow/issues/170)) ([af92b60](https://github.com/FreddieMcHeart/moneyflow/commit/af92b6044a6be7593418473d0ce94b7c15b69f5f))
+
 ## [0.51.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.50.0...v0.51.0) (2026-12-24)
 
 ### Features

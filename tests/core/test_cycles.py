@@ -5,14 +5,16 @@ from decimal import Decimal
 
 import pytest
 
-from moneyflow.core.build import build
-from moneyflow.core.cycles import Cycle, build_cycles, cycle_of
+from moneyflow.core.build import STAGES, build
+from moneyflow.core.cycles import Cycle, build_cycles, cycle_of, salaries_without_month
 from moneyflow.core.model import BuildRefused
+from moneyflow.core.stages.cycles import cycles as cycles_stage
 from moneyflow.core.stages.ingest import ingest
 from tests.core._builders import (
     account,
     attribute_ruling,
     counted_on_ruling,
+    exclude_ruling,
     fx_rate,
     inputs,
     reimbursement_ruling,
@@ -324,3 +326,40 @@ def test_counted_on_salary_converts_at_the_rate_of_its_bank_date():
     ledger = _by_id(build(inputs(transactions=txs, rulings=tuple(_EARLY_SALARY), accounts=accounts, fx_rates=rates)))
     assert (ledger["mid"].budget_month, ledger["b"].budget_month) == ("2026-01", "2026-02")
     assert (ledger["b"].date, ledger["b"].rate, ledger["b"].amount_uah) == (date(2026, 1, 23), Decimal("40"), Decimal("20000.00"))
+
+
+def _unnamed(transactions, rulings=()):
+    inp = _inputs(transactions, rulings)
+    entries = []
+    for stage in STAGES[: STAGES.index(cycles_stage)]:
+        entries = stage(entries, inp)
+    return salaries_without_month(entries, inp)
+
+
+def test_every_salary_without_a_month_is_named_in_id_order():
+    assert _unnamed([_salary("b", 1, 10), _salary("a", 2, 10)]) == ("a", "b")
+
+
+def test_a_salary_with_a_month_is_not_named():
+    got = _unnamed([_salary("a", 1, 10), _salary("b", 2, 10)], [attribute_ruling("a", "2026-01")])
+    assert got == ("b",)
+
+
+def test_an_excluded_salary_is_not_named():
+    got = _unnamed([_salary("a", 1, 10), _salary("b", 2, 10)], [exclude_ruling("x", "a", "duplicate")])
+    assert got == ("b",)
+
+
+def test_an_expense_on_the_income_account_is_not_named():
+    got = _unnamed([tx("a", account_id="inc", day=5), _salary("b", 1, 10)])
+    assert got == ("b",)
+
+
+def test_income_on_a_spending_account_is_not_named():
+    got = _unnamed([tx("a", account_id="acc1", direction="income", day=5), _salary("b", 1, 10)])
+    assert got == ("b",)
+
+
+def test_a_split_salary_is_named_once():
+    got = _unnamed([_salary("a", 1, 10)], [split_ruling("a", 1, "100.00", "food"), split_ruling("a", 2, "150.00", "misc")])
+    assert got == ("a",)
