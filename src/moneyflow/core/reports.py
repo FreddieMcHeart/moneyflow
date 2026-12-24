@@ -1,12 +1,12 @@
 """Read-side reports over a built ledger: category totals and the per-cycle month summary (A38, A40)."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from itertools import chain
 
 from moneyflow.core.cash import WITHDRAWAL
-from moneyflow.core.cash_edits import corrections
 from moneyflow.core.cycles import Cycle
 from moneyflow.core.model import Account, BuildRefused, Inputs, Ledger, LedgerEntry
 
@@ -123,7 +123,11 @@ def _sums(ledger: Ledger) -> tuple[dict[str, dict[str, Decimal]], dict[str, dict
 
 
 def cash_account(inputs: Inputs) -> Account | None:
-    found = [a for a in inputs.accounts if a.kind == "cash"]
+    return only_cash(inputs.accounts)
+
+
+def only_cash(accounts: Iterable[Account]) -> Account | None:
+    found = [a for a in accounts if a.kind == "cash"]
     if len(found) > 1:
         raise BuildRefused("more than one cash account", None)
     return found[0] if found else None
@@ -145,22 +149,35 @@ def cash_change(e: LedgerEntry, account: Account) -> Decimal:
     return _movement(e) + spend
 
 
-def cash_in_hand(cycle: Cycle, ledger: Ledger, inputs: Inputs) -> Decimal | None:
-    """Cash at the cycle's end, or today when that is earlier or there is no end: opening + withdrawals - deposits
-    + signed cash spending + corrections.
+def cash_at(account: Account | None, cycle: Cycle, today: date, moves: Iterable[tuple[date, Decimal]]) -> Decimal | None:
+    """Cash at the cycle's end, or today when that is earlier or there is no end: opening + the moves from the cutover.
 
     None when there is no cash account, or when the cycle ended before the cutover; never 0 for those.
     """
-    account = cash_account(inputs)
     if account is None or account.cash_from is None:
         return None
     if account.cash_opening is None:
         raise BuildRefused(f"cash account {account.id} has no opening balance", None)
-    end = min(cycle.end or inputs.today, inputs.today)
+    end = min(cycle.end or today, today)
     if end < account.cash_from:
         return None
-    moved = sum((cash_change(e, account) for e in ledger if account.cash_from <= e.date <= end), Decimal(0))
-    return account.cash_opening + moved + corrections(inputs.cash_edits, account.cash_from, end)
+    return account.cash_opening + sum((amount for day, amount in moves if account.cash_from <= day <= end), Decimal(0))
+
+
+def open_cycle(cycles: tuple[Cycle, ...], today: date) -> Cycle:
+    if not cycles:
+        raise BuildRefused("no open cycle", None)
+    return cycles[_open_index(cycles, today)]
+
+
+def cash_in_hand(cycle: Cycle, ledger: Ledger, inputs: Inputs) -> Decimal | None:
+    """`cash_at` over what a built ledger moved (withdrawals, deposits, signed cash spending) and the corrections."""
+    account = cash_account(inputs)
+    moves = chain(
+        ((e.date, cash_change(e, account)) for e in ledger),
+        ((c.date, c.difference) for c in inputs.cash_edits if c.kind == "correction"),
+    )
+    return cash_at(account, cycle, inputs.today, moves)
 
 
 def month_summaries(ledger: Ledger, cycles: tuple[Cycle, ...], inputs: Inputs) -> tuple[MonthSummary, ...]:

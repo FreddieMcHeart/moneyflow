@@ -14,6 +14,7 @@ from moneyflow.core.model import (
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.core.screens import Cells, StoredRow
+from moneyflow.core.totals import AccountTotal
 from moneyflow.storage import mongo, result_docs
 from moneyflow.storage.mongo import (
     AccountRefused, Counts, FilesMoved, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
@@ -27,6 +28,7 @@ __all__ = [
 
 Connection = mongo.MongoStore
 RESULTS = mongo.RESULTS
+OLD_RESULTS = mongo.OLD_RESULTS
 
 _MONGO = frozenset({"mongodb", "mongodb+srv"})
 
@@ -126,6 +128,31 @@ def load_plan_lines(conn, *, first: str | None = None, last: str | None = None) 
 
 def load_cycles(conn) -> tuple[Cycle, ...]:
     return mongo.load_cycles(conn)
+
+
+def refuse_old_results(conn) -> None:
+    mongo.refuse_old_results(conn)
+
+
+def load_account_totals(conn) -> dict[str, AccountTotal]:
+    """By account id."""
+    return mongo.load_account_totals(conn)
+
+
+def load_owner_names(conn) -> dict[str, str]:
+    return mongo.load_owner_names(conn)
+
+
+def load_transfers(conn) -> tuple[Transfer, ...]:
+    return mongo.load_transfers(conn)
+
+
+def load_cash_edits(conn) -> tuple[CashEdit, ...]:
+    return mongo.load_cash_edits(conn)
+
+
+def load_category_entries(conn, category: str) -> Ledger:
+    return mongo.load_category_entries(conn, category)
 
 
 def load_month_cells(conn, month: str) -> Cells:

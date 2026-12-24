@@ -1,12 +1,14 @@
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 
 from moneyflow.core.cycles import Cycle
 from moneyflow.core.model import Account, BuildRefused, LedgerEntry
-from moneyflow.core.reports import CycleDays, cash_in_hand, category_totals, cycle_days, month_summaries
+from moneyflow.core.reports import (
+    CycleDays, cash_at, cash_in_hand, category_totals, cycle_days, month_summaries, open_cycle,
+)
 from tests.core._builders import inputs
 
 
@@ -333,3 +335,43 @@ def test_cycle_days_today_on_the_last_day_of_a_cycle_keeps_it_open():
 
 def test_cycle_days_today_the_day_after_a_cycle_ends_opens_the_next():
     _check_days(date(2026, 3, 1), (False, 31, 0), (False, 28, 0), (True, 28, 27))
+
+
+_CYCLE = Cycle("2026-02", date(2026, 2, 5), date(2026, 3, 4))
+_AFTER = date(2026, 4, 1)
+_HAS_CASH = replace(CASH, cash_opening=Decimal("100.00"))
+
+
+@pytest.mark.parametrize("day,counted", [
+    (CUTOVER - timedelta(days=1), False), (CUTOVER, True), (_CYCLE.end, True), (_CYCLE.end + timedelta(days=1), False),
+], ids=["before the start", "on the start", "on the cycle end", "after the cycle end"])
+def test_cash_at_takes_the_moves_from_the_start_to_the_cycle_end(day, counted):
+    expected = Decimal("107.00" if counted else "100.00")
+    assert cash_at(_HAS_CASH, _CYCLE, _AFTER, [(day, Decimal("7.00"))]) == expected
+
+
+@pytest.mark.parametrize("account,cycle", [
+    (None, _CYCLE), (replace(_HAS_CASH, cash_from=None), _CYCLE),
+    (replace(_HAS_CASH, cash_from=_CYCLE.end + timedelta(days=1)), _CYCLE),
+], ids=["no account", "no start", "starts after the cycle"])
+def test_cash_at_has_no_answer_without_a_started_cash_account(account, cycle):
+    assert cash_at(account, cycle, _AFTER, []) is None
+
+
+def test_cash_at_refuses_an_account_with_no_opening_balance():
+    with pytest.raises(BuildRefused, match="has no opening balance"):
+        cash_at(replace(CASH, cash_opening=None), _CYCLE, _AFTER, [])
+
+
+_TWO = (Cycle("2026-01", date(2026, 1, 5), date(2026, 2, 4)), _CYCLE)
+
+
+@pytest.mark.parametrize("today,month", [
+    (date(2026, 1, 1), "2026-01"), (date(2026, 2, 4), "2026-01"), (date(2026, 2, 5), "2026-02")])
+def test_the_open_cycle_is_the_one_today_falls_into(today, month):
+    assert getattr(open_cycle(_TWO, today), "budget_month", None) == month
+
+
+def test_there_is_no_open_cycle_without_cycles():
+    with pytest.raises(BuildRefused, match="no open cycle"):
+        open_cycle((), _AFTER)

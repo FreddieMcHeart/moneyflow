@@ -280,3 +280,29 @@ def test_there_is_no_latest_bank_day_until_there_is_a_bank_row(store_conn):
     assert store.latest_bank_day(store_conn) is None
     _inputs(store_conn, transactions=(manual, tx("b1", day=4, month=3)))
     assert store.latest_bank_day(store_conn) == date(2026, 3, 4)
+
+
+def _examined(conn, read) -> tuple[object, int]:
+    """(what the read returned, the documents the server looked at for it), from the profiler of the _test database."""
+    conn.db.command("profile", 2)
+    try:
+        result = read(conn)
+    finally:
+        conn.db.command("profile", 0)
+    seen = sum(op.get("docsExamined", 0) for op in conn.db.system.profile.find({"op": "query"}))
+    conn.db.system.profile.drop()
+    return result, seen
+
+
+def test_the_latest_bank_day_examines_one_transaction_past_newer_manual_rows(store_conn):
+    manual = tuple(tx(f"m{n}", day=1 + n % 20, month=4, source="manual") for n in range(50))
+    _inputs(store_conn, transactions=(tx("b1", day=4, month=3), *manual))
+    assert _examined(store_conn, store.latest_bank_day) == (date(2026, 3, 4), 1)
+
+
+def test_the_official_rates_examine_only_the_rates_returned(store_conn):
+    kinds = ("official", "sell", "effective", "midpoint")
+    rates = tuple(FxRate(f"{kind}-{n}", date(2031, 3, n), D("41.0000"), kind, "test") for kind in kinds for n in (1, 2))
+    _inputs(store_conn, fx_rates=rates)
+    returned, examined = _examined(store_conn, store.load_official_rates)
+    assert (len(returned), examined) == (2, 2)
