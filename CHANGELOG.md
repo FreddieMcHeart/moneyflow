@@ -1,3 +1,9 @@
+## [0.54.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.53.0...v0.54.0) (2026-12-24)
+
+### Features
+
+* **MF-49/T3:** every release publishes a container image ([#172](https://github.com/FreddieMcHeart/moneyflow/issues/172)) ([57f4fa8](https://github.com/FreddieMcHeart/moneyflow/commit/57f4fa8b959683fea8a0c6f34e6898c6fe756dd5))
+
 ## [0.53.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.52.0...v0.53.0) (2026-12-24)
 
 ### Features
