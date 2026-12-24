@@ -64,12 +64,12 @@ def test_cycle_ends_day_before_next_anchor():
     ]
 
 
-def test_cycles_are_ordered_by_anchor_date_not_by_month_name():
-    got = _cycles(
-        [_salary("late", 5, 1), _salary("early", 3, 1)],
-        [attribute_ruling("late", "2026-01"), attribute_ruling("early", "2026-09")],
-    )
-    assert [c.budget_month for c in got] == ["2026-09", "2026-01"]
+def test_a_later_month_that_starts_first_is_refused_with_months_between_them():
+    with pytest.raises(BuildRefused, match="2026-09 would start on 2026-03-01, but 2026-01 starts on 2026-05-01"):
+        _cycles(
+            [_salary("late", 5, 1), _salary("early", 3, 1)],
+            [attribute_ruling("late", "2026-01"), attribute_ruling("early", "2026-09")],
+        )
 
 
 def test_last_cycle_is_open():
@@ -155,10 +155,76 @@ def test_expense_on_income_account_never_anchors():
     assert _by_id(ledger)["fee"].budget_month == "2026-01"
 
 
-def test_unattributed_anchor_refuses():
-    with pytest.raises(BuildRefused, match="has no attribute ruling") as refused:
-        build(_inputs([_salary("a", 1, 10), _salary("b", 2, 10)], [attribute_ruling("a", "2026-01")]))
-    assert refused.value.transaction_id == "b"
+def test_a_salary_with_no_month_waits():
+    txs = [_salary("a", 1, 10), _salary("b", 2, 10), tx("e1", day=12, month=2)]
+    rulings = [attribute_ruling("a", "2026-01"), ruling("c1", "b", "food"), ruling("c2", "e1", "food")]
+    ledger = build(_inputs(txs, rulings))
+    got = _by_id(ledger)
+    assert (got["b"].status, got["b"].budget_month, got["b"].category) == ("waiting", None, "food")
+    assert got["e1"].budget_month == "2026-01"
+    assert [c.budget_month for c in build_cycles(list(ledger), _inputs(txs, rulings))] == ["2026-01"]
+
+
+def test_the_only_salary_waits_and_the_other_rows_stay_as_they_are():
+    txs = [_salary("a", 1, 10), tx("e1", day=12), tx("e2", day=13)]
+    got = _by_id(build(_inputs(txs, [ruling("c1", "a", "food"), ruling("c2", "e1", "food")])))
+    assert {i: (e.status, e.budget_month) for i, e in got.items()} == {
+        "a": ("waiting", None), "e1": ("kept", None), "e2": ("unresolved", None)}
+
+
+def test_a_salary_with_no_month_before_the_first_month_waits():
+    rulings = [attribute_ruling("a", "2026-01"), ruling("c1", "b", "food")]
+    got = _by_id(build(_inputs([_salary("a", 1, 10), _salary("b", 1, 5)], rulings)))["b"]
+    assert (got.status, got.budget_month) == ("waiting", None)
+
+
+def test_an_unresolved_salary_with_no_month_waits():
+    got = _by_id(build(_inputs([_salary("a", 1, 10), _salary("b", 2, 10)], [attribute_ruling("a", "2026-01")])))["b"]
+    assert (got.status, got.budget_month, got.category) == ("waiting", None, None)
+
+
+def test_every_part_of_a_split_salary_with_no_month_waits():
+    rulings = [attribute_ruling("a", "2026-01"), split_ruling("b", 1, "100.00", "food"), split_ruling("b", 2, "150.00", "misc")]
+    ledger = build(_inputs([_salary("a", 1, 10), _salary("b", 2, 10)], rulings))
+    got = {e.part: (e.status, e.budget_month) for e in ledger if e.transaction_id == "b"}
+    assert got.pop(0) == ("excluded", None)
+    assert set(got) >= {1, 2}
+    assert set(got.values()) == {("waiting", None)}
+
+
+def test_a_split_salary_with_no_month_before_the_first_month_waits():
+    rulings = [attribute_ruling("a", "2026-01"), split_ruling("b", 1, "100.00", "food"), split_ruling("b", 2, "150.00", "misc")]
+    ledger = build(_inputs([_salary("a", 1, 10), _salary("b", 1, 5)], rulings))
+    assert {(e.status, e.budget_month) for e in ledger if e.transaction_id == "b" and e.part} == {("waiting", None)}
+
+
+def test_counted_on_on_a_waiting_salary_is_accepted():
+    rulings = [attribute_ruling("a", "2026-01"), counted_on_ruling("b", "2026-03-01")]
+    got = _by_id(build(_inputs([_salary("a", 1, 10), _salary("b", 2, 25)], rulings)))["b"]
+    assert (got.status, got.budget_month) == ("waiting", None)
+
+
+def test_an_excluded_salary_with_no_month_stays_excluded():
+    rulings = [attribute_ruling("a", "2026-01"), exclude_ruling("x", "b", "internal-transfer")]
+    got = _by_id(build(_inputs([_salary("a", 1, 10), _salary("b", 2, 10)], rulings)))["b"]
+    assert (got.status, got.reason, got.budget_month) == ("excluded", "internal-transfer", None)
+
+
+def _two_months(december: tuple[int, int], january: tuple[int, int]):
+    txs = [_salary("dec", *december), _salary("jan", *january)]
+    return build(_inputs(txs, [attribute_ruling("dec", "2026-12"), attribute_ruling("jan", "2027-01")]))
+
+
+@pytest.mark.parametrize("january", [(11, 30), (11, 29)], ids=["same-day", "day-before"])
+def test_a_month_that_does_not_start_after_the_one_before_is_refused(january):
+    message = f"2027-01 would start on 2026-11-{january[1]}, but 2026-12 starts on 2026-11-30"
+    with pytest.raises(BuildRefused, match=message):
+        _two_months((11, 30), january)
+
+
+def test_a_month_that_starts_one_day_after_the_one_before_is_accepted():
+    got = _by_id(_two_months((11, 30), (12, 1)))
+    assert (got["dec"].budget_month, got["jan"].budget_month) == ("2026-12", "2027-01")
 
 
 def test_attribute_on_non_candidate_refuses():

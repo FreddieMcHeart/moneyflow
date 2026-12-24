@@ -119,6 +119,14 @@ def test_excluded_and_outside_cycle_rows_give_no_cell():
     assert month_totals(ledger) == {"2026-01": (cell(spent=("-100.00", "-100.00", 1)),)}
 
 
+def test_a_waiting_row_gives_no_cell():
+    ledger = (
+        entry("a", "-100.00"),
+        entry("b", "500.00", category="Income", direction="income", status="waiting", month=None),
+    )
+    assert month_totals(ledger) == {"2026-01": (cell(spent=("-100.00", "-100.00", 1)),)}
+
+
 def test_a_reimbursement_lowers_spent_of_its_category_and_counts_as_a_row():
     ledger = (entry("a", "-100.00"), entry("b", "30.00", direction="reimbursement"))
     assert month_totals(ledger) == {"2026-01": (cell(spent=("-70.00", "-70.00", 2)),)}

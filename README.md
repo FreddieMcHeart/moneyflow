@@ -127,9 +127,11 @@ uv run python -m moneyflow bank-import --db "$MONEYFLOW_DATABASE_URL" --files DI
 
 New and changed rows, the rates they need and the options below are saved in one change, or nothing is. A row the command can't place stops it and names the option to add. Options can repeat; write them with `=`, an id can start with `-`.
 
+A salary with no month does not stop the import. It is saved with the status `waiting`, in no month and no total, and the command prints `salaries waiting for a month: <ids>`, or `none`.
+
 | Option | When |
 |---|---|
-| `--month=ID=YYYY-MM` | the budget month a salary starts |
+| `--month=ID=YYYY-MM` | the budget month a salary starts; not required |
 | `--counted-on=ID=YYYY-MM-DD` | the day a row counts from; a salary that came before its month starts needs it |
 | `--exclude=ID=REASON` | leave a row out; the reason is `cross-owner-unpaired`, `internal-transfer` or `credit-drawdown` |
 | `--white-card=ID=CATEGORY[/SUBCATEGORY]` | a transfer to the other owner's card that is spending |

@@ -254,12 +254,22 @@ def test_a_manual_row_with_a_month_set_without_it(make):
     refused(conn, lambda: do_set(conn, "manual", salary(None)), "budget_month")
 
 
-def test_control_a_manual_salary_without_a_month_is_refused_by_the_build(make):
+def test_a_new_manual_salary_without_a_month_is_refused(make):
     conn = make(manual_seed)
-    before = everything(conn)
-    with pytest.raises(BuildRefused, match="no attribute ruling"):
-        do_set(conn, "manual", salary(None))
-    assert everything(conn) == before
+    refused(conn, lambda: do_set(conn, "manual", salary(None)), "budget_month is needed for income on this account")
+
+
+def test_a_stored_month_left_out_keeps_its_own_message(make):
+    conn = make(manual_seed)
+    do_set(conn, "manual", salary())
+    refused(conn, lambda: do_set(conn, "manual", salary(None)), "missing field: budget_month, one is stored")
+
+
+def test_a_manual_expense_on_the_income_account_needs_no_month(make):
+    conn = make(manual_seed)
+    do_set(conn, "manual", manual_seed.entry(account="inc"))
+    assert month_of(conn) == [] and [e["account"] for e in listed(conn)] == ["inc"]
+    assert_results_are_a_fresh_build(conn)
 
 
 def test_a_month_on_a_manual_expense_is_refused_by_the_build(make):

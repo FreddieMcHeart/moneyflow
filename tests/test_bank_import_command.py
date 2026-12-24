@@ -180,11 +180,16 @@ def test_a_malformed_option_is_one_line_and_nothing_written(command, conn, files
 # ---------------------------------------------------------------- refusals
 
 
-def test_salaries_with_no_month_are_named(command, conn, files):
-    before = everything(conn)
-    code, out, err = load(command, files(inc=[salary("payA", "2026-02-02")]))
-    assert_one_line_refusal(conn, before, code, out, err)
-    assert "payA" in err and "--month=" in err
+def test_salaries_with_no_month_are_named(command, files):
+    code, out, _ = load(command, files(inc=[salary("payA", "2026-02-02")]))
+    assert code == 0
+    assert "salaries waiting for a month: payA" in out.splitlines()
+
+
+def test_an_import_with_no_waiting_salary_says_none(command, files):
+    code, out, _ = load(command, files(acc1=[row("n1")]))
+    assert code == 0
+    assert "salaries waiting for a month: none" in out.splitlines()
 
 
 def test_an_unpaired_transfer_is_named_with_the_option(command, conn, files):
@@ -233,10 +238,10 @@ def test_a_broken_balances_file_is_a_warning(command, conn, files):
 
 
 def test_a_refused_import_writes_no_balances(command, conn, files):
-    directory = files(inc=[salary("payA", "2026-02-02")])
+    directory = files(inc=[salary("payE", "2026-01-29")])
     balances_file(directory)
     before = dump(conn, "balances")
-    code, _, _ = load(command, directory)
+    code, _, _ = load(command, directory, "--month=payE=2026-02")  # early, with no --counted-on
     assert code == 1
     assert dump(conn, "balances") == before
 

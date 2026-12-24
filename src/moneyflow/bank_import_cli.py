@@ -72,8 +72,11 @@ def _report(conn: store.Connection, done: service.Imported) -> None:
     print(f"rows: added {len(done.added)}, changed {len(done.changed)}{changed}")
     print(f"rates: {', '.join(f'{r.kind} {r.date}' for r in done.rates) or 'none'}")
     print(f"entries: {', '.join(map(str, done.entries)) or 'none'}")
-    counts = Counter(e.status for e in store.load_ledger(conn))
+    ledger = store.load_ledger(conn)
+    counts = Counter(e.status for e in ledger)
     print(f"kept {counts['kept']}, unresolved {counts['unresolved']}, excluded {counts['excluded']}")
+    waiting = sorted({e.transaction_id for e in ledger if e.status == "waiting"})
+    print(f"salaries waiting for a month: {', '.join(waiting) or 'none'}")
     if done.no_sell_rate:
         print("warning: no Monobank sell rate for today", file=sys.stderr)
 

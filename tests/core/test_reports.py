@@ -136,6 +136,20 @@ def test_total_actual_excludes_outside_cycle():
     assert dict(jan.total_actual) == {"UAH": Decimal("-1.00")}
 
 
+def test_a_waiting_row_is_in_no_summary():
+    waiting = dict(status="waiting", direction="income", budget_month=None)
+    ledger = (
+        entry("-1.00", budget_month="2026-01", tid="a"),
+        entry("500.00", tid="w", **waiting),
+        entry("70.00", account_id="cash", tid="wc", **waiting),
+    )
+    (jan,) = month_summaries(ledger, (JAN,), _inp(accounts=(CARD, CASH)))
+    assert dict(jan.income) == {}
+    assert dict(jan.total_actual) == {"UAH": Decimal("-1.00")}
+    assert jan.cash_in_hand == Decimal("100.00")
+    assert category_totals(ledger, start=FROM, end=TO) == {("Cafe", None, "UAH"): Decimal("-1.00")}
+
+
 def test_open_cycle_days_total_is_previous_length():
     (jan, feb) = month_summaries((), (JAN, FEB_OPEN), _inp())
     assert (jan.days_total, feb.days_total, feb.cycle_open, jan.cycle_open) == (31, 31, True, False)
