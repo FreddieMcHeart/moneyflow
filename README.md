@@ -88,6 +88,32 @@ uv run python -m moneyflow serve --db "$MONEYFLOW_DATABASE_URL" --host 0.0.0.0
 | `MONEYFLOW_IAP_AUDIENCE` | `iap` only: the audience the proof must be made for, as in `/projects/<number>/locations/<region>/services/<name>` |
 | `MONEYFLOW_PEOPLE` | `iap` only: the emails that may use the app, separated by commas |
 
+## Run it with Docker
+
+The image holds the app and the built UI. It is made to run behind Google's Identity-Aware Proxy, so it takes the `iap` settings from "Starting the app" above; without them it exits 2. To try the app on your own computer, use `./local.sh` instead.
+
+Each release publishes it for linux/amd64 as `ghcr.io/freddiemcheart/moneyflow:<version>`. If a release has no image, start the `release` workflow by hand with that version.
+
+```
+docker run -p 127.0.0.1:8080:8080 \
+  -e MONEYFLOW_DATABASE_URL="<your MongoDB URL>" \
+  -e MONEYFLOW_AUTH=iap \
+  -e MONEYFLOW_IAP_AUDIENCE="/projects/1/locations/x/services/y" \
+  -e MONEYFLOW_PEOPLE="someone@example.com" \
+  ghcr.io/freddiemcheart/moneyflow:<version>
+```
+
+Without the proxy the pages load and every `/api` request answers 401.
+
+To build it yourself and check it (no database needed):
+
+```
+docker build -t moneyflow:check .
+./deploy/check-image.sh moneyflow:check
+```
+
+With Podman, set `DOCKER=podman` for the script.
+
 ## Loading bank rows
 
 For a database whose files are moved (`python -m tools.move_files`). `pull-list` prints the accounts for the download script as JSON, `bank-import` loads what it wrote: one CSV per account and `balances.json`.

@@ -5,6 +5,16 @@ on:
   pull_request:
 
 jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build -t moneyflow:check .
+      - name: Check the image
+        run: ./deploy/check-image.sh moneyflow:check
+
   gates:
     runs-on: ubuntu-latest
     timeout-minutes: 10

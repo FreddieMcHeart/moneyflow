@@ -1,0 +1,13 @@
+# a list of what goes in; everything else stays out
+*
+!src
+!web
+!pyproject.toml
+!uv.lock
+!README.md
+web/node_modules
+web/dist
+web/.vitest
+web/*.tsbuildinfo
+**/__pycache__
+**/.env*
