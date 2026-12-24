@@ -92,7 +92,7 @@ uv run python -m moneyflow serve --db "$MONEYFLOW_DATABASE_URL" --host 0.0.0.0
 
 The image holds the app and the built UI. It is made to run behind Google's Identity-Aware Proxy, so it takes the `iap` settings from "Starting the app" above; without them it exits 2. To try the app on your own computer, use `./local.sh` instead.
 
-Each release publishes it for linux/amd64 as `ghcr.io/freddiemcheart/moneyflow:<version>`.
+Each release publishes it for linux/amd64 as `ghcr.io/freddiemcheart/moneyflow:<version>`. If a release has no image, start the `release` workflow by hand with that version.
 
 ```
 docker run -p 127.0.0.1:8080:8080 \

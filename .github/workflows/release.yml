@@ -3,12 +3,19 @@ name: release
 on:
   push:
     branches: [main]
+  # publishes the image of a version that is already released
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version without its image, X.Y.Z
+        required: true
 
 permissions:
   contents: write
 
 jobs:
   release:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -38,18 +45,19 @@ jobs:
   # here and not on the tag: a tag made with GITHUB_TOKEN starts no other workflow
   image:
     needs: release
-    if: needs.release.outputs.version != ''
+    # started by hand, the release job is skipped, and a skipped job would skip this one too
+    if: ${{ !cancelled() && (inputs.version || needs.release.outputs.version) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
       packages: write
     env:
-      IMAGE: ghcr.io/freddiemcheart/moneyflow:${{ needs.release.outputs.version }}
+      IMAGE: ghcr.io/freddiemcheart/moneyflow:${{ inputs.version || needs.release.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: v${{ needs.release.outputs.version }}
+          ref: v${{ inputs.version || needs.release.outputs.version }}
       - name: Build the image
         run: docker build --platform linux/amd64 -t "$IMAGE" .
       - name: Check the image

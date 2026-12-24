@@ -42,14 +42,18 @@ cleanup
   -e MONEYFLOW_IAP_AUDIENCE=/projects/1/locations/x/services/y \
   -e MONEYFLOW_PEOPLE=nobody@example.invalid \
   "$image" >/dev/null
-address="$("$docker" port "$name" 8080/tcp | head -n 1)"
+address="$("$docker" port "$name" 8080/tcp | head -n 1)" || fail "it stopped, so there is no port"
 page=""
 for _ in $(seq 30); do
   page="$(curl -fsS --max-time 5 "http://$address/" 2>/dev/null)" && break
   sleep 1
 done
 [[ "$page" == *'<div id="root">'* ]] || fail "/ did not give the page"
-echo "ok: / gives the page"
+script="$(grep -o '/assets/[^"]*\.js' <<<"$page" | head -n 1)" || fail "the page names no script"
+# a missing file may answer with the page itself, so look at the type
+type="$(curl -sS --max-time 5 -o /dev/null -w '%{content_type}' "http://$address$script")"
+[[ "$type" == *javascript* ]] || fail "$script came as '$type'"
+echo "ok: / gives the page and its script"
 
 status="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "http://$address/api/months")"
 [ "$status" = 401 ] || fail "/api/months answered $status, not 401"
