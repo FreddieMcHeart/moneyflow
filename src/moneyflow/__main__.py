@@ -34,6 +34,10 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--db", default=default)
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
+    entries = sub.add_parser("entries", help="change the entries that have no screen")
+    entries.add_argument("words", nargs="*")
+    entries.add_argument("--db", default=default)
+    entries.add_argument("--dry-run", action="store_true")
     return parser
 
 
@@ -104,6 +108,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         from moneyflow.api.mcp_server import create_server
 
         create_server(args.db).run(transport="stdio")
+        return 0
+    if args.command == "entries":
         return 0
     return _build(_check if args.command == "check" else _rebuild, args.db)
 
