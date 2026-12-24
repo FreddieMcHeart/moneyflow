@@ -1,3 +1,9 @@
+## [0.42.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.41.0...v0.42.0) (2026-12-24)
+
+### Features
+
+* **MF-46:** every page reads only the data it shows ([#160](https://github.com/FreddieMcHeart/moneyflow/issues/160)) ([ec2d1fc](https://github.com/FreddieMcHeart/moneyflow/commit/ec2d1fc58b727623cd14f6b5c6c56b570d65ecaf))
+
 ## [0.41.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.40.0...v0.41.0) (2026-12-23)
 
 ### Features
