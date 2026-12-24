@@ -1,3 +1,9 @@
+## [0.55.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.54.0...v0.55.0) (2026-12-24)
+
+### Features
+
+* load made-up data into an empty store with migrate --demo ([#174](https://github.com/FreddieMcHeart/moneyflow/issues/174)) ([0bc8806](https://github.com/FreddieMcHeart/moneyflow/commit/0bc8806c380705440d8b8b016f7a6b785ffd113d))
+
 ## [0.54.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.53.0...v0.54.0) (2026-12-24)
 
 ### Features
