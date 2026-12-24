@@ -871,7 +871,9 @@
           "amount": "50000.00",
           "currency": "UAH",
           "native": "50000.00",
-          "due_day": null,
+          "due_day": 30,
+          "due_prev_month": true,
+          "payout_date": "2098-12-30",
           "change": null
         },
         {
@@ -879,7 +881,9 @@
           "amount": "50000.00",
           "currency": "UAH",
           "native": "50000.00",
-          "due_day": null,
+          "due_day": 31,
+          "due_prev_month": true,
+          "payout_date": "2099-01-31",
           "change": "0.00"
         },
         {
@@ -887,7 +891,9 @@
           "amount": "50000.00",
           "currency": "UAH",
           "native": "50000.00",
-          "due_day": null,
+          "due_day": 31,
+          "due_prev_month": true,
+          "payout_date": "2099-02-28",
           "change": "0.00"
         },
         {
@@ -895,7 +901,9 @@
           "amount": "50000.00",
           "currency": "UAH",
           "native": "50000.00",
-          "due_day": null,
+          "due_day": 31,
+          "due_prev_month": true,
+          "payout_date": "2099-03-31",
           "change": "0.00"
         },
         {
@@ -903,7 +911,9 @@
           "amount": "50000.00",
           "currency": "UAH",
           "native": "50000.00",
-          "due_day": null,
+          "due_day": 31,
+          "due_prev_month": true,
+          "payout_date": "2099-04-30",
           "change": "0.00"
         },
         {
@@ -911,7 +921,9 @@
           "amount": "50000.00",
           "currency": "UAH",
           "native": "50000.00",
-          "due_day": null,
+          "due_day": 31,
+          "due_prev_month": true,
+          "payout_date": "2099-05-31",
           "change": "0.00"
         }
       ]
@@ -924,7 +936,9 @@
           "amount": "8300.00",
           "currency": "USD",
           "native": "200.00",
-          "due_day": null,
+          "due_day": 15,
+          "due_prev_month": false,
+          "payout_date": "2099-01-15",
           "change": null
         },
         {
@@ -932,7 +946,9 @@
           "amount": "8300.00",
           "currency": "USD",
           "native": "200.00",
-          "due_day": null,
+          "due_day": 15,
+          "due_prev_month": false,
+          "payout_date": "2099-02-15",
           "change": "0.00"
         },
         {
@@ -940,7 +956,9 @@
           "amount": "8300.00",
           "currency": "USD",
           "native": "200.00",
-          "due_day": null,
+          "due_day": 15,
+          "due_prev_month": false,
+          "payout_date": "2099-03-15",
           "change": "0.00"
         },
         {
@@ -948,7 +966,9 @@
           "amount": "8300.00",
           "currency": "USD",
           "native": "200.00",
-          "due_day": null,
+          "due_day": 15,
+          "due_prev_month": false,
+          "payout_date": "2099-04-15",
           "change": "0.00"
         },
         {
@@ -957,6 +977,8 @@
           "currency": "USD",
           "native": "20.00",
           "due_day": null,
+          "due_prev_month": false,
+          "payout_date": null,
           "change": "-7470.00"
         },
         {
@@ -964,7 +986,9 @@
           "amount": "8300.00",
           "currency": "USD",
           "native": "200.00",
-          "due_day": null,
+          "due_day": 15,
+          "due_prev_month": false,
+          "payout_date": "2099-06-15",
           "change": "7470.00"
         }
       ]

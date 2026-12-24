@@ -1,6 +1,8 @@
 from dataclasses import replace
 from decimal import Decimal
 
+import pytest
+
 from moneyflow.core.model import PlanLine
 from moneyflow.storage import store
 
@@ -179,6 +181,119 @@ def test_set_due_day_leaves_amount_and_source(store_conn):
     before = _money_and_source(store_conn)
     assert store.set_due_day(store_conn, "2099-01", "Food", "Cafe", 15, False) == 1
     assert _money_and_source(store_conn) == before
+
+
+# ---------------------------------------------------------------- payout date of an Income line (MF-51/T3)
+
+
+def _income(month, currency="UAH"):
+    return _line(month, currency, category="Income", subcategory="Job")
+
+
+def _seed_payouts(store_conn, *triples):
+    """Seed (line, day, flag); day and flag are written into the stored document directly, None leaves them out."""
+    store.replace_imported(
+        store_conn, owners=(), accounts=(), transactions=(), rules=(), rulings=(), categories=("Food", "Income"),
+        fx_rates=(), plan_lines=tuple(line for line, _, _ in triples), category_colours={},
+    )
+    for line, day, flag in triples:
+        fields = {k: v for k, v in (("due_day", day), ("due_prev_month", flag)) if v is not None}
+        if fields:
+            store_conn.db.plan_lines.update_one({"_id": line.id}, {"$set": fields})
+
+
+def _stored_payouts(store_conn):
+    return {f"{d['budget_month']} {d['currency']}": (d.get("due_day"), d.get("due_prev_month"))
+            for d in store_conn.db.plan_lines.find()}
+
+
+def test_the_payout_flag_round_trips(store_conn):
+    _seed_payouts(store_conn, (replace(_income("2099-01"), due_day=30, due_prev_month=True), None, None))
+    assert [(l.due_day, l.due_prev_month) for l in store.load_plan_lines(store_conn)] == [(30, True)]
+
+
+def test_replace_imported_writes_a_line_whose_payout_flag_alone_changed(store_conn):
+    _seed_payouts(store_conn, (replace(_income("2099-01"), due_day=30), None, None))
+    _seed_payouts(store_conn, (replace(_income("2099-01"), due_day=30, due_prev_month=True), None, None))
+    assert _stored_payouts(store_conn) == {"2099-01 UAH": (30, True)}
+
+
+def test_a_document_without_the_payout_flag_reads_as_false(store_conn):
+    _seed_payouts(store_conn, (_income("2099-01"), 30, None))
+    store_conn.db.plan_lines.update_one({}, {"$unset": {"due_prev_month": ""}})
+    assert [l.due_prev_month for l in store.load_plan_lines(store_conn)] == [False]
+
+
+def test_a_payout_date_set_for_one_month_leaves_the_others(store_conn):
+    _seed_payouts(store_conn, (_income("2099-01"), 3, False), (_income("2099-02"), 3, False), (_income("2099-03"), 3, False))
+    assert store.set_due_day(store_conn, "2099-02", "Income", "Job", 30, False, prev_month=True) == 1
+    assert _stored_payouts(store_conn) == {
+        "2099-01 UAH": (3, False), "2099-02 UAH": (30, True), "2099-03 UAH": (3, False)}
+
+
+def test_a_payout_date_set_forward_takes_the_month_and_later_only(store_conn):
+    _seed_payouts(store_conn, (_income("2099-01"), 3, False), (_income("2099-02"), 3, False), (_income("2099-03"), None, None))
+    assert store.set_due_day(store_conn, "2099-02", "Income", "Job", 30, True, prev_month=True) == 2
+    assert _stored_payouts(store_conn) == {
+        "2099-01 UAH": (3, False), "2099-02 UAH": (30, True), "2099-03 UAH": (30, True)}
+
+
+def test_a_payout_date_is_set_on_both_currencies(store_conn):
+    _seed_payouts(store_conn, (_income("2099-01"), None, None), (_income("2099-01", "USD"), None, None))
+    assert store.set_due_day(store_conn, "2099-01", "Income", "Job", 30, False, prev_month=True) == 2
+    assert _stored_payouts(store_conn) == {"2099-01 UAH": (30, True), "2099-01 USD": (30, True)}
+
+
+def test_removing_a_payout_date_clears_day_and_flag(store_conn):
+    _seed_payouts(store_conn, (_income("2099-01"), 30, True), (_income("2099-01", "USD"), 30, True))
+    assert store.set_due_day(store_conn, "2099-01", "Income", "Job", None, False) == 2
+    assert _stored_payouts(store_conn) == {"2099-01 UAH": (None, False), "2099-01 USD": (None, False)}
+
+
+def test_no_day_with_the_flag_on_is_saved_as_none_and_false(store_conn):
+    _seed_payouts(store_conn, (_income("2099-01"), 15, True))
+    assert store.set_due_day(store_conn, "2099-01", "Income", "Job", None, False, prev_month=True) == 1
+    assert _stored_payouts(store_conn) == {"2099-01 UAH": (None, False)}
+
+
+@pytest.mark.parametrize("day", [15, None])
+def test_the_payout_flag_on_a_spending_category_raises_and_writes_nothing(store_conn, day):
+    _seed_payouts(store_conn, (_line("2099-01"), 3, None))
+    with pytest.raises(ValueError):
+        store.set_due_day(store_conn, "2099-01", "Food", "Cafe", day, False, prev_month=True)
+    assert _stored_payouts(store_conn) == {"2099-01 UAH": (3, None)}
+
+
+def test_a_due_day_of_a_spending_line_adds_no_payout_flag(store_conn):
+    _seed_payouts(store_conn, (_line("2099-01"), None, None))
+    store.set_due_day(store_conn, "2099-01", "Food", "Cafe", 15, False)
+    assert "due_prev_month" not in store_conn.db.plan_lines.find_one()
+
+
+def _new_income(store_conn):
+    made = store.set_plan_amount(store_conn, "2099-05", "Income", "Job", "UAH", Decimal("1.00"))
+    return (made.due_day, made.due_prev_month), _stored_payouts(store_conn)["2099-05 UAH"]
+
+
+def test_a_new_income_line_takes_day_and_flag_of_the_nearest_earlier_line(store_conn):
+    _seed_payouts(store_conn, (_income("2099-04", "UAH"), 20, False), (_income("2099-04", "USD"), 7, True))
+    assert _new_income(store_conn) == ((7, True), (7, True))
+
+
+def test_a_new_income_line_with_no_earlier_date_takes_day_and_flag_of_the_later_one(store_conn):
+    _seed_payouts(store_conn, (_income("2099-07"), 30, True))
+    assert _new_income(store_conn) == ((30, True), (30, True))
+
+
+def test_a_new_income_line_does_not_mix_the_day_and_flag_of_two_neighbours(store_conn):
+    _seed_payouts(store_conn, (_income("2099-03"), 30, True), (_income("2099-04"), 7, False))
+    assert _new_income(store_conn) == ((7, False), (7, False))
+
+
+def test_a_new_spending_line_has_no_payout_flag_in_its_document(store_conn):
+    _seed_payouts(store_conn, (_line("2099-04"), 3, None))
+    _insert(store_conn)
+    assert "due_prev_month" not in store_conn.db.plan_lines.find_one({"budget_month": "2099-05"})
 
 
 # ---------------------------------------------------------------- the day of a line set_plan_amount inserts

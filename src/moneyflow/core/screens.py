@@ -10,7 +10,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, cast
 
 from moneyflow.core.cash_edits import INCOME
-from moneyflow.core.due import due_date
+from moneyflow.core.due import due_date, payout_date
 from moneyflow.core.fx import latest_official_day, official_rate_for, to_uah
 from moneyflow.core.model import BuildRefused, FxRate, LedgerEntry, PlanLine
 from moneyflow.core.reports import CycleDays
@@ -221,6 +221,8 @@ class PlanCell:
     native: Decimal | None = None
     due_day: int | None = None  # set on subcategory cells only
     change: Decimal | None = None
+    due_prev_month: bool = False  # Income cells only
+    payout_date: date | None = None  # Income cells only
 
 @dataclass(frozen=True)
 class PlanSub:
@@ -693,18 +695,31 @@ def _plan_cells_of(keys: list[Key], months: tuple[str, ...], per_month: dict[str
     return tuple(PlanCell(m, sum((per_month[m].get(k, ZERO) for k in keys), ZERO)) for m in months)
 
 
+def _with_payout(cell: PlanCell, lines: list[PlanLine]) -> PlanCell:
+    dated = [(payout_date(cell.month, l.due_day, l.due_prev_month), l.due_day, l.due_prev_month)
+             for l in lines if l.due_day is not None]
+    if not dated:
+        return cell
+    paid, day, prev_month = min(dated)
+    return replace(cell, due_day=day, due_prev_month=prev_month, payout_date=paid)
+
+
 def _plan_sub_cells(
     budget: Budget, key: Key, months: tuple[str, ...], per_month: dict[str, dict[Key, Decimal]]
 ) -> tuple[PlanCell, ...]:
     """A subcategory's cells, each carrying the currency and native amount of its one stored line (see spec 6)
-    and the lowest due day of its lines, whatever the view."""
+    and, whatever the view, the lowest due day of its lines; an Income cell takes the day and flag of the line with
+    the earliest payout date, and that date."""
     cells = []
     for cell in _plan_cells_of([key], months, per_month):
         lines = [
             l for l in budget.plan_lines
             if l.budget_month == cell.month and (l.category, l.subcategory or None) == key
         ]
-        cell = replace(cell, due_day=min((l.due_day for l in lines if l.due_day is not None), default=None))
+        if key[0] == INCOME:
+            cell = _with_payout(cell, lines)
+        else:
+            cell = replace(cell, due_day=min((l.due_day for l in lines if l.due_day is not None), default=None))
         if len(lines) == 1:
             cell = replace(cell, currency=lines[0].currency, native=lines[0].amount)
         elif not lines:

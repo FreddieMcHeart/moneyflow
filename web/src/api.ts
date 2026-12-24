@@ -616,6 +616,17 @@ export interface PlanSub {
   cells: PlanSubCell[]
 }
 
+// Only income cells carry the payout date.
+export interface IncomeCell extends PlanSubCell {
+  due_prev_month?: boolean
+  payout_date?: string | null
+}
+
+export interface IncomeSource {
+  subcategory: string | null
+  cells: IncomeCell[]
+}
+
 export interface PlanCategory {
   category: string
   cells: PlanCell[]
@@ -631,7 +642,7 @@ export interface PlanScreen {
   months: string[]
   categories: PlanCategory[]
   total: PlanCell[]
-  income: PlanSub[]
+  income: IncomeSource[]
   income_total: PlanCell[]
   left: PlanCell[]
   rate?: PlanRate | null
@@ -711,7 +722,7 @@ function setChange(months: string[], cells: PlanCell[]): void {
 // Income lines live in plan.income, not in the categories.
 function addMockPlanLine(plan: PlanScreen, line: PlanLine): void {
   if (!plan.months.includes(line.month)) return
-  let subs = plan.income
+  let subs: PlanSub[] = plan.income
   if (line.category !== 'Income') {
     let cat = plan.categories.find((c) => c.category === line.category)
     if (!cat) {
@@ -722,7 +733,9 @@ function addMockPlanLine(plan: PlanScreen, line: PlanLine): void {
   }
   let sub = subs.find((s) => (s.subcategory ?? '') === line.subcategory)
   if (!sub) {
-    sub = { subcategory: line.subcategory === '' ? null : line.subcategory, cells: zeroCells(plan.months) }
+    const cells = zeroCells(plan.months)
+    const undated = { due_day: null, due_prev_month: false, payout_date: null }
+    sub = { subcategory: line.subcategory === '' ? null : line.subcategory, cells: line.category === 'Income' ? cells.map((c) => ({ ...c, ...undated })) : cells }
     subs.push(sub)
   }
   const cell = sub.cells.find((x) => x.month === line.month)
@@ -765,6 +778,7 @@ export interface PlanDueDay {
   subcategory: string
   due_day: number | null
   forward: boolean
+  previous_month?: boolean
 }
 
 export async function putPlanDueDay(body: PlanDueDay): Promise<{ updated: number }> {

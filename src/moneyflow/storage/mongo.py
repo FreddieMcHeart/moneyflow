@@ -19,6 +19,7 @@ from moneyflow.core.model import (
     Account, BalanceRate, BankBalance, BuildRefused, CashEdit, EntryChange, FxRate, Inputs, Ledger, LedgerEntry, Owner,
     PlanLine, Rule, Ruling, RulingChange, StoredDocument, Transaction, Transfer,
 )
+from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.cycles import Cycle
 from moneyflow.core.kinds import debt, investment
 from moneyflow.core.kinds.exclude import NOT_COUNTED, OPERATOR_MARK
@@ -211,6 +212,7 @@ _INPUT_COLUMNS: dict[str, tuple[tuple[str, str | None], ...]] = {
     "plan_lines": (
         ("id", None), ("budget_month", None), ("category", None), ("subcategory", None), ("currency", None),
         ("amount", "money"), ("source", None), ("handed_over", None), ("due_day", None), ("closed", "flag"),
+        ("due_prev_month", "flag"),
     ),
     "transfers": (
         ("id", None), ("date", "day"), ("time", "instant"), ("from_account", None), ("to_account", None),
@@ -595,7 +597,7 @@ def _plan_line(doc: dict) -> PlanLine:
     r = _from_document("plan_lines", doc)
     return PlanLine(
         r["id"], r["budget_month"], r["category"], r["subcategory"], r["currency"], r["amount"], r["source"],
-        r["handed_over"], r["due_day"], r["closed"],
+        r["handed_over"], r["due_day"], r["closed"], r["due_prev_month"],
     )
 
 
@@ -808,7 +810,7 @@ _COMPARED = {
     "fx_rates": ("id", "date", "rate", "kind", "method"),
     "plan_lines": (
         "id", "budget_month", "category", "subcategory", "currency", "amount", "source", "handed_over",
-        "due_day", "closed",
+        "due_day", "closed", "due_prev_month",
     ),
 }
 _MONEY_COLUMNS = {
@@ -865,6 +867,9 @@ def _write_outcome(store: MongoStore, plan: _Plan, outcome: _Outcome, session: C
         collection.update_one({"_id": i}, {"$set": {k: v for k, v in doc.items() if k not in ("_id", key)}}, session=session)
     if outcome.new:
         docs = [_to_document(plan.collection, outcome.merged[i]) for i in sorted(outcome.new)]
+        for doc in docs:  # a new plan line that is not paid in the month before has no such key; missing reads as false
+            if doc.get("due_prev_month") is False:
+                del doc["due_prev_month"]
         collection.insert_many(docs, session=session)
 
 
@@ -993,23 +998,28 @@ def _in_transaction[T](store: MongoStore, body: Callable[[ClientSession], T]) ->
 
 def _inherited_due_day(
     store: MongoStore, month: str, category: str, subcategory: str, session: ClientSession
-) -> int | None:
-    """The day of the key's nearest line up to month that has one, else of the nearest later one; lowest first."""
+) -> dict[str, object]:
+    """The day of the key's nearest line up to month that has one, else of the nearest later one; lowest first.
+    An Income key also takes that same line's due_prev_month."""
     for months, order in (({"$lte": month}, -1), ({"$gt": month}, 1)):
         found = store.db.plan_lines.find_one(
             {"category": category, "subcategory": subcategory, "budget_month": months, "due_day": {"$ne": None}},
             sort=[("budget_month", order), ("due_day", 1)], session=session,
         )
         if found is not None:
-            return found["due_day"]
-    return None
+            break
+    found = found or {}
+    due = {"due_day": found.get("due_day")}
+    if category == INCOME:
+        due["due_prev_month"] = bool(found.get("due_prev_month"))
+    return due
 
 
 def set_plan_amount(
     store: MongoStore, month: str, category: str, subcategory: str, currency: str, amount: Decimal
 ) -> PlanLine:
     """Upsert one plan line by its key; an existing line keeps its id, handed_over and due_day, and becomes source
-    "app"; an inserted one takes the key's nearest due_day."""
+    "app"; an inserted one takes the key's nearest due_day, and for Income that line's due_prev_month."""
     line_id = f"{month}|{category}|{subcategory}|{currency}"
     key = {"budget_month": month, "category": category, "subcategory": subcategory, "currency": currency}
 
@@ -1020,7 +1030,7 @@ def set_plan_amount(
             {"$set": {"amount": _money(amount), "source": "app"},
              "$setOnInsert": {
                  "_id": line_id, "id": line_id, "handed_over": False,
-                 "due_day": _inherited_due_day(store, month, category, subcategory, session),
+                 **_inherited_due_day(store, month, category, subcategory, session),
              }},
             upsert=True, return_document=ReturnDocument.AFTER, session=session,
         )
@@ -1033,24 +1043,36 @@ def set_plan_amount(
 
 
 def set_due_day(
-    store: MongoStore, month: str, category: str, subcategory: str, due_day: int | None, forward: bool
+    store: MongoStore, month: str, category: str, subcategory: str, due_day: int | None, forward: bool,
+    prev_month: bool = False,
 ) -> int:
-    """Set the day on the key's existing lines of month (or month and later); returns how many lines matched."""
+    """Set the day on the key's existing lines of month (or month and later); returns how many lines matched.
+    An Income line also gets due_prev_month, false when there is no day; any other category refuses it."""
+    if prev_month and category != INCOME:
+        raise ValueError("only income can be paid in the month before")
     months = {"$gte": month} if forward else month
     query = {"budget_month": months, "category": category, "subcategory": subcategory}
+    fields: dict[str, object] = {"due_day": due_day}
+    if category == INCOME:
+        fields["due_prev_month"] = prev_month and due_day is not None
+
+    def stored(line: dict) -> dict[str, object]:
+        was = {"due_day": line.get("due_day"), "due_prev_month": bool(line.get("due_prev_month"))}
+        return {name: was[name] for name in fields}
 
     def body(session: ClientSession) -> int:
         changed = sorted(
-            (line for line in store.db.plan_lines.find(query, session=session) if line.get("due_day") != due_day),
+            (line for line in store.db.plan_lines.find(query, session=session) if stored(line) != fields),
             key=lambda line: (line["budget_month"], line["currency"]),
         )
-        matched = store.db.plan_lines.update_many(query, {"$set": {"due_day": due_day}}, session=session).matched_count
+        matched = store.db.plan_lines.update_many(query, {"$set": fields}, session=session).matched_count
         if changed:
             old = [
-                {"month": line["budget_month"], "currency": line["currency"], "due_day": line.get("due_day")}
+                {"month": line["budget_month"], "currency": line["currency"], **stored(line)}
                 for line in changed
             ]
-            _record(store, session, "plan.due_day", f"{month}|{category}|{subcategory}", old, due_day)
+            new = fields if category == INCOME else due_day
+            _record(store, session, "plan.due_day", f"{month}|{category}|{subcategory}", old, new)
         return matched
 
     return _in_transaction(store, body)

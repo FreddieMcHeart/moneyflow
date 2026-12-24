@@ -203,6 +203,16 @@ class PlanSub(BaseModel):
     cells: list[PlanSubCell]
 
 
+class IncomeCell(PlanSubCell):
+    due_prev_month: bool
+    payout_date: date | None
+
+
+class IncomeSource(BaseModel):
+    subcategory: str | None
+    cells: list[IncomeCell]
+
+
 class PlanCategory(BaseModel):
     category: str
     cells: list[PlanCell]
@@ -220,7 +230,7 @@ class PlanScreen(BaseModel):
     total: list[PlanCell]
     rate: PlanRate | None = None
     open_month: str | None = None
-    income: list[PlanSub]
+    income: list[IncomeSource]
     income_total: list[PlanCell]
     left: list[PlanCell]
 

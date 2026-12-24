@@ -356,6 +356,12 @@ describe('putPlanDueDay', () => {
     expect(String(init.body)).toContain('"due_day":null')
   })
 
+  it.each([true, false])('sends previous_month %s with an income date', async (previous_month) => {
+    const body = { ...BODY, category: 'Income', subcategory: 'Main job', previous_month }
+    const { init } = await sent(answer(), body)
+    expect(JSON.parse(String(init.body))).toStrictEqual(body)
+  })
+
   it('resolves with the number of updated lines', async () => {
     answer()
     await expect(putPlanDueDay(BODY)).resolves.toEqual({ updated: 4 })

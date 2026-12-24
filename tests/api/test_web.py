@@ -302,8 +302,8 @@ def income_client(mongo_db_url, mongo_conn):
 def test_plan_json_lists_income_sources_with_string_amounts(income_client):
     body = _get(income_client, "/api/plan", currency="UAH")
     assert body["income"] == [{"subcategory": "Main job", "cells": [
-        _sub_cell("2026-02", "2000.00", "UAH", "2000.00"),
-        _sub_cell("2026-03", "100.00", "UAH", "100.00", change="-1900.00")]}]
+        {**_sub_cell("2026-02", "2000.00", "UAH", "2000.00"), "due_prev_month": False, "payout_date": None},
+        {**_sub_cell("2026-03", "100.00", "UAH", "100.00", change="-1900.00"), "due_prev_month": False, "payout_date": None}]}]
 
 
 def test_plan_json_carries_the_income_total_per_month(income_client):
@@ -1824,3 +1824,97 @@ def test_a_busy_category_edit_is_409_with_its_text(mongo_db_url, mongo_conn, mon
         "/api/transactions/f2/category", json={"category": "Food", "subcategory": None})
     assert response.status_code == 409, response.text
     assert response.json() == {"detail": "another change is being saved, try again"}
+
+
+# ---------------------------------------------------------------- payout date (MF-51/T3)
+
+PREV_BOOL = "previous_month must be true or false"
+PREV_INCOME = "only income can be paid in the month before"
+GOOD_PAYOUT = {"month": "2026-02", "category": "Income", "subcategory": "Main job", "due_day": 30, "forward": False,
+               "previous_month": True}
+
+
+@pytest.fixture
+def payout_writer(mongo_db_url, mongo_conn):
+    seed(mongo_conn, plan=(*_plan(), _p("i2", "2026-02", "Income", "Main job", "2000.00"),
+                           _p("i3", "2026-03", "Income", "Main job", "100.00")))
+    _set_raw_day(mongo_conn, "p3", 7)
+    return _client(mongo_db_url)
+
+
+def _payout(**changes):
+    return {**GOOD_PAYOUT, **changes}
+
+
+def _set_raw_payout(conn, line_id, day, flag):
+    update = {"$set": {"due_day": day, "due_prev_month": flag}}
+    assert conn.db.plan_lines.update_one({"_id": line_id}, update).matched_count == 1
+
+
+def _payout_of(conn, line_id):
+    doc = conn.db.plan_lines.find_one({"_id": line_id})
+    return doc.get("due_day"), doc.get("due_prev_month")
+
+
+def test_due_day_put_sets_a_payout_in_the_month_before(payout_writer, mongo_conn):
+    response = _due_put(payout_writer, GOOD_PAYOUT)
+    assert (response.status_code, response.json()) == (200, {"updated": 1})
+    assert _payout_of(mongo_conn, "i2") == (30, True)
+
+
+@pytest.mark.parametrize("body", [
+    {k: v for k, v in GOOD_PAYOUT.items() if k != "previous_month"}, _payout(previous_month=False),
+], ids=["missing", "false"])
+def test_due_day_put_without_the_month_before_turns_the_flag_off(payout_writer, mongo_conn, body):
+    _set_raw_payout(mongo_conn, "i2", 15, True)
+    assert _due_put(payout_writer, body).status_code == 200
+    assert _payout_of(mongo_conn, "i2") == (30, False)
+
+
+def test_due_day_put_of_no_day_with_the_month_before_saves_no_flag(payout_writer, mongo_conn):
+    _set_raw_payout(mongo_conn, "i2", 15, True)
+    assert _due_put(payout_writer, _payout(due_day=None)).status_code == 200
+    assert _payout_of(mongo_conn, "i2") == (None, False)
+
+
+@pytest.mark.parametrize("value", ["yes", "false", 1, 0, None], ids=["yes", "string-false", "1", "0", "null"])
+def test_due_day_put_refuses_a_previous_month_that_is_not_a_bool(payout_writer, mongo_conn, value):
+    _refused_due(_due_put(payout_writer, _payout(previous_month=value)), 400, PREV_BOOL, mongo_conn)
+
+
+@pytest.mark.parametrize("day", [15, None], ids=["day", "no-day"])
+def test_due_day_put_refuses_the_month_before_for_spending(payout_writer, mongo_conn, day):
+    _refused_due(_due_put(payout_writer, _due(due_day=day, previous_month=True)), 400, PREV_INCOME, mongo_conn)
+
+
+def test_due_day_put_takes_previous_month_false_for_spending(payout_writer, mongo_conn):
+    assert _due_put(payout_writer, _due(previous_month=False)).status_code == 200
+    assert _payout_of(mongo_conn, "p3") == (15, None)
+
+
+@pytest.mark.parametrize(("body", "detail"), [
+    (_payout(due_day=0, previous_month="yes"), DUE_DAY),
+    (_payout(forward="yes", previous_month="yes"), DUE_FORWARD),
+    (_payout(month="2026-01", previous_month="yes"), PREV_BOOL),
+    (_due(month="2026-01", previous_month=True), PREV_INCOME),
+], ids=["day-first", "forward-first", "bool-before-open-month", "income-before-open-month"])
+def test_due_day_put_payout_refusals_come_in_order(payout_writer, mongo_conn, body, detail):
+    _refused_due(_due_put(payout_writer, body), 400, detail, mongo_conn)
+
+
+def _source_cells(client):
+    return _get(client, "/api/plan", currency="UAH")["income"][0]["cells"]
+
+
+def test_plan_read_carries_flag_and_date_on_income_cells(payout_writer, mongo_conn):
+    _set_raw_payout(mongo_conn, "i2", 30, True)
+    keys = ("due_day", "due_prev_month", "payout_date")
+    assert [tuple(c.get(k, "absent") for k in keys) for c in _source_cells(payout_writer)] == [
+        (30, True, "2026-01-30"), (None, False, None)]
+
+
+def test_plan_read_adds_no_payout_key_to_spending_cells(payout_writer):
+    plan = _get(payout_writer, "/api/plan", currency="UAH")
+    cells = [c for cat in plan["categories"] for row in (cat, *cat["subcategories"]) for c in row["cells"]]
+    assert cells
+    assert [c for c in cells if "due_prev_month" in c or "payout_date" in c] == []

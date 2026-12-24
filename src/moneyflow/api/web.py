@@ -1,4 +1,4 @@
-"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day`, `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day` (an Income line takes `previous_month` too), `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app."""
 
 import dataclasses
 import os
@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from moneyflow.api import web_models as m
 from moneyflow.api.gate import Gate, GateMiddleware
 from moneyflow.core import names
+from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.model import BuildRefused
 from moneyflow.services import cash_edits, category_edit, not_counted, screens, transfers
 from moneyflow.services.change import Busy
@@ -150,6 +151,16 @@ def _due_day_body_refusal(body: object) -> str | None:
         return "due_day must be a whole number from 1 to 31 or null"
     if not isinstance(body["forward"], bool):
         return "forward must be true or false"
+    return _previous_month_refusal(body)
+
+
+def _previous_month_refusal(body: dict) -> str | None:
+    """The 400 detail for a bad optional previous_month of a due day body, or None."""
+    previous = body.get("previous_month", False)
+    if not isinstance(previous, bool):
+        return "previous_month must be true or false"
+    if previous and body["category"] != INCOME:
+        return "only income can be paid in the month before"
     return None
 
 
@@ -169,7 +180,8 @@ async def _set_due_day(url: str, request: Request, today: Callable[[], date]):
         if body["month"] < open_month:
             return _refusal("only the open month and later can be changed")
         updated = store.set_due_day(
-            conn, body["month"], body["category"], body["subcategory"], body["due_day"], body["forward"]
+            conn, body["month"], body["category"], body["subcategory"], body["due_day"], body["forward"],
+            body.get("previous_month", False),
         )
     if not updated:
         return _refusal("no plan line for this subcategory")
