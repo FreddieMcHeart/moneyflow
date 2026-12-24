@@ -65,6 +65,12 @@ export const LockIcon = ({ size }: { size: number }) => (
     <path d="M7 11V7a5 5 0 0 1 10 0v4" />
   </Glyph>
 );
+export const NoAccessLockIcon = ({ size }: { size: number }) => (
+  <Glyph size={size}>
+    <path d="M5 11h14v10H5z" />
+    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </Glyph>
+);
 export const CalendarIcon = ({ size = 18 }: { size?: number }) => (
   <Glyph size={size}>
     <rect x="3" y="4" width="18" height="17" rx="2" />

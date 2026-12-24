@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ApiError, getCashEdits, getCategories, recordCashEdit, undoCashEdit } from '../api';
+import { ApiError, getCashEdits, getCategories, recordCashEdit, undoCashEdit, loadFailed } from '../api';
 import type { AccountRow, CashEdit, CashEditKind } from '../api';
 import { ChevronDown, PencilIcon } from '../components/Icons';
 import { Select } from '../components/Select';
@@ -31,7 +31,7 @@ const secondLine = (e: CashEdit): string =>
     .filter(Boolean)
     .join(' · ');
 
-function CashEditor({ expected, token, onCancel, onSaved }: { expected: string; token: string; onCancel: () => void; onSaved: (edit: CashEdit) => void }) {
+function CashEditor({ expected, onCancel, onSaved }: { expected: string; onCancel: () => void; onSaved: (edit: CashEdit) => void }) {
   const queryClient = useQueryClient();
   const [opened] = useState(() => (isNegative(expected) ? '' : plain(expected)));
   const [text, setText] = useState(opened);
@@ -54,7 +54,7 @@ function CashEditor({ expected, token, onCancel, onSaved }: { expected: string; 
   const ready = kind !== null && (!spending || category !== '');
 
   const mutation = useMutation({
-    mutationFn: (body: Parameters<typeof recordCashEdit>[0]) => recordCashEdit(body, token),
+    mutationFn: (body: Parameters<typeof recordCashEdit>[0]) => recordCashEdit(body),
     onSuccess: onSaved,
     onError: async (e) => {
       const now = e instanceof ApiError && e.status === 409 ? /^cash in hand is now (-?\d+(?:\.\d+)?)$/.exec(e.detail)?.[1] : undefined;
@@ -156,7 +156,7 @@ function CashEditor({ expected, token, onCancel, onSaved }: { expected: string; 
   );
 }
 
-export function CashCard({ cash, sum, token }: { cash: AccountRow | null; sum: string; token: string | null }) {
+export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }) {
   const refresh = useRefresh(CASH_KEYS);
   const edits = useQuery({ queryKey: ['cash-edits'], queryFn: getCashEdits });
   const [editing, setEditing] = useState(false);
@@ -173,7 +173,7 @@ export function CashCard({ cash, sum, token }: { cash: AccountRow | null; sum: s
     }
   }, []);
   const expected = cash?.balance ?? null;
-  const open = editing && token !== null && expected !== null;
+  const open = editing && expected !== null;
   const rows = edits.data ?? [];
 
   const close = () => {
@@ -186,11 +186,11 @@ export function CashCard({ cash, sum, token }: { cash: AccountRow | null; sum: s
     void refresh();
   };
   const undoSaved = async () => {
-    if (!saved || !token) return;
+    if (!saved) return;
     const { edit } = saved;
     setToastBusy(true);
     try {
-      await undoCashEdit(edit.id, token);
+      await undoCashEdit(edit.id);
       setSaved((s) => (s?.edit.id === edit.id ? null : s));
       void refresh();
     } catch {
@@ -208,15 +208,15 @@ export function CashCard({ cash, sum, token }: { cash: AccountRow | null; sum: s
           <li className={open ? 'acct-row acct-cash-row is-editing' : 'acct-row acct-cash-row'} data-testid="cash-account">
             <span className="acct-name acct-label">Cash in hand</span>
             <span className="num acct-amount">{cash && expected !== null ? balance(expected, cash.currency) : '—'}</span>
-            {!open && token !== null && expected !== null ? (
+            {!open && expected !== null ? (
               <button ref={pencil} type="button" className="btn btn-secondary btn-icon" aria-label="Edit cash in hand" onClick={() => setEditing(true)}>
                 <PencilIcon />
               </button>
             ) : null}
           </li>
         </ul>
-        {open ? <CashEditor expected={expected} token={token} onCancel={close} onSaved={onSaved} /> : null}
-        {!open && edits.isError ? <p className="stat-note acct-cash-failed">Past edits didn't load</p> : null}
+        {open ? <CashEditor expected={expected} onCancel={close} onSaved={onSaved} /> : null}
+        {!open && loadFailed(edits) ? <p className="stat-note acct-cash-failed">Past edits didn't load</p> : null}
         {!open && rows.length > 0 ? (
           <>
             <button type="button" className="acct-cash-toggle" aria-expanded={pastOpen} onClick={() => setPastOpen((v) => !v)}>
@@ -233,11 +233,9 @@ export function CashCard({ cash, sum, token }: { cash: AccountRow | null; sum: s
                       <span className="stat-note">{secondLine(e)}</span>
                     </span>
                     <span className="num acct-amount">{signed(e.difference)}</span>
-                    {token ? (
-                      <button type="button" className="btn btn-ghost" onClick={() => setUndoing(e)}>
-                        Undo
-                      </button>
-                    ) : null}
+                    <button type="button" className="btn btn-ghost" onClick={() => setUndoing(e)}>
+                      Undo
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -245,11 +243,11 @@ export function CashCard({ cash, sum, token }: { cash: AccountRow | null; sum: s
           </>
         ) : null}
       </section>
-      {undoing && token ? (
+      {undoing ? (
         <UndoDialog
           title="Undo cash edit"
           undo={async () => {
-            await undoCashEdit(undoing.id, token);
+            await undoCashEdit(undoing.id);
             setSaved((s) => (s?.edit.id === undoing.id ? null : s));
           }}
           refresh={refresh}

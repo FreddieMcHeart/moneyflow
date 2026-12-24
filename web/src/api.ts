@@ -1,4 +1,5 @@
 import { fromKopecks, toKopecks } from './format'
+import { reportRefusal } from './signIn'
 
 export type Money = string
 export type Currency = 'UAH' | 'USD' | 'ALL'
@@ -110,9 +111,13 @@ export class ApiError extends Error {
   }
 }
 
+/** A page shows its error. Not for a 401 on a reload: the sign-in dialog says it, and an open form with typed text must stay. */
+export const loadFailed = (q: { isError: boolean; error: Error | null; data: unknown }): boolean =>
+  q.isError && !(q.data !== undefined && q.error instanceof ApiError && q.error.status === 401)
+
 const isMock = (): boolean => import.meta.env.VITE_MOCK === '1'
 
-async function throwApiError(res: Response): Promise<never> {
+async function throwApiError(res: Response, method: string): Promise<never> {
   let detail = ''
   try {
     const body = (await res.json()) as { detail?: unknown }
@@ -120,7 +125,15 @@ async function throwApiError(res: Response): Promise<never> {
   } catch {
     // body is not JSON
   }
+  reportRefusal(res.status, detail, method)
   throw new ApiError(res.status, detail || res.statusText || `HTTP ${res.status}`)
+}
+
+async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  // With this header the sign-in proxy answers 401 to an ended session, not a redirect.
+  const res = await fetch(path, { ...init, headers: { ...init.headers, 'x-requested-with': 'XMLHttpRequest' } })
+  if (!res.ok) return throwApiError(res, init.method ?? 'GET')
+  return res
 }
 
 async function request<T>(path: string, params: Record<string, string | undefined>): Promise<T> {
@@ -129,8 +142,7 @@ async function request<T>(path: string, params: Record<string, string | undefine
     if (value !== undefined) query.set(key, value)
   }
   const qs = query.toString()
-  const res = await fetch(qs ? `${path}?${qs}` : path)
-  if (!res.ok) return throwApiError(res)
+  const res = await apiFetch(qs ? `${path}?${qs}` : path)
   return (await res.json()) as T
 }
 
@@ -140,25 +152,18 @@ export function resetMockColours(): void {
   mockColours.clear()
 }
 
-export async function putCategoryColour(name: string, colour: string, token: string): Promise<{ category: string; colour: string }> {
+export async function putCategoryColour(name: string, colour: string): Promise<{ category: string; colour: string }> {
   if (isMock()) {
     mockColours.set(name, colour)
     return { category: name, colour }
   }
-  const res = await fetch(`/api/categories/${encodeURIComponent(name)}/colour`, {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify({ colour }),
-  })
-  if (!res.ok) return throwApiError(res)
-  return (await res.json()) as { category: string; colour: string }
+  return send(`/api/categories/${encodeURIComponent(name)}/colour`, 'PUT', { colour })
 }
 
-async function send<T>(path: string, method: string, token: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+async function send<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {}
   if (body !== undefined) headers['content-type'] = 'application/json'
-  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
-  if (!res.ok) return throwApiError(res)
+  const res = await apiFetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
   return (await res.json()) as T
 }
 
@@ -254,39 +259,38 @@ const mockRemoveSub = (category: string, sub: string) =>
     return { removed: sub }
   })
 
-export async function addCategory(name: string, token: string): Promise<{ category: string }> {
+export async function addCategory(name: string): Promise<{ category: string }> {
   if (isMock()) return mockAddCategory(name)
-  return send('/api/categories', 'POST', token, { name })
+  return send('/api/categories', 'POST', { name })
 }
 
-export async function renameCategory(name: string, newName: string, token: string): Promise<{ category: string }> {
+export async function renameCategory(name: string, newName: string): Promise<{ category: string }> {
   if (isMock()) return mockRenameCategory(name, newName)
-  return send(catPath(name), 'PATCH', token, { name: newName })
+  return send(catPath(name), 'PATCH', { name: newName })
 }
 
-export async function removeCategory(name: string, token: string): Promise<{ removed: string }> {
+export async function removeCategory(name: string): Promise<{ removed: string }> {
   if (isMock()) return mockRemoveCategory(name)
-  return send(catPath(name), 'DELETE', token)
+  return send(catPath(name), 'DELETE')
 }
 
-export async function addSubcategory(category: string, name: string, token: string): Promise<{ category: string; subcategory: string }> {
+export async function addSubcategory(category: string, name: string): Promise<{ category: string; subcategory: string }> {
   if (isMock()) return mockAddSub(category, name)
-  return send(`${catPath(category)}/subcategories`, 'POST', token, { name })
+  return send(`${catPath(category)}/subcategories`, 'POST', { name })
 }
 
 export async function renameSubcategory(
   category: string,
   subcategory: string,
   newName: string,
-  token: string,
 ): Promise<{ category: string; subcategory: string }> {
   if (isMock()) return mockRenameSub(category, subcategory, newName)
-  return send(subPath(category, subcategory), 'PATCH', token, { name: newName })
+  return send(subPath(category, subcategory), 'PATCH', { name: newName })
 }
 
-export async function removeSubcategory(category: string, subcategory: string, token: string): Promise<{ removed: string }> {
+export async function removeSubcategory(category: string, subcategory: string): Promise<{ removed: string }> {
   if (isMock()) return mockRemoveSub(category, subcategory)
-  return send(subPath(category, subcategory), 'DELETE', token)
+  return send(subPath(category, subcategory), 'DELETE')
 }
 
 export interface AccountRow {
@@ -343,18 +347,16 @@ export async function getTransfers(): Promise<TransferRow[]> {
 // Mock only: a write is answered but not stored; the mock lists stay as the files hold them.
 export async function recordTransfer(
   body: { date: string; from_account: string; to_account: string; amount: Money; note: string | null },
-  token: string,
 ): Promise<TransferRow> {
   if (isMock()) {
     return { id: 'mock-transfer', ...body, from_name: '', to_name: '', currency: 'UAH', created_at: body.date + 'T00:00:00' }
   }
-  return send<TransferRow>('/api/transfers', 'POST', token, body)
+  return send<TransferRow>('/api/transfers', 'POST', body)
 }
 
-export async function undoTransfer(id: string, token: string): Promise<void> {
+export async function undoTransfer(id: string): Promise<void> {
   if (isMock()) return
-  const res = await fetch(`/api/transfers/${enc(id)}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } })
-  if (!res.ok) return throwApiError(res)
+  await apiFetch(`/api/transfers/${enc(id)}`, { method: 'DELETE' })
 }
 
 export type CashEditKind = 'spending' | 'income' | 'correction'
@@ -377,7 +379,6 @@ export async function getCashEdits(): Promise<CashEdit[]> {
 
 export async function recordCashEdit(
   body: { counted: Money; expected: Money; kind: CashEditKind; category: string | null; subcategory: string | null },
-  token: string,
 ): Promise<CashEdit> {
   if (isMock()) {
     const { expected, ...kept } = body
@@ -385,13 +386,12 @@ export async function recordCashEdit(
     const difference = fromKopecks(toKopecks(body.counted) - toKopecks(expected))
     return { id: 'mock-cash-edit', date: now.slice(0, 10), ...kept, difference, created_at: now.slice(0, 19) }
   }
-  return send<CashEdit>('/api/cash-edits', 'POST', token, body)
+  return send<CashEdit>('/api/cash-edits', 'POST', body)
 }
 
-export async function undoCashEdit(id: string, token: string): Promise<void> {
+export async function undoCashEdit(id: string): Promise<void> {
   if (isMock()) return
-  const res = await fetch(`/api/cash-edits/${enc(id)}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } })
-  if (!res.ok) return throwApiError(res)
+  await apiFetch(`/api/cash-edits/${enc(id)}`, { method: 'DELETE' })
 }
 
 export async function getMeta(): Promise<Meta> {
@@ -542,32 +542,20 @@ function pushMockRuling(id: string, next: RulingSnapshot | null): void {
 export async function putTransactionCategory(
   id: string,
   body: { category: string; subcategory: string | null },
-  token: string,
 ): Promise<unknown> {
   if (isMock()) {
     pushMockRuling(id, { category: body.category, subcategory: body.subcategory })
     return {}
   }
-  const res = await fetch(txPath(id, 'category'), {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) return throwApiError(res)
-  return await res.json()
+  return send(txPath(id, 'category'), 'PUT', body)
 }
 
-export async function clearTransactionCategory(id: string, token: string): Promise<unknown> {
+export async function clearTransactionCategory(id: string): Promise<unknown> {
   if (isMock()) {
     pushMockRuling(id, null)
     return {}
   }
-  const res = await fetch(txPath(id, 'category'), {
-    method: 'DELETE',
-    headers: { authorization: `Bearer ${token}` },
-  })
-  if (!res.ok) return throwApiError(res)
-  return await res.json()
+  return send(txPath(id, 'category'), 'DELETE')
 }
 
 export async function getTransactionHistory(id: string): Promise<RulingChange[]> {
@@ -699,18 +687,12 @@ function applyMockPlanEdit(plan: PlanScreen, line: PlanLine): void {
   addAmount(plan.total.find((x) => x.month === line.month), diff)
 }
 
-export async function putPlanAmount(line: PlanLine, token: string): Promise<PlanLine> {
+export async function putPlanAmount(line: PlanLine): Promise<PlanLine> {
   if (isMock()) {
     mockPlanEdits.push({ ...line })
     return { ...line }
   }
-  const res = await fetch('/api/plan', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify(line),
-  })
-  if (!res.ok) return throwApiError(res)
-  return (await res.json()) as PlanLine
+  return send<PlanLine>('/api/plan', 'PUT', line)
 }
 
 export interface PlanDueDay {
@@ -721,15 +703,9 @@ export interface PlanDueDay {
   forward: boolean
 }
 
-export async function putPlanDueDay(body: PlanDueDay, token: string): Promise<{ updated: number }> {
+export async function putPlanDueDay(body: PlanDueDay): Promise<{ updated: number }> {
   if (isMock()) return { updated: 1 }
-  const res = await fetch('/api/plan/due-day', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) return throwApiError(res)
-  return (await res.json()) as { updated: number }
+  return send<{ updated: number }>('/api/plan/due-day', 'PUT', body)
 }
 
 export interface PlanClosed {
@@ -739,13 +715,7 @@ export interface PlanClosed {
   closed: boolean
 }
 
-export async function putPlanClosed(body: PlanClosed, token: string): Promise<{ updated: number }> {
+export async function putPlanClosed(body: PlanClosed): Promise<{ updated: number }> {
   if (isMock()) return { updated: 1 }
-  const res = await fetch('/api/plan/closed', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) return throwApiError(res)
-  return (await res.json()) as { updated: number }
+  return send<{ updated: number }>('/api/plan/closed', 'PUT', body)
 }

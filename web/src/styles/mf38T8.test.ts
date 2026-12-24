@@ -53,10 +53,7 @@ const OLD_INPUTS = [
   '.sub-rename-input',
   '.add-sub-input',
   '.plan-editor-amount input',
-  '.plan-editor-token input',
-  '.cat-token input',
   '.al-amount input',
-  '.al-token-row input',
 ];
 
 describe('C4, C13, V28, V6, V2: one .field class', () => {

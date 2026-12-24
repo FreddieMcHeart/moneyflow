@@ -7,7 +7,6 @@ import { MONTHS, approx, balance, isNegative, isZero, plain, uahExact } from '..
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { printedBalance, useWithLimit } from '../withLimit';
-import { getWriteToken } from '../writeToken';
 import { SectionHead, Segmented, UndoDialog, errorText, useRefresh } from './accountParts';
 import { CashCard } from './CashCard';
 
@@ -144,7 +143,7 @@ function InvestmentRow({ row }: { row: AccountRow }) {
   );
 }
 
-function Balances({ total, accounts, cash, debts, token }: { total: AccountsTotal; accounts: AccountRow[]; cash: AccountRow | null; debts: AccountRow[]; token: string | null }) {
+function Balances({ total, accounts, cash, debts }: { total: AccountsTotal; accounts: AccountRow[]; cash: AccountRow | null; debts: AccountRow[] }) {
   const banks = accounts.filter((a) => a.kind === 'bank');
   const sorted = [...debts].sort((a, b) => a.name.localeCompare(b.name));
   const investments = accounts.filter((a) => a.kind === 'investment').sort((a, b) => a.name.localeCompare(b.name));
@@ -161,7 +160,7 @@ function Balances({ total, accounts, cash, debts, token }: { total: AccountsTota
           </ul>
         </section>
         <div className="acct-side">
-          <CashCard cash={cash} sum={kindSum(total, 'cash')} token={token} />
+          <CashCard cash={cash} sum={kindSum(total, 'cash')} />
           {investments.length === 0 ? null : (
             <section className="panel panel-plain" aria-labelledby="acct-invest">
               <SectionHead id="acct-invest" title="Investments" sum={kindSum(total, 'investment')} />
@@ -195,7 +194,7 @@ function Balances({ total, accounts, cash, debts, token }: { total: AccountsTota
   );
 }
 
-function TransferForm({ cash, debts, investments, token }: { cash: AccountRow | null; debts: AccountRow[]; investments: AccountRow[]; token: string }) {
+function TransferForm({ cash, debts, investments }: { cash: AccountRow | null; debts: AccountRow[]; investments: AccountRow[] }) {
   const refresh = useRefresh();
   const [kind, setKind] = useState<'person' | 'investment'>('person');
   // out: money leaves cash (lent, or put in)
@@ -211,7 +210,7 @@ function TransferForm({ cash, debts, investments, token }: { cash: AccountRow | 
     mutationFn: () => {
       const cashId = cash?.id ?? '';
       const [from, to] = direction === 'out' ? [cashId, account] : [account, cashId];
-      return recordTransfer({ date, from_account: from, to_account: to, amount: amount.trim().replace(',', '.'), note: note.trim() === '' ? null : note.trim() }, token);
+      return recordTransfer({ date, from_account: from, to_account: to, amount: amount.trim().replace(',', '.'), note: note.trim() === '' ? null : note.trim() });
     },
     onSuccess: async () => {
       setAmount('');
@@ -297,7 +296,7 @@ function TransferForm({ cash, debts, investments, token }: { cash: AccountRow | 
   );
 }
 
-function Transfers({ rows, cash, investments, token }: { rows: TransferRow[]; cash: AccountRow | null; investments: AccountRow[]; token: string | null }) {
+function Transfers({ rows, cash, investments }: { rows: TransferRow[]; cash: AccountRow | null; investments: AccountRow[] }) {
   const investmentIds = new Set(investments.map((a) => a.id));
   const refresh = useRefresh();
   const [undoing, setUndoing] = useState<TransferRow | null>(null);
@@ -319,7 +318,7 @@ function Transfers({ rows, cash, investments, token }: { rows: TransferRow[]; ca
                 <th>Person or investment</th>
                 <th className="num">Amount</th>
                 <th>Note</th>
-                {token ? <th aria-label="Actions" /> : null}
+                <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -343,13 +342,11 @@ function Transfers({ rows, cash, investments, token }: { rows: TransferRow[]; ca
                         <span className="stat-note acct-bank-text">The bank has the same amount on {r.same_as_bank_row}. If it is the same money, undo this transfer</span>
                       ) : null}
                     </td>
-                    {token ? (
-                      <td>
-                        <button type="button" className="btn btn-ghost" onClick={() => setUndoing(r)}>
-                          Undo
-                        </button>
-                      </td>
-                    ) : null}
+                    <td>
+                      <button type="button" className="btn btn-ghost" onClick={() => setUndoing(r)}>
+                        Undo
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
@@ -357,8 +354,8 @@ function Transfers({ rows, cash, investments, token }: { rows: TransferRow[]; ca
           </table>
         </div>
       )}
-      {undoing && token ? (
-        <UndoDialog title="Undo transfer" undo={() => undoTransfer(undoing.id, token)} refresh={refresh} onClose={() => setUndoing(null)}>
+      {undoing ? (
+        <UndoDialog title="Undo transfer" undo={() => undoTransfer(undoing.id)} refresh={refresh} onClose={() => setUndoing(null)}>
           {undoing.date}: {undoing.from_name} to {undoing.to_name}, <span className="num">{uahExact(undoing.amount)}</span>
         </UndoDialog>
       ) : null}
@@ -369,7 +366,6 @@ function Transfers({ rows, cash, investments, token }: { rows: TransferRow[]; ca
 export function AccountsScreen() {
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: getAccounts });
   const transfers = useQuery({ queryKey: ['transfers'], queryFn: getTransfers });
-  const token = getWriteToken();
   return (
     <div className="acct-page">
       <header className="headline page-head">
@@ -385,10 +381,10 @@ export function AccountsScreen() {
           const investments = screen.accounts.filter((r) => r.kind === 'investment');
           return (
             <>
-              <Balances total={screen.total} accounts={screen.accounts} cash={cash} debts={debts} token={token} />
-              {token ? <TransferForm cash={cash} debts={debts} investments={investments} token={token} /> : null}
+              <Balances total={screen.total} accounts={screen.accounts} cash={cash} debts={debts} />
+              <TransferForm cash={cash} debts={debts} investments={investments} />
               <QueryState isPending={transfers.isPending} isError={transfers.isError} error={transfers.error} data={transfers.data} refetch={transfers.refetch} isEmpty={() => false}>
-                {(rows) => <Transfers rows={rows} cash={cash} investments={investments} token={token} />}
+                {(rows) => <Transfers rows={rows} cash={cash} investments={investments} />}
               </QueryState>
             </>
           );

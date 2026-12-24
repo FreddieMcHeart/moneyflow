@@ -32,7 +32,7 @@ export function AnchoredPopover({ anchor, label, side, onDismiss, children }: { 
     place();
     window.addEventListener('scroll', place, true);
     window.addEventListener('resize', place);
-    // the panel grows after placement (error row, note, token row): place it again
+    // the panel grows after placement (error row, note): place it again
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
     if (ro && panel.current) ro.observe(panel.current);
     // beside the anchor the panel also moves when the anchor is resized

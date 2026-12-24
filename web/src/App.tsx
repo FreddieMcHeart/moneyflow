@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { ApiError, getMeta } from './api';
+import { SignInGate } from './components/SignInGate';
 import { AccountsScreen } from './screens/Accounts';
 import { CategoriesScreen } from './screens/Categories';
 import { MonthsScreen } from './screens/Months';
@@ -38,14 +39,17 @@ function Shell() {
   );
 }
 
-// A 404 is an answer (no such month, no open cycle), not a transient fault: retry other errors up to 3 times, never a 404.
-const retry = (failures: number, error: Error) => !(error instanceof ApiError && error.status === 404) && failures < 3;
+// 401, 403 and 404 (no such month, no open cycle) are answers, not transient faults: retry other errors up to 3 times.
+const ANSWERS = [401, 403, 404];
+const retry = (failures: number, error: Error) => !(error instanceof ApiError && ANSWERS.includes(error.status)) && failures < 3;
 
 export default function App() {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry } } }));
   return (
     <QueryClientProvider client={client}>
-      <Shell />
+      <SignInGate onSignedIn={() => void client.invalidateQueries()}>
+        <Shell />
+      </SignInGate>
     </QueryClientProvider>
   );
 }

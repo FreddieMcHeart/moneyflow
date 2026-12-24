@@ -275,27 +275,27 @@ describe('putCategoryColour', () => {
   const putOk = (body: unknown = { category: 'Food', colour: '#aabbcc' }) =>
     stubFetch({ ok: true, status: 200, json: async () => body })
 
-  it('sends PUT to the encoded path with the bearer header and the JSON body', async () => {
+  it('sends PUT to the encoded path with the JSON body and no authorization header', async () => {
     const fetchMock = putOk({ category: 'Eating out & more', colour: '#aabbcc' })
-    const out = await putCategoryColour('Eating out & more', '#aabbcc', 'tok-1')
+    const out = await putCategoryColour('Eating out & more', '#aabbcc')
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('/api/categories/' + encodeURIComponent('Eating out & more') + '/colour')
     expect(init.method).toBe('PUT')
     const headers = init.headers as Record<string, string>
     expect(headers['content-type']).toBe('application/json')
-    expect(headers.authorization).toBe('Bearer tok-1')
+    expect(headers).not.toHaveProperty('authorization')
     expect(JSON.parse(String(init.body))).toEqual({ colour: '#aabbcc' })
     expect(out).toEqual({ category: 'Eating out & more', colour: '#aabbcc' })
   })
 
   it.each([
     [400, 'colour must be #rrggbb'],
-    [401, 'bad token'],
+    [401, 'not signed in'],
     [403, 'writes are off'],
   ])('throws ApiError with status %i and the detail string', async (status, detail) => {
     stubFetch({ ok: false, status, statusText: 'x', json: async () => ({ detail }) })
-    const err = await putCategoryColour('Food', '#aabbcc', 't').then(
+    const err = await putCategoryColour('Food', '#aabbcc').then(
       () => null,
       (e: unknown) => e,
     )
@@ -307,7 +307,7 @@ describe('putCategoryColour', () => {
   it('in mock mode sends no fetch and getMeta shows the new colour over the mock file', async () => {
     vi.stubEnv('VITE_MOCK', '1')
     const fetchMock = stubFetch(okResponse({}))
-    await putCategoryColour('Food', '#112233', '')
+    await putCategoryColour('Food', '#112233')
     expect(fetchMock).not.toHaveBeenCalled()
     const m = await getMeta()
     expect(m.category_colours.Food).toBe('#112233')
@@ -316,7 +316,7 @@ describe('putCategoryColour', () => {
 
   it('resetMockColours clears the override', async () => {
     vi.stubEnv('VITE_MOCK', '1')
-    await putCategoryColour('Food', '#112233', '')
+    await putCategoryColour('Food', '#112233')
     resetMockColours()
     const m = await getMeta()
     expect(m.category_colours.Food).toBe(meta.category_colours.Food)
@@ -327,7 +327,7 @@ describe('putPlanDueDay', () => {
   const BODY = { month: '2099-03', category: 'Subscriptions', subcategory: 'Music', due_day: 15, forward: true }
   const answer = () => stubFetch({ ok: true, status: 200, json: async () => ({ updated: 4 }) })
   const sent = async (fetchMock: ReturnType<typeof stubFetch>, body: Omit<typeof BODY, 'due_day'> & { due_day: number | null }) => {
-    await putPlanDueDay(body, 'tok-1').catch(() => undefined)
+    await putPlanDueDay(body).catch(() => undefined)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     return { url, init }
@@ -339,10 +339,10 @@ describe('putPlanDueDay', () => {
     expect(init.method).toBe('PUT')
   })
 
-  it('sends the bearer token and the JSON content type', async () => {
+  it('sends the JSON content type and no authorization header', async () => {
     const { init } = await sent(answer(), BODY)
     const headers = init.headers as Record<string, string>
-    expect(headers.authorization).toBe('Bearer tok-1')
+    expect(headers).not.toHaveProperty('authorization')
     expect(headers['content-type']).toBe('application/json')
   })
 
@@ -358,16 +358,16 @@ describe('putPlanDueDay', () => {
 
   it('resolves with the number of updated lines', async () => {
     answer()
-    await expect(putPlanDueDay(BODY, 'tok-1')).resolves.toEqual({ updated: 4 })
+    await expect(putPlanDueDay(BODY)).resolves.toEqual({ updated: 4 })
   })
 
   it.each([
     [400, 'no plan line for this subcategory'],
-    [401, 'write token missing or wrong'],
+    [401, 'not signed in'],
     [409, 'no open month'],
   ])('passes an error answer %i through as an ApiError with its detail', async (status, detail) => {
     stubFetch({ ok: false, status, statusText: 'x', json: async () => ({ detail }) })
-    const err = await putPlanDueDay(BODY, 't').then(
+    const err = await putPlanDueDay(BODY).then(
       () => null,
       (e: unknown) => e,
     )
@@ -380,30 +380,30 @@ describe('putPlanDueDay', () => {
 describe('putPlanAmount', () => {
   const LINE = { month: '2099-03', category: 'Food', subcategory: 'Groceries', currency: 'UAH', amount: '1234.50' }
 
-  it('sends PUT /api/plan with the bearer header and the JSON body', async () => {
+  it('sends PUT /api/plan with the JSON body and no authorization header', async () => {
     const fetchMock = stubFetch({ ok: true, status: 200, json: async () => LINE })
-    await putPlanAmount(LINE, 'tok-1').catch(() => undefined)
+    await putPlanAmount(LINE).catch(() => undefined)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('/api/plan')
     expect(init.method).toBe('PUT')
     const headers = init.headers as Record<string, string>
     expect(headers['content-type']).toBe('application/json')
-    expect(headers.authorization).toBe('Bearer tok-1')
+    expect(headers).not.toHaveProperty('authorization')
     expect(JSON.parse(String(init.body))).toEqual(LINE)
   })
 
   it('resolves with the parsed body on 2xx', async () => {
     stubFetch({ ok: true, status: 200, json: async () => LINE })
-    await expect(putPlanAmount(LINE, 'tok-1')).resolves.toEqual(LINE)
+    await expect(putPlanAmount(LINE)).resolves.toEqual(LINE)
   })
 
   it.each([
     [400, 'amount must be a positive number'],
-    [401, 'write token missing or wrong'],
+    [401, 'not signed in'],
   ])('throws ApiError with status %i and the detail string', async (status, detail) => {
     stubFetch({ ok: false, status, statusText: 'x', json: async () => ({ detail }) })
-    const err = await putPlanAmount(LINE, 't').then(
+    const err = await putPlanAmount(LINE).then(
       () => null,
       (e: unknown) => e,
     )
@@ -422,7 +422,7 @@ describe('putPlanAmount', () => {
     it('sends no fetch and getPlan shows the new native and amount on that cell', async () => {
       vi.stubEnv('VITE_MOCK', '1')
       const fetchMock = stubFetch(okResponse({}))
-      await putPlanAmount(LINE, 'tok-1').catch(() => undefined)
+      await putPlanAmount(LINE).catch(() => undefined)
       expect(fetchMock).not.toHaveBeenCalled()
       const p = await getPlan('UAH')
       expect(cell(p, 'Food', 'Groceries', '2099-03').native).toBe('1234.50')
@@ -432,7 +432,7 @@ describe('putPlanAmount', () => {
     it('adds the difference to that month category and Total, and leaves other months alone', async () => {
       vi.stubEnv('VITE_MOCK', '1')
       const before = await getPlan('UAH')
-      await putPlanAmount(LINE, 'tok-1').catch(() => undefined)
+      await putPlanAmount(LINE).catch(() => undefined)
       const after = await getPlan('UAH')
       const diff = Number(LINE.amount) - Number(cell(before, 'Food', 'Groceries', '2099-03').amount)
       expect(diff).not.toBe(0) // positive control: the write changes something
@@ -446,7 +446,7 @@ describe('putPlanAmount', () => {
     it('does the same in the ALL mock', async () => {
       vi.stubEnv('VITE_MOCK', '1')
       const before = await getPlan('ALL')
-      await putPlanAmount(LINE, 'tok-1').catch(() => undefined)
+      await putPlanAmount(LINE).catch(() => undefined)
       const after = await getPlan('ALL')
       expect(cell(after, 'Food', 'Groceries', '2099-03').native).toBe('1234.50')
       const diff = Number(LINE.amount) - Number(cell(before, 'Food', 'Groceries', '2099-03').amount)
@@ -456,7 +456,7 @@ describe('putPlanAmount', () => {
     it('resetMockPlan restores the mock file values', async () => {
       vi.stubEnv('VITE_MOCK', '1')
       const before = await getPlan('UAH')
-      await putPlanAmount(LINE, 'tok-1').catch(() => undefined)
+      await putPlanAmount(LINE).catch(() => undefined)
       const changed = await getPlan('UAH')
       expect(cell(changed, 'Food', 'Groceries', '2099-03').native).toBe('1234.50') // positive control
       resetMockPlan()
@@ -473,13 +473,13 @@ describe('category edit requests', () => {
   const SUB = 'Fish/chips & more'
   const eN = encodeURIComponent(NAME)
   const eS = encodeURIComponent(SUB)
-  const cases: [string, (t: string) => Promise<unknown>, string, string, unknown, unknown][] = [
-    ['addCategory', (t) => addCategory(NAME, t), 'POST', '/api/categories', { name: NAME }, { category: NAME }],
-    ['renameCategory', (t) => renameCategory(NAME, 'Dining', t), 'PATCH', '/api/categories/' + eN, { name: 'Dining' }, { category: 'Dining' }],
-    ['removeCategory', (t) => removeCategory(NAME, t), 'DELETE', '/api/categories/' + eN, undefined, { removed: NAME }],
+  const cases: [string, () => Promise<unknown>, string, string, unknown, unknown][] = [
+    ['addCategory', () => addCategory(NAME), 'POST', '/api/categories', { name: NAME }, { category: NAME }],
+    ['renameCategory', () => renameCategory(NAME, 'Dining'), 'PATCH', '/api/categories/' + eN, { name: 'Dining' }, { category: 'Dining' }],
+    ['removeCategory', () => removeCategory(NAME), 'DELETE', '/api/categories/' + eN, undefined, { removed: NAME }],
     [
       'addSubcategory',
-      (t) => addSubcategory(NAME, SUB, t),
+      () => addSubcategory(NAME, SUB),
       'POST',
       '/api/categories/' + eN + '/subcategories',
       { name: SUB },
@@ -487,23 +487,23 @@ describe('category edit requests', () => {
     ],
     [
       'renameSubcategory',
-      (t) => renameSubcategory(NAME, SUB, 'Snacks', t),
+      () => renameSubcategory(NAME, SUB, 'Snacks'),
       'PATCH',
       '/api/categories/' + eN + '/subcategories/' + eS,
       { name: 'Snacks' },
       { category: NAME, subcategory: 'Snacks' },
     ],
-    ['removeSubcategory', (t) => removeSubcategory(NAME, SUB, t), 'DELETE', '/api/categories/' + eN + '/subcategories/' + eS, undefined, { removed: SUB }],
+    ['removeSubcategory', () => removeSubcategory(NAME, SUB), 'DELETE', '/api/categories/' + eN + '/subcategories/' + eS, undefined, { removed: SUB }],
   ]
 
-  it.each(cases)('%s sends the verb to the encoded path with the bearer header and resolves the body', async (_n, call, method, path, body, reply) => {
+  it.each(cases)('%s sends the verb to the encoded path with no authorization header and resolves the body', async (_n, call, method, path, body, reply) => {
     const fetchMock = stubFetch({ ok: true, status: 200, json: async () => reply })
-    const out = await call('tok-1')
+    const out = await call()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe(path)
     expect(init.method).toBe(method)
-    expect((init.headers as Record<string, string>).authorization).toBe('Bearer tok-1')
+    expect(init.headers ?? {}).not.toHaveProperty('authorization')
     if (body !== undefined) {
       expect((init.headers as Record<string, string>)['content-type']).toBe('application/json')
       expect(JSON.parse(String(init.body))).toEqual(body)
@@ -513,7 +513,7 @@ describe('category edit requests', () => {
 
   it.each(cases)('%s throws an Error carrying the detail on a non-2xx', async (_n, call) => {
     stubFetch({ ok: false, status: 409, statusText: 'x', json: async () => ({ detail: 'used by: 2 ledger rows, 1 rules' }) })
-    const err = await call('t').then(
+    const err = await call().then(
       () => null,
       (e: unknown) => e,
     )
@@ -525,7 +525,7 @@ describe('category edit requests', () => {
 
   it.each([401, 404])('throws with status %i too', async (status) => {
     stubFetch({ ok: false, status, statusText: 'x', json: async () => ({ detail: 'no such category' }) })
-    const err = await removeCategory('Food', 't').then(
+    const err = await removeCategory('Food').then(
       () => null,
       (e: unknown) => e,
     )
@@ -550,20 +550,20 @@ describe('category edits in mock mode', () => {
 
   it('sends no fetch and getCategories starts as the mock file', async () => {
     const fetchMock = stubFetch(okResponse({}))
-    await addCategory('Pets', '')
+    await addCategory('Pets')
     expect(fetchMock).not.toHaveBeenCalled()
     expect(await names()).toContain('Pets')
     expect((await names()).filter((n) => n !== 'Pets')).toEqual(mockCategories.categories.map((c) => c.category))
   })
 
   it('addCategory adds it to the list with no subcategories', async () => {
-    await addCategory('Pets', '')
+    await addCategory('Pets')
     expect(await names()).toContain('Pets')
     expect(await subsOf('Pets')).toEqual([])
   })
 
   it('renameCategory replaces the old name with the new one and keeps its subcategories', async () => {
-    await renameCategory('Fun', 'Leisure', '')
+    await renameCategory('Fun', 'Leisure')
     const list = await names()
     expect(list).toContain('Leisure')
     expect(list).not.toContain('Fun')
@@ -571,16 +571,16 @@ describe('category edits in mock mode', () => {
   })
 
   it('addSubcategory and renameSubcategory change the copy', async () => {
-    await addSubcategory('Fun', 'Concerts', '')
+    await addSubcategory('Fun', 'Concerts')
     expect(await subsOf('Fun')).toContain('Concerts')
-    await renameSubcategory('Fun', 'Concerts', 'Gigs', '')
+    await renameSubcategory('Fun', 'Concerts', 'Gigs')
     const subs = await subsOf('Fun')
     expect(subs).toContain('Gigs')
     expect(subs).not.toContain('Concerts')
   })
 
   it('removing a category in the mock file at load is refused with ApiError 409 used by: mock data', async () => {
-    const err = await refusal(removeCategory('Food', ''))
+    const err = await refusal(removeCategory('Food'))
     expect(err).toBeInstanceOf(ApiError)
     expect((err as ApiError).status).toBe(409)
     expect((err as ApiError).detail).toBe('used by: mock data')
@@ -588,7 +588,7 @@ describe('category edits in mock mode', () => {
   })
 
   it('removing a subcategory in the mock file at load is refused with ApiError 409 used by: mock data', async () => {
-    const err = await refusal(removeSubcategory('Fun', 'Cinema', ''))
+    const err = await refusal(removeSubcategory('Fun', 'Cinema'))
     expect(err).toBeInstanceOf(ApiError)
     expect((err as ApiError).status).toBe(409)
     expect((err as ApiError).detail).toBe('used by: mock data')
@@ -596,23 +596,23 @@ describe('category edits in mock mode', () => {
   })
 
   it('a category added in the session can be removed', async () => {
-    await addCategory('Pets', '')
+    await addCategory('Pets')
     expect(await names()).toContain('Pets') // positive control
-    await removeCategory('Pets', '')
+    await removeCategory('Pets')
     expect(await names()).not.toContain('Pets')
   })
 
   it('a subcategory added in the session can be removed', async () => {
-    await addSubcategory('Fun', 'Concerts', '')
+    await addSubcategory('Fun', 'Concerts')
     expect(await subsOf('Fun')).toContain('Concerts') // positive control
-    await removeSubcategory('Fun', 'Concerts', '')
+    await removeSubcategory('Fun', 'Concerts')
     expect(await subsOf('Fun')).not.toContain('Concerts')
   })
 
   it('resetMockCategories restores the file contents', async () => {
-    await addCategory('Pets', '')
-    await renameCategory('Fun', 'Leisure', '')
-    await addSubcategory('Transport', 'Metro', '')
+    await addCategory('Pets')
+    await renameCategory('Fun', 'Leisure')
+    await addSubcategory('Transport', 'Metro')
     expect(await names()).toContain('Pets') // positive control
     resetMockCategories()
     expect(await names()).toEqual(mockCategories.categories.map((c) => c.category))
@@ -631,31 +631,31 @@ describe('category edits in mock mode', () => {
 describe('putPlanClosed (MF-42/T5)', () => {
   const body = { month: '2099-01', category: 'Food', subcategory: 'Groceries', closed: true }
 
-  it('sends PUT /api/plan/closed with the body and the write token', async () => {
+  it('sends PUT /api/plan/closed with the body and no authorization header', async () => {
     const fetchMock = stubFetch(okResponse({ updated: 2 }))
-    await putPlanClosed(body, 'tok-1')
+    await putPlanClosed(body)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('/api/plan/closed')
     expect(init.method).toBe('PUT')
-    expect(init.headers).toEqual({ 'content-type': 'application/json', authorization: 'Bearer tok-1' })
+    expect(init.headers).toEqual({ 'content-type': 'application/json', 'x-requested-with': 'XMLHttpRequest' })
     expect(JSON.parse(String(init.body))).toEqual(body)
   })
 
   it('sends closed false and an empty subcategory as they are', async () => {
     const fetchMock = stubFetch(okResponse({ updated: 1 }))
-    await putPlanClosed({ ...body, subcategory: '', closed: false }, 'tok-1')
+    await putPlanClosed({ ...body, subcategory: '', closed: false })
     const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit] | undefined)?.[1]
     expect(JSON.parse(String(init?.body ?? 'null'))).toEqual({ month: '2099-01', category: 'Food', subcategory: '', closed: false })
   })
 
   it('returns the number of updated lines', async () => {
     stubFetch(okResponse({ updated: 2 }))
-    await expect(putPlanClosed(body, 'tok-1')).resolves.toEqual({ updated: 2 })
+    await expect(putPlanClosed(body)).resolves.toEqual({ updated: 2 })
   })
 
   it('rejects with the server detail on a refusal', async () => {
     stubFetch({ ok: false, status: 409, statusText: 'Conflict', json: async () => ({ detail: 'no open month' }) })
-    await expect(putPlanClosed(body, 'tok-1')).rejects.toEqual(new ApiError(409, 'no open month'))
+    await expect(putPlanClosed(body)).rejects.toEqual(new ApiError(409, 'no open month'))
   })
 })

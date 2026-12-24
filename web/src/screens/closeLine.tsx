@@ -1,9 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ApiError, putPlanClosed, type PlanClosed, type State } from '../api';
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { putPlanClosed, type PlanClosed, type State } from '../api';
 import { Toast } from '../components/Toast';
-import { getWriteToken } from '../writeToken';
-import { TokenField, useWriteTokenState } from './Plan';
 
 export type LineKind = 'unplanned' | 'over' | 'closed' | 'paid' | 'open';
 
@@ -18,18 +16,10 @@ export function lineKind(l: { plan: string; spent: string; left: string; state: 
   return 'open';
 }
 
-export type Place = 'coming' | 'plan';
-type Mark = { body: PlanClosed; place: Place; announce: boolean };
+type Mark = { body: PlanClosed; announce: boolean };
 type Notice = { n: number; message: string; actionLabel: string; mark: Mark };
 
-// the token field asked for, and the button that asked (n: a new ask, so the field takes the focus again)
-type Prompt = { place: Place; opener: HTMLElement; n: number };
-
-type CloseLine = {
-  send: (mark: Mark, opener: HTMLElement) => Promise<void>;
-  prompt: Prompt | null;
-  tokenState: ReturnType<typeof useWriteTokenState>;
-};
+type CloseLine = { send: (mark: Mark) => Promise<void> };
 
 const Context = createContext<CloseLine | null>(null);
 
@@ -38,32 +28,22 @@ export const useCloseLine = () => useContext(Context);
 
 export function CloseLineProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const tokenState = useWriteTokenState();
-  const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false); // a ref: it also holds a second click made before the next render
   const count = useRef(0);
   const dismiss = useCallback(() => setNotice(null), []);
 
-  const send = async (mark: Mark, opener: HTMLElement) => {
+  const send = async (mark: Mark) => {
     if (running.current) return;
-    const askForToken = () => {
-      tokenState.drop();
-      setPrompt({ place: mark.place, opener, n: ++count.current });
-      setNotice(null);
-    };
-    const token = getWriteToken();
-    if (!token) return askForToken();
     const show = (message: string, actionLabel: string, next: Mark) => setNotice({ n: ++count.current, message, actionLabel, mark: next });
     // held only until the write is answered: the reload is slow, and a click on another line must not be dropped
     running.current = true;
     setBusy(true);
     try {
-      await putPlanClosed(mark.body, token);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) askForToken();
-      else show((mark.body.closed ? 'Close' : 'Undo') + ' failed, try again', 'Retry', mark);
+      await putPlanClosed(mark.body);
+    } catch {
+      show((mark.body.closed ? 'Close' : 'Undo') + ' failed, try again', 'Retry', mark);
       return;
     } finally {
       running.current = false;
@@ -72,41 +52,17 @@ export function CloseLineProvider({ children }: { children: ReactNode }) {
     const { category, subcategory, closed } = mark.body;
     if (closed && mark.announce) {
       const name = subcategory ? category + ' · ' + subcategory : category;
-      show(name + ' is closed', 'Undo', { body: { ...mark.body, closed: false }, place: mark.place, announce: false });
+      show(name + ' is closed', 'Undo', { body: { ...mark.body, closed: false }, announce: false });
     } else setNotice(null);
     await Promise.all(['cycle', 'plan', 'months'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
   };
 
   return (
-    <Context.Provider value={{ send, prompt, tokenState }}>
+    <Context.Provider value={{ send }}>
       {children}
       {notice ? (
-        <Toast key={notice.n} message={notice.message} actionLabel={notice.actionLabel} busy={busy} onAction={(e) => void send(notice.mark, e.currentTarget)} onDismiss={dismiss} />
+        <Toast key={notice.n} message={notice.message} actionLabel={notice.actionLabel} busy={busy} onAction={() => void send(notice.mark)} onDismiss={dismiss} />
       ) : null}
     </Context.Provider>
-  );
-}
-
-export function CloseTokenPrompt({ place }: { place: Place }) {
-  const close = useCloseLine();
-  const box = useRef<HTMLDivElement>(null);
-  const prompt = close?.prompt?.place === place ? close.prompt : null;
-  const shown = prompt !== null && !close?.tokenState.token;
-  const n = prompt?.n;
-  // the field can open below the fold; focusing it also scrolls to it
-  useEffect(() => {
-    if (shown) box.current?.querySelector('input')?.focus();
-  }, [shown, n]);
-  if (!close || !prompt || !shown) return null;
-  const { tokenState } = close;
-  const keep = () => {
-    if (!tokenState.tokenDraft.trim()) return;
-    tokenState.keep();
-    if (prompt.opener.isConnected) prompt.opener.focus();
-  };
-  return (
-    <div ref={box}>
-      <TokenField state={{ ...tokenState, keep }} />
-    </div>
   );
 }

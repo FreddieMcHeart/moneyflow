@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, useCallback, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ApiError, getCategories, getPlan, putPlanAmount, putPlanDueDay, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
+import { getCategories, getPlan, putPlanAmount, putPlanDueDay, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { planText, type View } from '../format';
 import { AnchoredPopover } from '../components/AnchoredPopover';
@@ -9,12 +9,9 @@ import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
-import { clearWriteToken, getWriteToken, setWriteToken } from '../writeToken';
 
 type Cell = { month: string; amount: string; currency?: string | null; native?: string | null };
 type Target = { category: string; subcategory: string | null; openMonth: string };
-
-const NO_TOKEN = 'Enter the write token to save';
 
 // no line comes as currency "UAH" with native null; two lines have both null
 const hasLine = (c: Cell) => !(c.native === null && c.currency !== null);
@@ -56,8 +53,6 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
-  const [token, setToken] = useState<string | null>(null);
-  const [tokenDraft, setTokenDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [scope, setScope] = useState<Scope>('only');
@@ -77,7 +72,6 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
   const open = () => {
     window.dispatchEvent(new CustomEvent('mf-plan-editor-open', { detail: uid }));
     setDraft(cell.native ?? '');
-    setToken(getWriteToken());
     setError(null);
     setScope('only');
     setEditing(true);
@@ -87,23 +81,15 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
     setEditing(false);
     setError(null);
   };
-  const keepToken = () => {
-    const t = tokenDraft.trim();
-    if (!t) return;
-    setWriteToken(t);
-    setToken(t);
-    setTokenDraft('');
-  };
   const save = async () => {
-    const current = getWriteToken();
-    if (!current || pending) return;
+    if (pending) return;
     setPending(true);
     setError(null);
     const refetch = () => void Promise.all(['plan', 'cycle', 'months'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
     let written = 0;
     try {
       for (const line of forwardLines(cell, target, row, months, draft.trim().replace(',', '.'), scope).lines) {
-        await putPlanAmount(line, current);
+        await putPlanAmount(line);
         written += 1;
       }
       restoreFocus.current = true;
@@ -111,10 +97,6 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
       refetch();
     } catch (e) {
       if (written > 0) refetch(); // months already written must show up, the editor stays open
-      if (e instanceof ApiError && e.status === 401) {
-        clearWriteToken();
-        setToken(null);
-      }
       setError(e instanceof Error ? e.message : 'Save failed');
     } finally {
       setPending(false);
@@ -175,7 +157,7 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
               />
               <span className="plan-editor-cur">{cell.currency}</span>
             </span>
-            <button type="button" className="btn btn-primary" disabled={!token || pending} onClick={() => void save()}>
+            <button type="button" className="btn btn-primary" disabled={pending} onClick={() => void save()}>
               Save
             </button>
             <button type="button" className="btn btn-ghost" disabled={pending} onClick={close}>
@@ -186,28 +168,6 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
             <SegmentedScope scope={scope} onChange={setScope} />
           </div>
           {note ? <div className="plan-editor-note">{note}</div> : null}
-          {!token ? (
-            <div className="plan-editor-row plan-editor-token">
-              <input
-                type="password"
-                className="field"
-                placeholder="Write token"
-                aria-label="Write token"
-                value={tokenDraft}
-                onChange={(e) => setTokenDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    keepToken();
-                  }
-                }}
-              />
-              <button type="button" className="btn btn-secondary" onClick={keepToken}>
-                Keep token
-              </button>
-              <span className="plan-editor-note">{NO_TOKEN}</span>
-            </div>
-          ) : null}
           {error ? (
             <div className="plan-editor-note plan-editor-error" role="alert">
               {error}
@@ -336,7 +296,6 @@ type DueFormProps = {
 
 function DueDayForm({ category, subcategory, months, day, pendingRef, onDone }: DueFormProps) {
   const queryClient = useQueryClient();
-  const tokenState = useWriteTokenState();
   const [picked, setPicked] = useState(day === null ? '' : String(day));
   const [month, setMonth] = useState(months[0] ?? '');
   const [scope, setScope] = useState<Scope>('every');
@@ -344,17 +303,16 @@ function DueDayForm({ category, subcategory, months, day, pendingRef, onDone }: 
   const [pending, setPending] = useState(false);
 
   const save = async () => {
-    if (!tokenState.token || pendingRef.current) return;
+    if (pendingRef.current) return;
     pendingRef.current = true; // a ref: it also holds a second click made before the next render
     setPending(true);
     setError(null);
     try {
       const due_day = picked === '' ? null : Number(picked);
-      await putPlanDueDay({ month, category, subcategory: subcategory ?? '', due_day, forward: scope === 'every' }, tokenState.token);
+      await putPlanDueDay({ month, category, subcategory: subcategory ?? '', due_day, forward: scope === 'every' });
       onDone();
       void Promise.all(['plan', 'cycle'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) tokenState.drop();
       setError(e instanceof Error ? e.message : 'Save failed');
     } finally {
       pendingRef.current = false;
@@ -385,7 +343,6 @@ function DueDayForm({ category, subcategory, months, day, pendingRef, onDone }: 
         <div>Day 31 is the last day of a shorter month.</div>
         <div>Plan amounts do not change.</div>
       </div>
-      {!tokenState.token ? <TokenField state={tokenState} /> : null}
       {error ? (
         <div className="al-error" role="alert">
           {error}
@@ -395,7 +352,7 @@ function DueDayForm({ category, subcategory, months, day, pendingRef, onDone }: 
         <button type="button" className="btn btn-secondary" disabled={pending} onClick={onDone}>
           Cancel
         </button>
-        <button type="button" className="btn btn-primary" disabled={!tokenState.token || pending} onClick={() => void save()}>
+        <button type="button" className="btn btn-primary" disabled={pending} onClick={() => void save()}>
           Save
         </button>
       </div>
@@ -443,23 +400,6 @@ function CategoryRows({ cat, months, view, openMonth }: { cat: PlanData['categor
 type Scope = 'only' | 'every';
 type Draft = { category: string; subcategory: string; month: string; amount: string; scope: Scope };
 type Opt = [value: string, label: string];
-
-export function useWriteTokenState() {
-  const [token, setToken] = useState<string | null>(() => getWriteToken());
-  const [tokenDraft, setTokenDraft] = useState('');
-  const keep = () => {
-    const t = tokenDraft.trim();
-    if (!t) return;
-    setWriteToken(t);
-    setToken(t);
-    setTokenDraft('');
-  };
-  const drop = () => {
-    clearWriteToken();
-    setToken(null);
-  };
-  return { token, tokenDraft, setTokenDraft, keep, drop };
-}
 
 function planLines(d: Draft, months: string[]): PlanLine[] {
   const amount = d.amount.trim().replace(',', '.');
@@ -519,50 +459,30 @@ function SegmentedScope({ scope, onChange }: { scope: Scope; onChange: (s: Scope
   );
 }
 
-export function TokenField({ state }: { state: ReturnType<typeof useWriteTokenState> }) {
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    state.keep();
-  };
-  return (
-    <div className="al-token">
-      <div className="al-token-row">
-        <input type="password" className="field" placeholder="Write token" aria-label="Write token" value={state.tokenDraft} onChange={(e) => state.setTokenDraft(e.target.value)} onKeyDown={onKey} />
-        <button type="button" className="btn btn-secondary" onClick={state.keep}>
-          Keep token
-        </button>
-      </div>
-      <span className="al-hint">{NO_TOKEN}</span>
-    </div>
-  );
-}
-
 function subOptions(cats: { category: string; subcategories: (string | null)[] }[], category: string): Opt[] {
   const subs = cats.find((c) => c.category === category)?.subcategories ?? [];
   return [['', 'No subcategory'], ...subs.filter((s): s is string => !!s).map((s): Opt => [s, s])];
 }
 
-function useAddSave(months: string[], draft: Draft, tokenState: ReturnType<typeof useWriteTokenState>, onDone: () => void) {
+function useAddSave(months: string[], draft: Draft, onDone: () => void) {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const save = async () => {
-    if (!tokenState.token || pending || !draft.category) return;
+    if (pending || !draft.category) return;
     const refetch = () => void Promise.all(['plan', 'cycle', 'months'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
     setPending(true);
     setError(null);
     let written = 0;
     try {
       for (const line of planLines(draft, months)) {
-        await putPlanAmount(line, tokenState.token);
+        await putPlanAmount(line);
         written += 1;
       }
       onDone();
       refetch();
     } catch (e) {
       if (written > 0) refetch(); // months already written must show up, the form stays open
-      if (e instanceof ApiError && e.status === 401) tokenState.drop();
       setError(e instanceof Error ? e.message : 'Save failed');
     } finally {
       setPending(false);
@@ -575,8 +495,7 @@ type FormProps = { months: string[]; openMonth: string; draft: Draft; patch: (p:
 
 function AddLineForm({ months, openMonth, draft, patch, onSaved, onCancel }: FormProps) {
   const cats = useQuery({ queryKey: ['categories'], queryFn: getCategories });
-  const tokenState = useWriteTokenState();
-  const { save, error, pending } = useAddSave(months, draft, tokenState, onSaved);
+  const { save, error, pending } = useAddSave(months, draft, onSaved);
   const list = cats.data?.categories ?? [];
   const catOpts: Opt[] = [['', 'Choose a category'], ...list.map((c): Opt => [c.category, c.category])];
   const monthOpts = months.filter((m) => m >= openMonth).map((m): Opt => [m, m]);
@@ -594,7 +513,7 @@ function AddLineForm({ months, openMonth, draft, patch, onSaved, onCancel }: For
         </span>
         <ScopeSwitch scope={draft.scope} onChange={(scope) => patch({ scope })} />
         <div className="al-actions">
-          <button type="button" className="btn btn-primary" disabled={!tokenState.token || !draft.category || pending} onClick={() => void save()}>
+          <button type="button" className="btn btn-primary" disabled={!draft.category || pending} onClick={() => void save()}>
             Save
           </button>
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
@@ -602,7 +521,6 @@ function AddLineForm({ months, openMonth, draft, patch, onSaved, onCancel }: For
           </button>
         </div>
       </div>
-      {!tokenState.token ? <TokenField state={tokenState} /> : null}
       {error ? (
         <div className="al-error" role="alert">
           {error}

@@ -60,7 +60,6 @@ const comingPanel = () => screen.getByRole('heading', { name: 'Coming up' }).clo
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem('mf-write-token', 'tok-1');
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -90,19 +89,6 @@ describe('focus after Close in Coming up', () => {
     other.focus();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Close Rent' })).toBeNull());
     expect(document.activeElement).toBe(other);
-  });
-});
-
-describe('the write token field', () => {
-  it.each(['Rent', 'Groceries'])('takes the focus when Close %s opens it, and gives it back', async (name) => {
-    localStorage.clear();
-    show();
-    const button = await tick(name);
-    await userEvent.click(button);
-    const field = await screen.findByLabelText('Write token');
-    expect(document.activeElement).toBe(field);
-    await userEvent.type(field, 'tok-new{Enter}');
-    expect(document.activeElement).toBe(button);
   });
 });
 

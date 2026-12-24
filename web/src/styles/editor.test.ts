@@ -83,68 +83,12 @@ describe('MF-19/T3 Juice port, editor styles (spec 7a)', () => {
       ['font-size', 'calc(var(--fs-small) * var(--fs-scale))'], ['line-height', '14px'], ['color', 'var(--ctl-ink-muted)'], ['font-weight', '500'], ['user-select', 'none'],
     ]);
   });
-  it('.plan-editor-token is a grid and comes after the .plan-editor-row rule', () => {
-    expectDecls('.plan-editor-token', [
-      ['display', 'grid'], ['grid-template-columns', 'auto auto'], ['justify-content', 'start'], ['align-items', 'center'],
-      ['column-gap', '5px'], ['row-gap', '3px'],
-    ]);
-    expectAfter(ruleIndex('.plan-editor-token'), ruleIndex('.plan-editor-row'), '.plan-editor-token after .plan-editor-row');
-  });
-  it('.plan-editor-token .plan-editor-note spans the whole grid row', () => {
-    expectDecls('.plan-editor-token .plan-editor-note', [['grid-column', '1 / -1']]);
-  });
-  it('.plan-editor-token input and .cat-token input share one rule with the token input look (T8: height, radius and font-size come from .field)', () => {
-    expect(ruleIndex('.plan-editor-token input', '.cat-token input'), 'no rule lists both selectors').toBeGreaterThanOrEqual(0);
-    expectDecls('.plan-editor-token input', [
-      ['width', '132px'], ['padding', '0 var(--s3)'], ['border', '1px solid var(--field-border)'],
-      ['background', 'var(--field-bg)'], ['color', 'var(--field-ink)'], ['font-family', 'inherit'],
-      ['transition', 'border-color 150ms ease'],
-    ]);
-  });
-  it('the token input placeholder uses the placeholder token (shared selector list)', () => {
-    expect(ruleIndex('.plan-editor-token input::placeholder', '.cat-token input::placeholder'), 'no shared placeholder rule').toBeGreaterThanOrEqual(0);
-    expectDecls('.plan-editor-token input::placeholder', [['color', 'var(--placeholder-ink)']]);
-  });
-  it('the token input focus border is ink (shared selector list)', () => {
-    expect(ruleIndex('.plan-editor-token input:focus', '.cat-token input:focus'), 'no shared focus rule').toBeGreaterThanOrEqual(0);
-    expectDecls('.plan-editor-token input:focus', [['border-color', 'var(--ink)']]);
-  });
   it('.plan-editor-note is the small muted hint', () => {
     expectDecls('.plan-editor-note', [['font-size', 'calc(var(--fs-small) * var(--fs-scale))'], ['line-height', '14px'], ['color', 'var(--note-ink)']]);
   });
   it('.plan-editor-error is red and comes after .plan-editor-note', () => {
     expectDecls('.plan-editor-error', [['color', 'var(--error-ink)'], ['font-weight', '500']]);
     expectAfter(ruleIndex('.plan-editor-error'), ruleIndex('.plan-editor-note'), '.plan-editor-error after .plan-editor-note');
-  });
-  it('.cat-token is the card-surface bar', () => {
-    expectDecls('.cat-token', [
-      ['display', 'flex'], ['align-items', 'center'], ['justify-content', 'space-between'], ['gap', '12px'], ['flex-wrap', 'wrap'],
-      ['background', 'var(--bg)'], ['border', '1px solid var(--cat-token-border)'], ['border-radius', 'var(--r-row)'], ['padding', '10px 14px'], ['margin-bottom', '14px'],
-    ]);
-  });
-  it('MF-19/T4: .cat-token-field is a wrapping flex row', () => {
-    expectDecls('.cat-token-field', [['display', 'flex'], ['align-items', 'center'], ['gap', '10px'], ['flex-wrap', 'wrap']]);
-  });
-  it('MF-19/T4: .cat-token-row is a nowrap flex row', () => {
-    expectDecls('.cat-token-row', [['display', 'flex'], ['align-items', 'center'], ['gap', '5px'], ['flex-wrap', 'nowrap']]);
-  });
-  it('MF-19/T4: .cat-token-hint is the small muted hint', () => {
-    expectDecls('.cat-token-hint', [['font-size', 'calc(var(--fs-small) * var(--fs-scale))'], ['line-height', '14px'], ['color', 'var(--note-ink)']]);
-  });
-  it('MF-19/T4: .cat-token-kept is the inline pill text', () => {
-    expectDecls('.cat-token-kept', [['display', 'inline-flex'], ['align-items', 'center'], ['gap', '8px'], ['font-size', 'calc(var(--fs-body) * var(--fs-scale))'], ['color', 'var(--ctl-ink-muted)']]);
-  });
-  it('MF-19/T4: .cat-token-dot is a green dot', () => {
-    expectDecls('.cat-token-dot', [['width', '7px'], ['height', '7px'], ['border-radius', '50%'], ['background', 'var(--kept-dot)']]);
-  });
-  it('MF-19/T4: .cat-token .btn-link-muted is the muted underlined link button', () => {
-    expectDecls('.cat-token .btn-link-muted', [
-      ['height', 'auto'], ['padding', '0'], ['border', '0'], ['background', 'transparent'], ['color', 'var(--note-ink)'],
-      ['font-size', 'calc(var(--fs-small) * var(--fs-scale))'], ['text-decoration', 'underline'], ['cursor', 'pointer'],
-    ]);
-  });
-  it('MF-19/T4: .cat-token .btn-link-muted:hover keeps the background transparent', () => {
-    expectDecls('.cat-token .btn-link-muted:hover', [['color', 'var(--ink)'], ['background', 'transparent']]);
   });
 
   it('review fix: the open sub row label is weight 500 over the plan-sub rule', () => {

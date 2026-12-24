@@ -87,7 +87,6 @@ const noField = (scope: HTMLElement | Document = document): string[] =>
   Array.from(scope.querySelectorAll('input'))
     .filter((i) => i.type !== 'checkbox' && i.type !== 'color' && !i.classList.contains('field'))
     .map((i) => i.type + ':' + (i.getAttribute('aria-label') ?? i.className ?? ''));
-const TOK = () => localStorage.setItem('mf-write-token', 'tok-1');
 const planGrid = () => screen.findByRole('region', { name: 'Plan ahead' });
 async function openPlanEditor(): Promise<HTMLElement> {
   const g = await planGrid();
@@ -113,51 +112,32 @@ describe('C4: every text/number/password/search input takes .field', () => {
     expect(noField(screen.getByRole('search'))).toEqual([]);
   });
 
-  it('C4: the TransactionEditor write-token input has class field', async () => {
-    stub();
-    mount(<TransactionsScreen />, '/transactions');
-    const editor = await openTxEditor();
-    expect(within(editor).getByLabelText('Write token')).toBeInTheDocument();
-    expect(noField(editor)).toEqual([]);
-  });
-
-  it('C4: the Plan editor amount and token inputs have class field', async () => {
+  it('C4: the Plan editor amount input has class field', async () => {
     stub();
     mount(<PlanScreen />, '/plan?currency=UAH');
     await openPlanEditor();
-    expect(await screen.findByLabelText('Write token')).toBeInTheDocument();
     expect(screen.getByLabelText(/^Amount for Groceries/)).toBeInTheDocument();
     expect(noField()).toEqual([]);
   });
 
   it('C4: the Plan add-line card inputs have class field', async () => {
     stub();
-    TOK();
     mount(<PlanScreen />, '/plan?currency=UAH');
     await userEvent.click(within(await planGrid()).getByRole('button', { name: 'Add a plan line' }));
     expect(await screen.findByLabelText('Amount')).toBeInTheDocument();
     expect(noField()).toEqual([]);
   });
 
-  it('C4: the Categories add-category, rename and token inputs have class field', async () => {
+  it('C4: the Categories add-category and rename inputs have class field', async () => {
     stub();
-    TOK();
     mount(<CategoriesScreen />, '/categories');
     await userEvent.click(await screen.findByRole('button', { name: 'Add category' }));
     expect(await screen.findByLabelText('New category')).toBeInTheDocument();
     expect(noField()).toEqual([]);
   });
 
-  it('C4: the Categories write-token input has class field', async () => {
-    stub();
-    mount(<CategoriesScreen />, '/categories');
-    expect(await screen.findByLabelText('Write token')).toBeInTheDocument();
-    expect(noField()).toEqual([]);
-  });
-
   it('C4: the Categories rename input has class field', async () => {
     stub();
-    TOK();
     mount(<CategoriesScreen />, '/categories');
     await userEvent.click(await screen.findByRole('button', { name: 'Rename Food' }));
     expect(await screen.findByLabelText('New name of Food')).toBeInTheDocument();
@@ -166,36 +146,14 @@ describe('C4: every text/number/password/search input takes .field', () => {
 });
 
 describe('V7, V8, V9, C14: buttons carry the T6 classes', () => {
-  it('V7: Keep token in the Transactions editor is btn-secondary', async () => {
-    stub();
-    mount(<TransactionsScreen />, '/transactions');
-    await openTxEditor();
-    expect(classes(screen.getByRole('button', { name: 'Keep token' }))).toContain('btn-secondary');
-  });
-
-  it('V7: Keep token on Categories is btn-secondary', async () => {
-    stub();
-    mount(<CategoriesScreen />, '/categories');
-    expect(classes(await screen.findByRole('button', { name: 'Keep token' }))).toContain('btn-secondary');
-  });
-
-  it('V7: Keep token in the Plan editor is btn-secondary', async () => {
-    stub();
-    mount(<PlanScreen />, '/plan?currency=UAH');
-    await openPlanEditor();
-    expect(classes(await screen.findByRole('button', { name: 'Keep token' }))).toContain('btn-secondary');
-  });
-
   it('V8: Add category is a primary button (class btn)', async () => {
     stub();
-    TOK();
     mount(<CategoriesScreen />, '/categories');
     expect(classes(await screen.findByRole('button', { name: 'Add category' }))).toContain('btn');
   });
 
   it('V9: the rename pencil is an icon button (btn-icon)', async () => {
     stub();
-    TOK();
     mount(<CategoriesScreen />, '/categories');
     expect(classes(await screen.findByRole('button', { name: 'Rename Food' }))).toContain('btn-icon');
   });
@@ -210,7 +168,7 @@ describe('V7, V8, V9, C14: buttons carry the T6 classes', () => {
   it('C14: 0 classless buttons in Categories', async () => {
     stub();
     mount(<CategoriesScreen />, '/categories');
-    await screen.findByRole('button', { name: 'Keep token' });
+    await screen.findByRole('button', { name: 'Add category' });
     const bare = screen.getAllByRole('button').filter((b) => b.classList.length === 0).map((b) => b.textContent || b.getAttribute('aria-label'));
     expect(bare).toEqual([]);
   });

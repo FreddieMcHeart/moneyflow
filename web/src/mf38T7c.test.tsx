@@ -99,7 +99,6 @@ describe('6a: accent count badge', () => {
 
 async function openEditor() {
   stub();
-  localStorage.setItem('mf-write-token', 'tok-1');
   mount(<TransactionsScreen />, '/transactions');
   const r = (await screen.findByText('Row tx-1')).closest('tr') as HTMLElement;
   await userEvent.click(within(r).getByRole('button', { name: 'Edit category' }));
@@ -129,7 +128,6 @@ describe('6d: "Category saved" toast with Undo', () => {
   });
   it('6d: the editor of an already ruled row has no bare Undo button any more', async () => {
     stub();
-    localStorage.setItem('mf-write-token', 'tok-1');
     mount(<TransactionsScreen />, '/transactions');
     const r = (await screen.findByText('Row tx-2')).closest('tr') as HTMLElement;
     await userEvent.click(within(r).getByRole('button', { name: 'Edit category' }));

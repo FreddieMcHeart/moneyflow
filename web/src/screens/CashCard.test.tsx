@@ -11,7 +11,6 @@ import { AccountsScreen } from './Accounts';
 
 // MF-44/T2 (red). The number at the start of a name is the behaviour in the plan; "focus" is its review focus.
 
-const TOKEN_KEY = 'mf-write-token';
 const NNBSP = String.fromCodePoint(0x202f);
 const INVALID = 'Enter an amount of 0 or more, at most 2 decimals';
 const SAME = 'The same as the app has';
@@ -140,8 +139,7 @@ function stubApi(opts: Options = {}) {
   };
 }
 
-function renderScreen(token: string | null = 'tok-1') {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
+function renderScreen() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   render(
@@ -241,13 +239,6 @@ describe('CashCard: closed and open', () => {
     expect(p).toHaveClass('btn', 'btn-secondary', 'btn-icon');
     expect(screen.getByTestId('cash-account')).toHaveTextContent(/Cash in hand.*1\s250\.00/);
     expect(field()).toBeNull();
-  });
-
-  it('1 no token: no pencil', async () => {
-    stubApi();
-    renderScreen(null);
-    await loaded();
-    expect(pencil()).toBeNull();
   });
 
   it('1 no cash account: no pencil', async () => {
@@ -523,7 +514,7 @@ describe('CashCard: the choice', () => {
 });
 
 describe('CashCard: save', () => {
-  it('8 posts the typed amount, the server balance as expected, and the token', async () => {
+  it('8 posts the typed amount, the server balance as expected, and no authorization header', async () => {
     const api = stubApi({ balance: '1250.5' });
     renderScreen();
     await open();
@@ -535,7 +526,7 @@ describe('CashCard: save', () => {
     await waitFor(() => expect(api.posts()).toHaveLength(1));
     const p = api.posts()[0];
     expect(p.url).toBe('/api/cash-edits');
-    expect(p.auth).toBe('Bearer tok-1');
+    expect(p.auth).toBeNull();
     expect(p.body).toEqual({ counted: '950.00', expected: '1250.5', kind: 'spending', category: 'Food', subcategory: 'Groceries' });
   });
 
@@ -589,7 +580,7 @@ describe('CashCard: save', () => {
     await userEvent.click(within(t).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(api.deletes()).toHaveLength(1));
     expect(api.deletes()[0].url).toBe('/api/cash-edits/ce%2Fnew%201');
-    expect(api.deletes()[0].auth).toBe('Bearer tok-1');
+    expect(api.deletes()[0].auth).toBeNull();
     expect(dialog()).toBeNull();
     await waitFor(() => expect(view.invalidated()).toEqual(expect.arrayContaining(KEYS)));
   });
@@ -727,14 +718,6 @@ describe('CashCard: past edits', () => {
     await hasText("Past edits didn't load");
   });
 
-  it('11 no token: the rows show without Undo', async () => {
-    stubApi({ edits: EDITS });
-    renderScreen(null);
-    await openPast();
-    await hasText('23 Dec · Food · Groceries');
-    expect(within(card()).queryByRole('button', { name: 'Undo' })).toBeNull();
-  });
-
   it('12 Undo opens the dialog; Cancel deletes nothing', async () => {
     const api = stubApi({ edits: EDITS });
     renderScreen();
@@ -756,7 +739,7 @@ describe('CashCard: past edits', () => {
     expect(flat(d.textContent)).toContain(flat('12 Dec: correction, +' + uahExact('40.00')));
     await userEvent.click(within(d).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(dialog()).toBeNull());
-    expect(api.deletes().map((c) => [c.url, c.auth])).toEqual([['/api/cash-edits/ce-2', 'Bearer tok-1']]);
+    expect(api.deletes().map((c) => [c.url, c.auth])).toEqual([['/api/cash-edits/ce-2', null]]);
     await waitFor(() => expect(view.invalidated()).toEqual(expect.arrayContaining(KEYS)));
   });
 

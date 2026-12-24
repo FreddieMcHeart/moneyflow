@@ -983,27 +983,6 @@ const GROUPS: Group[] = [
   "absent": []
  },
  {
-  "name": "Categories token bar: radius 14px, padding 9px 11px, gap 8px; input and button 30px high, radius 8px",
-  "checks": [
-   [
-    ".cat-token",
-    "border-radius",
-    "14px"
-   ],
-   [
-    ".cat-token",
-    "padding",
-    "9px 11px"
-   ],
-   [
-    ".cat-token",
-    "gap",
-    "8px"
-   ],
-  ],
-  "absent": []
- },
- {
   "name": "Category card: radius 14px, padding 14px 14px 12px, border var(--line); grid gap 11px; head gap 8px; icon buttons 24px / radius 7px",
   "checks": [
    [
@@ -1499,11 +1478,6 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
     "1px solid var(--row-border)"
    ],
    [
-    ".cat-token",
-    "border",
-    "1px solid var(--line)"
-   ],
-   [
     ".cat-page .btn-primary",
     "box-shadow",
     "none"
@@ -1913,11 +1887,6 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
   "checks": [
    [
     ".page-header",
-    "margin-bottom",
-    "13px"
-   ],
-   [
-    ".cat-token",
     "margin-bottom",
     "13px"
    ],

@@ -406,7 +406,6 @@ describe('choosing the accounts (MF-41/T2)', () => {
   });
 
   it('9 AC2: after a cash save the page and the sidebar both show the new amount', async () => {
-    localStorage.setItem('mf-write-token', 'tok-1');
     let cash = '1250.00';
     vi.stubGlobal(
       'fetch',

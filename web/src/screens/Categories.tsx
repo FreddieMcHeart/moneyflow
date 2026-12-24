@@ -14,7 +14,6 @@ import {
   renameSubcategory,
 } from '../api';
 import type { CatEntry } from '../api';
-import { clearWriteToken, getWriteToken, setWriteToken } from '../writeToken';
 import { useCategoryColour } from '../categoryColour';
 import { CrossIcon, LockIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/Icons';
 import { QueryState } from '../QueryState';
@@ -28,31 +27,26 @@ const PEOPLE = 'Debts';
 const errorText = (e: unknown): string => (e instanceof ApiError ? e.detail : e instanceof Error ? e.message : String(e));
 
 interface Edit {
-  token: string | null;
-  onUnauthorized: () => void;
   onError: (message: string | null) => void;
 }
 
 // One write: clears the old error, refreshes categories and meta on success, reports the detail on failure.
-function useEdit<A>(edit: Edit, run: (arg: A, token: string) => Promise<unknown>, onDone?: () => void) {
+function useEdit<A>(edit: Edit, run: (arg: A) => Promise<unknown>, onDone?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (arg: A) => run(arg, edit.token ?? ''),
+    mutationFn: (arg: A) => run(arg),
     onMutate: () => edit.onError(null),
     onSuccess: async () => {
       await Promise.all([queryClient.invalidateQueries({ queryKey: ['categories'] }), queryClient.invalidateQueries({ queryKey: ['meta'] })]);
       onDone?.();
     },
-    onError: (e) => {
-      if (e instanceof ApiError && e.status === 401) edit.onUnauthorized();
-      edit.onError(errorText(e));
-    },
+    onError: (e) => edit.onError(errorText(e)),
   });
 }
 
-const IDLE: Edit = { token: null, onUnauthorized: () => undefined, onError: () => undefined };
+const IDLE: Edit = { onError: () => undefined };
 
-function AddForm({ label, variant, edit, add, onClose }: { label: string; variant: 'category' | 'sub'; edit: Edit; add: (name: string, token: string) => Promise<unknown>; onClose: () => void }) {
+function AddForm({ label, variant, edit, add, onClose }: { label: string; variant: 'category' | 'sub'; edit: Edit; add: (name: string) => Promise<unknown>; onClose: () => void }) {
   const [name, setName] = useState('');
   const mutation = useEdit(edit, add, () => {
     setName('');
@@ -71,7 +65,7 @@ function AddForm({ label, variant, edit, add, onClose }: { label: string; varian
   return (
     <form className={isCat ? 'add-category-panel' : 'add-sub-form'} onSubmit={submit}>
       <input type="text" className={isCat ? 'field' : 'field add-sub-input'} aria-label={label} placeholder={isCat ? 'Category name' : 'Subcategory name'} value={name} onChange={(e) => setName(e.target.value)} />
-      <button type="submit" className="btn btn-primary" disabled={!edit.token || mutation.isPending}>
+      <button type="submit" className="btn btn-primary" disabled={mutation.isPending}>
         Create
       </button>
       {isCat ? (
@@ -92,9 +86,9 @@ function AddSub({ category, edit }: { category: string; edit: Edit }) {
   return (
     <div className="add-sub-wrap">
       {open ? (
-        <AddForm label={'New subcategory of ' + category} variant="sub" edit={edit} add={(n, t) => addSubcategory(category, n, t)} onClose={() => setOpen(false)} />
+        <AddForm label={'New subcategory of ' + category} variant="sub" edit={edit} add={(n) => addSubcategory(category, n)} onClose={() => setOpen(false)} />
       ) : (
-        <button type="button" className="add-sub-trigger" aria-label={'Add subcategory to ' + category} disabled={!edit.token} onClick={() => setOpen(true)}>
+        <button type="button" className="add-sub-trigger" aria-label={'Add subcategory to ' + category} onClick={() => setOpen(true)}>
           <PlusIcon size={13} />
           Add subcategory
         </button>
@@ -111,8 +105,8 @@ interface NameProps {
   edit: Edit | null;
   lead?: ReactNode;
   badge?: ReactNode;
-  rename: (newName: string, token: string) => Promise<unknown>;
-  remove: (token: string) => Promise<unknown>;
+  rename: (newName: string) => Promise<unknown>;
+  remove: () => Promise<unknown>;
 }
 
 type Mode = 'view' | 'rename' | 'confirm';
@@ -128,7 +122,7 @@ function EditableName(props: NameProps) {
     setMode('view');
   };
   const renameM = useEdit(live, props.rename, toView);
-  const removeM = useEdit(live, (_: void, token: string) => props.remove(token));
+  const removeM = useEdit<void>(live, () => props.remove());
   const save = () => {
     const trimmed = draft.trim();
     if (trimmed !== '') renameM.mutate(trimmed);
@@ -154,7 +148,7 @@ function EditableName(props: NameProps) {
   if (edit !== null && mode === 'rename') {
     actions = (
       <>
-        <button type="button" className="btn btn-primary" disabled={!edit.token || renameM.isPending} onClick={save}>
+        <button type="button" className="btn btn-primary" disabled={renameM.isPending} onClick={save}>
           Save
         </button>
         {cancelBtn}
@@ -163,7 +157,7 @@ function EditableName(props: NameProps) {
   } else if (edit !== null && mode === 'confirm') {
     actions = (
       <>
-        <button type="button" className="btn btn-primary" disabled={!edit.token || removeM.isPending} onClick={() => removeM.mutate()}>
+        <button type="button" className="btn btn-primary" disabled={removeM.isPending} onClick={() => removeM.mutate()}>
           Confirm remove
         </button>
         {cancelBtn}
@@ -177,7 +171,6 @@ function EditableName(props: NameProps) {
           className="btn btn-ghost btn-icon"
           title={isCat ? 'Rename category' : 'Rename subcategory'}
           aria-label={'Rename ' + name}
-          disabled={!edit.token}
           onClick={() => {
             setDraft(name);
             setMode('rename');
@@ -185,7 +178,7 @@ function EditableName(props: NameProps) {
         >
           <PencilIcon size={size} />
         </button>
-        <button type="button" className="btn btn-ghost btn-icon danger" title={isCat ? 'Remove category' : 'Remove subcategory'} aria-label={'Remove ' + name} disabled={!edit.token} onClick={() => setMode('confirm')}>
+        <button type="button" className="btn btn-ghost btn-icon danger" title={isCat ? 'Remove category' : 'Remove subcategory'} aria-label={'Remove ' + name} onClick={() => setMode('confirm')}>
           <TrashIcon size={size} />
         </button>
       </>
@@ -226,8 +219,8 @@ function SubRow({ category, sub, colour, edit }: { category: string; sub: string
           name={sub}
           canChange={canChange}
           edit={edit}
-          rename={(n, t) => renameSubcategory(category, sub, n, t)}
-          remove={(t) => removeSubcategory(category, sub, t)}
+          rename={(n) => renameSubcategory(category, sub, n)}
+          remove={() => removeSubcategory(category, sub)}
         />
       )}
     </li>
@@ -235,24 +228,21 @@ function SubRow({ category, sub, colour, edit }: { category: string; sub: string
 }
 
 // One colour write per category. The popover and the notes under the header both read it.
-function useColour(category: string, token: string | null, onUnauthorized: () => void) {
+function useColour(category: string) {
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(false);
   const mutation = useMutation({
-    mutationFn: (colour: string) => putCategoryColour(category, colour, token ?? ''),
+    mutationFn: (colour: string) => putCategoryColour(category, colour),
     onSuccess: () => {
       setSaved(true);
       return queryClient.invalidateQueries({ queryKey: ['meta'] });
-    },
-    onError: (e) => {
-      if (e instanceof ApiError && e.status === 401) onUnauthorized();
     },
   });
   return { mutation, saved, setSaved };
 }
 type Colour = ReturnType<typeof useColour>;
 
-function ColourPopover({ category, stored, token, colour, onPick }: { category: string; stored: string; token: string | null; colour: Colour; onPick: (hex: string) => void }) {
+function ColourPopover({ category, stored, colour, onPick }: { category: string; stored: string; colour: Colour; onPick: (hex: string) => void }) {
   const [draft, setDraft] = useState(stored);
   const [shown, setShown] = useState(stored);
   if (stored !== shown) {
@@ -271,7 +261,6 @@ function ColourPopover({ category, stored, token, colour, onPick }: { category: 
           style={{ background: hex }}
           aria-label={'Set colour ' + hex}
           aria-pressed={hex === stored}
-          disabled={!token}
           onClick={() => onPick(hex)}
         />
       ))}
@@ -286,7 +275,7 @@ function ColourPopover({ category, stored, token, colour, onPick }: { category: 
             colour.mutation.reset();
           }}
         />
-        <button type="button" className="btn btn-primary" aria-describedby={nameId} disabled={draft === stored || !token || colour.mutation.isPending} onClick={() => colour.mutation.mutate(draft)}>
+        <button type="button" className="btn btn-primary" aria-describedby={nameId} disabled={draft === stored || colour.mutation.isPending} onClick={() => colour.mutation.mutate(draft)}>
           Save
         </button>
       </div>
@@ -294,7 +283,7 @@ function ColourPopover({ category, stored, token, colour, onPick }: { category: 
   );
 }
 
-function ColourDot({ category, stored, token, colour }: { category: string; stored: string; token: string | null; colour: Colour }) {
+function ColourDot({ category, stored, colour }: { category: string; stored: string; colour: Colour }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const dot = useRef<HTMLButtonElement>(null);
@@ -324,7 +313,7 @@ function ColourDot({ category, stored, token, colour }: { category: string; stor
   return (
     <div className="color-dot-wrap" ref={wrap}>
       <button ref={dot} type="button" className="color-dot" title="Change colour" aria-label={'Change colour for ' + category} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} />
-      {open ? <ColourPopover category={category} stored={stored} token={token} colour={colour} onPick={pick} /> : null}
+      {open ? <ColourPopover category={category} stored={stored} colour={colour} onPick={pick} /> : null}
     </div>
   );
 }
@@ -333,16 +322,14 @@ interface RowProps {
   entry: CatEntry;
   colourOf: (category: string) => CSSProperties;
   stored: string;
-  token: string | null;
   editable: boolean;
-  onUnauthorized: () => void;
 }
 
-function CategoryRow({ entry, colourOf, stored, token, editable, onUnauthorized }: RowProps) {
+function CategoryRow({ entry, colourOf, stored, editable }: RowProps) {
   const c = entry;
   const [editError, setEditError] = useState<string | null>(null);
-  const edit: Edit | null = editable ? { token, onUnauthorized, onError: setEditError } : null;
-  const colour = useColour(c.category, token, onUnauthorized);
+  const edit: Edit | null = editable ? { onError: setEditError } : null;
+  const colour = useColour(c.category);
   const nameId = 'cat-name-' + encodeURIComponent(c.category);
   return (
     <li className="cat-entry cat-stripe category-card" style={colourOf(c.category)}>
@@ -352,7 +339,7 @@ function CategoryRow({ entry, colourOf, stored, token, editable, onUnauthorized 
         nameId={nameId}
         canChange={!PROTECTED.includes(c.category)}
         edit={edit}
-        lead={editable ? <ColourDot category={c.category} stored={stored} token={token} colour={colour} /> : <span className="color-dot" aria-hidden="true" />}
+        lead={editable ? <ColourDot category={c.category} stored={stored} colour={colour} /> : <span className="color-dot" aria-hidden="true" />}
         badge={
           c.category === PEOPLE ? (
             <span className="chip chip-lock" title="Debts cannot be renamed or removed">
@@ -361,8 +348,8 @@ function CategoryRow({ entry, colourOf, stored, token, editable, onUnauthorized 
             </span>
           ) : null
         }
-        rename={(n, t) => renameCategory(c.category, n, t)}
-        remove={(t) => removeCategory(c.category, t)}
+        rename={(n) => renameCategory(c.category, n)}
+        remove={() => removeCategory(c.category)}
       />
       {colour.saved ? (
         <div className="cat-edit-note" role="status">
@@ -393,60 +380,9 @@ function CategoryRow({ entry, colourOf, stored, token, editable, onUnauthorized 
   );
 }
 
-function TokenField({ token, setToken }: { token: string | null; setToken: (t: string | null) => void }) {
-  const [typed, setTyped] = useState('');
-  if (token) {
-    return (
-      <div className="cat-token">
-        <span className="cat-token-kept">
-          <span className="cat-token-dot" aria-hidden="true" />
-          <span>Write token kept in this browser</span>
-        </span>
-        <button
-          type="button"
-          className="btn-link-muted"
-          onClick={() => {
-            clearWriteToken();
-            setToken(null);
-          }}
-        >
-          Clear token
-        </button>
-      </div>
-    );
-  }
-  const keep = () => {
-    const t = typed.trim();
-    if (t === '') return;
-    setWriteToken(t);
-    setToken(t);
-    setTyped('');
-  };
-  return (
-    <div className="cat-token">
-      <div className="cat-token-field">
-        <div className="cat-token-row">
-          <input
-            type="password"
-            className="field"
-            aria-label="Write token"
-            placeholder="Write token"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-          />
-          <button type="button" className="btn btn-secondary" onClick={keep}>
-            Keep token
-          </button>
-        </div>
-        <span className="cat-token-hint">Enter the write token to save</span>
-      </div>
-    </div>
-  );
-}
-
-function TopAdd({ token, onUnauthorized, open, onClose }: { token: string | null; onUnauthorized: () => void; open: boolean; onClose: () => void }) {
+function TopAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
-  const edit: Edit = { token, onUnauthorized, onError: setError };
+  const edit: Edit = { onError: setError };
   return (
     <>
       {open ? <AddForm label="New category" variant="category" edit={edit} add={addCategory} onClose={onClose} /> : null}
@@ -463,12 +399,7 @@ export function CategoriesScreen() {
   const query = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta, enabled: false });
   const colourOf = useCategoryColour();
-  const [token, setToken] = useState<string | null>(() => getWriteToken());
   const [adding, setAdding] = useState(false);
-  const onUnauthorized = () => {
-    clearWriteToken();
-    setToken(null);
-  };
   const editable = meta.data !== undefined;
   return (
     <div className="cat-page">
@@ -479,7 +410,7 @@ export function CategoriesScreen() {
         </div>
         {editable && !adding ? (
           <div className="header-actions">
-            <button type="button" className="btn btn-primary" disabled={!token} onClick={() => setAdding(true)}>
+            <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
               <PlusIcon size={16} />
               Add category
             </button>
@@ -496,8 +427,7 @@ export function CategoriesScreen() {
       >
         {(d) => (
           <section className="cat-section" role="region" aria-label="Categories">
-            {editable ? <TokenField token={token} setToken={setToken} /> : null}
-            {editable ? <TopAdd token={token} onUnauthorized={onUnauthorized} open={adding} onClose={() => setAdding(false)} /> : null}
+            {editable ? <TopAdd open={adding} onClose={() => setAdding(false)} /> : null}
             <ul className="cat-list categories-grid">
               {d.categories.map((c) => (
                 <CategoryRow
@@ -505,9 +435,7 @@ export function CategoriesScreen() {
                   entry={c}
                   colourOf={colourOf}
                   stored={meta.data?.category_colours?.[c.category] ?? NO_COLOUR}
-                  token={token}
                   editable={editable}
-                  onUnauthorized={onUnauthorized}
                 />
               ))}
             </ul>

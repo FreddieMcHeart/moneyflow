@@ -144,17 +144,6 @@ describe('MF-38/T7a V15: editor at 390 stays inside its card', () => {
     expect(declIn(any((s) => s === '.tx-editor .field-box .select'), 'min-width')).toMatch(/^0(px)?$/);
   });
 
-  it('V15: the write-token row is deliberately its own full-width row (column) at 390, input shrinks, not wrapped under Save', () => {
-    // Chosen: own full-width row. The kit stacks form fields full width on phones (.tx-editor .field-box is flex: 1 1 100% there),
-    // so the token field + Keep button + note take the row below Save instead of wrapping by accident.
-    const row = mob((s) => s === '.tx-editor .plan-editor-token');
-    expect(declIn(row, 'flex-basis')).toBe('100%');
-    expect(norm(declIn(row, 'grid-template-columns'))).toMatch(/^minmax\(0, 1fr\) auto$/);
-    const input = mob((s) => /\.tx-editor \.plan-editor-token input/.test(s));
-    expect(declIn(input, 'width')).toBe('100%');
-    expect(declIn(input, 'min-width')).toMatch(/^0(px)?$/);
-  });
-
   it('V15: at <640px the editor is pinned to the visible scroller: sticky left 0, width bounded by the scroller (cqi) on a container-type inline-size wrap', () => {
     const ed = mob((s) => s === '.tx-editor');
     expect(declIn(ed, 'position')).toBe('sticky');
