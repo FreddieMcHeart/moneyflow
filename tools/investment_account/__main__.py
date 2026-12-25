@@ -34,7 +34,7 @@ def _report(name: str, before: Account | None, after: Account) -> None:
         print(f"{name}: opening balance {before.opening_balance:.2f} -> {after.opening_balance:.2f}, {note}")
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> int | None:
     parser = argparse.ArgumentParser(prog="python -m tools.investment_account")
     for flag in ("--db", "--id", "--name", "--opening"):
         parser.add_argument(flag, required=True)
@@ -49,7 +49,11 @@ def main(argv: list[str] | None = None) -> None:
             rebuild_or_exit(conn, "investment_account")
     except (BadName, store.AccountRefused, StoreRefused) as refusal:
         _refuse(refusal)
+    except store.NotLive as refusal:
+        print(f"investment_account: {refusal}", file=sys.stderr)
+        return 1
+    return None
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

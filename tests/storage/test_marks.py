@@ -57,6 +57,11 @@ def test_clear_not_live_removes_the_mark_and_nothing_else(conn):
     assert whole_store(conn) == before
 
 
+def _changed_build(conn) -> None:
+    entry = conn.db.ledger_entries.find_one()
+    conn.db.ledger_entries.delete_one({"_id": entry["_id"]})  # something for the rebuild to write
+
+
 WRITES = {
     "a saved build": lambda conn: rebuild(conn, today=TODAY),
     "a write of an input": lambda conn: store.add_category(conn, "Travel"),
@@ -68,6 +73,7 @@ WRITES = {
 @pytest.mark.parametrize("mark", MARKS)
 @pytest.mark.parametrize("write", WRITES)
 def test_every_place_that_writes_refuses_a_marked_store(conn, write, mark):
+    _changed_build(conn)
     put_mark(conn, mark)
     before = whole_store(conn)
     with pytest.raises(marks.NotLive):

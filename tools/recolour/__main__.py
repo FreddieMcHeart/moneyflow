@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 from moneyflow.storage import store
@@ -65,7 +66,11 @@ def main(argv: list[str] | None = None) -> int:
             reason = _refusal(wanted, store.load_category_names(conn))
             if reason:
                 parser.error(reason)
-            print("changed %d of %d" % apply(conn, wanted))
+            try:
+                print("changed %d of %d" % apply(conn, wanted))
+            except store.NotLive as refusal:
+                print(f"recolour: {refusal}", file=sys.stderr)
+                return 1
             return 0
         lines = check(conn, wanted)
     for line in lines:

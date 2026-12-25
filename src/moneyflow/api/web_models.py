@@ -45,6 +45,11 @@ class PlanCell(BaseModel):
     change: Money | None = None
 
 
+class NotLiveMark(BaseModel):
+    live_at: str | None
+    since: datetime
+
+
 class Meta(BaseModel):
     months: list[str]
     open_month: str | None
@@ -52,6 +57,7 @@ class Meta(BaseModel):
     category_colours: dict[str, str]
     to_review_count: int
     today: date
+    not_live: NotLiveMark | None
 
 
 class Headline(BaseModel):

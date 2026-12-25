@@ -15,7 +15,8 @@ from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.core.screens import Cells, MarkedRow, StoredRow
 from moneyflow.core.totals import AccountTotal
-from moneyflow.storage import mongo, result_docs
+from moneyflow.storage import marks, mongo, result_docs
+from moneyflow.storage.marks import NotLive
 from moneyflow.storage.mongo import (
     AccountRefused, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
     Results, VersionMoved,
@@ -23,10 +24,11 @@ from moneyflow.storage.mongo import (
 
 __all__ = [
     "AccountRefused", "CannotLeaveOut", "Connection", "Counted", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
-    "Results", "VersionMoved",
+    "NotLive", "Results", "VersionMoved",
 ]
 
 Connection = mongo.MongoStore
+COLLECTIONS = mongo.COLLECTIONS
 RESULTS = mongo.RESULTS
 OLD_RESULTS = mongo.OLD_RESULTS
 
@@ -179,6 +181,11 @@ def load_official_rates(conn) -> tuple[FxRate, ...]:
 
 def load_account_names(conn) -> dict[str, str]:
     return mongo.load_account_names(conn)
+
+
+def load_not_live(conn) -> dict | None:
+    """`live_at` and `since` of the "not live" mark, None without it."""
+    return marks.load_not_live(conn)
 
 
 def latest_bank_day(conn) -> date | None:

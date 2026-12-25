@@ -23,6 +23,9 @@ def main(argv: list[str] | None = None) -> int:
             moved = store.move_people_to_accounts(conn)
         except store.AccountRefused as refusal:
             _refuse(str(refusal))
+        except store.NotLive as refusal:
+            print(f"accounts_kind: {refusal}", file=sys.stderr)
+            return 1
         for step, count in moved.items():
             print(f"{step}: {count}")
     return 0
