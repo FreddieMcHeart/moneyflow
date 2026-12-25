@@ -12,7 +12,6 @@ from moneyflow.core.cycles import (
 from moneyflow.core.model import Inputs, Ruling
 from moneyflow.core.screens import StoredRow
 from moneyflow.services.change import Built, Proposed, apply_change, current, no_check
-from moneyflow.services.entry_checks import refuse_unmoved
 from moneyflow.storage import store
 
 
@@ -204,14 +203,12 @@ def preview_removal(conn: store.Connection, transaction_id: str, *, today: date)
 
 
 def save(conn: store.Connection, transaction_id: str, month: str, start: date, *, today: date) -> Effect:
-    refuse_unmoved(conn)
     propose = _answering(conn, transaction_id, month, start)
     built, _ = apply_change(conn, propose, today=today, only_if_different=False)
     return _effect(built, transaction_id, month)
 
 
 def remove(conn: store.Connection, transaction_id: str, *, today: date) -> Effect:
-    refuse_unmoved(conn)
     left: list[str] = []
     built, _ = apply_change(conn, _removing(conn, transaction_id, left), today=today, only_if_different=False)
     return _effect(built, transaction_id, left[-1])

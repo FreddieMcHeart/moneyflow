@@ -10,8 +10,10 @@ from moneyflow.core.cycles import (
     Cycle,
     build_cycles,
     cycle_of,
+    is_salary,
     month_choices,
     salaries_without_month,
+    start_without,
     suggested_month,
     suggested_start,
 )
@@ -492,3 +494,27 @@ def test_the_suggested_start_of_a_new_month_goes_by_the_gap_to_the_1st(day, expe
 ], ids=["started-before-the-day", "started-on-the-day", "started-after-the-day", "started-after-both"])
 def test_the_suggested_start_leaves_the_start_of_a_started_month(day, started, expected):
     assert suggested_start(day, "2026-02", started) == expected
+
+
+def test_the_suggested_month_follows_the_last_of_three_months():
+    assert suggested_month(_started((2026, 2), (2026, 3), (2026, 6)), date(2026, 3, 5)) == "2026-07"
+
+
+def test_a_salary_is_counted_income_on_an_income_account():
+    ledger = _by_id(build(_inputs(
+        [_salary("counted", 1, 10), _salary("waits", 2, 10), _salary("out", 1, 11), tx("spent", account_id="inc", day=12),
+         tx("gift", direction="income", day=13)],
+        [attribute_ruling("counted", "2026-01"), exclude_ruling("x", "out", "duplicate")])))
+    assert ledger["waits"].status == "waiting"
+    assert {id for id, entry in ledger.items() if is_salary(entry, {"inc"})} == {"counted", "waits"}
+
+
+def test_the_start_without_a_salary_is_the_earliest_of_the_others_of_that_month():
+    inp = _inputs(
+        [_salary("first", 2, 3), _salary("second", 2, 5), _salary("third", 2, 7), _salary("other", 1, 4)],
+        [attribute_ruling("first", "2026-02"), attribute_ruling("second", "2026-02"), attribute_ruling("third", "2026-02"),
+         attribute_ruling("other", "2026-01")])
+    entries = ingest([], inp)
+    assert start_without(entries, inp, "2026-02", "first") == date(2026, 2, 5)
+    assert start_without(entries, inp, "2026-02", "third") == date(2026, 2, 3)
+    assert start_without(entries, inp, "2026-01", "other") is None
