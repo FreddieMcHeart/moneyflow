@@ -1,3 +1,9 @@
+## [0.63.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.62.0...v0.63.0) (2026-12-25)
+
+### Features
+
+* **MF-53/T3:** every page of a copy says that it is a copy ([#183](https://github.com/FreddieMcHeart/moneyflow/issues/183)) ([7aa931b](https://github.com/FreddieMcHeart/moneyflow/commit/7aa931bf948b3fb2358831bb2a2211d319c0bca2))
+
 ## [0.62.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.61.0...v0.62.0) (2026-12-25)
 
 ### Features
