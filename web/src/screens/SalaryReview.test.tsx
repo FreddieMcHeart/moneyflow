@@ -32,11 +32,11 @@ const data = (rows: TxRow[]): TxData => ({
   groups: [{ category: 'Income', subcategory: 'Salary', count: rows.length, total: '1000.00', rows }],
 });
 
-function mount(ui: React.ReactElement) {
+function mount(ui: React.ReactElement, path = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>{ui}</MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -82,6 +82,34 @@ describe('a row that left the list', () => {
     await waitFor(() => expect(screen.queryByText('Row s1')).toBeNull());
     await userEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(screen.queryAllByText('Row s1')).not.toEqual([]));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows the open month when its month went away with it, and stays closed after Undo', async () => {
+    let gone = false;
+    stubSalaryApi({
+      salary: ANSWERED,
+      get meta() { return { open_month: '2099-01', months: gone ? ['2099-01'] : ['2099-02', '2099-01'] }; },
+      del: () => { gone = true; return json(REMOVAL); },
+      put: () => { gone = false; return undefined; },
+    } as Stub);
+    const stubbed = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://app.test');
+      if (url.pathname !== '/api/transactions') return stubbed(input, init);
+      if (url.searchParams.get('month') === '2099-01') return Promise.resolve(json({ ...data([row('tx-2')]), month: '2099-01' }));
+      return Promise.resolve(gone ? json({ detail: 'no such month' }, 404) : json(data([row('s1')])));
+    });
+    mount(<TransactionsScreen />, '/?month=2099-02');
+    await userEvent.click(await screen.findByText('Row s1'));
+    await userEvent.click(await button('Change month'));
+    await userEvent.click(await button('Remove month'));
+    const remove = await button('Remove');
+    await waitFor(() => expect(remove).toBeEnabled());
+    await userEvent.click(remove);
+    expect(await screen.findByText('Row tx-2')).toBeVisible();
+    await userEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Row s1')).toBeVisible();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

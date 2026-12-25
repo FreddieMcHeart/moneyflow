@@ -177,8 +177,10 @@ export function TransactionsScreen() {
   const text = params.get('text') ?? '';
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
   const colourOf = useCategoryColour();
+  // A month can go away with the salary that opened it: the open month takes its place.
+  const asked = params.get('month');
   const month =
-    params.get('month') ?? (meta.data ? (meta.data.open_month ?? meta.data.months[0]) : undefined);
+    asked !== null && (!meta.data || meta.data.months.includes(asked)) ? asked : (meta.data?.open_month ?? meta.data?.months[0]);
   const tx = useQuery({
     queryKey: ['transactions', month, category, text, view],
     queryFn: () => getTransactions({ month: month as string, category, text: text === '' ? undefined : text, currency: view }),
