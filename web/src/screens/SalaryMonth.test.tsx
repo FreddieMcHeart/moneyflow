@@ -384,6 +384,17 @@ describe('the cards on This cycle', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent("Undo failed: this month can't be chosen"));
     expect(api.writes()).toHaveLength(2);
   });
+
+  it('an Undo refused by a copy shows only the text of the API', async () => {
+    mountCycle({ salary: ANSWERED, put: (n) => (n === 0 ? undefined : json({ detail: 'This is a copy, changes are off' }, 409)) });
+    await userEvent.click((await cards())[0]);
+    await screen.findByText('February starts on 29 Jan');
+    await userEvent.click(startOption(topDialogRoot(), '1 Feb'));
+    await ready();
+    await userEvent.click(save());
+    await userEvent.click(within(await screen.findByRole('status')).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^This is a copy, changes are off/));
+  });
 });
 
 function topDialogRoot(): HTMLElement {

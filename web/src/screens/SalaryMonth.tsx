@@ -6,6 +6,7 @@ import {
   previewSalaryMonth,
   previewSalaryRemoval,
   putSalaryMonth,
+  refusedText,
   removeSalaryMonth,
   type SalaryEffect,
 } from '../api';
@@ -227,7 +228,7 @@ export function SalaryToast({ saved, onDismiss }: { saved: SalarySaved; onDismis
       onDismiss();
       void makeStale(client);
     } catch (e) {
-      setMessage('Undo failed: ' + reason(e));
+      setMessage(refusedText(e, 'Undo failed: ' + reason(e)));
       setBusy(false);
     }
   }
