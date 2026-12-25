@@ -1,16 +1,14 @@
 """`save-copy`, `load-copy` and `not-live`, through the real main(). Made-up data only."""
 
 import stat
-from datetime import date
 
 import pytest
 from pymongo.collection import Collection
 from pymongo.errors import BulkWriteError, NetworkTimeout
 
 from moneyflow import __main__ as cli
-from moneyflow.services.demo import load_demo
 from tests.copy_helpers import (
-    ADDRESS, PASSPHRASE, lines_of, mark_of, put_mark, seal, whole_store, wipe,
+    ADDRESS, PASSPHRASE, lines_of, mark_of, put_demo, put_mark, seal, whole_store, wipe,
 )
 
 SECRET_NAME = "Secret Bakery of Kim"
@@ -18,7 +16,7 @@ SECRET_NAME = "Secret Bakery of Kim"
 
 @pytest.fixture
 def conn(store_conn):
-    load_demo(store_conn, date(2026, 2, 10))
+    put_demo(store_conn)
     return store_conn
 
 

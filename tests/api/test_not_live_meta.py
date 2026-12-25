@@ -7,15 +7,14 @@ from fastapi.testclient import TestClient
 
 from moneyflow.api.gate import Local
 from moneyflow.api.web import create_app
-from moneyflow.services.demo import load_demo
-from tests.copy_helpers import ADDRESS, put_mark
+from tests.copy_helpers import ADDRESS, put_demo, put_mark
 
 TODAY = date(2026, 2, 10)
 
 
 @pytest.fixture
 def client(mongo_db_url, mongo_conn):
-    load_demo(mongo_conn, TODAY)
+    put_demo(mongo_conn)
     return TestClient(create_app(mongo_db_url, today=lambda: TODAY, gate=Local()), base_url="http://127.0.0.1")
 
 

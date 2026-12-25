@@ -14,10 +14,9 @@ from pymongo.collection import Collection
 from moneyflow.api.gate import Local
 from moneyflow.api.web import create_app
 from moneyflow.services import store_copy
-from moneyflow.services.demo import load_demo
 from moneyflow.storage import marks, mongo, store, whole
 from tests.copy_helpers import (
-    NOW, PASSPHRASE, lines_of, mark_of, put_mark, seal, unseal, whole_store, wipe,
+    NOW, PASSPHRASE, lines_of, mark_of, put_demo, put_mark, seal, unseal, whole_store, wipe,
 )
 
 TODAY = date(2026, 2, 10)
@@ -124,7 +123,7 @@ def _answers(url) -> dict:
 
 
 def test_a_seeded_store_gives_the_same_six_page_answers_after_save_and_load(store_conn, store_url, path):
-    load_demo(store_conn, TODAY)
+    put_demo(store_conn)
     before = _answers(store_url)
     _save(store_conn, path)
     wipe(store_conn)

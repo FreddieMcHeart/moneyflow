@@ -1,17 +1,14 @@
 """storage.whole: read, fill and empty the whole store."""
 
-from datetime import date
-
 import pytest
 
-from moneyflow.services.demo import load_demo
 from moneyflow.storage import mongo, whole
-from tests.copy_helpers import MARKS, canonical, put_mark, whole_store
+from tests.copy_helpers import MARKS, canonical, put_demo, put_mark, whole_store
 
 
 @pytest.fixture
 def conn(store_conn):
-    load_demo(store_conn, date(2026, 2, 10))
+    put_demo(store_conn)
     return store_conn
 
 

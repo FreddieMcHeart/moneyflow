@@ -3,12 +3,16 @@
 import base64
 import json
 import os
-from datetime import datetime
+from datetime import date, datetime
+from functools import cache
 
 from bson import json_util
+from bson.codec_options import CodecOptions
+from bson.raw_bson import RawBSONDocument
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
+from moneyflow.services.demo import load_demo
 from moneyflow.storage import mongo
 
 REFUSAL = "This is a copy, changes are off"
@@ -41,6 +45,22 @@ def wipe(conn) -> None:
         conn.db[name].delete_many({})
 
 
+_DEMO: dict[str, list[RawBSONDocument]] = {}
+
+
+def put_demo(conn) -> None:
+    """The demo data of 2026-02-10. It is built once for a run, then the same bytes are put back: a build takes a second."""
+    if _DEMO:
+        for name, documents in _DEMO.items():
+            conn.db[name].insert_many(documents)
+        return
+    load_demo(conn, date(2026, 2, 10))
+    raw = CodecOptions(document_class=RawBSONDocument)
+    for name in conn.db.list_collection_names():
+        if documents := list(conn.db.get_collection(name, codec_options=raw).find()):
+            _DEMO[name] = documents
+
+
 def put_mark(conn, mark: str = "not_live", live_at: str | None = None) -> None:
     """The mark as the spec stores it."""
     document = {"_id": mark}
@@ -53,6 +73,7 @@ def mark_of(conn, mark: str = "not_live") -> dict | None:
     return conn.db.build_state.find_one({"_id": mark})
 
 
+@cache  # a key takes a third of a second
 def _key(passphrase: str, salt: bytes, n: int, r: int, p: int) -> bytes:
     return Scrypt(salt=salt, length=32, n=n, r=r, p=p).derive(passphrase.encode())
 
@@ -60,7 +81,7 @@ def _key(passphrase: str, salt: bytes, n: int, r: int, p: int) -> bytes:
 def seal(path, lines: list[str], passphrase: str = PASSPHRASE, *, n: int = 2**17, r: int = 8, p: int = 1,
          kdf_n: int | None = None) -> None:
     """A copy file as the spec describes it; salt and nonce are base64 in the header."""
-    salt, nonce = os.urandom(16), os.urandom(12)
+    salt, nonce = b"made-up-salt-16b", os.urandom(12)
     header = {"n": n, "r": r, "p": p, "salt": base64.b64encode(salt).decode(), "nonce": base64.b64encode(nonce).decode()}
     head = MAGIC + json.dumps(header).encode() + b"\n"
     body = "".join(line + "\n" for line in lines).encode()

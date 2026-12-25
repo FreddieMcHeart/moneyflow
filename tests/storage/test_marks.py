@@ -6,17 +6,16 @@ from decimal import Decimal
 import pytest
 
 from moneyflow.core.model import BalanceRate
-from moneyflow.services.demo import load_demo
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import marks, store
-from tests.copy_helpers import ADDRESS, MARKS, REFUSAL, mark_of, put_mark, whole_store
+from tests.copy_helpers import ADDRESS, MARKS, REFUSAL, mark_of, put_demo, put_mark, whole_store
 
 TODAY = date(2026, 2, 10)
 
 
 @pytest.fixture
 def conn(store_conn):
-    load_demo(store_conn, TODAY)
+    put_demo(store_conn)
     return store_conn
 
 
