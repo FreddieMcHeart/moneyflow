@@ -99,9 +99,9 @@ def test_an_answered_salary_is_read_with_its_month_and_stored_day(seeded):
 # ---------------------------------------------------------------- preview and save
 
 
-CAME = Effect(FEB, date(2026, 1, 28), date(2026, 1, 28), True, Previous("2026-01", date(2026, 1, 27)), 4)
-FIRST = Effect(FEB, date(2026, 2, 1), date(2026, 2, 1), True, Previous("2026-01", date(2026, 1, 31)), 2)
-SECOND_INCOME = Effect(FEB, date(2026, 2, 12), date(2026, 1, 28), False, Previous("2026-01", date(2026, 1, 27)), 0)
+CAME = Effect(FEB, date(2026, 1, 28), date(2026, 1, 28), True, Previous("2026-01", date(2026, 1, 27)), 4, FEB)
+FIRST = Effect(FEB, date(2026, 2, 1), date(2026, 2, 1), True, Previous("2026-01", date(2026, 1, 31)), 2, FEB)
+SECOND_INCOME = Effect(FEB, date(2026, 2, 12), date(2026, 1, 28), False, Previous("2026-01", date(2026, 1, 27)), 0, FEB)
 CASES = {
     "the-own-day": ((), "s", date(2026, 1, 28), CAME),
     "the-1st": ((), "s", date(2026, 2, 1), FIRST),
@@ -149,7 +149,7 @@ def test_a_preview_writes_nothing(seeded):
 def test_a_preview_of_a_removal_writes_nothing_and_equals_the_removal(seeded):
     _save(seeded)
     before = everything(seeded)
-    expected = Effect(FEB, None, None, True, Previous("2026-01", None), 4)
+    expected = Effect(FEB, None, None, True, Previous("2026-01", None), 4, None)
     got = salary.preview_removal(seeded, "s", today=TODAY)
     assert dataclasses.replace(got, start_changes=True) == expected  # start_changes of a gone month: not specified
     assert everything(seeded) == before
@@ -160,7 +160,37 @@ def test_removing_a_second_income_keeps_the_month_and_its_start(seeded):
     _save(seeded)
     _save(seeded, "b", start=date(2026, 2, 12))
     assert salary.remove(seeded, "b", today=TODAY) == Effect(
-        FEB, None, date(2026, 1, 28), False, Previous("2026-01", date(2026, 1, 27)), 0)
+        FEB, None, date(2026, 1, 28), False, Previous("2026-01", date(2026, 1, 27)), 0, None)
+
+
+# ---------------------------------------------------------------- the month the money is counted in (MF-52/T3)
+
+
+def test_counted_month_is_the_chosen_month(seeded):
+    got = _save(seeded)
+    assert _months(seeded)["s"] == FEB
+    assert got.counted_month == FEB
+
+
+def test_counted_month_is_a_later_month_when_the_start_day_lies_in_it(seeded):
+    _save(seeded, "b", start=date(2026, 2, 12))
+    got = _save(seeded, month="2026-01", start=date(2026, 2, 15))
+    assert (got.month, _months(seeded)["s"]) == ("2026-01", FEB)
+    assert got.counted_month == FEB
+
+
+def test_counted_month_of_a_removal_is_null(seeded):
+    _save(seeded)
+    assert salary.preview_removal(seeded, "s", today=TODAY).counted_month is None
+    assert salary.remove(seeded, "s", today=TODAY).counted_month is None
+
+
+def test_the_preview_has_the_counted_month_of_the_save(seeded):
+    _save(seeded, "b", start=date(2026, 2, 12))
+    previewed = salary.preview(seeded, "s", "2026-01", date(2026, 2, 15), today=TODAY)
+    saved = _save(seeded, month="2026-01", start=date(2026, 2, 15))
+    assert previewed == saved
+    assert previewed.counted_month == FEB
 
 
 # ---------------------------------------------------------------- what is stored

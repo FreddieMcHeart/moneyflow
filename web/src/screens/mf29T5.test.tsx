@@ -29,7 +29,7 @@ const row = (id: string, mcc: string | null): TxRow => ({
   amount_uah: null,
   mcc,
   editable: true,
-  ruled: false,
+  ruled: false, salary: false,
 });
 
 function stub(handler: (url: string) => Response) {

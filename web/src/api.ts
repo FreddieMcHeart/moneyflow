@@ -19,6 +19,39 @@ export interface TxRow {
   mcc: string | null
   editable: boolean
   ruled: boolean
+  salary: boolean
+}
+
+export interface WaitingSalary {
+  transaction_id: string
+  date: string
+  amount: Money
+  currency: string
+  amount_uah: Money | null
+  description: string
+}
+
+// `month` and `start` are null while the salary waits.
+export interface Salary extends WaitingSalary {
+  month: string | null
+  start: string | null
+  months: string[]
+  suggested_month: string
+}
+
+export interface SalaryEffect {
+  month: string
+  start: string | null
+  month_start: string | null
+  start_changes: boolean
+  previous: { month: string | null; end: string | null }
+  moved: number
+  counted_month: string | null
+}
+
+export interface SalaryMonthSnapshot {
+  budget_month: string
+  start: string
 }
 
 export interface Meta {
@@ -28,6 +61,7 @@ export interface Meta {
   to_review_count: number
   today: string
   category_colours: Record<string, string>
+  waiting_salaries: WaitingSalary[]
 }
 
 export interface Headline {
@@ -526,8 +560,8 @@ export interface NotCountedSnapshot {
 export interface RulingChange {
   seq: number
   transaction_id: string
-  old: RulingSnapshot | NotCountedSnapshot | null
-  new: RulingSnapshot | NotCountedSnapshot | null
+  old: RulingSnapshot | NotCountedSnapshot | SalaryMonthSnapshot | null
+  new: RulingSnapshot | NotCountedSnapshot | SalaryMonthSnapshot | null
   source: string
   created_at: string
 }
@@ -590,6 +624,29 @@ export async function clearNotCounted(id: string): Promise<unknown> {
   }
   return send(txPath(id, 'not-counted'), 'DELETE')
 }
+
+/* eslint-disable @typescript-eslint/no-unused-vars -- MF-52/T3 stubs: no request yet */
+export async function getSalary(_id: string): Promise<Salary> {
+  return {} as Salary
+}
+
+export async function previewSalaryMonth(_id: string, _month: string, _start?: string): Promise<SalaryEffect> {
+  return {} as SalaryEffect
+}
+
+export async function previewSalaryRemoval(_id: string): Promise<SalaryEffect> {
+  return {} as SalaryEffect
+}
+
+export async function putSalaryMonth(_id: string, _body: { month: string; start: string }): Promise<SalaryEffect> {
+  return {} as SalaryEffect
+}
+
+export async function removeSalaryMonth(_id: string): Promise<SalaryEffect> {
+  return {} as SalaryEffect
+}
+
+/* eslint-enable @typescript-eslint/no-unused-vars */
 
 export async function getTransactionHistory(id: string): Promise<RulingChange[]> {
   if (isMock()) {

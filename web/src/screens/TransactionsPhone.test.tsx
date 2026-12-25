@@ -28,7 +28,7 @@ const row = (id: string, over: Partial<TxRow> = {}): TxRow => ({
   amount_uah: null,
   mcc: null,
   editable: true,
-  ruled: false,
+  ruled: false, salary: false,
   ...over,
 });
 

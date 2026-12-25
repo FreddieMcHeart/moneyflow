@@ -26,6 +26,7 @@ const isMark = (s: Snapshot): s is NotCountedSnapshot => s !== null && "not_coun
 function snap(s: Snapshot): ReactNode {
   if (s === null) return "—";
   if (isMark(s)) return "Not counted";
+  if ("budget_month" in s) return "—";
   if (s.category === null) return "—";
   return s.subcategory === null ? (
     s.category

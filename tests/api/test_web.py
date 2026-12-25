@@ -1930,7 +1930,7 @@ SALARY = "/api/salaries/s"
 CAME = {"month": "2026-02", "start": "2026-01-28"}
 CAME_EFFECT = {
     "month": "2026-02", "start": "2026-01-28", "month_start": "2026-01-28", "start_changes": True,
-    "previous": {"month": "2026-01", "end": "2026-01-27"}, "moved": 4}
+    "previous": {"month": "2026-01", "end": "2026-01-27"}, "moved": 4, "counted_month": "2026-02"}
 WAITING = {"date": "2026-01-28", "amount": "500.00", "currency": "UAH", "amount_uah": "500.00", "description": "shop"}
 
 
@@ -1978,6 +1978,13 @@ def test_preview_and_delete_a_month(salaries, mongo_conn):
     assert (got["month"], got["start"], got["month_start"], got["previous"], got["moved"]) == (
         "2026-02", None, None, {"month": "2026-01", "end": None}, 4)
     assert mongo_conn.db.rulings.find_one({"_id": "attribute:s"}) is None
+
+
+def test_a_removal_has_no_counted_month(salaries):
+    assert salaries.put(f"{SALARY}/month", json=CAME).status_code == 200
+    previewed = salaries.get(f"{SALARY}/preview", params={"remove": "true"}).json()
+    removed = salaries.delete(f"{SALARY}/month").json()
+    assert (previewed["counted_month"], removed["counted_month"]) == (None, None)
 
 
 def test_the_history_of_a_salary_carries_the_month_and_the_start(salaries):

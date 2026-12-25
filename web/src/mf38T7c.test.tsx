@@ -21,7 +21,7 @@ const json = (body: unknown, status = 200) =>
 const row = (id: string, over: Partial<TxRow> = {}): TxRow => ({
   transaction_id: id, part: 0, date: '2099-01-02', description: 'Row ' + id, account: 'Main card',
   category: 'Food', subcategory: 'Groceries', amount: '-120.50', currency: 'UAH', amount_uah: null,
-  mcc: null, editable: true, ruled: false, ...over,
+  mcc: null, editable: true, ruled: false, salary: false, ...over,
 });
 const TX: TxData = {
   month: '2099-01', not_counted: [], to_review: [],

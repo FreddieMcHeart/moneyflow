@@ -61,6 +61,7 @@ class EffectOut(BaseModel):
     start_changes: bool
     previous: PreviousOut
     moved: int
+    counted_month: str | None
 
 
 class Headline(BaseModel):
