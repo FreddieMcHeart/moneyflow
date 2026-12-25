@@ -1,3 +1,39 @@
+## [0.57.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.56.0...v0.57.0) (2026-12-25)
+
+### Features
+
+* **MF-49/T1:** a Terraform module that puts MoneyFlow on Google Cloud behind a Google sign-in ([#171](https://github.com/FreddieMcHeart/moneyflow/issues/171)) ([46490bb](https://github.com/FreddieMcHeart/moneyflow/commit/46490bb3b046526a31673edc687b97fe9a7122f4))
+
+## [0.56.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.55.0...v0.56.0) (2026-12-25)
+
+### Features
+
+* **MF-52/T1:** a salary with no month waits instead of stopping the bank import ([#177](https://github.com/FreddieMcHeart/moneyflow/issues/177)) ([8e69287](https://github.com/FreddieMcHeart/moneyflow/commit/8e69287315e54781520d2578251adf60555d2357))
+
+## [0.55.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.54.0...v0.55.0) (2026-12-24)
+
+### Features
+
+* load made-up data into an empty store with migrate --demo ([#174](https://github.com/FreddieMcHeart/moneyflow/issues/174)) ([0bc8806](https://github.com/FreddieMcHeart/moneyflow/commit/0bc8806c380705440d8b8b016f7a6b785ffd113d))
+
+## [0.54.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.53.0...v0.54.0) (2026-12-24)
+
+### Features
+
+* **MF-49/T3:** every release publishes a container image ([#172](https://github.com/FreddieMcHeart/moneyflow/issues/172)) ([57f4fa8](https://github.com/FreddieMcHeart/moneyflow/commit/57f4fa8b959683fea8a0c6f34e6898c6fe756dd5))
+
+## [0.53.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.52.0...v0.53.0) (2026-12-24)
+
+### Features
+
+* **MF-49/T2:** the storage code and its tests are ready for Firestore ([#173](https://github.com/FreddieMcHeart/moneyflow/issues/173)) ([170fcdc](https://github.com/FreddieMcHeart/moneyflow/commit/170fcdcc7a86e4734eccff008c2edff1612a8050))
+
+## [0.52.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.51.0...v0.52.0) (2026-12-24)
+
+### Features
+
+* **MF-48/T5:** new bank rows and rates come in with no old repo file ([#170](https://github.com/FreddieMcHeart/moneyflow/issues/170)) ([af92b60](https://github.com/FreddieMcHeart/moneyflow/commit/af92b6044a6be7593418473d0ce94b7c15b69f5f))
+
 ## [0.51.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.50.0...v0.51.0) (2026-12-24)
 
 ### Features

@@ -1,5 +1,6 @@
 """The small readers a page is made from: each one returns only what it was asked for. Mock data only."""
 
+import os
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
@@ -14,6 +15,7 @@ from moneyflow.core.reports import MonthSummary
 from moneyflow.core.screens import StoredRow
 from moneyflow.core.totals import TotalCell, month_totals
 from moneyflow.storage import mongo, store
+from tests.conftest import is_firestore
 from tests.core._builders import account, owner, ruling, tx
 from tests.seed_ledger import seed_ledger
 
@@ -283,7 +285,12 @@ def test_there_is_no_latest_bank_day_until_there_is_a_bank_row(store_conn):
 
 
 def _examined(conn, read) -> tuple[object, int]:
-    """(what the read returned, the documents the server looked at for it), from the profiler of the _test database."""
+    """(what the read returned, the documents the server looked at for it), from the profiler of the _test database.
+
+    Firestore has no profiler: the count is None there, and only the returned value is checked.
+    """
+    if is_firestore(os.environ["MONEYFLOW_TEST_MONGO_URL"]):
+        return read(conn), None
     conn.db.command("profile", 2)
     try:
         result = read(conn)
@@ -297,7 +304,9 @@ def _examined(conn, read) -> tuple[object, int]:
 def test_the_latest_bank_day_examines_one_transaction_past_newer_manual_rows(store_conn):
     manual = tuple(tx(f"m{n}", day=1 + n % 20, month=4, source="manual") for n in range(50))
     _inputs(store_conn, transactions=(tx("b1", day=4, month=3), *manual))
-    assert _examined(store_conn, store.latest_bank_day) == (date(2026, 3, 4), 1)
+    day, examined = _examined(store_conn, store.latest_bank_day)
+    assert day == date(2026, 3, 4)
+    assert examined in (1, None)
 
 
 def test_the_official_rates_examine_only_the_rates_returned(store_conn):
@@ -305,4 +314,5 @@ def test_the_official_rates_examine_only_the_rates_returned(store_conn):
     rates = tuple(FxRate(f"{kind}-{n}", date(2031, 3, n), D("41.0000"), kind, "test") for kind in kinds for n in (1, 2))
     _inputs(store_conn, fx_rates=rates)
     returned, examined = _examined(store_conn, store.load_official_rates)
-    assert (len(returned), examined) == (2, 2)
+    assert len(returned) == 2
+    assert examined in (2, None)

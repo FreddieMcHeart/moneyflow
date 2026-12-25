@@ -41,6 +41,18 @@ def test_bank_transaction_excluded_does_not_refuse():
     assert [e.status for e in ledger] == ["excluded"]
 
 
+def test_a_manual_salary_with_no_month_waits():
+    from tests.core._builders import account, attribute_ruling
+
+    accounts = (account("acc1"), account("inc", role="income"))
+    first = tx("a", account_id="inc", direction="income", amount="500.00", day=10, hour=9)
+    manual = tx("manual-6", account_id="inc", direction="income", amount="75.00", day=20, source="manual")
+    rulings = (attribute_ruling("a", "2026-01"), ruling("manual:manual-6", "manual-6", "misc"))
+    ledger = build(inputs(transactions=(first, manual), rulings=rulings, accounts=accounts))
+    (entry,) = (e for e in ledger if e.transaction_id == "manual-6")
+    assert (entry.status, entry.budget_month) == ("waiting", None)
+
+
 def test_manual_transaction_outside_cycle_refuses():
     from tests.core._builders import account, attribute_ruling
 

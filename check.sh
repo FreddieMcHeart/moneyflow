@@ -10,14 +10,19 @@ case "$MODE" in all|fast|mutation) ;; *) echo "usage: ./check.sh [fast|mutation]
 
 if [ "$MODE" != mutation ]; then
 echo "== gate 1/5: pytest"
-uv run pytest -q
+# The one test run also records the coverage that gate 3 scores, so the suite does not run twice.
+cov="$ROOT/target/coverage/python"
+rm -rf "$cov"
+mkdir -p "$cov"
+uv run coverage run --data-file="$cov/.coverage" --source=src -m pytest -q
+uv run coverage lcov -q --data-file="$cov/.coverage" -o "$cov/lcov.info"
 
 echo "== gate 2/5: import contracts"
 uv run lint-imports
 
 echo "== gate 3/5: CRAP < 10 per function"
 # --threshold exits 2 when the worst score is HIGHER than N; 9.99 makes a score of exactly 10 fail.
-"$UB/crapper/crapper" --root "$ROOT" --threshold 9.99 src
+"$UB/crapper/crapper" --root "$ROOT" --use-existing-coverage --threshold 9.99 src
 
 echo "== gate 4/5: duplication, similarity >= 0.8"
 dup_out="$("$UB/dryer/dryer" --root "$ROOT" --threshold 0.8 src)"

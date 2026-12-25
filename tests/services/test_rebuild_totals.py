@@ -11,6 +11,7 @@ from bson.decimal128 import Decimal128
 from moneyflow.core.model import BuildRefused
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import mongo, store
+from tests.conftest import wait_for_indexes
 from tests.core._builders import account, attribute_ruling, debt_account, investment_account, owner, rule, split_ruling, tx
 from tests.store_rows import insert_row
 
@@ -171,7 +172,7 @@ def test_a_refused_build_leaves_all_four_collections(store_conn):
 ])
 def test_migrate_creates_the_indexes_of_the_entry_lookups(store_conn, store_url, name, key):
     mongo.migrate(store_url)
-    indexes = store_conn.db.ledger_entries.index_information()
+    indexes = wait_for_indexes(store_conn.db.ledger_entries, {name})
     assert indexes.get(name, {}).get("key") == key
 
 

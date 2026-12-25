@@ -35,14 +35,18 @@ def _manual(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) 
     }
     payload = {name: entry[name] for name in ("category", "subcategory", "note")}
     documents = [store.to_document("transactions", row), operator_ruling(f"manual:{key}", key, "category", payload, now)]
-    return key, (*documents, *_month_ruling(key, entry["budget_month"], now, conn))
+    salary = (account.role, entry["direction"]) == ("income", "income")
+    return key, (*documents, *_month_ruling(key, entry["budget_month"], salary, now, conn))
 
 
-def _month_ruling(key: str, budget_month: str | None, now: datetime, conn: store.Connection) -> Documents:
-    """The ruling the kind `month` writes; a stored one is never dropped by leaving the field out."""
+def _month_ruling(key: str, budget_month: str | None, salary: bool, now: datetime, conn: store.Connection) -> Documents:
+    """The ruling the kind `month` writes; a stored one is never dropped by leaving the field out, and a salary
+    typed by hand needs one."""
     if budget_month is None:
         if store.stored_documents(conn, [("rulings", {"transaction_id": key, "kind": "attribute"})]):
             raise EntryRefused("missing field: budget_month, one is stored")
+        if salary:
+            raise EntryRefused("budget_month is needed for income on this account")
         return ()
     payload = {"budget_month": month(budget_month, "budget_month")}
     return (operator_ruling(f"attribute:{key}", key, "attribute", payload, now),)

@@ -11,7 +11,6 @@ from moneyflow.storage import store
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = "deploy/compose.yml"
-PLACEHOLDER_OLD_REPO = "/path/to/old/repo"
 
 Runner = Callable[..., int]
 Which = Callable[[str], str | None]
@@ -102,19 +101,12 @@ def _py(*args: str) -> list[str]:
     return [sys.executable, "-m", *args]
 
 
-def import_and_rebuild(env: dict[str, str], runner: Runner) -> int:
-    """Import the old repo into MongoDB, then rebuild; the first non-zero exit stops the second."""
-    url_env = {"MONEYFLOW_DATABASE_URL": mongo_url(env)}
-    return runner(_py("tools.import_old", "--old-repo", env["MF_OLD_REPO"]), env=url_env) or runner(_py("moneyflow", "rebuild"), env=url_env)
-
-
-def check_old_repo(env: dict[str, str]) -> str:
-    old = env.get("MF_OLD_REPO", "")
-    if not old or old == PLACEHOLDER_OLD_REPO:
-        raise Refused("MF_OLD_REPO is not set in .env; point it at the old repo (read only) and run again")
-    if not Path(old).is_dir():
-        raise Refused("MF_OLD_REPO in .env is not a directory")
-    return old
+def bank_import(env: dict[str, str], runner: Runner, args: Sequence[str]) -> int:
+    """Load the files of the bank pull; `args` go to `moneyflow bank-import` as they are."""
+    files = env.get("MF_BANK_FILES")
+    if not files:
+        raise Refused("MF_BANK_FILES is not set in .env; point it at the directory with the files of the bank pull")
+    return runner(_py("moneyflow", "bank-import", "--files", files, *args), env={"MONEYFLOW_DATABASE_URL": mongo_url(env)})
 
 
 def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict[str, str] | None = None, out=print) -> int:
@@ -124,7 +116,6 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
         if ensure_env(root):
             out("created .env from .env.example")
         env = _lay_environ(read_env(root / ".env"), environ)
-        check_old_repo(env)
     except Refused as refusal:
         out(f"refused: {refusal}")
         return 2
@@ -132,11 +123,14 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
     steps: list[tuple[str, Callable[[], int]]] = [
         ("containers", lambda: runner(_compose_cmd(compose, root, "up", "-d", "--wait"), env=_compose_env(root))),
         ("mongo migrate", lambda: runner(_py("moneyflow", "migrate"), env={"MONEYFLOW_DATABASE_URL": mongo_url(env)})),
-        ("import and rebuild", lambda: import_and_rebuild(env, runner)),
     ]
     for name, step in steps:
         out(f"== {name}")
-        code = step()
+        try:
+            code = step()
+        except Refused as refusal:
+            out(f"refused: {refusal}")
+            return 2
         if code:
             out(f"failed at step '{name}', exit {code}")
             return code
@@ -144,14 +138,13 @@ def up(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict
     return web(root, runner, environ=environ, out=out)
 
 
-def refresh(root: Path, runner: Runner, *, environ: dict[str, str] | None = None, out=print) -> int:
+def refresh(root: Path, runner: Runner, args: Sequence[str] = (), *, environ: dict[str, str] | None = None, out=print) -> int:
+    """`bank-import` with `args`."""
     try:
-        env = _lay_environ(read_env(root / ".env"), environ)
-        check_old_repo(env)
+        return bank_import(_lay_environ(read_env(root / ".env"), environ), runner, args)
     except (Refused, FileNotFoundError) as refusal:
         out(f"refused: {refusal}")
         return 2
-    return import_and_rebuild(env, runner)
 
 
 def stop(root: Path, runner: Runner, *, which: Which = shutil.which, environ: dict[str, str] | None = None, out=print) -> int:
@@ -237,13 +230,15 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner
 
     parser = argparse.ArgumentParser(prog="local.sh", description="Local MongoDB environment")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("up", help="start the container, migrate, import and rebuild MongoDB, build the UI and serve the app")
-    sub.add_parser("refresh", help="import and rebuild MongoDB only")
+    sub.add_parser("up", help="start the container, migrate, build the UI and serve the app")
+    sub.add_parser("refresh", help="load the files of the bank pull; other options go to `moneyflow bank-import`")
     sub.add_parser("stop", help="stop the containers")
     sub.add_parser("status", help="containers, MongoDB collection counts, saved_at")
     sub.add_parser("web", help="build and serve the app on the local MongoDB; --mock runs it on fake data, no database").add_argument(
         "--mock", action="store_true", help="fake data from web/src/mocks, no database, no .env needed")
-    args = parser.parse_args(argv)
+    args, rest = parser.parse_known_args(argv)
+    if rest and args.command != "refresh":
+        parser.error(f"unrecognized arguments: {' '.join(rest)}")
 
     def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
         probe = cmd[-2:] == ["compose", "version"]
@@ -259,7 +254,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner
     if args.command == "up":
         return up(root, runner, environ=environ)
     if args.command == "refresh":
-        return refresh(root, runner, environ=environ)
+        return refresh(root, runner, rest, environ=environ)
     if args.command == "stop":
         return stop(root, runner, environ=environ)
     if args.command == "web":

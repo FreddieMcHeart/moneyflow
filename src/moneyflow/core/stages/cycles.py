@@ -1,8 +1,9 @@
 """Cycles stage (A24): give every counted row the budget month of its counted day; a row counted before the
-first cycle is outside_cycle.
+first cycle is outside_cycle. A salary with no month (counted income on an income account that no attribute ruling
+gives one) is waiting instead, with no budget month, wherever its day falls.
 
 Outside-cycle beats unresolved, as in the old pipeline: a leftover row is never an open question.
-Excluded rows carry no budget month. With no cycle at all the stage leaves the entries as they are.
+Excluded and waiting rows carry no budget month. With no cycle at all the stage only marks the waiting rows.
 Refused: a counted_on ruling that is not on a counted row; then, with cycles, a split part without its own
 counted_on ruling outside its parent's cycle, a split parent outside every cycle, and a debt row outside
 every cycle.
@@ -11,7 +12,9 @@ every cycle.
 from dataclasses import replace
 from datetime import date
 
-from moneyflow.core.cycles import Cycle, build_cycles, counted_day, counted_days, cycle_of, describe, outside_text
+from moneyflow.core.cycles import (
+    Cycle, build_cycles, counted_day, counted_days, cycle_of, describe, outside_text, salaries_without_month,
+)
 from moneyflow.core.model import BuildRefused, Inputs, LedgerEntry
 from moneyflow.core.stages.split import REASON as SPLIT_REASON
 
@@ -20,6 +23,14 @@ def _refuse_counted_on(entries: list[LedgerEntry], days: dict[tuple[str, int], d
     counted = {(e.transaction_id, e.part) for e in entries if e.status in ("kept", "unresolved")}
     for transaction_id, _ in sorted(days.keys() - counted):
         raise BuildRefused("counted_on ruling is not on a counted row", transaction_id)
+
+
+def _wait(entries: list[LedgerEntry], inputs: Inputs) -> list[LedgerEntry]:
+    waiting = set(salaries_without_month(entries, inputs))
+    return [
+        replace(e, status="waiting") if e.transaction_id in waiting and e.status in ("kept", "unresolved") else e
+        for e in entries
+    ]
 
 
 def _assign(entries: list[LedgerEntry], found: tuple[Cycle, ...], days: dict[tuple[str, int], date]) -> list[LedgerEntry]:
@@ -33,11 +44,19 @@ def _assign(entries: list[LedgerEntry], found: tuple[Cycle, ...], days: dict[tup
     return out
 
 
+def _split_days(entries: list[LedgerEntry]) -> dict[str, date]:
+    """The day of every split parent, a waiting salary left out: it has no cycle to leave."""
+    waiting = {e.transaction_id for e in entries if e.status == "waiting"}
+    return {
+        e.transaction_id: e.date for e in entries
+        if e.status == "excluded" and e.reason == SPLIT_REASON and e.transaction_id not in waiting
+    }
+
+
 def _refuse_split(entries: list[LedgerEntry], found: tuple[Cycle, ...], days: dict[tuple[str, int], date]) -> None:
     """Old `apply_splits`: a part stays in its parent's cycle (the lower bound holds for the last cycle too).
     A part with its own counted_on ruling is free to move."""
-    parents = {e.transaction_id: e for e in entries if e.status == "excluded" and e.reason == SPLIT_REASON}
-    home = {transaction_id: cycle_of(found, p.date) for transaction_id, p in parents.items()}
+    home = {transaction_id: cycle_of(found, day) for transaction_id, day in _split_days(entries).items()}
     for transaction_id in sorted(home):
         if home[transaction_id] is None:
             raise BuildRefused("falls outside every cycle and cannot be split", transaction_id)
@@ -58,6 +77,7 @@ def cycles(entries: list[LedgerEntry], inputs: Inputs) -> list[LedgerEntry]:
     found = build_cycles(entries, inputs)
     days = counted_days(inputs)
     _refuse_counted_on(entries, days)
+    entries = _wait(entries, inputs)
     if not found:
         return entries
     _refuse_split(entries, found, days)

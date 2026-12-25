@@ -2,7 +2,7 @@
 
 A USD entry converts at the rate of its own day: an income row at the `official` rate only, any other row at `sell`, else `official`. As in the old `convert_rows`, the bank-positive magnitude is floored
 (to the account's `fx_income_floor_step` for an income row, otherwise to `NON_INCOME_STEP`) and the sign is applied after,
-so an expense of 1009.00 at 41.45 is -41820, never -41825. Entries that are not counted (excluded) are not converted.
+so an expense of 1009.00 at 41.45 is -41820, never -41825. Excluded entries are not converted; a waiting one is, so that its rate is there before it gets a month.
 """
 
 from dataclasses import replace
@@ -11,7 +11,7 @@ from decimal import Decimal
 from moneyflow.core.fx import NON_INCOME_STEP, official_rate_for, rate_for, to_uah
 from moneyflow.core.model import BuildRefused, FxRate, Inputs, LedgerEntry
 
-_CONVERTED = ("kept", "unresolved", "outside_cycle")
+_CONVERTED = ("kept", "unresolved", "outside_cycle", "waiting")
 
 
 def _step(e: LedgerEntry, income_steps: dict[str, Decimal]) -> Decimal:
@@ -37,6 +37,11 @@ def _rate(e: LedgerEntry, fx_rates: tuple[FxRate, ...]) -> tuple[Decimal, str] |
     return official_rate_for(e.date, fx_rates) if e.direction == "income" else rate_for(e.date, fx_rates)
 
 
+def lacks_rate(e: LedgerEntry, fx_rates: tuple[FxRate, ...]) -> bool:
+    """A USD entry to be converted that has no rate it can convert at."""
+    return e.status in _CONVERTED and e.currency == "USD" and _rate(e, fx_rates) is None
+
+
 def _rates(entries: list[LedgerEntry], inputs: Inputs) -> list[tuple[Decimal, str] | None]:
     """The rate per entry (None for a UAH or an uncounted entry); refuses every entry the rule cannot convert."""
     found: list[tuple[Decimal, str] | None] = []
@@ -48,10 +53,9 @@ def _rates(entries: list[LedgerEntry], inputs: Inputs) -> list[tuple[Decimal, st
             continue
         if e.currency != "USD":
             raise BuildRefused(f"currency {e.currency} has no conversion rule", e.transaction_id)
-        hit = _rate(e, inputs.fx_rates)
-        if hit is None:
+        if lacks_rate(e, inputs.fx_rates):
             (missing_income if e.direction == "income" else missing).append(e.transaction_id)
-        found.append(hit)
+        found.append(_rate(e, inputs.fx_rates))
     if missing_income:
         raise BuildRefused(f"no official USD rate for {len(missing_income)} income row(s)", missing_income[0])
     if missing:

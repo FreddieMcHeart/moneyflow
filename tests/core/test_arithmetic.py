@@ -115,10 +115,17 @@ def test_neighbouring_day_rate_does_not_convert():
         arithmetic([_fx_entry(day=5)], _inp(fx_rate(4, "41.0000"), fx_rate(6, "41.9000")))
 
 
-@pytest.mark.parametrize("status", ["kept", "unresolved", "outside_cycle"])
+@pytest.mark.parametrize("status", ["kept", "unresolved", "outside_cycle", "waiting"])
 def test_counted_statuses_are_converted(status):
     (out,) = arithmetic([_fx_entry(status=status)], _inp(RATE_5))
     assert out.amount_uah == Decimal("-41820.00")
+
+
+def test_a_waiting_income_row_with_no_official_rate_refuses():
+    waiting = _fx_entry(id="i", direction="income", amount="10.00", status="waiting")
+    with pytest.raises(BuildRefused) as refused:
+        arithmetic([waiting], _inp(fx_rate(5, "41.6000", "sell")))
+    assert "no official USD rate for 1 income row(s)" in refused.value.reason
 
 
 def test_excluded_entry_is_not_converted_and_needs_no_rate():

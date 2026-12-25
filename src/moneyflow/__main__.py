@@ -1,6 +1,7 @@
 """Command line: `python -m moneyflow serve --db URL [--host H] [--port N]`, `python -m moneyflow rebuild --db URL`,
 `python -m moneyflow check --db URL`, `python -m moneyflow migrate --db URL`, `python -m moneyflow mcp --db URL`,
-`python -m moneyflow entries ACTION --db URL` (entries_cli.py).
+`python -m moneyflow entries ACTION --db URL` (entries_cli.py), `python -m moneyflow bank-import --db URL --files DIR`,
+`python -m moneyflow pull-list --db URL` (bank_import_cli.py).
 
 `serve` is the only way to start the app. It reads MONEYFLOW_AUTH (`local` or `iap`) and, for `iap`,
 MONEYFLOW_IAP_AUDIENCE and MONEYFLOW_PEOPLE; a wrong setting is one line on stderr and exit 2."""
@@ -12,12 +13,13 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import date
 
-from moneyflow import entries_cli
+from moneyflow import bank_import_cli, entries_cli
 from moneyflow.adapters import rates
 from moneyflow.api.gate import Local, gate_from_env
 from moneyflow.core.model import BuildRefused
 from moneyflow.services.change import Busy
 from moneyflow.services.check import Difference, check
+from moneyflow.services.demo import load_demo
 from moneyflow.services.entry_checks import EntryRefused
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
@@ -33,13 +35,16 @@ def _parser() -> argparse.ArgumentParser:
     default = os.environ.get("MONEYFLOW_DATABASE_URL")
     sub.add_parser("rebuild", help="rebuild the stored ledger").add_argument("--db", default=default)
     sub.add_parser("check", help="compare the stored results with the source data").add_argument("--db", default=default)
-    sub.add_parser("migrate", help="create the schema or indexes of the store").add_argument("--db", default=default)
+    migrate = sub.add_parser("migrate", help="create the schema or indexes of the store")
+    migrate.add_argument("--db", default=default)
+    migrate.add_argument("--demo", action="store_true", help="load made-up data when the store has none")
     sub.add_parser("mcp", help="serve the read-only MCP tools over stdio").add_argument("--db", default=default)
     serve = sub.add_parser("serve", help="serve the app")
     serve.add_argument("--db", default=default)
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
     entries_cli.add_parser(sub, default)
+    bank_import_cli.add_parsers(sub, default)
     return parser
 
 
@@ -63,6 +68,12 @@ def _serve(db_url: str, host: str, port: int) -> int:
 def _rebuild(conn: store.Connection) -> int:
     counts = Counter(e.status for e in rebuild(conn, today=date.today()))
     print(f"kept {counts['kept']}, unresolved {counts['unresolved']}, excluded {counts['excluded']}")
+    return 0
+
+
+def _load_demo(conn: store.Connection) -> int:
+    loaded = load_demo(conn, date.today())
+    print("made-up data loaded" if loaded else "the store has data, no made-up data loaded")
     return 0
 
 
@@ -106,7 +117,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "migrate":
         store.migrate(args.db)
         print("migrated")
-        return 0
+        return _build(_load_demo, args.db) if args.demo else 0
     if args.command == "mcp":
         from moneyflow.api.mcp_server import create_server
 
@@ -114,6 +125,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "entries":
         return _build(lambda conn: entries_cli.run(conn, args, today=date.today()), args.db)
+    if args.command in ("bank-import", "pull-list"):
+        return _build(lambda conn: bank_import_cli.run(conn, args, today=date.today()), args.db)
     return _build(_check if args.command == "check" else _rebuild, args.db)
 
 

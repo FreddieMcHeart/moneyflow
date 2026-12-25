@@ -105,7 +105,7 @@ class LedgerEntry:
     subcategory: str | None
     amount: Decimal  # signed: expense -, income and reimbursement +
     currency: str
-    status: Literal["kept", "excluded", "unresolved", "outside_cycle"]
+    status: Literal["kept", "excluded", "unresolved", "outside_cycle", "waiting"]
     reason: str | None
     decided_by: str | None
     direction: Literal["income", "expense", "reimbursement"]  # set by ingest, changed only by reclassify
