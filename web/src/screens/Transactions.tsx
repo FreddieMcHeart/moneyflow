@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCategoryColour } from '../categoryColour';
 import { catVars } from '../palette';
-import { clearNotCounted, clearTransactionCategory, getMeta, getTransactions, type Meta, type NotCountedRow, type TxGroup, type TxRow, loadFailed } from '../api';
+import { clearNotCounted, clearTransactionCategory, getMeta, getTransactions, refusedText, type Meta, type NotCountedRow, type TxGroup, type TxRow, loadFailed } from '../api';
 import { CategorySelect } from '../components/CategorySelect';
 import { DataTable, type Column } from '../components/DataTable';
 import { ChevronRight, PencilIcon } from '../components/Icons';
@@ -131,23 +131,23 @@ function Filters(props: {
 
 export function TransactionsScreen() {
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [saved, setSaved] = useState<(Undoable & { n: number; failed: boolean }) | null>(null);
+  const [saved, setSaved] = useState<(Undoable & { n: number; failure: string | null }) | null>(null);
   const [undoing, setUndoing] = useState(false);
   const queryClient = useQueryClient();
   const dismiss = useCallback(() => setSaved(null), []);
   // A new transaction or kind remounts the toast, which restarts its timer.
-  const show = (t: Undoable, failed: boolean) =>
-    setSaved((s) => ({ id: t.id, kind: t.kind, failed, n: failed && s?.id === t.id && s.kind === t.kind ? s.n : (s?.n ?? 0) + 1 }));
+  const show = (t: Undoable, failure: string | null) =>
+    setSaved((s) => ({ id: t.id, kind: t.kind, failure, n: failure !== null && s?.id === t.id && s.kind === t.kind ? s.n : (s?.n ?? 0) + 1 }));
   const undo = async (t: Undoable) => {
     setUndoing(true);
-    setSaved((s) => (s?.id === t.id ? { ...s, failed: false } : s));
+    setSaved((s) => (s?.id === t.id ? { ...s, failure: null } : s));
     try {
       await (t.kind === 'category' ? clearTransactionCategory : clearNotCounted)(t.id);
       setSaved((s) => (s?.id === t.id ? null : s));
       // awaited: Undo stays off until the undone row has left the list
       await Promise.all(['transactions', 'cycle', 'months', 'plan', 'accounts'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
-    } catch {
-      show(t, true);
+    } catch (e) {
+      show(t, refusedText(e, 'Undo failed, try again'));
     } finally {
       setUndoing(false);
     }
@@ -159,7 +159,7 @@ export function TransactionsScreen() {
     onRowClick: (i: number) => toggle(rows[i]),
     isRowClickable: (i: number) => rows[i].editable,
     detail: (i: number) =>
-      openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} onSaved={(r, kind) => show({ id: r.transaction_id, kind }, false)} /> : null,
+      openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} onSaved={(r, kind) => show({ id: r.transaction_id, kind }, null)} /> : null,
   });
   const [params, setParams] = useSearchParams();
   const view = parseView(params.get('currency'));
@@ -243,7 +243,7 @@ export function TransactionsScreen() {
           </div>
         )}
       </QueryState>
-      {saved ? <Toast key={saved.n} message={saved.failed ? 'Undo failed, try again' : saved.kind === 'category' ? 'Category saved' : 'Not counted'} actionLabel="Undo" busy={undoing} onAction={() => void undo(saved)} onDismiss={dismiss} /> : null}
+      {saved ? <Toast key={saved.n} message={saved.failure !== null ? saved.failure : saved.kind === 'category' ? 'Category saved' : 'Not counted'} actionLabel="Undo" busy={undoing} onAction={() => void undo(saved)} onDismiss={dismiss} /> : null}
     </>
   );
 }

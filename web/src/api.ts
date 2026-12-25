@@ -28,6 +28,8 @@ export interface Meta {
   to_review_count: number
   today: string
   category_colours: Record<string, string>
+  /** Set when this database is a copy: it takes no changes. */
+  not_live?: { live_at: string | null; since: string } | null
 }
 
 export interface Headline {
@@ -110,6 +112,12 @@ export class ApiError extends Error {
     this.detail = detail
   }
 }
+
+// The refusal of a read-only copy (NotLive in src/moneyflow/storage/marks.py): "try again" would be wrong there.
+// If the texts ever differ, the fallback is shown.
+const COPY_REFUSED = 'This is a copy, changes are off'
+export const refusedText = (e: unknown, fallback: string): string =>
+  e instanceof ApiError && e.status === 409 && e.detail === COPY_REFUSED ? e.detail : fallback
 
 /** A page shows its error. Not for a 401 on a reload: the sign-in dialog says it, and an open form with typed text must stay. */
 export const loadFailed = (q: { isError: boolean; error: Error | null; data: unknown }): boolean =>

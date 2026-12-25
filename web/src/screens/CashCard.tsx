@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ApiError, getCashEdits, getCategories, recordCashEdit, undoCashEdit, loadFailed } from '../api';
+import { ApiError, getCashEdits, getCategories, recordCashEdit, undoCashEdit, loadFailed, refusedText } from '../api';
 import type { AccountRow, CashEdit, CashEditKind } from '../api';
 import { ChevronDown, PencilIcon } from '../components/Icons';
 import { Select } from '../components/Select';
@@ -162,7 +162,7 @@ export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }
   const [editing, setEditing] = useState(false);
   const [pastOpen, setPastOpen] = useState(false);
   const [undoing, setUndoing] = useState<CashEdit | null>(null);
-  const [saved, setSaved] = useState<{ edit: CashEdit; failed: boolean } | null>(null);
+  const [saved, setSaved] = useState<{ edit: CashEdit; failure: string | null } | null>(null);
   const [toastBusy, setToastBusy] = useState(false);
   const dismiss = useCallback(() => setSaved(null), []);
   const refocus = useRef(false);
@@ -182,7 +182,7 @@ export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }
   };
   const onSaved = (edit: CashEdit) => {
     close();
-    setSaved({ edit, failed: false });
+    setSaved({ edit, failure: null });
     void refresh();
   };
   const undoSaved = async () => {
@@ -193,8 +193,8 @@ export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }
       await undoCashEdit(edit.id);
       setSaved((s) => (s?.edit.id === edit.id ? null : s));
       void refresh();
-    } catch {
-      setSaved((s) => (s?.edit.id === edit.id ? { edit, failed: true } : s));
+    } catch (e) {
+      setSaved((s) => (s?.edit.id === edit.id ? { edit, failure: refusedText(e, 'Undo failed, try again') } : s));
     } finally {
       setToastBusy(false);
     }
@@ -259,8 +259,8 @@ export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }
       {saved ? (
         <Toast
           // a failed Undo is a new message with its own 8 s
-          key={saved.edit.id + String(saved.failed)}
-          message={saved.failed ? 'Undo failed, try again' : `Cash saved, ${uahExact(saved.edit.difference.replace('-', ''))} ${saved.edit.kind}`}
+          key={saved.edit.id + String(saved.failure !== null)}
+          message={saved.failure !== null ? saved.failure : `Cash saved, ${uahExact(saved.edit.difference.replace('-', ''))} ${saved.edit.kind}`}
           actionLabel="Undo"
           busy={toastBusy}
           onAction={() => void undoSaved()}
