@@ -65,6 +65,8 @@ Both `up` and `web` run `npm ci` in `web/` first when `web/node_modules` is miss
 
 ## Starting the app
 
+The app writes one JSON line on stdout for each request: `severity`, `method`, `route`, `status` and `ms`. The route is the template, such as `/api/transactions/{transaction_id}/category`, or `/assets`, `gate` (refused by the sign-in check) or `none` (no route matched). The address, the search text, names, headers, bodies and error messages never go into it, and uvicorn's access log is off. An error gets its own line with its class: for an error in the code also the file and line of each step, for a database error also its code.
+
 `serve` is the only way to start the app. `./local.sh up` and `./local.sh web` run it for you. There is no default mode: without `MONEYFLOW_AUTH` it does not start.
 
 On your own computer, with no sign-in:

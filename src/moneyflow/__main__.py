@@ -4,7 +4,9 @@
 `python -m moneyflow pull-list --db URL` (bank_import_cli.py).
 
 `serve` is the only way to start the app. It reads MONEYFLOW_AUTH (`local` or `iap`) and, for `iap`,
-MONEYFLOW_IAP_AUDIENCE and MONEYFLOW_PEOPLE; a wrong setting is one line on stderr and exit 2."""
+MONEYFLOW_IAP_AUDIENCE and MONEYFLOW_PEOPLE; a wrong setting is one line on stderr and exit 2.
+
+In Cloud Run an error no command handles is one log line without its message, and exit 1."""
 
 import argparse
 import os
@@ -13,7 +15,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import date
 
-from moneyflow import bank_import_cli, entries_cli
+from moneyflow import bank_import_cli, entries_cli, log
 from moneyflow.adapters import rates
 from moneyflow.api.gate import Local, gate_from_env
 from moneyflow.core.model import BuildRefused
@@ -61,7 +63,7 @@ def _serve(db_url: str, host: str, port: int) -> int:
 
     from moneyflow.api.web import create_app
 
-    uvicorn.run(create_app(db_url, today=lambda: date.today(), gate=gate), host=host, port=port)
+    uvicorn.run(create_app(db_url, today=lambda: date.today(), gate=gate), host=host, port=port, access_log=False)
     return 0
 
 
@@ -107,7 +109,7 @@ def _build(command: Callable[[store.Connection], int], url: str) -> int:
     return 1
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def _command(argv: Sequence[str] | None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     if not args.db:
@@ -128,6 +130,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command in ("bank-import", "pull-list"):
         return _build(lambda conn: bank_import_cli.run(conn, args, today=date.today()), args.db)
     return _build(_check if args.command == "check" else _rebuild, args.db)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    try:
+        return _command(argv)
+    except Exception as error:
+        if "K_SERVICE" not in os.environ and "CLOUD_RUN_JOB" not in os.environ:
+            raise
+        # a traceback would put the message, which can hold data, into the cloud's logs
+        log.line("ERROR", **log.error_fields(error))
+        return 1
 
 
 if __name__ == "__main__":
