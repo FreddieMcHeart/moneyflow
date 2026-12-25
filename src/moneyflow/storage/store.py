@@ -19,16 +19,17 @@ from moneyflow.storage import marks, mongo, result_docs
 from moneyflow.storage.marks import NotLive
 from moneyflow.storage.mongo import (
     AccountRefused, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
-    Results, VersionMoved,
+    Results, SignInFailed, VersionMoved, is_cloud,
 )
 
 __all__ = [
     "AccountRefused", "CannotLeaveOut", "Connection", "Counted", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
-    "NotLive", "Results", "VersionMoved",
+    "NotLive", "Results", "SignInFailed", "VersionMoved", "is_cloud",
 ]
 
 Connection = mongo.MongoStore
 COLLECTIONS = mongo.COLLECTIONS
+CLOUD_REFUSED = mongo.CLOUD_REFUSED
 RESULTS = mongo.RESULTS
 OLD_RESULTS = mongo.OLD_RESULTS
 

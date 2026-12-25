@@ -9,6 +9,7 @@ from pathlib import Path
 
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import CATEGORY_COLOUR_PATTERN
+from tools.signed_in import one_line_sign_in
 
 
 def _refusal(wanted: object, names: frozenset[str]) -> str | None:
@@ -49,6 +50,7 @@ def check(conn: store.Connection, wanted: dict[str, str]) -> list[str]:
     return lines
 
 
+@one_line_sign_in
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tools.recolour")
     parser.add_argument("command", choices=("apply", "check"))

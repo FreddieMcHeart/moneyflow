@@ -5,6 +5,7 @@ import os
 import sys
 
 from moneyflow.storage import store
+from tools.signed_in import one_line_sign_in
 
 
 def _refuse(message: str) -> None:
@@ -12,6 +13,7 @@ def _refuse(message: str) -> None:
     raise SystemExit(2)
 
 
+@one_line_sign_in
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tools.accounts_kind")
     parser.add_argument("--db", default=os.environ.get("MONEYFLOW_DATABASE_URL"))

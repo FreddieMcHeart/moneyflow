@@ -15,8 +15,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from moneyflow import log
 from moneyflow.api import web_models as m
 from moneyflow.api.gate import Gate, GateMiddleware
+from moneyflow.api.log import RequestLog
 from moneyflow.core import names
 from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.model import BuildRefused
@@ -489,6 +491,8 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
         raise RuntimeError("MONEYFLOW_DATABASE_URL is not set")
     app = FastAPI(title="MoneyFlow", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(GateMiddleware, gate=gate)
+    # added last, so it is outside the gate
+    app.add_middleware(RequestLog)
 
     @app.exception_handler(screens.NoSuchMonth)
     def _no_month(request: Request, exc: screens.NoSuchMonth) -> JSONResponse:
@@ -508,11 +512,8 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
 
     @app.exception_handler(pymongo.errors.PyMongoError)
     def _unavailable(request: Request, exc: Exception) -> JSONResponse:
+        log.line("ERROR", error=type(exc).__name__, code=getattr(exc, "code", None))
         return JSONResponse({"detail": "store unavailable"}, status_code=503)
-
-    @app.exception_handler(Exception)
-    def _internal(request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse({"detail": "internal error"}, status_code=500)
 
     @app.get("/api/meta", response_model=m.Meta)
     def meta():

@@ -18,6 +18,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 _THIS_COMPUTER = re.compile(r"(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?", re.IGNORECASE | re.ASCII)
 _KEYS_URL = "https://www.gstatic.com/iap/verify/public_key-jwk"
 _DAY = 86_400
+# set in the scope of a refused request, for its log line
+REFUSED = "moneyflow.refused"
 _log = logging.getLogger("moneyflow.api.gate")
 
 
@@ -160,6 +162,7 @@ class GateMiddleware:
             try:
                 self._check(scope)
             except Refused as refused:
+                scope[REFUSED] = True
                 await JSONResponse({"detail": refused.detail}, refused.status)(scope, receive, send)
                 return
         await self.app(scope, receive, send)
