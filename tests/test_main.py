@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 import uvicorn
@@ -166,8 +167,9 @@ def test_plain_migrate_loads_nothing(served, store_conn, store_url, capsys):
 
 @pytest.fixture
 def slept(monkeypatch):
+    """The waits of the command. Only its own `time` is replaced: pymongo's threads sleep with time.sleep too."""
     waits = []
-    monkeypatch.setattr("time.sleep", waits.append)
+    monkeypatch.setattr(cli, "time", SimpleNamespace(sleep=waits.append))
     return waits
 
 
