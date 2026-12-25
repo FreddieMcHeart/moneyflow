@@ -32,7 +32,8 @@ def meta(conn: store.Connection, *, today: date) -> screens.Meta:
     summaries = _summaries(conn, today)
     return screens.meta(
         summaries, categories=tuple(sorted(store.load_category_names(conn))),
-        category_colours=store.load_category_colours(conn), to_review_count=store.count_unresolved(conn), today=today)
+        category_colours=store.load_category_colours(conn), to_review_count=store.count_unresolved(conn), today=today,
+        waiting_salaries=screens.waiting_salaries(store.load_waiting_rows(conn)))
 
 
 def cycle(conn: store.Connection, *, today: date, month: str | None, view: screens.View) -> screens.CycleScreen:
@@ -41,7 +42,7 @@ def cycle(conn: store.Connection, *, today: date, month: str | None, view: scree
     return screens.cycle_screen(
         _budget(conn, summaries, today, first=month, last=month), store.load_month_cells(conn, month), month, view,
         unresolved=store.load_rows(conn, month, ("unresolved",)),
-        account_names=store.load_account_names(conn),
+        account_names=store.load_account_names(conn), income_accounts=store.load_income_account_ids(conn),
         bank_to=store.latest_bank_day(conn))
 
 
@@ -65,7 +66,8 @@ def transactions(
         account_names=account_names)
     return screens.transactions_screen(
         store.load_rows(conn, month, ("kept", "unresolved")), month, view, category, text,
-        account_names=account_names, not_counted=not_counted)
+        account_names=account_names, not_counted=not_counted,
+        income_accounts=store.load_income_account_ids(conn))
 
 
 def plan(conn: store.Connection, *, today: date, view: screens.View) -> screens.PlanScreen:

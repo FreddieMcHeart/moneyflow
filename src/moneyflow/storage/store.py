@@ -274,6 +274,32 @@ def clear_category_ruling(conn, transaction_id: str, *, session: ClientSession) 
     return mongo.clear_category_ruling(conn, transaction_id, session=session)
 
 
+def set_salary_month(
+    conn, transaction_id: str, month: str, start: date | None, *, session: ClientSession
+) -> RulingChange | None:
+    return mongo.set_salary_month(conn, transaction_id, month, start, session=session)
+
+
+def clear_salary_month(conn, transaction_id: str, *, session: ClientSession) -> RulingChange:
+    return mongo.clear_salary_month(conn, transaction_id, session=session)
+
+
+def load_transaction_rows(conn, transaction_id: str) -> tuple[StoredRow, ...]:
+    return mongo.load_transaction_rows(conn, transaction_id)
+
+
+def load_waiting_rows(conn) -> tuple[StoredRow, ...]:
+    return mongo.load_waiting_rows(conn)
+
+
+def load_income_account_ids(conn) -> frozenset[str]:
+    return mongo.load_income_account_ids(conn)
+
+
+def load_salary_answer(conn, transaction_id: str) -> tuple[str, date | None] | None:
+    return mongo.load_salary_answer(conn, transaction_id)
+
+
 def load_ruling_changes(conn, transaction_id: str) -> tuple[RulingChange, ...]:
     return mongo.load_ruling_changes(conn, transaction_id)
 

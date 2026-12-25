@@ -6,7 +6,15 @@ from decimal import Decimal
 import pytest
 
 from moneyflow.core.build import STAGES, build
-from moneyflow.core.cycles import Cycle, build_cycles, cycle_of, salaries_without_month
+from moneyflow.core.cycles import (
+    Cycle,
+    build_cycles,
+    cycle_of,
+    month_choices,
+    salaries_without_month,
+    suggested_month,
+    suggested_start,
+)
 from moneyflow.core.model import BuildRefused
 from moneyflow.core.stages.cycles import cycles as cycles_stage
 from moneyflow.core.stages.ingest import ingest
@@ -429,3 +437,58 @@ def test_income_on_a_spending_account_is_not_named():
 def test_a_split_salary_is_named_once():
     got = _unnamed([_salary("a", 1, 10)], [split_ruling("a", 1, "100.00", "food"), split_ruling("a", 2, "150.00", "misc")])
     assert got == ("a",)
+
+
+# ---------------------------------------------------------------- the month to choose for a salary (MF-52/T2)
+
+
+def _started(*months: tuple[int, int]) -> tuple[Cycle, ...]:
+    return tuple(Cycle(f"{y}-{m:02d}", date(y, m, 1), None) for y, m in months)
+
+
+def test_the_choices_fill_the_gaps_between_the_months():
+    got = month_choices(_started((2026, 2), (2026, 5)), date(2026, 5, 20))
+    assert got[1:-1] == ("2026-02", "2026-03", "2026-04", "2026-05")
+
+
+def test_the_choices_add_one_month_before_the_first_and_one_after_the_last():
+    assert month_choices(_started((2026, 3)), date(2026, 8, 20)) == ("2026-02", "2026-03", "2026-04")
+
+
+def test_the_choices_with_no_month_are_the_month_of_the_salary_and_the_next():
+    assert month_choices((), date(2026, 3, 31)) == ("2026-03", "2026-04")
+
+
+def test_the_choices_cross_the_year():
+    assert month_choices(_started((2026, 1), (2026, 12)), date(2026, 12, 5))[::13] == ("2025-12", "2027-01")
+
+
+def test_the_choices_with_no_month_cross_the_year():
+    assert month_choices((), date(2026, 12, 30)) == ("2026-12", "2027-01")
+
+
+def test_the_suggested_month_is_the_one_after_the_last():
+    assert suggested_month(_started((2026, 2), (2026, 12)), date(2026, 3, 5)) == "2027-01"
+
+
+def test_the_suggested_month_with_no_month_is_the_one_after_the_salary():
+    assert suggested_month((), date(2026, 12, 30)) == "2027-01"
+
+
+@pytest.mark.parametrize(("day", "expected"), [
+    (date(2026, 1, 29), date(2026, 1, 29)),
+    (date(2026, 1, 28), date(2026, 2, 1)),
+    (date(2026, 2, 2), date(2026, 2, 2)),
+], ids=["3-days-before-own-day", "4-days-before-the-1st", "after-the-1st-own-day"])
+def test_the_suggested_start_of_a_new_month_goes_by_the_gap_to_the_1st(day, expected):
+    assert suggested_start(day, "2026-02", None) == expected
+
+
+@pytest.mark.parametrize(("day", "started", "expected"), [
+    (date(2026, 1, 28), date(2026, 1, 25), date(2026, 1, 28)),
+    (date(2026, 1, 28), date(2026, 1, 28), date(2026, 1, 28)),
+    (date(2026, 1, 30), date(2026, 2, 1), date(2026, 2, 1)),
+    (date(2026, 1, 20), date(2026, 2, 5), date(2026, 1, 20)),
+], ids=["started-before-the-day", "started-on-the-day", "started-after-the-day", "started-after-both"])
+def test_the_suggested_start_leaves_the_start_of_a_started_month(day, started, expected):
+    assert suggested_start(day, "2026-02", started) == expected
