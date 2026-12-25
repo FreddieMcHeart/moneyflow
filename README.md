@@ -145,6 +145,21 @@ A salary with no month does not stop the import. It is saved with the status `wa
 | `--exclude=ID=REASON` | leave a row out; the reason is `cross-owner-unpaired`, `internal-transfer` or `credit-drawdown` |
 | `--white-card=ID=CATEGORY[/SUBCATEGORY]` | a transfer to the other owner's card that is spending |
 
+## Copy of the database
+
+```
+export MONEYFLOW_COPY_PASSPHRASE="<a long passphrase>"
+uv run python -m moneyflow save-copy FILE --db "$MONEYFLOW_DATABASE_URL"
+uv run python -m moneyflow migrate --db "<another database>"
+uv run python -m moneyflow load-copy FILE --db "<another database>"
+```
+
+`save-copy` writes every document into one new file, encrypted with a key made from the passphrase. Without the passphrase the file can't be read. A file that exists is not overwritten.
+
+`load-copy` takes only a database that has the indexes and no documents. It reads everything back and compares it with the file. If a load breaks, the database stays closed to changes until you load it again. `load-copy FILE --check` writes nothing, compares a database with the file and exits 1 when they differ.
+
+A loaded database is marked "not live": it can be read, and every change is refused with "This is a copy, changes are off". `load-copy FILE --live` leaves the mark out. To set it by hand, run `not-live`, with `--address https://...` to say where the live app is, and `not-live --undo` to remove it. Close the app before you set it: a change that has already begun can still be saved.
+
 ## Local environment
 
 A MongoDB in a container. Everything it stores lives in the main checkout's `.local/mongo` (gitignored), shared by every worktree.

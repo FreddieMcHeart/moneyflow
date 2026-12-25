@@ -1,7 +1,8 @@
 """Command line: `python -m moneyflow serve --db URL [--host H] [--port N]`, `python -m moneyflow rebuild --db URL`,
 `python -m moneyflow check --db URL`, `python -m moneyflow migrate --db URL`, `python -m moneyflow mcp --db URL`,
 `python -m moneyflow entries ACTION --db URL` (entries_cli.py), `python -m moneyflow bank-import --db URL --files DIR`,
-`python -m moneyflow pull-list --db URL` (bank_import_cli.py), `python -m moneyflow to-review --db URL`.
+`python -m moneyflow pull-list --db URL` (bank_import_cli.py), `python -m moneyflow to-review --db URL`,
+`python -m moneyflow save-copy FILE`, `load-copy FILE` and `not-live` (copy_cli.py).
 
 `serve` is the only way to start the app. It reads MONEYFLOW_AUTH (`local` or `iap`) and, for `iap`,
 MONEYFLOW_IAP_AUDIENCE and MONEYFLOW_PEOPLE; a wrong setting is one line on stderr and exit 2.
@@ -15,11 +16,11 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
-from datetime import date
+from datetime import UTC, date, datetime
 
 from pymongo.errors import OperationFailure
 
-from moneyflow import bank_import_cli, entries_cli, log
+from moneyflow import bank_import_cli, copy_cli, entries_cli, log
 from moneyflow.adapters import rates
 from moneyflow.api.gate import Local, gate_from_env
 from moneyflow.core.model import BuildRefused
@@ -53,6 +54,7 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=8765)
     entries_cli.add_parser(sub, default)
     bank_import_cli.add_parsers(sub, default)
+    copy_cli.add_parsers(sub, default)
     return parser
 
 
@@ -138,10 +140,23 @@ def _build(command: Callable[[store.Connection], int], url: str) -> int:
             return command(conn)
     except BuildRefused as refusal:
         reason = f"refused: {refusal.reason}, transaction {refusal.transaction_id}"
-    except (Busy, EntryRefused, StoreRefused, rates.NoRate) as refusal:
+    except (Busy, EntryRefused, StoreRefused, rates.NoRate, store.NotLive) as refusal:
         reason = str(refusal)
     print(entries_cli.one_line(reason), file=sys.stderr)
     return 1
+
+
+def _store_command(args: argparse.Namespace) -> int:
+    """A command that runs on an open store."""
+    if args.command == "to-review":
+        return _build(_to_review, args.db)
+    if args.command == "entries":
+        return _build(lambda conn: entries_cli.run(conn, args, today=date.today()), args.db)
+    if args.command in ("bank-import", "pull-list"):
+        return _build(lambda conn: bank_import_cli.run(conn, args, today=date.today()), args.db)
+    if args.command in ("save-copy", "load-copy", "not-live"):
+        return _build(lambda conn: copy_cli.run(conn, args, now=datetime.now(UTC).replace(tzinfo=None)), args.db)
+    return _build(_check if args.command == "check" else _rebuild, args.db)
 
 
 def _command(argv: Sequence[str] | None) -> int:
@@ -165,13 +180,7 @@ def _run(args: argparse.Namespace) -> int:
         return _build(_load_demo, args.db) if args.demo else 0
     if args.command == "mcp":
         return _mcp(args.db)
-    if args.command == "to-review":
-        return _build(_to_review, args.db)
-    if args.command == "entries":
-        return _build(lambda conn: entries_cli.run(conn, args, today=date.today()), args.db)
-    if args.command in ("bank-import", "pull-list"):
-        return _build(lambda conn: bank_import_cli.run(conn, args, today=date.today()), args.db)
-    return _build(_check if args.command == "check" else _rebuild, args.db)
+    return _store_command(args)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
