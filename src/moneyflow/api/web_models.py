@@ -35,6 +35,7 @@ class TxRow(BaseModel):
     mcc: str | None
     editable: bool
     ruled: bool
+    salary: bool
 
 
 class PlanCell(BaseModel):
@@ -45,6 +46,15 @@ class PlanCell(BaseModel):
     change: Money | None = None
 
 
+class WaitingSalary(BaseModel):
+    transaction_id: str
+    date: date
+    amount: Money
+    currency: str
+    amount_uah: Money | None
+    description: str
+
+
 class Meta(BaseModel):
     months: list[str]
     open_month: str | None
@@ -52,6 +62,28 @@ class Meta(BaseModel):
     category_colours: dict[str, str]
     to_review_count: int
     today: date
+    waiting_salaries: list[WaitingSalary]
+
+
+class SalaryOut(WaitingSalary):
+    month: str | None
+    start: date | None
+    months: list[str]
+    suggested_month: str
+
+
+class PreviousOut(BaseModel):
+    month: str | None
+    end: date | None
+
+
+class EffectOut(BaseModel):
+    month: str
+    start: date | None
+    month_start: date | None
+    start_changes: bool
+    previous: PreviousOut
+    moved: int
 
 
 class Headline(BaseModel):
