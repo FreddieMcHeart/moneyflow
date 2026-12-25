@@ -1,5 +1,7 @@
 """The local app and a cloud database, and a failed sign-in (MF-53/T1, spec section 2). Nothing connects."""
 
+import importlib
+
 import pytest
 import uvicorn
 
@@ -77,4 +79,22 @@ def test_a_failed_sign_in_is_one_line_and_exit_2(monkeypatch, capsys, argv):
     except mongo.SignInFailed:
         code = "SignInFailed escaped with a traceback"
     assert code == 2
+    assert capsys.readouterr() == ("", SIGNED_OUT + "\n")
+
+
+@pytest.mark.parametrize("tool, argv", [
+    ("accounts_kind", []), ("month_totals", ["compare", "FILE"]), ("recolour", ["check", "FILE"]),
+    ("investment_account", ["--id", "demo", "--name", "Kim", "--opening", "1"]),
+], ids=lambda value: value if isinstance(value, str) else "")
+def test_a_failed_sign_in_of_a_tool_is_one_line_and_exit_2(monkeypatch, capsys, tmp_path, tool, argv):
+    def signed_out(url):
+        raise mongo.SignInFailed(SIGNED_OUT)
+
+    monkeypatch.setattr(mongo, "_client", signed_out)
+    file = tmp_path / "file.json"
+    file.write_text("{}")
+    main = importlib.import_module(f"tools.{tool}.__main__").main
+    with pytest.raises(SystemExit) as stop:
+        main([str(file) if arg == "FILE" else arg for arg in argv] + ["--db", UNUSED])
+    assert stop.value.code == 2
     assert capsys.readouterr() == ("", SIGNED_OUT + "\n")

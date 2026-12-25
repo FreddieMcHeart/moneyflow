@@ -3,6 +3,7 @@
 import subprocess
 
 import pytest
+from pymongo import MongoClient
 
 from moneyflow.storage import mongo
 from moneyflow.storage.gcloud_token import GcloudToken
@@ -90,3 +91,21 @@ def test_oidc_with_environment_gets_no_callback(opened):
 
 def test_a_local_url_gets_no_callback(opened):
     assert "OIDC_CALLBACK" not in opened("mongodb://127.0.0.1:1/unused_test?directConnection=true")
+
+
+@pytest.mark.parametrize("url", [
+    "mongodb://db.example.com/moneyflow?authMechanism=MONGODB-OIDC&tls=true",
+    "mongodb://x.firestore.goog:443,db.example.com/moneyflow?authMechanism=MONGODB-OIDC&tls=true",
+    "mongodb://x.firestore.goog:443/moneyflow?authMechanism=MONGODB-OIDC",
+    "mongodb://x.firestore.goog:443/moneyflow?authMechanism=MONGODB-OIDC&tls=false",
+], ids=["another host", "one more host", "no tls", "tls off"])
+def test_the_token_goes_only_to_firestore_over_tls(opened, url):
+    with pytest.raises(mongo.SignInFailed, match="only to a Firestore address with tls=true"):
+        opened(url)
+
+
+def test_a_real_client_passes_the_refusal_on(path, store_url):
+    _gcloud(path, "exit 1")
+    client = MongoClient(store_url, authMechanism="MONGODB-OIDC", authMechanismProperties={"OIDC_CALLBACK": GcloudToken()})
+    with client, pytest.raises(mongo.SignInFailed, match="gcloud auth login"):
+        client.admin.command("ping")

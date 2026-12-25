@@ -9,6 +9,7 @@ from moneyflow.core.names import BadName, clean_name
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import StoreRefused
 from tools.rebuild_after import rebuild_or_exit
+from tools.signed_in import one_line_sign_in
 
 
 def _refuse(message: object) -> None:
@@ -34,6 +35,7 @@ def _report(name: str, before: Account | None, after: Account) -> None:
         print(f"{name}: opening balance {before.opening_balance:.2f} -> {after.opening_balance:.2f}, {note}")
 
 
+@one_line_sign_in
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m tools.investment_account")
     for flag in ("--db", "--id", "--name", "--opening"):

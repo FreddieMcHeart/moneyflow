@@ -7,7 +7,6 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import cache
 from typing import NamedTuple
-from urllib.parse import urlsplit
 
 from bson import ObjectId
 from bson.decimal128 import Decimal128
@@ -73,11 +72,16 @@ class MongoStore:
 CLOUD_REFUSED = "the local app doesn't open a cloud database, use its address"
 
 
+def _cloud_hosts(url: str) -> list[bool]:
+    """For each host of the URL, whether it is a cloud database."""
+    # cut as pymongo does it, urlsplit stops at a # of the password; not parse_uri: for mongodb+srv it asks DNS
+    hosts = url.partition("://")[2].partition("?")[0].partition("/")[0].rpartition("@")[2].split(",")
+    return [host.partition(":")[0].rstrip(".").lower().endswith(".firestore.goog") for host in hosts]
+
+
 def is_cloud(url: str) -> bool:
     """Whether any host of the URL is a cloud database."""
-    # not parse_uri: for mongodb+srv it asks DNS
-    hosts = urlsplit(url).netloc.rpartition("@")[2].split(",")
-    return any(host.partition(":")[0].lower().endswith(".firestore.goog") for host in hosts)
+    return any(_cloud_hosts(url))
 
 
 def _sign_in(url: str) -> dict:
@@ -85,6 +89,9 @@ def _sign_in(url: str) -> dict:
     options = parse_uri(url)["options"]
     if options.get("authMechanism") != "MONGODB-OIDC" or "ENVIRONMENT" in options.get("authMechanismProperties", {}):
         return {}
+    # pymongo checks the host only for a sign-in in the browser, so another host would get the token
+    if not all(_cloud_hosts(url)) or not options.get("tls"):
+        raise SignInFailed("the gcloud token goes only to a Firestore address with tls=true")
     return {"authMechanismProperties": {"OIDC_CALLBACK": GcloudToken()}}
 
 

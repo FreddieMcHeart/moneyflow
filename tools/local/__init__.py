@@ -259,7 +259,8 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner
     environ = dict(os.environ)
     mock = args.command == "web" and args.mock
     # `web` takes its URL from .env alone, the other commands let the process environment win
-    if not mock and _cloud_settings(root, None if args.command == "web" else environ):
+    # the options of `refresh` can hold a --db, which wins over the settings
+    if any(map(store.is_cloud, rest)) or not mock and _cloud_settings(root, None if args.command == "web" else environ):
         print(f"refused: {store.CLOUD_REFUSED}", file=sys.stderr)
         return 2
     if args.command == "up":

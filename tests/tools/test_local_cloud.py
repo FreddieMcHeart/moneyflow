@@ -70,3 +70,13 @@ def test_web_on_fake_data_does_not_look_at_the_url(tmp_path):
 
     assert local.main(["web", "--mock"], root=root, runner=runner) == 0
     assert runner.calls
+
+
+@pytest.mark.parametrize("args", [["--db", CLOUD], ["--db=" + CLOUD], ["--d", CLOUD]], ids=["two words", "one word", "short"])
+def test_refresh_refuses_a_cloud_url_in_its_options(args, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(mongo, "MongoClient", _no_client)
+    runner = Runner()
+
+    assert local.main(["refresh", *args], root=_built_root(tmp_path), runner=runner) == 2
+    assert runner.calls == []
+    assert REFUSED in capsys.readouterr().err
