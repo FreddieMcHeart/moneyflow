@@ -6,35 +6,13 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, PlainSerializer
 
-_CENTS = Decimal("0.01")
+from moneyflow.services.to_review import Money, TxRow
 
-
-def _money(amount: Decimal) -> str:
-    return str(amount.quantize(_CENTS, rounding=ROUND_HALF_UP))
-
-
-Money = Annotated[Decimal, PlainSerializer(_money, return_type=str)]
 # an exchange rate keeps four decimals
 ExchangeRate = Annotated[
     Decimal, PlainSerializer(lambda rate: str(rate.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)), return_type=str)
 ]
 State = Literal["unplanned", "over", "near", "ok"]
-
-
-class TxRow(BaseModel):
-    transaction_id: str
-    part: int
-    date: date
-    description: str
-    account: str
-    category: str | None
-    subcategory: str | None
-    amount: Money
-    currency: str
-    amount_uah: Money | None
-    mcc: str | None
-    editable: bool
-    ruled: bool
 
 
 class PlanCell(BaseModel):

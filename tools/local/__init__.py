@@ -89,6 +89,12 @@ def _lay_environ(env: dict[str, str], environ: dict[str, str] | None) -> dict[st
     return env
 
 
+def _cloud_settings(root: Path, environ: dict[str, str] | None) -> bool:
+    path = root / ".env"
+    env = read_env(path) if path.is_file() else {}
+    return store.is_cloud(mongo_url(_lay_environ(env, environ)))
+
+
 def _compose_cmd(compose: list[str], root: Path, *args: str) -> list[str]:
     return [*compose, "-f", str(root / COMPOSE_FILE), "--env-file", str(root / ".env"), *args]
 
@@ -251,6 +257,11 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT, runner: Runner
 
     runner = runner or run
     environ = dict(os.environ)
+    mock = args.command == "web" and args.mock
+    # `web` takes its URL from .env alone, the other commands let the process environment win
+    if not mock and _cloud_settings(root, None if args.command == "web" else environ):
+        print(f"refused: {store.CLOUD_REFUSED}", file=sys.stderr)
+        return 2
     if args.command == "up":
         return up(root, runner, environ=environ)
     if args.command == "refresh":

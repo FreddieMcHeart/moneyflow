@@ -1,0 +1,39 @@
+"""`./local.sh` never opens a cloud database (MF-53/T1, spec section 2). Fake runner, fake docker, no connection."""
+
+import pytest
+
+from moneyflow.storage import mongo
+from tests.tools.test_local import Runner, _built_root
+from tools import local
+
+CLOUD = "mongodb://x.firestore.goog:443/moneyflow?authMechanism=MONGODB-OIDC&tls=true"
+REFUSED = "the local app doesn't open a cloud database, use its address"
+
+
+@pytest.mark.parametrize("command", ["up", "web", "refresh", "status", "stop"])
+def test_a_cloud_url_in_env_is_refused(command, tmp_path, monkeypatch, capsys):
+    root = _built_root(tmp_path)
+    with open(root / ".env", "a") as env:
+        env.write(f"\nMF_MONGO_URL={CLOUD}\n")
+    docker = tmp_path / "bin" / "docker"  # only to be found on PATH: the runner is fake
+    docker.parent.mkdir()
+    docker.write_text("#!/bin/sh\nexit 1\n")
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", str(docker.parent))
+    monkeypatch.delenv("MF_MONGO_URL", raising=False)
+    monkeypatch.delenv("MF_COMPOSE", raising=False)
+    asked = []
+
+    def opened(url, **kwargs):
+        asked.append("client")
+        raise ConnectionError("no connection in a test")
+
+    monkeypatch.setattr(mongo, "MongoClient", opened)
+    runner = Runner()
+
+    code = local.main([command], root=root, runner=runner, moved=lambda url: bool(asked.append("moved")))
+
+    assert (code, runner.calls, asked) == (2, [], [])
+    output = capsys.readouterr()
+    assert REFUSED in output.out + output.err
+    assert "firestore.goog" not in output.out + output.err

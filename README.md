@@ -35,6 +35,8 @@ uv run python -m moneyflow mcp --db "$MONEYFLOW_DATABASE_URL"
 
 `python -m moneyflow check --db "$MONEYFLOW_DATABASE_URL"` compares what `rebuild` stored with a fresh build from the source data and writes nothing. It prints the ids and field names that differ, and exits 1 when something does.
 
+`python -m moneyflow to-review --db "$MONEYFLOW_DATABASE_URL"` prints the transactions that wait for a ruling as JSON, the same rows as the Transactions page shows, for every month. A cloud database (a host ending in `.firestore.goog`) is signed in to with the access token of `gcloud`: a URL with `authMechanism=MONGODB-OIDC` needs `gcloud auth login` first, and `CLOUDSDK_ACTIVE_CONFIG_NAME` picks the configuration. The local app never opens such a database: `serve` in `local` mode, `mcp` and `./local.sh` refuse it and exit 2.
+
 ## Run the app locally
 
 Needs Node 22 with npm, uv, and Docker or Podman. Run from the repo root.

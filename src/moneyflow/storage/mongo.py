@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import cache
 from typing import NamedTuple
+from urllib.parse import urlsplit
 
 from bson import ObjectId
 from bson.decimal128 import Decimal128
@@ -27,6 +28,7 @@ from moneyflow.core.kinds.exclude import NOT_COUNTED, OPERATOR_MARK
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.screens import Cells, MarkedRow, StoredRow, category_flags
 from moneyflow.core.totals import AccountTotal, TotalCell, cell_order
+from moneyflow.storage.gcloud_token import GcloudToken, SignInFailed
 from moneyflow.storage.mongo_checks import (
     INPUT_COLLECTIONS, StoreRefused, check_balances, check_change, check_entry_change, check_inputs,
     check_ruling_change,
@@ -68,9 +70,27 @@ class MongoStore:
     who: str = "command line"
 
 
+CLOUD_REFUSED = "the local app doesn't open a cloud database, use its address"
+
+
+def is_cloud(url: str) -> bool:
+    """Whether any host of the URL is a cloud database."""
+    # not parse_uri: for mongodb+srv it asks DNS
+    hosts = urlsplit(url).netloc.rpartition("@")[2].split(",")
+    return any(host.partition(":")[0].lower().endswith(".firestore.goog") for host in hosts)
+
+
+def _sign_in(url: str) -> dict:
+    """The client settings that sign in with gcloud, for an OIDC URL that names no environment of its own."""
+    options = parse_uri(url)["options"]
+    if options.get("authMechanism") != "MONGODB-OIDC" or "ENVIRONMENT" in options.get("authMechanismProperties", {}):
+        return {}
+    return {"authMechanismProperties": {"OIDC_CALLBACK": GcloudToken()}}
+
+
 @cache
 def _client(url: str) -> MongoClient:
-    return MongoClient(url, tz_aware=False)
+    return MongoClient(url, tz_aware=False, **_sign_in(url))
 
 
 @contextmanager
