@@ -2,7 +2,7 @@ locals {
   released_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.ghcr.repository_id}/freddiemcheart/moneyflow:${var.app_version}"
 }
 
-# The app's own identity. It has no rights yet.
+# The app's own identity. It may read and write its database, nothing more.
 resource "google_service_account" "app" {
   project      = var.project_id
   account_id   = "moneyflow-app"
@@ -35,6 +35,26 @@ resource "google_cloud_run_v2_service" "this" {
         container_port = 8080
       }
 
+      env {
+        name  = "MONEYFLOW_AUTH"
+        value = "iap"
+      }
+
+      env {
+        name  = "MONEYFLOW_PEOPLE"
+        value = join(",", var.people)
+      }
+
+      env {
+        name  = "MONEYFLOW_IAP_AUDIENCE"
+        value = "/projects/${data.google_project.this.number}/locations/${var.region}/services/moneyflow"
+      }
+
+      env {
+        name  = "MONEYFLOW_DATABASE_URL"
+        value = local.database_url
+      }
+
       resources {
         limits = {
           cpu    = "1"
@@ -47,5 +67,10 @@ resource "google_cloud_run_v2_service" "this" {
     }
   }
 
-  depends_on = [google_project_service.this]
+  # The new version goes live only after the setup job has prepared the database.
+  depends_on = [
+    google_project_service.this,
+    google_project_iam_member.app,
+    google_cloud_run_v2_job.setup,
+  ]
 }

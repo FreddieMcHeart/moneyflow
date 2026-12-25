@@ -62,7 +62,7 @@ variable "programmatic_clients" {
 }
 
 variable "image" {
-  description = "Container image to run instead of the released one. null means the image of app_version."
+  description = "Container image to run instead of the released one, without the setup job. null means the image of app_version."
   type        = string
   default     = null
 }
@@ -77,4 +77,16 @@ variable "max_instances" {
   description = "Most instances Cloud Run may start."
   type        = number
   default     = 1
+}
+
+variable "demo_data" {
+  description = "Load made-up data when the database has none."
+  type        = bool
+  default     = false
+}
+
+variable "database_protected" {
+  description = "Refuse to delete the database. Set to false only in a project you will throw away."
+  type        = bool
+  default     = true
 }
