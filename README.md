@@ -122,7 +122,7 @@ With Podman, set `DOCKER=podman` for the script.
 
 ```json
 {"id": "me", "display": "Me", "counterparty_strings": [], "budget": true}
-{"id": "card", "name": "Card", "currency": "UAH", "owner": "me", "role": "income", "kind": "bank", "include": true, "pull": "always", "token_env": "MONOBANK_TOKEN", "fx_income_floor_step": "1"}
+{"id": "card", "name": "Card", "currency": "UAH", "owner": "me", "role": "income", "kind": "bank", "include": true, "pull": "always", "token_env": "BANK_TOKEN", "fx_income_floor_step": "1"}
 ```
 
 ```
