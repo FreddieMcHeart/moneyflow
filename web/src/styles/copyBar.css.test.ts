@@ -122,6 +122,10 @@ describe('MF-53/T3 app.css: the sign of a copy', () => {
     expect(afterBar(/\.app(?![\w-])/).get('min-height') ?? of('.app').get('min-height') ?? '').toMatch(less36)
   })
 
+  it('keeps a focused element clear of the bar', () => {
+    expect(of('html:has(.copy-bar)').get('scroll-padding-top')).toBe('36px')
+  })
+
   it('hides the note under 640px', () => {
     const note = decls(rules.filter((r) => PHONE.test(r.media) && r.selector.endsWith('.copy-bar-note')))
     expect(note.get('display')).toBe('none')
