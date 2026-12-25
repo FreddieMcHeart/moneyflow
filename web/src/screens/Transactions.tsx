@@ -185,6 +185,11 @@ export function TransactionsScreen() {
     enabled: month !== undefined,
   });
 
+  // A row that left the list closes its editor for good: it must not open by itself when the row is back.
+  // Not while a fetch runs: the rows on screen are still the old ones.
+  const listed = tx.data && !tx.isFetching ? [...tx.data.to_review, ...tx.data.groups.flatMap((g) => g.rows)] : null;
+  if (openKey !== null && listed && !listed.some((r) => rowKey(r) === openKey)) setOpenKey(null);
+
   function update(key: string, value: string | undefined) {
     const next = new URLSearchParams(params);
     if (value === undefined) next.delete(key);

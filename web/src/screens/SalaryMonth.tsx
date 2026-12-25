@@ -95,7 +95,7 @@ export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPe
   };
   const cancel = (
     // autoFocus: the button that switched the view is gone, so focus would leave the dialog
-    <button key="cancel" type="button" className="btn btn-ghost" autoFocus disabled={pending} onClick={removing ? back : onClose}>
+    <button key={removing ? 'back' : 'cancel'} type="button" className="btn btn-ghost" autoFocus disabled={pending} onClick={removing ? back : onClose}>
       Cancel
     </button>
   );
@@ -234,16 +234,10 @@ export function SalaryToast({ saved, onDismiss }: { saved: SalarySaved; onDismis
   return <Toast message={message} actionLabel="Undo" busy={busy} onAction={() => void undo()} onDismiss={onDismiss} />;
 }
 
-// This cycle: one card for each waiting salary, with its dialog and toast.
-export function SalaryCards() {
-  const titleId = useId();
+// This cycle: one card for each waiting salary.
+export function SalaryCards({ onChoose }: { onChoose: (id: string) => void }) {
   // the shell reads meta already: a card that appears asks for nothing again
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta, refetchOnMount: false, retryOnMount: false });
-  const [open, setOpen] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const [saved, setSaved] = useState<(SalarySaved & { n: number }) | null>(null);
-  const dismiss = useCallback(() => setSaved(null), []);
-  const close = () => setOpen(null);
   return (
     <>
       {(meta.data?.waiting_salaries ?? []).map((s) => (
@@ -256,21 +250,33 @@ export function SalaryCards() {
             </p>
           </div>
           <p className="salary-card-note">It is not in any month yet</p>
-          <button type="button" className="btn btn-primary" onClick={() => setOpen(s.transaction_id)}>
+          <button type="button" className="btn btn-primary" onClick={() => onChoose(s.transaction_id)}>
             Choose month
           </button>
         </section>
       ))}
-      {open !== null ? (
-        <Modal className="modal plan-editor salary-dialog" labelledBy={titleId} busy={pending} onClose={close}>
+    </>
+  );
+}
+
+// The dialog of a card and the toast after it. It stays mounted while the cards come and go with the cycle.
+export function SalaryAnswer({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const titleId = useId();
+  const [pending, setPending] = useState(false);
+  const [saved, setSaved] = useState<(SalarySaved & { n: number }) | null>(null);
+  const dismiss = useCallback(() => setSaved(null), []);
+  return (
+    <>
+      {id !== null ? (
+        <Modal className="modal plan-editor salary-dialog" labelledBy={titleId} busy={pending} onClose={onClose}>
           <SalaryMonthForm
-            id={open}
+            id={id}
             canRemove={false}
             titleId={titleId}
             onPending={setPending}
-            onClose={close}
+            onClose={onClose}
             onSaved={(s) => {
-              close();
+              onClose();
               setSaved((old) => ({ ...s, n: (old?.n ?? 0) + 1 }));
             }}
           />

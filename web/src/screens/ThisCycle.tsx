@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, getCycle, type CycleScreen } from '../api';
 import type { View } from '../format';
@@ -14,7 +14,7 @@ import {
   ToReviewPanel,
 } from './cyclePanels';
 import { CloseLineProvider } from './closeLine';
-import { SalaryCards } from './SalaryMonth';
+import { SalaryAnswer, SalaryCards } from './SalaryMonth';
 import { ThisCycleMobile } from './ThisCycleMobile';
 
 export type ThisCycleProps = {
@@ -71,6 +71,9 @@ export function ThisCycleScreen() {
     queryKey: ['cycle', month, view],
     queryFn: () => getCycle(month, view),
   });
+  // the salary whose month is being chosen
+  const [salaryId, setSalaryId] = useState<string | null>(null);
+  const cards = <SalaryCards onChoose={setSalaryId} />;
   // No open cycle yet (404 without ?month=) is an empty state, not an error; an explicit month 404 stays an error.
   const noOpenCycle = !month && query.error instanceof ApiError && query.error.status === 404;
   return (
@@ -81,7 +84,7 @@ export function ThisCycleScreen() {
         </div>
       )}
       {/* no cycle to show (none open, or no such month): the cards still ask */}
-      {!query.data && query.error instanceof ApiError && query.error.status === 404 ? <SalaryCards /> : null}
+      {!query.data && query.error instanceof ApiError && query.error.status === 404 ? cards : null}
       <QueryState
         isPending={query.isPending}
         isError={query.isError && !noOpenCycle}
@@ -93,12 +96,13 @@ export function ThisCycleScreen() {
       >
         {(d) =>
           mobile ? (
-            <ThisCycleMobile data={d} view={view} toolbar={<CurrencyToggle />} cards={<SalaryCards />} />
+            <ThisCycleMobile data={d} view={view} toolbar={<CurrencyToggle />} cards={cards} />
           ) : (
-            <ThisCycle data={d} view={view} toolbar={<CurrencyToggle />} cards={<SalaryCards />} />
+            <ThisCycle data={d} view={view} toolbar={<CurrencyToggle />} cards={cards} />
           )
         }
       </QueryState>
+      <SalaryAnswer id={salaryId} onClose={() => setSalaryId(null)} />
     </CloseLineProvider>
   );
 }

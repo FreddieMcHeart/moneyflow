@@ -1081,7 +1081,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .salary-about { margin: 0; color: var(--ink-2); font-size: calc(var(--fs-small) * var(--fs-scale)); overflow-wrap: anywhere; }
 .salary-dialog .field-box { display: flex; }
 .salary-starts { display: flex; }
-.segmented.salary-starts button { flex: 1; white-space: normal; }
+.segmented.salary-starts button { flex: 1 1 auto; padding-inline: var(--s1); white-space: normal; }
 .salary-effect, .salary-line { padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-row); }
 .salary-effect { font-size: calc(var(--fs-small) * var(--fs-scale)); }
 .salary-effect p, .salary-line p { margin: 0; }
