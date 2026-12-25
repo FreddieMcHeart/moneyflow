@@ -625,28 +625,37 @@ export async function clearNotCounted(id: string): Promise<unknown> {
   return send(txPath(id, 'not-counted'), 'DELETE')
 }
 
-/* eslint-disable @typescript-eslint/no-unused-vars -- MF-52/T3 stubs: no request yet */
-export async function getSalary(_id: string): Promise<Salary> {
-  return {} as Salary
+const salaryPath = (id: string, tail = '') => `/api/salaries/${enc(id)}${tail}`
+
+// the mock data holds no salary
+function noMockSalary(): void {
+  if (isMock()) throw new ApiError(404, 'no salary in the mock data')
 }
 
-export async function previewSalaryMonth(_id: string, _month: string, _start?: string): Promise<SalaryEffect> {
-  return {} as SalaryEffect
+export async function getSalary(id: string): Promise<Salary> {
+  noMockSalary()
+  return request<Salary>(salaryPath(id), {})
 }
 
-export async function previewSalaryRemoval(_id: string): Promise<SalaryEffect> {
-  return {} as SalaryEffect
+export async function previewSalaryMonth(id: string, month: string, start?: string): Promise<SalaryEffect> {
+  noMockSalary()
+  return request<SalaryEffect>(salaryPath(id, '/preview'), { month, start })
 }
 
-export async function putSalaryMonth(_id: string, _body: { month: string; start: string }): Promise<SalaryEffect> {
-  return {} as SalaryEffect
+export async function previewSalaryRemoval(id: string): Promise<SalaryEffect> {
+  noMockSalary()
+  return request<SalaryEffect>(salaryPath(id, '/preview'), { remove: 'true' })
 }
 
-export async function removeSalaryMonth(_id: string): Promise<SalaryEffect> {
-  return {} as SalaryEffect
+export async function putSalaryMonth(id: string, body: { month: string; start: string }): Promise<SalaryEffect> {
+  noMockSalary()
+  return send<SalaryEffect>(salaryPath(id, '/month'), 'PUT', body)
 }
 
-/* eslint-enable @typescript-eslint/no-unused-vars */
+export async function removeSalaryMonth(id: string): Promise<SalaryEffect> {
+  noMockSalary()
+  return send<SalaryEffect>(salaryPath(id, '/month'), 'DELETE')
+}
 
 export async function getTransactionHistory(id: string): Promise<RulingChange[]> {
   if (isMock()) {

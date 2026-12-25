@@ -1,4 +1,21 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- MF-52/T3 stub */
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useCallback, useId, useState } from 'react';
+import {
+  getMeta,
+  getSalary,
+  previewSalaryMonth,
+  previewSalaryRemoval,
+  putSalaryMonth,
+  removeSalaryMonth,
+  type SalaryEffect,
+} from '../api';
+import { Modal } from '../components/Modal';
+import { Select } from '../components/Select';
+import { Toast } from '../components/Toast';
+import { balance, dayMonth } from '../format';
+import { CardIcon } from '../shell/icons';
+import { effectLines, monthYear, removalLines, savedText } from './salaryText';
+
 export type SalarySaved = { id: string; message: string; previous: { month: string; start: string } | null };
 
 export type SalaryMonthFormProps = {
@@ -6,12 +23,260 @@ export type SalaryMonthFormProps = {
   canRemove: boolean;
   onClose: () => void;
   onSaved: (saved: SalarySaved) => void;
+  titleId?: string; // names the dialog around the form
+  onPending?: (pending: boolean) => void; // a write is on its way: the dialog must stay
 };
 
-export function SalaryMonthForm(_props: SalaryMonthFormProps) {
-  return null;
+const STALE = ['meta', 'transactions', 'cycle', 'months', 'plan', 'accounts', 'salary', 'transaction-history'];
+
+const makeStale = (client: QueryClient) => Promise.all(STALE.map((k) => client.invalidateQueries({ queryKey: [k] })));
+
+const reason = (e: unknown): string => (e instanceof Error ? e.message : 'Save failed');
+
+// a preview is never read from cache: any write changes it
+const FRESH = { gcTime: 0, retry: false } as const;
+
+function EffectBox({ lines, error }: { lines: string[] | null; error: Error | null }) {
+  if (error) {
+    return <div className="salary-effect plan-editor-error" role="alert">{error.message}</div>;
+  }
+  return (
+    <div className="salary-effect">
+      {lines ? lines.map((line) => <p key={line}>{line}</p>) : <span className="plan-editor-note">Counting what changes…</span>}
+    </div>
+  );
 }
 
+export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPending }: SalaryMonthFormProps) {
+  const client = useQueryClient();
+  const [picked, setPicked] = useState<string | undefined>();
+  const [start, setStart] = useState<string | undefined>();
+  const [removing, setRemoving] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const read = useQuery({ queryKey: ['salary', id], queryFn: () => getSalary(id), retry: false });
+  const salary = read.data;
+  const month = picked ?? salary?.month ?? salary?.suggested_month;
+  const preview = useQuery({
+    queryKey: ['salary', id, 'preview', month, start],
+    queryFn: () => previewSalaryMonth(id, month as string, start),
+    enabled: month !== undefined,
+    ...FRESH,
+  });
+  const removal = useQuery({
+    queryKey: ['salary', id, 'removal'],
+    queryFn: () => previewSalaryRemoval(id),
+    enabled: removing,
+    ...FRESH,
+  });
+  const effect = preview.isError ? undefined : preview.data;
+
+  async function write(call: () => Promise<SalaryEffect>) {
+    if (!salary) return;
+    setPending(true);
+    onPending?.(true);
+    setError(null);
+    try {
+      const answer = await call();
+      const previous = salary.month && salary.start ? { month: salary.month, start: salary.start } : null;
+      onSaved({ id, message: savedText(answer), previous });
+      void makeStale(client);
+    } catch (e) {
+      setError(reason(e));
+    } finally {
+      setPending(false);
+      onPending?.(false);
+    }
+  }
+
+  const back = () => {
+    setError(null);
+    setRemoving(false);
+  };
+  const cancel = (
+    // autoFocus: the button that switched the view is gone, so focus would leave the dialog
+    <button key="cancel" type="button" className="btn btn-ghost" autoFocus disabled={pending} onClick={removing ? back : onClose}>
+      Cancel
+    </button>
+  );
+  const title = (
+    <h2 id={titleId} className="modal-title">
+      {removing ? 'Remove the month of this salary?' : 'Which month is this salary for?'}
+    </h2>
+  );
+
+  if (!salary || month === undefined) {
+    return (
+      <>
+        {title}
+        {read.isError ? <span className="plan-editor-note plan-editor-error" role="alert">{read.error.message}</span> : null}
+        <div key="actions" className="modal-actions">{cancel}</div>
+      </>
+    );
+  }
+
+  const own = salary.date;
+  const on = start ?? effect?.start;
+  const starts = [...new Set([own, month + '-01', ...(month === salary.month && salary.start ? [salary.start] : [])])];
+  const stored = month === salary.month && effect?.start === salary.start;
+  const about = (
+    <p className="salary-about">
+      {salary.description} · {balance(salary.amount, salary.currency)} · came {dayMonth(own)}
+    </p>
+  );
+  const errorLine = error ? <span className="plan-editor-note plan-editor-error" role="alert">{error}</span> : null;
+
+  if (removing) {
+    return (
+      <>
+        {title}
+        {about}
+        <EffectBox lines={removal.data ? removalLines(salary, removal.data) : null} error={removal.error} />
+        {errorLine}
+        <div key="actions" className="modal-actions">
+          {cancel}
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!removal.data || removal.isError || pending}
+            onClick={() => void write(() => removeSalaryMonth(id))}
+          >
+            Remove
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {title}
+      {about}
+      <div className="field-box">
+        <span className="field-label" aria-hidden="true">Month</span>
+        <Select
+          label="Month"
+          value={month}
+          disabled={pending}
+          options={salary.months.map((m) => ({ value: m, label: monthYear(m) }))}
+          onChange={(m) => {
+            setError(null);
+            setPicked(m);
+            setStart(undefined);
+          }}
+        />
+      </div>
+      <div className="field-box">
+        <span className="field-label">Counts from</span>
+        <div className="segmented salary-starts" role="group" aria-label="Counts from">
+          {starts.map((day) => (
+            <button
+              key={day}
+              type="button"
+              aria-pressed={on === day}
+              disabled={pending}
+              onClick={() => {
+                setError(null);
+                setStart(day);
+              }}
+            >
+              {dayMonth(day) + (day === own ? ', the day it came' : '')}
+            </button>
+          ))}
+        </div>
+      </div>
+      <EffectBox lines={effect ? effectLines(salary, effect) : null} error={preview.error} />
+      {errorLine}
+      <div key="actions" className="modal-actions">
+        {canRemove && salary.month ? (
+          <button
+            type="button"
+            className="btn btn-text salary-remove"
+            disabled={pending}
+            onClick={() => {
+              setError(null);
+              setRemoving(true);
+            }}
+          >
+            Remove month
+          </button>
+        ) : null}
+        {cancel}
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!effect?.start || stored || pending}
+          onClick={() => void write(() => putSalaryMonth(id, { month, start: effect?.start as string }))}
+        >
+          Save
+        </button>
+      </div>
+    </>
+  );
+}
+
+// The toast after a save or a removal. Undo puts back the answer that was there before, or removes it.
+export function SalaryToast({ saved, onDismiss }: { saved: SalarySaved; onDismiss: () => void }) {
+  const client = useQueryClient();
+  const [message, setMessage] = useState(saved.message);
+  const [busy, setBusy] = useState(false);
+  async function undo() {
+    setBusy(true);
+    try {
+      await (saved.previous ? putSalaryMonth(saved.id, saved.previous) : removeSalaryMonth(saved.id));
+      onDismiss();
+      void makeStale(client);
+    } catch (e) {
+      setMessage('Undo failed: ' + reason(e));
+      setBusy(false);
+    }
+  }
+  return <Toast message={message} actionLabel="Undo" busy={busy} onAction={() => void undo()} onDismiss={onDismiss} />;
+}
+
+// This cycle: one card for each waiting salary, with its dialog and toast.
 export function SalaryCards() {
-  return null;
+  const titleId = useId();
+  // the shell reads meta already: a card that appears asks for nothing again
+  const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta, refetchOnMount: false, retryOnMount: false });
+  const [open, setOpen] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [saved, setSaved] = useState<(SalarySaved & { n: number }) | null>(null);
+  const dismiss = useCallback(() => setSaved(null), []);
+  const close = () => setOpen(null);
+  return (
+    <>
+      {(meta.data?.waiting_salaries ?? []).map((s) => (
+        <section key={s.transaction_id} className="panel panel-review salary-card">
+          <CardIcon name="alert" size={18} />
+          <div className="salary-card-text">
+            <h2>Which month is this salary for?</h2>
+            <p>
+              {s.description} · {balance(s.amount, s.currency)} · {dayMonth(s.date)}
+            </p>
+          </div>
+          <p className="salary-card-note">It is not in any month yet</p>
+          <button type="button" className="btn btn-primary" onClick={() => setOpen(s.transaction_id)}>
+            Choose month
+          </button>
+        </section>
+      ))}
+      {open !== null ? (
+        <Modal className="modal plan-editor salary-dialog" labelledBy={titleId} busy={pending} onClose={close}>
+          <SalaryMonthForm
+            id={open}
+            canRemove={false}
+            titleId={titleId}
+            onPending={setPending}
+            onClose={close}
+            onSaved={(s) => {
+              close();
+              setSaved((old) => ({ ...s, n: (old?.n ?? 0) + 1 }));
+            }}
+          />
+        </Modal>
+      ) : null}
+      {saved ? <SalaryToast key={saved.n} saved={saved} onDismiss={dismiss} /> : null}
+    </>
+  );
 }

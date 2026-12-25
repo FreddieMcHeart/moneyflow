@@ -189,7 +189,9 @@ def _effect(built: Built, transaction_id: str, month: str) -> Effect:
         start_changes=old.get(month) != new.get(month),
         previous=Previous(before[-1].budget_month, before[-1].end) if before else Previous(None, None),
         moved=_moved(built, transaction_id),
-        counted_month="",
+        counted_month=next(
+            d["budget_month"] for d in built.derived["ledger_entries"] if d["transaction_id"] == transaction_id
+        ) if answered else None,
     )
 
 

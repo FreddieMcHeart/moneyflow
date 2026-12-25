@@ -14,19 +14,22 @@ import {
   ToReviewPanel,
 } from './cyclePanels';
 import { CloseLineProvider } from './closeLine';
+import { SalaryCards } from './SalaryMonth';
 import { ThisCycleMobile } from './ThisCycleMobile';
 
 export type ThisCycleProps = {
   data: CycleScreen;
   view: View;
   toolbar?: ReactNode;
+  cards?: ReactNode; // under the headline
 };
 
 // Desktop layout, given data.
-export function ThisCycle({ data, view, toolbar }: ThisCycleProps) {
+export function ThisCycle({ data, view, toolbar, cards }: ThisCycleProps) {
   return (
     <div className="cycle" data-layout="desktop">
       <CycleHeadline data={data} view={view} aside={toolbar} />
+      {cards}
       <StatCards data={data} view={view} />
       <div className="cycle-cols">
         <CategoriesPanel data={data} view={view} />
@@ -77,6 +80,8 @@ export function ThisCycleScreen() {
           <CurrencyToggle />
         </div>
       )}
+      {/* no cycle to show (none open, or no such month): the cards still ask */}
+      {!query.data && query.error instanceof ApiError && query.error.status === 404 ? <SalaryCards /> : null}
       <QueryState
         isPending={query.isPending}
         isError={query.isError && !noOpenCycle}
@@ -88,9 +93,9 @@ export function ThisCycleScreen() {
       >
         {(d) =>
           mobile ? (
-            <ThisCycleMobile data={d} view={view} toolbar={<CurrencyToggle />} />
+            <ThisCycleMobile data={d} view={view} toolbar={<CurrencyToggle />} cards={<SalaryCards />} />
           ) : (
-            <ThisCycle data={d} view={view} toolbar={<CurrencyToggle />} />
+            <ThisCycle data={d} view={view} toolbar={<CurrencyToggle />} cards={<SalaryCards />} />
           )
         }
       </QueryState>
