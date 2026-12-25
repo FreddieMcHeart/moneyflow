@@ -479,7 +479,7 @@ def waiting_salaries(rows: Iterable[StoredRow]) -> tuple[WaitingSalary, ...]:
 
 def meta(
     summaries: tuple[CycleDays, ...], *, categories: Iterable[str], category_colours: Mapping[str, str],
-    to_review_count: int, today: date, waiting_salaries: tuple[WaitingSalary, ...] = (),
+    to_review_count: int, today: date, waiting_salaries: tuple[WaitingSalary, ...],
 ) -> Meta:
     return Meta(
         months=tuple(sorted((s.budget_month for s in summaries), reverse=True)),
@@ -580,7 +580,7 @@ def _stats(
 
 def cycle_screen(
     budget: Budget, cells: Cells, month: str, view: View, *, unresolved: Iterable[StoredRow],
-    account_names: Mapping[str, str], bank_to: date | None, income_accounts: Collection[str] = frozenset(),
+    account_names: Mapping[str, str], bank_to: date | None, income_accounts: Collection[str],
 ) -> CycleScreen:
     month = resolve_month(budget.summaries, month)
     s = summary_of(budget.summaries, month)
@@ -665,7 +665,7 @@ def _group(
 def transactions_screen(
     rows: Iterable[StoredRow], month: str, view: View, category: str | None, text: str | None, *,
     account_names: Mapping[str, str], not_counted: tuple[NotCountedRow, ...],
-    income_accounts: Collection[str] = frozenset(),
+    income_accounts: Collection[str],
 ) -> TransactionsScreen:
     rows = tuple(rows)
     grouped: dict[tuple[str | None, str | None], list[tuple[StoredRow, Decimal]]] = {}

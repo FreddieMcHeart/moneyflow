@@ -53,7 +53,6 @@ def _seed(conn):
     insert_row(conn, "plan_lines", {
         "id": "2026-01|Food|Cafe|UAH", "budget_month": "2026-01", "category": "Food", "subcategory": "Cafe",
         "currency": "UAH", "amount": Decimal("100.00"), "source": "app", "handed_over": False})
-    store.move_files(conn, {})
     rebuild(conn, today=TODAY)
 
 

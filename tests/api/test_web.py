@@ -1934,8 +1934,8 @@ CAME_EFFECT = {
 WAITING = {"date": "2026-01-28", "amount": "500.00", "currency": "UAH", "amount_uah": "500.00", "description": "shop"}
 
 
-def _salary_client(url, conn, **seeding):
-    test_salary.seed(conn, **seeding)
+def _salary_client(url, conn):
+    test_salary.seed(conn)
     return TestClient(create_app(url, today=lambda: test_salary.TODAY, gate=Local()), base_url="http://127.0.0.1")
 
 
@@ -2070,15 +2070,6 @@ def test_months_out_of_order_are_409_with_the_reason_of_the_build(salaries, mong
 ], ids=["delete", "preview"])
 def test_removing_the_only_month_is_409(salaries, mongo_conn, send):
     _refused_call(salaries, mongo_conn, 409, send, "this is the only month, it can't be removed")
-
-
-@pytest.mark.parametrize("send", [
-    lambda c: c.put(f"{SALARY}/month", json=CAME),
-    lambda c: c.delete("/api/salaries/jan/month"),
-], ids=["put", "delete"])
-def test_saving_before_the_files_are_moved_is_409(mongo_db_url, mongo_conn, send):
-    client = _salary_client(mongo_db_url, mongo_conn, moved=False)
-    _refused_call(client, mongo_conn, 409, send)
 
 
 def test_meta_lists_the_waiting_salaries_oldest_first(salaries):

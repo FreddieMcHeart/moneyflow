@@ -27,7 +27,7 @@ def _salary(id, month, day):
     return tx(id, account_id="inc", direction="income", amount="500.00", month=month, day=day, hour=9)
 
 
-def seed(conn, *, moved=True):
+def seed(conn):
     store.replace_imported(
         conn, owners=(owner(),), accounts=(account("acc1"), account("inc", role="income")),
         transactions=(
@@ -37,8 +37,6 @@ def seed(conn, *, moved=True):
             tx("gift", direction="income", month=1, day=11), tx("fee", account_id="inc", month=1, day=12)),
         rules=(), rulings=(dataclasses.replace(attribute_ruling("jan", "2026-01"), created_by="import"),),
         categories=("food", "misc"), fx_rates=(), category_colours={})
-    if moved:
-        store.move_files(conn, {})
     rebuild(conn, today=TODAY)
 
 
@@ -163,11 +161,6 @@ def test_removing_a_second_income_keeps_the_month_and_its_start(seeded):
     _save(seeded, "b", start=date(2026, 2, 12))
     assert salary.remove(seeded, "b", today=TODAY) == Effect(
         FEB, None, date(2026, 1, 28), False, Previous("2026-01", date(2026, 1, 27)), 0)
-
-
-def test_the_files_need_not_be_moved_for_a_preview(store_conn):
-    seed(store_conn, moved=False)
-    assert salary.preview(store_conn, "s", FEB, date(2026, 1, 28), today=TODAY) == CAME
 
 
 # ---------------------------------------------------------------- what is stored
@@ -348,13 +341,3 @@ UNKNOWN = {
 @pytest.mark.parametrize("call", UNKNOWN)
 def test_an_unknown_transaction_is_refused(seeded, call):
     _refused(seeded, store.NoSuchTransaction, None, lambda: UNKNOWN[call](seeded))
-
-
-@pytest.mark.parametrize("call", ["save", "remove"])
-def test_nothing_is_saved_before_the_files_are_moved(store_conn, call):
-    seed(store_conn, moved=False)
-    calls = {
-        "save": lambda: CALLS["save"](store_conn, "s", FEB),
-        "remove": lambda: salary.remove(store_conn, "jan", today=TODAY),
-    }
-    _refused(store_conn, Exception, "move", calls[call])

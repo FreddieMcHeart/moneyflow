@@ -74,5 +74,6 @@ def test_a_row_carries_the_signed_amount_in_its_own_currency_and_the_note():
 
 def test_the_page_carries_the_rows_it_is_given():
     row = screens.NotCountedRow("t1", date(2026, 1, 6), "shop", "Main card", D("-1.00"), "UAH", "mine")
-    page = screens.transactions_screen((), "2026-01", "ALL", None, None, account_names=NAMES, not_counted=(row,))
+    page = screens.transactions_screen(
+        (), "2026-01", "ALL", None, None, account_names=NAMES, not_counted=(row,), income_accounts=frozenset())
     assert page.not_counted == (row,)
