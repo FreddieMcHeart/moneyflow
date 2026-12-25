@@ -11,17 +11,17 @@ list the grants at all these levels:
 gcloud projects get-ancestors-iam-policy PROJECT_ID
 ```
 
-**State today:** the module makes the address, the sign-in and the budget. It does not make
-a database or give the app its settings yet, so the released image would not start. Set
-`image = "us-docker.pkg.dev/cloudrun/container/hello"` (Google's public hello page) until then.
-
 ## What it makes
 
 - Turns on the APIs it needs. It never turns them off
 - A Cloud Run service `moneyflow` (1 vCPU, 512 MiB, at most one instance)
 - Identity-Aware Proxy in front of it: Google sign-in, only for `people`
 - An Artifact Registry remote repository that pulls the image from ghcr.io
-- A service account `moneyflow-app` for the service, with no rights
+- A Firestore database `moneyflow` (Enterprise edition, MongoDB access on) in `region`
+- A service account `moneyflow-app` for the service, with `roles/datastore.user` on that
+  database only
+- A Cloud Run job `moneyflow-setup` that creates the indexes, and the service account
+  `moneyflow-setup` for it, with `roles/datastore.owner` on that database only
 - A budget with email alerts
 
 ## What it costs
@@ -34,6 +34,9 @@ a database or give the app its settings yet, so the released image would not sta
 - `min_instances = 1` costs about 10 USD a month
 - Artifact Registry: 0.5 GiB free, then about 0.10 USD per GiB a month
 - The cap on instances can be passed for a short time
+- Firestore has a free daily amount (1 GiB stored, 50,000 read units, 40,000 write units).
+  After it, reads and writes are billed per unit
+- The setup job runs once for each new version and uses the Cloud Run free amount
 
 Prices change. Check Google's pricing pages.
 
@@ -74,10 +77,12 @@ Google does not let Terraform create these clients.
 | `oauth_client_id`, `oauth_client_secret` | none | the Web client of step 4 |
 | `programmatic_clients` | `[]` | client ids whose ID tokens are accepted |
 | `region` | `europe-west1` | |
-| `image` | `null` | `null` means the released image of `app_version` |
+| `image` | `null` | `null` means the released image of `app_version`. Any other image runs without the setup job |
+| `demo_data` | `false` | `true` loads made-up data when the database has none |
+| `database_protected` | `true` | `false` lets `terraform destroy` delete the database and its data |
 | `min_instances`, `max_instances` | `0`, `1` | |
 
-Outputs: `url`, `project_number`.
+Outputs: `url`, `project_number`, `setup_job`.
 
 The [example root](example/main.tf) passes on every input except `region` and the two
 instance counts. Add those to its module call if you need them.
@@ -91,7 +96,9 @@ Get the code:
 
 ```sh
 git clone https://github.com/freddiemcheart/moneyflow.git
-cd moneyflow/deploy/gcp/example
+cd moneyflow
+git checkout vX.Y.Z # the release you put in app_version
+cd deploy/gcp/example
 ```
 
 There, write `terraform.tfvars`:
@@ -100,11 +107,11 @@ There, write `terraform.tfvars`:
 project_id          = "your-project-id"
 billing_account     = "XXXXXX-XXXXXX-XXXXXX"
 people              = ["you@example.com"]
-app_version         = "0.0.0" # not used while image is set
+app_version         = "X.Y.Z" # a released version
 monthly_budget      = 10
 oauth_client_id     = "1234-abc.apps.googleusercontent.com"
 oauth_client_secret = "..."
-image               = "us-docker.pkg.dev/cloudrun/container/hello"
+demo_data           = true # leave out to start with an empty database
 ```
 
 Then:
@@ -115,16 +122,44 @@ terraform init
 terraform apply
 ```
 
+The apply runs the setup job and waits for it. The service is updated only after the job.
+
+- The first apply takes long: the indexes took about 20 minutes on an empty database
+  (measured once, 2026-12-25)
+- On a new database, rights take a few minutes to work. The job waits up to 5 minutes for
+  them
+- If the setup job fails, the apply fails and the service is not updated. Read the job's log
+  in **Cloud Run > Jobs**, then apply again: the job is made and run again
+
 A newly enabled API can take a few minutes to answer. If the first apply says an API is not
 enabled, wait and apply again. Open `url` and sign in with an account from `people`.
 
+## Move to a new version
+
+- The module and `app_version` go to the same release. In the example, run `git fetch --tags` and
+  `git checkout vX.Y.Z`, then change `app_version`. In a root of your own, change the `ref=` of the
+  module and `app_version`
+- Run `terraform init`, then `terraform apply`
+- The setup job runs before the service is updated
+
+## Go back
+
+- Do the same with the older version
+- The database stays as it is, because `migrate` only adds
+- The oldest version to go back to is the first release with this setup job
+
 ## Remove it
 
-`terraform destroy` removes the service, the access list, the repository, the service
-account and the budget. The APIs stay on, and the project, the consent screen and the OAuth
-clients stay too. Deleting the project in the console removes everything in it.
+`terraform destroy` removes the service, the job, the access list, the repository, the
+service accounts and the budget. With `database_protected = true` the database and its data
+stay in the project, and Terraform forgets them: a later apply stops because the database
+exists. To delete it too, set `database_protected = false`, apply, then destroy. The APIs
+stay on, and the project, the consent screen and the OAuth clients stay too. Deleting the
+project in the console removes everything in it.
 
 ## Not proven yet
 
-Cloud Run pulling the app's image through the `ghcr.io` repository has not been tried. The
-repository itself is created without errors.
+- Cloud Run pulling the app's image through the `ghcr.io` repository has not been tried. The
+  repository itself is created without errors
+- The database, the two grants and the setup job have not been applied to a real project
+- That a failed run of the setup job fails the apply has not been tried

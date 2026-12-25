@@ -66,6 +66,16 @@ variable "image" {
   default = null
 }
 
+variable "demo_data" {
+  type    = bool
+  default = false
+}
+
+variable "database_protected" {
+  type    = bool
+  default = true
+}
+
 module "moneyflow" {
   source = "../"
 
@@ -78,6 +88,8 @@ module "moneyflow" {
   oauth_client_secret  = var.oauth_client_secret
   programmatic_clients = var.programmatic_clients
   image                = var.image
+  demo_data            = var.demo_data
+  database_protected   = var.database_protected
 }
 
 output "url" {
@@ -86,4 +98,8 @@ output "url" {
 
 output "project_number" {
   value = module.moneyflow.project_number
+}
+
+output "setup_job" {
+  value = module.moneyflow.setup_job
 }

@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 
 from moneyflow.core.model import Account, Owner, Transaction
+from moneyflow.services import demo as demo_service
 from moneyflow.services import screens
 from moneyflow.services import transfers as transfers_service
 from moneyflow.services.check import check
@@ -290,5 +291,103 @@ def test_a_store_with_data_is_left_alone(store_conn, kept):
         store_conn.db[name].delete_many({})
     before = store.counts(store_conn)
     assert before[kept] == 1
+    assert load_demo(store_conn, DAYS[1]) is False
+    assert store.counts(store_conn) == before
+
+
+# ---------------------------------------------------------------- a load that stopped halfway
+
+_DATA = ("owners", "accounts", "transactions", "categories", "plan_lines", "transfers", "balances", "balance_rates",
+         "ledger_entries")
+
+
+class _Stopped(Exception):
+    pass
+
+
+def _data_counts(conn):
+    found = store.counts(conn)
+    return {name: found[name] for name in _DATA}
+
+
+def _moves(transfers):
+    return Counter((t.date, t.from_account, t.to_account, t.amount) for t in transfers)
+
+
+def _stop_at(patch, target, name, call):
+    """Make the `call`-th use of `target.name` raise; the uses before it run as usual."""
+    real, calls = getattr(target, name), []
+
+    def stopping(*args, **kwargs):
+        calls.append(None)
+        if len(calls) == call:
+            raise _Stopped
+        return real(*args, **kwargs)
+
+    patch.setattr(target, name, stopping)
+
+
+@pytest.mark.parametrize(("target", "name", "call"), [
+    (demo_service.transfers, "record", 1),
+    (demo_service.transfers, "record", 2),
+    (demo_service.store, "save_balances", 1),
+    (demo_service, "rebuild", 1),
+], ids=["first-transfer", "second-transfer", "balances", "final-rebuild"])
+def test_a_load_that_stopped_is_finished_by_the_next_one(store_conn, monkeypatch, target, name, call):
+    today = DAYS[1]
+    assert load_demo(store_conn, today) is True
+    full = _data_counts(store_conn)
+    _wipe(store_conn)
+
+    with monkeypatch.context() as patch:
+        _stop_at(patch, target, name, call)
+        with pytest.raises(_Stopped):
+            load_demo(store_conn, today)
+
+    finished = load_demo(store_conn, today)
+    assert (finished, _data_counts(store_conn)) == (True, full)
+    assert _moves(store.load_transfers(store_conn)) == _moves(demo_inputs(today).transfers)
+    differences = check(store_conn, today=today)
+    assert differences
+    assert {n: d for n, d in differences.items() if d.missing or d.extra or d.changed} == {}
+
+    before = store.counts(store_conn)
+    assert load_demo(store_conn, today) is False
+    assert store.counts(store_conn) == before
+
+
+def test_a_loaded_store_with_an_undone_transfer_is_left_alone(store_conn):
+    today = DAYS[1]
+    assert load_demo(store_conn, today) is True
+    made = store.load_transfers(store_conn)
+    # the newest one: a loan can't be undone while its repayment is there
+    transfers_service.undo(store_conn, max(made, key=lambda t: t.date).id, today=today)
+    before = store.counts(store_conn)
+    assert before["transfers"] == len(made) - 1
+    assert load_demo(store_conn, today) is False
+    assert store.counts(store_conn) == before
+
+
+def test_a_load_that_stopped_is_finished_with_the_data_of_its_own_day(store_conn, monkeypatch):
+    first, later = date(2026, 12, 31), date(2027, 1, 1)
+    with monkeypatch.context() as patch:
+        _stop_at(patch, demo_service.transfers, "record", 2)
+        with pytest.raises(_Stopped):
+            load_demo(store_conn, first)
+    assert load_demo(store_conn, later) is True
+    made = demo_inputs(first)
+    rows = store.load_inputs(store_conn, today=later).transactions
+    assert {(r.id, r.date, r.amount) for r in rows} == {(r.id, r.date, r.amount) for r in made.imported["transactions"]}
+    assert _moves(store.load_transfers(store_conn)) == _moves(made.transfers)
+
+
+def test_a_store_of_other_people_with_the_same_names_is_left_alone(store_conn):
+    made = demo_inputs(DAYS[1]).imported
+    row = Transaction(id="t1", account_id=made["accounts"][0].id, date=DAYS[1], time=datetime(2026, 10, 15, 12),
+                      amount=Decimal("1.00"), currency=made["accounts"][0].currency, direction="expense", mcc=None,
+                      description="Shop", comment="", source="bank")
+    store.replace_imported(store_conn, owners=made["owners"], accounts=made["accounts"], transactions=[row], rules=[],
+                           rulings=[], categories=[], fx_rates=[], category_colours={})
+    before = store.counts(store_conn)
     assert load_demo(store_conn, DAYS[1]) is False
     assert store.counts(store_conn) == before

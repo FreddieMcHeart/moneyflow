@@ -9,9 +9,12 @@ MONEYFLOW_IAP_AUDIENCE and MONEYFLOW_PEOPLE; a wrong setting is one line on stde
 import argparse
 import os
 import sys
+import time
 from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import date
+
+from pymongo.errors import OperationFailure
 
 from moneyflow import bank_import_cli, entries_cli
 from moneyflow.adapters import rates
@@ -71,6 +74,18 @@ def _rebuild(conn: store.Connection) -> int:
     return 0
 
 
+def _migrate(url: str) -> None:
+    """Rights given a moment ago take minutes to reach a new Firestore database, so that refusal is tried again."""
+    for _ in range(20):
+        try:
+            return store.migrate(url)
+        except OperationFailure as refusal:
+            if "insufficient permissions" not in str(refusal):
+                raise
+        time.sleep(15)
+    return store.migrate(url)
+
+
 def _load_demo(conn: store.Connection) -> int:
     loaded = load_demo(conn, date.today())
     print("made-up data loaded" if loaded else "the store has data, no made-up data loaded")
@@ -115,7 +130,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "serve":
         return _serve(args.db, args.host, args.port)
     if args.command == "migrate":
-        store.migrate(args.db)
+        _migrate(args.db)
         print("migrated")
         return _build(_load_demo, args.db) if args.demo else 0
     if args.command == "mcp":
