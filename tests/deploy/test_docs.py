@@ -9,7 +9,7 @@ AGENTS = (ROOT / "AGENTS.md").read_text()
 
 def test_readme_documents_the_local_environment() -> None:
     for needle in ("## Local environment", "./local.sh up", "./local.sh stop", "./local.sh status",
-                   "./local.sh refresh", "MF_OLD_REPO", ".local/", "127.0.0.1", "podman only",
+                   "./local.sh refresh", ".local/", "127.0.0.1", "podman only",
                    "DOCKER_HOST", "ssh -L", "/run/podman/podman.sock"):
         assert needle in README, needle
 
@@ -40,11 +40,6 @@ def test_mcp_line_points_at_the_local_mongodb() -> None:
     line = next(line for line in README.splitlines() if "claude mcp add moneyflow" in line)
     assert "mongodb://127.0.0.1:27018/moneyflow_dev" in line
     assert "postgresql://" not in line
-
-
-def test_readme_says_mf_old_repo_is_required_in_env() -> None:
-    line = next(line for line in README.splitlines() if "`MF_OLD_REPO`" in line and ".env" in line)
-    assert "local.sh refuses" in line
 
 
 def test_readme_has_the_run_the_app_locally_section() -> None:

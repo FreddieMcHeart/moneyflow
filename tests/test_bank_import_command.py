@@ -22,7 +22,6 @@ from tests.services.test_bank_import import (
     transfer_row,
 )
 from tests.services.test_change import TODAY, dump
-from tests.services.test_entries import mark_moved
 
 
 @pytest.fixture
@@ -46,7 +45,6 @@ def the_day(monkeypatch):
 def conn(store_conn):
     store_conn.db.entry_changes.delete_many({})
     seed(store_conn)
-    mark_moved(store_conn)
     yield store_conn
     store_conn.db.entry_changes.delete_many({})
 
@@ -251,14 +249,6 @@ def test_pull_list_prints_one_json_document(command):
     document = json.loads(out)
     assert set(document) == {"owners", "budget_owner", "accounts"}
     assert [a["id"] for a in document["accounts"]] == ["acc1", "cash", "inc", "other", "usd"]
-
-
-def test_pull_list_before_the_move_is_refused_and_prints_no_list(command, conn):
-    """Until the move no account has its token name, so the script would pull nothing and say nothing."""
-    conn.db.build_state.update_one({"_id": "inputs"}, {"$unset": {"files_moved_at": ""}})
-    code, out, err = command("pull-list")
-    assert (code, out) == (1, "")
-    assert "move_files" in err
 
 
 def test_a_wrong_exclude_reason_is_answered_with_the_ones_there_are(command, conn, files):

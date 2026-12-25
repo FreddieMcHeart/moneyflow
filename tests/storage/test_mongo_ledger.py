@@ -553,7 +553,7 @@ def test_add_subcategory_under_debts_is_refused_with_the_debt_people_text(names_
     seed_names(names_conn)
     with pytest.raises(NamedInCode) as refusal:
         mongo.add_subcategory(names_conn, "Debts", "Bob")
-    assert refusal.value.detail == "a debt subcategory is a debt account: add people in manual.yaml debt_people"
+    assert refusal.value.detail == "a debt subcategory is a debt account: add people with python -m moneyflow entries set person FILE"
     assert names_conn.db.subcategories.count_documents({}) == 0
 
 
@@ -636,7 +636,7 @@ def test_rename_subcategory_under_debts_is_refused(names_conn):
     before = snapshot(names_conn)
     with pytest.raises(NamedInCode) as refusal:
         mongo.rename_subcategory(names_conn, "Debts", "Bob", "Rob")
-    assert refusal.value.detail == "a debt subcategory is a debt account: add people in manual.yaml debt_people"
+    assert refusal.value.detail == "a debt subcategory is a debt account: add people with python -m moneyflow entries set person FILE"
     assert snapshot(names_conn) == before
 
 
@@ -786,7 +786,7 @@ def test_t1_debts_subcategory_guard_names_debt_accounts(names_conn):
     seed_names(names_conn)
     with pytest.raises(NamedInCode) as refusal:
         mongo.add_subcategory(names_conn, "Debts", "Bob")
-    assert refusal.value.detail == "a debt subcategory is a debt account: add people in manual.yaml debt_people"
+    assert refusal.value.detail == "a debt subcategory is a debt account: add people with python -m moneyflow entries set person FILE"
 
 
 @pytest.mark.parametrize(("rename", "args", "moved_id"), [

@@ -8,11 +8,11 @@ into food.
 """
 
 import dataclasses
-import json
 import re
-from datetime import date, datetime
+from datetime import datetime
 
 import pytest
+from bson.decimal128 import Decimal128
 
 from moneyflow.core.model import BuildRefused
 from moneyflow.core.names import NoSuchName
@@ -27,7 +27,6 @@ from tests.core._builders import (
 from tests.services.test_change import TODAY, assert_results_are_a_fresh_build, dump
 from tests.services.test_entries import ledger_effect
 from tests.store_rows import insert_row
-from tools.import_old import read
 
 COLLECTIONS = (*mongo.COLLECTIONS, "entry_changes")
 OLD = datetime(2020, 1, 2, 3, 4, 5, 6000)
@@ -86,8 +85,6 @@ def seed(conn):
 def conn(store_conn):
     store_conn.db.entry_changes.delete_many({})
     seed(store_conn)
-    store_conn.db.build_state.update_one(
-        {"_id": "inputs"}, {"$set": {"files_moved_at": datetime(2026, 2, 1)}}, upsert=True)
     yield store_conn
     store_conn.db.entry_changes.delete_many({})
 
@@ -169,7 +166,7 @@ def stored(conn, kind, key):
 
 
 def bare(doc):
-    """Without who and when; the import writes no note on a rule, so an empty one there counts as none."""
+    """Without who and when; an empty note on a rule counts as none."""
     dropped = ("created_by", "created_at")
     return {k: v for k, v in doc.items() if k not in dropped and not (k == "note" and v is None and "match" in doc)}
 
@@ -219,61 +216,71 @@ def age(conn, kind, key):
     return stored(conn, kind, key)
 
 
-# ---------------------------------------------------------------- the documents equal the old import's
+# ---------------------------------------------------------------- the stored documents
 
 
-def old_import(name, raw, tmp_path):
-    """The object tools.import_old reads from old files that hold the same entry."""
-    kind = raw.get("kind")
-    path = tmp_path / "data.yaml"
+def a_document(id, **fields):
+    return {"_id": id, "id": id, **fields}
 
-    def yaml_of(data):
-        path.write_text(json.dumps(data), encoding="utf-8")  # JSON is YAML
-        return path
 
-    if name.startswith("categorize"):
-        old = {"name": raw["id"], "priority": raw["priority"], "match": raw["match"], **raw["result"]}
-        return read.read_rules(yaml_of({"rules": [old]}))[0]
-    if CASES[name][0] == "rule":
-        (tmp_path / "exclusions.py").write_text(
-            '_MILES = re.compile("Miles")\n_CASHBACK = re.compile("Cafe")\n_CREDIT_DRAWDOWN = re.compile("Loan")\n'
-            '_INSTALMENT_DRAWDOWN = re.compile("Instalment")\n_REPAYMENT_PREFIX = "Repay "\n', encoding="utf-8")
-        (tmp_path / "refunds.py").write_text('REFUND_PREFIX = "Cancel. "\n', encoding="utf-8")
-        (tmp_path / "investment_withdrawals.py").write_text(
-            'INVESTMENT_WITHDRAWAL = re.compile("Deposit")\n', encoding="utf-8")
-        (tmp_path / "person_returns.py").write_text(
-            'PERSON_RETURNS = {"Bob pays back": ("food", "alice-return")}\n', encoding="utf-8")
-        rules = (
-            read.read_exclude_rules(tmp_path / "exclusions.py") if kind == "exclude"
-            else read.read_reclassify_rules(tmp_path))
-        return next(r for r in rules if r.id == raw["id"])
-    if CASES[name][0] == "person":
-        person = {"opening_balance": raw["opening_balance"], "note": raw["note"]}
-        return read.read_debt_accounts(yaml_of({"debt_people": {raw["name"]: person}}), "o")[0]
-    if CASES[name][0] == "owner":
-        owners = {raw["id"]: {k: raw[k] for k in ("display", "counterparty_strings")}, "o": {"display": "o"}}
-        return read.read_owners(yaml_of({"owners": owners, "budget_owner": "o"}))[0]
-    fields = ("id", "name", "currency", "owner", "role", "include")
-    imported = read.read_accounts(yaml_of({"accounts": [{k: raw[k] for k in fields}]}))[0]
-    if raw["kind"] == "cash":  # what the importer adds from the old finance/cash.py
-        imported = dataclasses.replace(
-            imported, kind="cash", cash_from=date.fromisoformat(raw["cash_from"]),
-            cash_opening=read.Decimal(raw["cash_opening"]))
-    return imported
+def a_rule_document(id, kind, match, result, priority=0, ordinal=0):
+    return a_document(id, kind=kind, priority=priority, ordinal=ordinal, match=match, result=result, active=True)
+
+
+def an_account_document(id, **changes):
+    return a_document(id, **{
+        "name": id, "currency": "UAH", "owner": "o", "role": "main", "include": True, "cash_from": None,
+        "fx_income_floor_step": Decimal128("5.00"), "cash_opening": None, "kind": "bank", "opening_balance": None,
+        "note": None, "pull": "never", "token_env": None, **changes,
+    })
+
+
+def a_person_document(name, opening, note):
+    return an_account_document(
+        name, role="debt", include=False, fx_income_floor_step=Decimal128("1.00"), kind="debt",
+        opening_balance=Decimal128(opening), note=note)
+
+
+# the documents without who and when (see `bare`)
+DOCUMENTS = {
+    "categorize": a_rule_document(
+        "r-new", "categorize", {"description_contains": "shop"}, {"category": "misc", "subcategory": "fee"}, priority=5),
+    "categorize-all-keys": a_rule_document(
+        "r-keys", "categorize",
+        {"mcc": 5411, "account": "acc1", "direction": "expense", "amount_lt": "200.00", "amount_gte": "10"},
+        {"category": "misc", "subcategory": None}, priority=5),
+    "exclude": a_rule_document(
+        "import-exclude-cashback-roundup-1", "exclude", {"description_contains": "Cafe"},
+        {"reason": "cashback-roundup"}, ordinal=1),
+    "exclude-paired": a_rule_document(
+        "import-exclude-miles-to-charity-1", "exclude", {"description_contains": "Miles", "direction": "income"},
+        {"reason": "miles-to-charity", "paired": True}),
+    "person_return": a_rule_document(
+        "alice-return", "person_return", {"description_equals": "Bob pays back"},
+        {"person": "alice", "category": "food"}),
+    "credit_repayment": a_rule_document(
+        "import-credit-repayment", "credit_repayment", {"description_prefix": "Repay "}, {}),
+    "cancellation": a_rule_document("import-cancellation", "cancellation", {"description_prefix": "Cancel. "}, {}),
+    "investment_withdrawal": a_rule_document(
+        "import-investment-withdrawal", "investment_withdrawal",
+        {"description_contains": "Deposit", "direction": "income"}, {}),
+    "person": a_person_document("Bob", "500.00", "till spring"),
+    "person-nothing-owed": a_person_document("Carol", "0.00", None),
+    "account-bank": an_account_document("new1", name="New one", currency="USD", include=False),
+    "account-cash": an_account_document(
+        "wallet", kind="cash", cash_from=datetime(2026, 2, 1), cash_opening=Decimal128("100.00")),
+    "owner": a_document("q", display="Q", counterparty_strings=["to q", "Q."], budget=False),
+}
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_set_stores_what_the_old_import_makes(conn, tmp_path, name):
+def test_set_stores_the_document(conn, name):
     kind, raw = CASES[name]
-    row = dataclasses.asdict(old_import(name, raw, tmp_path))
-    if kind == "owner":
-        row["counterparty_strings"] = list(row["counterparty_strings"])
-    expected = store.to_document(STORED_IN[kind], row).document
 
     set_(conn, kind, raw)
 
     doc = stored(conn, kind, key_of(kind, raw))
-    assert bare(doc) == bare(expected)
+    assert bare(doc) == DOCUMENTS[name]
     if kind == "rule":
         assert doc["created_by"] == "operator" and isinstance(doc["created_at"], datetime)
     else:

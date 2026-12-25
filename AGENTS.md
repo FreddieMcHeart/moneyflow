@@ -34,7 +34,7 @@ Tests never use `moneyflow_dev`. If the container exists but is stopped: `docker
 ## Layout
 
 - `src/moneyflow/`: the package (`core`, `storage`, `services`, `api`).
-- `tools/`: scripts that are not part of the package. `tools/local` runs the local environment (`./local.sh`) `tools/import_old` reads the old repo, `tools/move_files` moves the account fields from the old files to the store once, after which `import_old` refuses to run, `tools/parity` compares results, `tools/penpot_tokens` writes Penpot's exported design tokens into `web/src/styles/tokens.css`.
+- `tools/`: scripts that are not part of the package. `tools/local` runs the local environment (`./local.sh`). `tools/penpot_tokens` writes Penpot's exported design tokens into `web/src/styles/tokens.css`.
 - `deploy/`: `compose.yml`, the local MongoDB service.
 
 ## Quality gates
@@ -83,4 +83,4 @@ Commits on `main` must be conventional (`feat:`, `fix:`, `chore:` ...). semantic
 
 ## No real data
 
-No real data in this repo, ever: no real amounts, ids, descriptions or account names. Tests use synthetic fixtures only. The old repo's data is read at run time from `--old-repo` and is never copied in.
+No real data in this repo, ever: no real amounts, ids, descriptions or account names. Tests use synthetic fixtures only.

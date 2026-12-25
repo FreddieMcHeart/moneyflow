@@ -1,53 +1,45 @@
-"""End to end on a synthetic old repo: import_old.run -> rebuild -> queries -> one MCP tool. No real data."""
+"""End to end on synthetic bank files: bank-import -> rebuild -> queries -> one MCP tool. No real data."""
 
 from datetime import date
 from decimal import Decimal
 
-from moneyflow.services import queries
+from moneyflow.services import bank_import, queries
 from moneyflow.services.rebuild import rebuild
+from moneyflow.storage import store
 from tests.api.test_mcp_server import _call, _payload
-from tests.core._builders import TODAY
-from tests.tools.test_import_old import _HEADER, _csv, _old_repo
-from tools.import_old.__main__ import run
+from tests.core._builders import TODAY, account, owner, rule
+from tests.services.test_bank_import import Pages, pull, row
 
 D1, D2 = date(2026, 1, 1), date(2026, 1, 31)
 
 
-def _row(tid, amount, currency, direction, description, day):
-    return f"2026-01-{day:02d},2026-01-{day:02d}T12:00:00+02:00,{amount},{currency},{direction},5814,{description},,,{tid}"
+def _row(tid, amount, direction, description, day):
+    return row(tid, day=f"2026-01-{day:02d}", amount=amount, direction=direction, description=description)
 
 
-def _repo(tmp_path):
-    repo = _old_repo(
-        tmp_path,
-        accounts=(("uah", "UAH", True), ("usd", "USD", True)),
-        rules=[
-            {"name": "coffee", "priority": 10, "match": {"description_contains": "cafe"},
-             "category": "food", "subcategory": "Coffee"},
-            {"name": "shop", "priority": 20, "match": {"description_contains": "shop"}, "category": "food"},
+def _import(conn, tmp_path):
+    store.replace_imported(
+        conn, owners=(owner(),), accounts=(account("uah"), account("usd", currency="USD")), transactions=(),
+        rules=(
+            rule("coffee", 10, 0, "food", "Coffee", description_contains="cafe"),
+            rule("shop", 20, 1, "food", description_contains="shop"),
+        ),
+        rulings=(), categories=("food", "misc"), fx_rates=(), category_colours={})
+    files = pull(
+        tmp_path / "files",
+        uah=[
+            _row("u1", "120.50", "expense", "cafe one", 3),
+            _row("u2", "40.00", "expense", "shop", 4),
+            _row("u3", "75.00", "expense", "shop", 5),
+            _row("u4", "1000.00", "income", "unknown payer", 6),
         ],
-        files={
-            "uah_2026-01-01_2026-01-31.csv": _csv(
-                _row("u1", "120.50", "UAH", "expense", "cafe one", 3),
-                _row("u2", "40.00", "UAH", "expense", "shop", 4),
-                _row("u3", "75.00", "UAH", "expense", "shop", 5),
-                _row("u4", "1000.00", "UAH", "income", "unknown payer", 6),
-                header=_HEADER,
-            ),
-            "usd_2026-01-01_2026-01-31.csv": _csv(
-                _row("d1", "3.25", "USD", "expense", "cafe abroad", 7), header=_HEADER
-            ),
-        },
-        fx_rows=("e2efx0000001,,2026-01-07,41.0000,official,test,,,",),
+        usd=[_row("d1", "3.25", "expense", "cafe abroad", 7)],
     )
-    return repo
+    bank_import.bank_import(conn, files, bank_import.Options(), today=TODAY, fetch=Pages(official="41.00"))
 
 
-def test_import_rebuild_query_mcp(store_conn, store_url, tmp_path):
-    counts = run(_repo(tmp_path), store_conn)
-    assert {t: c.inserted for t, c in counts.items()} == {
-        "owners": 1, "accounts": 3, "transactions": 5, "rules": 14, "rulings": 0, "categories": 2,
-        "fx_rates": 1}
+def test_bank_import_rebuild_query_mcp(store_conn, store_url, tmp_path):
+    _import(store_conn, tmp_path)
 
     ledger = rebuild(store_conn, today=TODAY)
     assert sorted((e.transaction_id, e.status, e.category, e.subcategory, e.amount, e.currency) for e in ledger) == [

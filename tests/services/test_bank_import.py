@@ -28,7 +28,6 @@ from tests.services.test_change import (
     dump,
     move_the_version,
 )
-from tests.services.test_entries import mark_moved
 from tests.store_rows import insert_row
 
 COLUMNS = "id,date,time,amount,direction,mcc,description,comment"
@@ -76,7 +75,6 @@ def seeded(store_conn):
 
 @pytest.fixture
 def conn(seeded):
-    mark_moved(seeded)
     return seeded
 
 
@@ -333,10 +331,6 @@ def test_a_usd_row_saved_meanwhile_with_no_rate_for_its_day_is_refused(conn, fil
 
 
 # ---------------------------------------------------------------- refusals of the files
-
-
-def test_refused_before_the_files_are_moved(seeded, files):
-    refused(seeded, files(acc1=[row("n1")]))
 
 
 def test_a_directory_that_is_not_there_is_refused(conn, tmp_path):

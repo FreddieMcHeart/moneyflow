@@ -62,7 +62,7 @@ def read_raw(directory: Path, accounts: tuple[Account, ...]) -> tuple[Transactio
 
 
 def read_balances(path: Path) -> tuple[tuple[BankBalance, ...], tuple[BalanceRate, ...]]:
-    """The bank balances and rates of `data/balances.json`; a ValueError reason never carries an amount."""
+    """The bank balances and rates of `balances.json`; a ValueError reason never carries an amount."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (ValueError, RecursionError):

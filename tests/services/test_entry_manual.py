@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-import yaml
+from bson.decimal128 import Decimal128
 
 from moneyflow.adapters import rates
 from moneyflow.core.model import BuildRefused, FxRate
@@ -25,7 +25,6 @@ from tests.core._builders import account, attribute_ruling, debt_account, owner,
 from tests.services.test_change import TODAY, assert_results_are_a_fresh_build, dump
 from tests.services.test_entries import ledger_effect
 from tests.store_rows import insert_row
-from tools.import_old import read
 
 COLLECTIONS = (*mongo.COLLECTIONS, "entry_changes")
 OLD = datetime(2020, 1, 2, 3, 4, 5, 6000)
@@ -69,8 +68,6 @@ def seed(conn):
 def conn(store_conn):
     store_conn.db.entry_changes.delete_many({})
     seed(store_conn)
-    store_conn.db.build_state.update_one(
-        {"_id": "inputs"}, {"$set": {"files_moved_at": datetime(2026, 2, 1)}}, upsert=True)
     yield store_conn
     store_conn.db.entry_changes.delete_many({})
 
@@ -177,29 +174,42 @@ def assert_no_dangling_ruling(conn):
     assert {r["transaction_id"] for r in conn.db.rulings.find()} <= known
 
 
-# ---------------------------------------------------------------- the documents equal the old import's
+# ---------------------------------------------------------------- the stored documents
 
 
-def old_import(raw, tmp_path):
-    fields = ("date", "account", "amount", "direction", "category", "subcategory", "description", "note")
-    path = tmp_path / "manual.yaml"
-    path.write_text(yaml.safe_dump({"manual_expenses": {raw["key"]: {f: raw[f] for f in fields}}}), encoding="utf-8")
-    ((transaction,), (made,)) = read.read_manual_transactions(path, accounts())
-    return transaction, made
+def a_transaction(account="acc1", amount="12.30", currency="UAH", direction="expense"):
+    return {
+        "_id": "m1", "id": "m1", "account_id": account, "date": datetime(2026, 2, 10),
+        "time": datetime(2026, 2, 10, 12, 0), "amount": Decimal128(amount), "currency": currency,
+        "direction": direction, "mcc": None, "description": "paid cash", "comment": "n1", "source": "manual",
+    }
 
 
-@pytest.mark.parametrize("raw", [*CASES.values(), usd()], ids=[*CASES, "usd"])
-def test_set_stores_what_the_old_import_makes(conn, tmp_path, raw):
-    transaction, made = old_import(raw, tmp_path)
-    expected = store.to_document("transactions", dataclasses.asdict(transaction)).document
-    ruled = store.to_document("rulings", dataclasses.asdict(made)).document
+def a_category_ruling(category="food", subcategory="cafe"):
+    return {
+        "_id": "manual:m1", "id": "manual:m1", "transaction_id": "m1", "kind": "category",
+        "payload": {"category": category, "subcategory": subcategory, "note": "n1"},
+    }
+
+
+# name -> the transaction and its ruling without who and when
+DOCUMENTS = {
+    "expense": (a_transaction(), a_category_ruling()),
+    "no-subcategory": (a_transaction(), a_category_ruling(subcategory=None)),
+    "income": (a_transaction(amount="50.00", direction="income"), a_category_ruling("Income", None)),
+    "usd": (a_transaction(account="usd", amount="12.34", currency="USD"), a_category_ruling()),
+}
+
+
+@pytest.mark.parametrize(("name", "raw"), [*CASES.items(), ("usd", usd())], ids=[*CASES, "usd"])
+def test_set_stores_the_document(conn, name, raw):
+    expected, ruled = DOCUMENTS[name]
 
     set_(conn, raw)
 
     stored, rulings = documents(conn)
     assert stored == expected
-    assert [{k: v for k, v in r.items() if k not in ("created_by", "created_at")} for r in rulings] == [
-        {k: v for k, v in ruled.items() if k not in ("created_by", "created_at")}]
+    assert [{k: v for k, v in r.items() if k not in ("created_by", "created_at")} for r in rulings] == [ruled]
     assert rulings[0]["created_by"] == "operator" and isinstance(rulings[0]["created_at"], datetime)
 
 
@@ -215,10 +225,17 @@ def test_listing_gives_back_what_set_takes(conn, raw):
     assert listed(conn) == [{**raw, "budget_month": None, "created_by": "operator"}]
 
 
-def test_what_the_import_stored_is_listed_and_can_be_set_again(conn, tmp_path):
-    transaction, made = old_import(entry(), tmp_path)
-    insert_row(conn, "transactions", dataclasses.asdict(transaction))
-    insert_row(conn, "rulings", dataclasses.asdict(made) | {"created_at": OLD})
+def test_what_the_import_stored_is_listed_and_can_be_set_again(conn):
+    insert_row(conn, "transactions", {
+        "id": "m1", "account_id": "acc1", "date": date(2026, 2, 10), "time": datetime(2026, 2, 10, 12, 0),
+        "amount": Decimal("12.30"), "currency": "UAH", "direction": "expense", "mcc": None,
+        "description": "paid cash", "comment": "n1", "source": "manual",
+    })
+    insert_row(conn, "rulings", {
+        "id": "manual:m1", "transaction_id": "m1", "kind": "category",
+        "payload": {"category": "food", "subcategory": "cafe", "note": "n1"}, "created_by": "import",
+        "created_at": OLD,
+    })
     rebuild(conn, today=TODAY)
 
     assert entries.listing(conn, "manual") == [{**entry(), "budget_month": None, "created_by": "import"}]

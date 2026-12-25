@@ -473,7 +473,7 @@ def load_ledger(store: MongoStore) -> Ledger:
     """Every stored entry, sorted by binary (transaction_id, part).
 
     Row order is not a contract: it is binary, not a database collation (ids B1, a1, a_2, A2 come back B1, A2, a1, a_2).
-    No production caller depends on it: the reports sort or sum, and parity compares by id.
+    No production caller depends on it: the reports sort or sum.
     """
     docs = store.db.ledger_entries.find().sort([("transaction_id", ASCENDING), ("part", ASCENDING)])
     return tuple(_entry(d) for d in docs)
@@ -1172,42 +1172,7 @@ def set_investment_account(
     return _write_input(store, body)
 
 
-class FilesMoved(Exception):
-    """The files were moved already; the store wins over them now."""
-
-
-def files_moved_at(store: MongoStore, session: ClientSession | None = None) -> datetime | None:
-    """When the files were moved, None before the move."""
-    doc = store.db.build_state.find_one({"_id": "inputs"}, session=session)
-    return doc and doc.get("files_moved_at")
-
-
-def move_files(store: MongoStore, fields: Mapping[str, tuple[str, str | None]]) -> int:
-    """Set `pull` and `token_env` on every stored account and mark the files moved; the number of accounts.
-
-    An account that `fields` does not name is not at the bank. One transaction. Raises FilesMoved, AccountRefused or
-    StoreRefused.
-    """
-    db = store.db
-
-    def body(session: ClientSession) -> int:
-        if files_moved_at(store, session) is not None:
-            raise FilesMoved("the files were moved already")
-        ids = [d["_id"] for d in db.accounts.find(session=session, batch_size=_ONE_PAGE)]
-        unknown = sorted(set(fields) - set(ids))
-        if unknown:
-            raise AccountRefused(f"no stored account: {', '.join(unknown)}")
-        for id in ids:
-            pull, token_env = fields.get(id, ("never", None))
-            db.accounts.update_one({"_id": id}, {"$set": {"pull": pull, "token_env": token_env}}, session=session)
-        db.build_state.update_one({"_id": "inputs"}, {"$set": {"files_moved_at": _now()}}, upsert=True, session=session)
-        check_stored_inputs(store, session)
-        return len(ids)
-
-    return _write_input(store, body)
-
-
-_DEBT_PEOPLE = "a debt subcategory is a debt account: add people in manual.yaml debt_people"
+_DEBT_PEOPLE = "a debt subcategory is a debt account: add people with python -m moneyflow entries set person FILE"
 
 
 def _now() -> datetime:

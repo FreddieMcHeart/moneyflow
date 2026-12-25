@@ -41,7 +41,7 @@ def test_compose_has_no_postgres_or_metabase_left():
 
 def test_env_example_lists_every_variable():
     text = ENV_EXAMPLE.read_text()
-    for name in ("MF_OLD_REPO", "MF_MONGO_PORT"):
+    for name in ("MF_MONGO_PORT",):
         assert re.search(rf"^{name}=", text, re.M), name
 
 
