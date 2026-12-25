@@ -51,7 +51,9 @@ Do these in order.
 2. In **APIs & Services > Library**, enable **Service Usage API** and **Cloud Resource
    Manager API**. Terraform needs them to turn on the others
 3. In **Google Auth Platform > Branding**, set an app name and a support email. Under
-   **Audience**, choose **External** and publish the app
+   **Audience**, choose **External**, leave the status at **Testing** and add every person
+   from `people` as a test user. Publishing also works, but Google asks for a public home
+   page and a privacy policy first
 4. Under **Clients**, create a client of type **Web application**. Copy its id and secret.
    Then edit it and add this authorised redirect URI, with the id in place of `CLIENT_ID`:
    `https://iap.googleapis.com/v1/oauth/clientIds/CLIENT_ID:handleRedirect`
@@ -124,10 +126,5 @@ clients stay too. Deleting the project in the console removes everything in it.
 
 ## Not proven yet
 
-These are expectations that have not been tried:
-
-- Artifact Registry takes `https://ghcr.io` as a remote repository and Cloud Run pulls
-  from it
-- A published External consent screen needs no review by Google for the plain sign-in. If
-  Google asks for one, list the people as test users instead
-- An ID token made for an iOS client gets through the proxy
+Cloud Run pulling the app's image through the `ghcr.io` repository has not been tried. The
+repository itself is created without errors.
