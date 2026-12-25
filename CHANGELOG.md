@@ -1,3 +1,15 @@
+## [0.59.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.58.0...v0.59.0) (2026-12-25)
+
+### Features
+
+* **MF-53/T1:** open the cloud database from the Mac ([#179](https://github.com/FreddieMcHeart/moneyflow/issues/179)) ([ea70df0](https://github.com/FreddieMcHeart/moneyflow/commit/ea70df04ad803918211f25f295d647d48620a5dd))
+
+## [0.58.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.57.0...v0.58.0) (2026-12-25)
+
+### Features
+
+* **MF-53/T4:** one log line for a request, without private data ([#178](https://github.com/FreddieMcHeart/moneyflow/issues/178)) ([23257da](https://github.com/FreddieMcHeart/moneyflow/commit/23257daa15a934dddf40e0b0cefef520e6c379dd))
+
 ## [0.57.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.56.0...v0.57.0) (2026-12-25)
 
 ### Features
