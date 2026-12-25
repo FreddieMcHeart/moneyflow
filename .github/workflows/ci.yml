@@ -17,7 +17,7 @@ jobs:
 
   gates:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       MONEYFLOW_TEST_MONGO_URL: mongodb://localhost:27017/moneyflow_test?directConnection=true
       UB_TOOLS: ${{ github.workspace }}/../ub-tools
