@@ -1,3 +1,9 @@
+## [0.57.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.56.0...v0.57.0) (2026-12-25)
+
+### Features
+
+* **MF-49/T1:** a Terraform module that puts MoneyFlow on Google Cloud behind a Google sign-in ([#171](https://github.com/FreddieMcHeart/moneyflow/issues/171)) ([46490bb](https://github.com/FreddieMcHeart/moneyflow/commit/46490bb3b046526a31673edc687b97fe9a7122f4))
+
 ## [0.56.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.55.0...v0.56.0) (2026-12-25)
 
 ### Features
