@@ -7,6 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from pymongo.errors import PyMongoError
+
 from moneyflow.entries_cli import one_line
 from moneyflow.services import store_copy
 from moneyflow.storage import marks, store, whole
@@ -35,15 +37,27 @@ def _refused(reason: object) -> int:
     return 1
 
 
+def _is_https(address: str) -> bool:
+    try:
+        parts = urlsplit(address)
+    except ValueError:
+        return False
+    return parts.scheme == "https" and bool(parts.netloc)
+
+
+def _undo(conn: store.Connection) -> int:
+    marks.clear_not_live(conn)
+    if marks.is_loading(conn):
+        return _refused("the store stays closed to changes: a load didn't finish, run load-copy again")
+    print("the store is open to changes")
+    return 0
+
+
 def _not_live(conn: store.Connection, args: argparse.Namespace) -> int:
     if args.undo:
-        marks.clear_not_live(conn)
-        print("the store is open to changes")
-        return 0
-    if args.address is not None:
-        address = urlsplit(args.address)
-        if address.scheme != "https" or not address.netloc:
-            return _refused("the address has to start with https://")
+        return _undo(conn)
+    if args.address is not None and not _is_https(args.address):
+        return _refused("the address has to start with https://")
     marks.mark_not_live(conn, args.address)
     print("the store is closed to changes")
     return 0
@@ -82,3 +96,5 @@ def run(conn: store.Connection, args: argparse.Namespace, *, now: datetime) -> i
         return _copy(conn, args, passphrase, now)
     except (store_copy.CopyRefused, whole.UnknownCollection, OSError) as refusal:
         return _refused(refusal)
+    except PyMongoError as error:  # its text can hold a whole document
+        return _refused(f"the database failed: {type(error).__name__}, code {getattr(error, 'code', None)}")

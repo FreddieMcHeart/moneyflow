@@ -4,6 +4,8 @@ import stat
 from datetime import date
 
 import pytest
+from pymongo.collection import Collection
+from pymongo.errors import BulkWriteError, NetworkTimeout
 
 from moneyflow import __main__ as cli
 from moneyflow.services.demo import load_demo
@@ -107,6 +109,25 @@ def test_save_names_an_unknown_collection(conn, command, path):
         conn.db.drop_collection("strange_things")
 
 
+@pytest.mark.parametrize("error", [
+    BulkWriteError({"writeErrors": [{"code": 11000, "errmsg": SECRET_NAME, "op": {"name": SECRET_NAME}}]}),
+    NetworkTimeout(SECRET_NAME),
+], ids=["a refused document", "a lost connection"])
+def test_an_error_of_the_database_is_one_line_without_the_document(conn, command, path, monkeypatch, error):
+    seal(path, lines_of(conn))
+    wipe(conn)
+
+    def refuse(self, *args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(Collection, "insert_many", refuse)
+    code, out, err = command("load-copy", str(path))
+    assert code == 1
+    _one_line(err)
+    assert type(error).__name__ in err and SECRET_NAME not in out + err
+    assert mark_of(conn, "loading") is not None
+
+
 def test_check_exits_0_when_equal_and_1_with_counts_when_not(conn, command, path):
     conn.db.categories.insert_one({"_id": SECRET_NAME, "name": SECRET_NAME})
     seal(path, lines_of(conn))
@@ -156,8 +177,8 @@ def test_not_live_with_an_address(conn, command):
     assert found is not None and found["live_at"] == ADDRESS
 
 
-@pytest.mark.parametrize("address", ["http://moneyflow.example.com", "javascript:alert(1)", "moneyflow.example.com"],
-                         ids=["http", "javascript", "no scheme"])
+@pytest.mark.parametrize("address", ["http://moneyflow.example.com", "javascript:alert(1)", "moneyflow.example.com", "https://["],
+                         ids=["http", "javascript", "no scheme", "no host"])
 def test_not_live_takes_only_an_https_address(conn, command, address):
     code, _, err = command("not-live", "--address", address)
     assert code == 1
@@ -170,6 +191,15 @@ def test_not_live_undo_removes_the_mark(conn, command):
     put_mark(conn, live_at=ADDRESS)
     assert command("not-live", "--undo")[0] == 0
     assert whole_store(conn) == before
+
+
+def test_undo_does_not_say_open_when_a_load_did_not_finish(conn, command):
+    put_mark(conn)
+    put_mark(conn, "loading")
+    code, out, err = command("not-live", "--undo")
+    assert code == 1 and "open to changes" not in out
+    _one_line(err)
+    assert "didn't finish" in err and mark_of(conn, "loading") is not None
 
 
 def test_migrate_works_on_a_marked_store(conn, command):

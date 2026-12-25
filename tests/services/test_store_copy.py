@@ -246,6 +246,20 @@ def test_a_load_that_breaks_leaves_loading_and_the_store_refuses_writes(store_co
     assert mark_of(store_conn, "loading") is None
 
 
+@pytest.mark.parametrize("live", [False, True], ids=["copy", "live"])
+def test_a_store_that_differs_after_the_load_stays_closed(store_conn, path, typed, monkeypatch, live):
+    fill = whole.fill
+
+    def one_changed(conn, documents):
+        fill(conn, documents)
+        conn.db.accounts.insert_one({"_id": "demo-extra"})
+
+    monkeypatch.setattr(whole, "fill", one_changed)
+    with pytest.raises(store_copy.CopyRefused, match="differs from the file"):
+        _load(store_conn, path, live=live)
+    assert mark_of(store_conn, "loading") is not None and mark_of(store_conn) is None
+
+
 def test_a_loaded_store_is_marked_not_live(store_conn, path, typed):
     _load(store_conn, path)
     assert mark_of(store_conn) == {"_id": "not_live", "live_at": None, "since": NOW}
@@ -261,11 +275,33 @@ def test_the_marks_of_the_source_are_not_in_the_copy(store_conn, path):
     _fill(store_conn, TYPED)
     held = whole_store(store_conn)
     put_mark(store_conn)
-    put_mark(store_conn, "loading")
     _save(store_conn, path)
     wipe(store_conn)
     _load(store_conn, path, live=True)
     assert whole_store(store_conn) == held
+
+
+def test_a_store_with_a_load_that_did_not_finish_is_not_saved(store_conn, path):
+    _fill(store_conn, TYPED)
+    put_mark(store_conn, "loading")
+    with pytest.raises(store_copy.CopyRefused, match="didn't finish"):
+        _save(store_conn, path)
+    assert not path.exists()
+
+
+def test_a_file_that_appears_during_the_save_is_not_overwritten(store_conn, path, monkeypatch):
+    _fill(store_conn, TYPED)
+    read_all = whole.read_all
+
+    def another_save_wins(conn):
+        path.write_bytes(b"keep me")
+        return read_all(conn)
+
+    monkeypatch.setattr(whole, "read_all", another_save_wins)
+    with pytest.raises(FileExistsError):
+        _save(store_conn, path)
+    assert path.read_bytes() == b"keep me"
+    assert os.listdir(path.parent) == [path.name]
 
 
 # ---------------------------------------------------------------- saving

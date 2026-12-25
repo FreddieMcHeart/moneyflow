@@ -47,7 +47,7 @@ def _seal(lines: list[str], passphrase: str) -> bytes:
 
 
 def _write_new(path: Path, data: bytes) -> None:
-    """The whole file under its name with mode 600, or no file at all."""
+    """The whole file under its name with mode 600, or no file at all; a file that is there already stays."""
     handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
         with os.fdopen(handle, "wb") as out:
@@ -55,7 +55,7 @@ def _write_new(path: Path, data: bytes) -> None:
             out.write(data)
             out.flush()
             os.fsync(out.fileno())
-        os.replace(temporary, path)
+        os.link(temporary, path)  # unlike replace, it fails when the name is taken
     finally:
         Path(temporary).unlink(missing_ok=True)
 
@@ -64,6 +64,8 @@ def save_copy(conn: store.Connection, path: Path, passphrase: str, *, now: datet
     """Write the copy; the count of documents per collection."""
     if path.exists():
         raise CopyRefused(f"the file exists already: {path}")
+    if marks.is_loading(conn):
+        raise CopyRefused("a load of this store didn't finish, so documents may be missing")
     documents = whole.read_all(conn)
     counts = {name: len(found) for name, found in documents.items()}
     first = {"format": _FORMAT, "app": version("moneyflow"), "at": now.isoformat(), "counts": counts}
