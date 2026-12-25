@@ -1,3 +1,15 @@
+## [0.61.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.60.0...v0.61.0) (2026-12-25)
+
+### Features
+
+* **MF-52/T2:** show, save, change and take back the month of a salary ([#181](https://github.com/FreddieMcHeart/moneyflow/issues/181)) ([60f6bb3](https://github.com/FreddieMcHeart/moneyflow/commit/60f6bb36cb89ed071d423c21e4322293db1b15f5))
+
+## [0.60.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.59.0...v0.60.0) (2026-12-25)
+
+### Features
+
+* **MF-49/T5:** the Google Cloud module makes the database and sets it up before each new version ([#182](https://github.com/FreddieMcHeart/moneyflow/issues/182)) ([bfac323](https://github.com/FreddieMcHeart/moneyflow/commit/bfac3233485d555fa8ba511f044089e8321f2617))
+
 ## [0.59.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.58.0...v0.59.0) (2026-12-25)
 
 ### Features

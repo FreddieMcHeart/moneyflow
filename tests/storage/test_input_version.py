@@ -171,6 +171,7 @@ INSIDE_A_CALLERS_TRANSACTION = {
     "_move_name_cells",
     "_insert_investment_account", "_write_outcome",
     "replace_documents", "append_entry_change", "_record", "_delete_input", "set_not_counted", "clear_not_counted",
+    "set_salary_month", "clear_salary_month",
 }
 NOT_A_BUILD_INPUT = {
     "save", "_move_version", "_write_difference", "save_balances", "set_category_colour", "set_plan_amount",

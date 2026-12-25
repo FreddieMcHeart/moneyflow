@@ -3,13 +3,14 @@
 Pure: stdlib and moneyflow.core only. Money leaves this module unrounded.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, cast
 
 from moneyflow.core.cash_edits import INCOME
+from moneyflow.core.cycles import is_salary
 from moneyflow.core.due import due_date, payout_date
 from moneyflow.core.fx import latest_official_day, official_rate_for, to_uah
 from moneyflow.core.model import BuildRefused, FxRate, LedgerEntry, PlanLine
@@ -64,6 +65,17 @@ class TxRow:
     mcc: str | None
     editable: bool
     ruled: bool
+    salary: bool
+
+@dataclass(frozen=True)
+class WaitingSalary:
+    transaction_id: str
+    date: date
+    amount: Decimal
+    currency: str
+    amount_uah: Decimal | None
+    description: str
+
 
 @dataclass(frozen=True)
 class Headline:
@@ -268,6 +280,7 @@ class Meta:
     category_colours: dict[str, str]
     to_review_count: int
     today: date
+    waiting_salaries: tuple["WaitingSalary", ...]
 
 
 def value(entry: LedgerEntry, view: View) -> Decimal | None:
@@ -429,14 +442,14 @@ def category_flags(whole_row: bool, status: str, decided_by: str | None, owner: 
     return editable, ruled
 
 
-def _tx_row(row: StoredRow, account_names: Mapping[str, str]) -> TxRow:
+def _tx_row(row: StoredRow, account_names: Mapping[str, str], income_accounts: Collection[str]) -> TxRow:
     e = row.entry
     editable, ruled = category_flags(row.whole_row, e.status, e.decided_by, row.ruling_owner)
     return TxRow(
         transaction_id=e.transaction_id, part=e.part, date=e.date, description=row.description,
         account=account_names[e.account_id], category=e.category, subcategory=e.subcategory,
         amount=e.amount, currency=e.currency, amount_uah=e.amount_uah,
-        mcc=None if row.mcc is None else str(row.mcc), editable=editable, ruled=ruled,
+        mcc=None if row.mcc is None else str(row.mcc), editable=editable, ruled=ruled, salary=is_salary(e, income_accounts),
     )
 
 
@@ -444,14 +457,29 @@ def _row_order(e: LedgerEntry) -> tuple[int, str, int]:
     return (-e.date.toordinal(), e.transaction_id, e.part)
 
 
-def _to_review(rows: Iterable[StoredRow], account_names: Mapping[str, str]) -> tuple[TxRow, ...]:
-    unresolved = [r for r in rows if r.entry.status == "unresolved"]
-    return tuple(_tx_row(r, account_names) for r in sorted(unresolved, key=lambda r: _row_order(r.entry)))
+def _to_review(
+    rows: Iterable[StoredRow], account_names: Mapping[str, str], income_accounts: Collection[str]
+) -> tuple[TxRow, ...]:
+    unresolved = sorted((r for r in rows if r.entry.status == "unresolved"), key=lambda r: _row_order(r.entry))
+    return tuple(_tx_row(r, account_names, income_accounts) for r in unresolved)
+
+
+def waiting_salaries(rows: Iterable[StoredRow]) -> tuple[WaitingSalary, ...]:
+    """The rows of the salaries that wait for their month, oldest first."""
+    ordered = sorted(rows, key=lambda r: (r.entry.date, r.entry.transaction_id))
+    return tuple(
+        WaitingSalary(
+            transaction_id=e.transaction_id, date=e.date, amount=e.amount, currency=e.currency,
+            amount_uah=e.amount_uah, description=r.description,
+        )
+        for r in ordered
+        for e in (r.entry,)
+    )
 
 
 def meta(
     summaries: tuple[CycleDays, ...], *, categories: Iterable[str], category_colours: Mapping[str, str],
-    to_review_count: int, today: date,
+    to_review_count: int, today: date, waiting_salaries: tuple[WaitingSalary, ...],
 ) -> Meta:
     return Meta(
         months=tuple(sorted((s.budget_month for s in summaries), reverse=True)),
@@ -460,6 +488,7 @@ def meta(
         category_colours=dict(category_colours),
         to_review_count=to_review_count,
         today=today,
+        waiting_salaries=waiting_salaries,
     )
 
 
@@ -551,7 +580,7 @@ def _stats(
 
 def cycle_screen(
     budget: Budget, cells: Cells, month: str, view: View, *, unresolved: Iterable[StoredRow],
-    account_names: Mapping[str, str], bank_to: date | None,
+    account_names: Mapping[str, str], bank_to: date | None, income_accounts: Collection[str],
 ) -> CycleScreen:
     month = resolve_month(budget.summaries, month)
     s = summary_of(budget.summaries, month)
@@ -564,7 +593,7 @@ def cycle_screen(
     return CycleScreen(headline=_headline(s), stats=stats, categories=lines, pie=_pie(lines),
                        coming_up=coming, due_left=sum((c.left for c in coming), ZERO),
                        due_set=any(l.budget_month == month and l.due_day is not None for l in _spending_lines(budget)),
-                       bank_to=bank_to, to_review=_to_review(unresolved, account_names))
+                       bank_to=bank_to, to_review=_to_review(unresolved, account_names, income_accounts))
 
 
 # ---------------------------------------------------------------- Months
@@ -622,19 +651,21 @@ def _wanted(row: StoredRow | MarkedRow, has: str | None, category: str | None, t
 
 
 def _group(
-    key: Key | tuple[None, str | None], rows: list[tuple[StoredRow, Decimal]], account_names: Mapping[str, str]
+    key: Key | tuple[None, str | None], rows: list[tuple[StoredRow, Decimal]], account_names: Mapping[str, str],
+    income_accounts: Collection[str],
 ) -> TxGroup:
     ordered = sorted(rows, key=lambda r: _row_order(r[0].entry))
     # the Income group holds money in, so it shows its rows; every other group shows what was spent
     total = (sum((v for _, v in rows), ZERO) if key[0] == INCOME
              else -sum((v for r, v in rows if counts_as_spent(r.entry)), ZERO))
     return TxGroup(category=key[0], subcategory=key[1], count=len(rows), total=total,
-                   rows=tuple(_tx_row(r, account_names) for r, _ in ordered))
+                   rows=tuple(_tx_row(r, account_names, income_accounts) for r, _ in ordered))
 
 
 def transactions_screen(
     rows: Iterable[StoredRow], month: str, view: View, category: str | None, text: str | None, *,
     account_names: Mapping[str, str], not_counted: tuple[NotCountedRow, ...],
+    income_accounts: Collection[str],
 ) -> TransactionsScreen:
     rows = tuple(rows)
     grouped: dict[tuple[str | None, str | None], list[tuple[StoredRow, Decimal]]] = {}
@@ -644,8 +675,8 @@ def transactions_screen(
             if amount is not None:
                 grouped.setdefault((row.entry.category, row.entry.subcategory), []).append((row, amount))
     keys = sorted(grouped, key=lambda k: (_name_key(k[0]), _name_key(k[1])))
-    return TransactionsScreen(month=month, to_review=_to_review(rows, account_names),
-                              groups=tuple(_group(k, grouped[k], account_names) for k in keys),
+    return TransactionsScreen(month=month, to_review=_to_review(rows, account_names, income_accounts),
+                              groups=tuple(_group(k, grouped[k], account_names, income_accounts) for k in keys),
                               not_counted=not_counted)
 
 

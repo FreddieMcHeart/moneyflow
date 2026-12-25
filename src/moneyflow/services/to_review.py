@@ -34,6 +34,7 @@ class TxRow(BaseModel):
     mcc: str | None
     editable: bool
     ruled: bool
+    salary: bool
 
 
 def to_review(conn: store.Connection, *, today: date) -> dict:

@@ -58,7 +58,8 @@ def expected_income(ledger, month: str, view: str) -> tuple[D, int]:
 
 
 def cycle(cells, view: str = "UAH", month: str = "2026-01") -> screens.CycleScreen:
-    return screens.cycle_screen(budget(), cells, month, view, unresolved=(), account_names={}, bank_to=None)
+    return screens.cycle_screen(
+        budget(), cells, month, view, unresolved=(), account_names={}, bank_to=None, income_accounts=frozenset())
 
 
 @pytest.mark.parametrize("view", VIEWS)
@@ -155,7 +156,9 @@ def stored(tid: str, *, description: str, whole_row: bool = True) -> screens.Sto
 
 
 def transaction_rows(rows, text: str | None = None) -> list[screens.TxRow]:
-    screen = screens.transactions_screen(rows, "2026-01", "UAH", None, text, account_names={"acc1": "Main card"}, not_counted=())
+    screen = screens.transactions_screen(
+        rows, "2026-01", "UAH", None, text, account_names={"acc1": "Main card"}, not_counted=(),
+        income_accounts=frozenset())
     return [r for g in screen.groups for r in g.rows]
 
 

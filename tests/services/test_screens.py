@@ -141,12 +141,13 @@ def test_meta_lists_months_newest_first_and_counts_every_unresolved_row(store_co
     seed(store_conn)
     assert screens.meta(store_conn, today=TODAY) == core.Meta(
         months=("2026-02", "2026-01"), open_month="2026-02", categories=CATEGORIES, category_colours={}, to_review_count=3,
-        today=TODAY)
+        today=TODAY, waiting_salaries=())
 
 
 def test_meta_of_an_empty_store(store_conn):
     assert screens.meta(store_conn, today=TODAY) == core.Meta(
-        months=(), open_month=None, categories=(), category_colours={}, to_review_count=0, today=TODAY)
+        months=(), open_month=None, categories=(), category_colours={}, to_review_count=0, today=TODAY,
+        waiting_salaries=())
 
 
 _COLOURS = {"Food": "#e8a87c", "Rent": "#8fb8de"}
@@ -244,9 +245,9 @@ def test_cycle_to_review_lists_unresolved_rows_of_every_currency_newest_first(st
     seed(store_conn)
     assert _cycle(store_conn).to_review == (
         core.TxRow("f7", 0, date(2026, 2, 8), "Mystery USD", "Card USD", None, None, D("-3.00"), "USD", None, None,
-                   True, False),
+                   True, False, salary=False),
         core.TxRow("f4", 0, date(2026, 2, 5), "Mystery Feb", "Card Main", None, None, D("-75.00"), "UAH", D("-75.00"),
-                   None, True, False))
+                   None, True, False, salary=False))
     assert _ids(_cycle(store_conn, "2026-01").to_review) == ["g1"]
 
 
@@ -352,7 +353,7 @@ def test_transactions_row_carries_account_name_and_mcc(store_conn):
     groups = _txs(store_conn).groups
     assert len(groups) == 4 and len(groups[0].rows) == 1
     assert groups[0].rows[0] == core.TxRow("f2", 0, date(2026, 2, 4), "Latte Shop", "Card Main", "Food", "Cafe", D("-50.25"), "UAH",
-                             D("-50.25"), "5812", True, False)
+                             D("-50.25"), "5812", True, False, salary=False)
 
 
 def test_transactions_all_view_adds_the_dollar_rows_newest_first(store_conn):

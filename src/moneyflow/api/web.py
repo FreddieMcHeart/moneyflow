@@ -3,7 +3,7 @@
 import dataclasses
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -21,9 +21,11 @@ from moneyflow.api.gate import Gate, GateMiddleware
 from moneyflow.api.log import RequestLog
 from moneyflow.core import names
 from moneyflow.core.cash_edits import INCOME
+from moneyflow.core.cycles import parse_day
 from moneyflow.core.model import BuildRefused
-from moneyflow.services import cash_edits, category_edit, not_counted, screens, transfers
+from moneyflow.services import cash_edits, category_edit, not_counted, salary, screens, transfers
 from moneyflow.services.change import Busy
+from moneyflow.services.entry_checks import EntryRefused
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import CASH_EDITS_KIND_CHECK, CATEGORY_COLOUR_PATTERN
 
@@ -485,6 +487,70 @@ def _not_counted_routes(app: FastAPI, url: str, today: Callable[[], date]) -> No
             lambda conn: not_counted.count_again(conn, transaction_id, today=today()))
 
 
+def _salary_answer(run: Callable[[], object]):
+    """Run a read or an edit of a salary's month; its refusals become 404, 400 or 409."""
+    try:
+        return run()
+    except store.NoSuchTransaction:
+        return _refusal("no such transaction", 404)
+    except salary.NoAnswer:
+        return _refusal("this salary has no month", 404)
+    except salary.MonthNotOffered:
+        return _refusal("this month can't be chosen")
+    except salary.NotASalary:
+        return _refusal("this is not a salary", 409)
+    except (salary.SplitSalary, salary.OnlyMonth, EntryRefused) as exc:
+        return _refusal(str(exc), 409)
+
+
+def _month_request(query: Mapping[str, str]) -> tuple[str, date | None] | str:
+    """(month, start) read from a preview's query or a PUT body, or the 400 detail for a malformed one."""
+    month, start = query.get("month"), query.get("start")
+    if not isinstance(month, str) or not _MONTH.fullmatch(month):
+        return "month must be YYYY-MM"
+    if start is not None and parse_day(start) is None:
+        return "start must be YYYY-MM-DD"
+    return month, parse_day(start)
+
+
+def _month_body(body: object) -> tuple[str, date] | str:
+    """The arguments of salary.save read from a PUT body, or the 400 detail for a malformed one."""
+    if not isinstance(body, dict) or body.get("start") is None:
+        return "body must have month and start"
+    return _month_request(body)  # type: ignore[return-value]  # a start that is there parses or is refused
+
+
+def _salary_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
+    @app.get("/api/salaries/{transaction_id}", response_model=m.SalaryOut)
+    def read_salary(transaction_id: str):
+        with store.connect(url) as conn:
+            return _salary_answer(lambda: salary.read(conn, transaction_id))
+
+    @app.get("/api/salaries/{transaction_id}/preview", response_model=m.EffectOut)
+    def preview_salary_month(transaction_id: str, request: Request):
+        with store.connect(url) as conn:
+            if request.query_params.get("remove") == "true":
+                return _salary_answer(lambda: salary.preview_removal(conn, transaction_id, today=today()))
+            asked = _month_request(request.query_params)
+            if isinstance(asked, str):
+                return _refusal(asked)
+            return _salary_answer(lambda: salary.preview(conn, transaction_id, *asked, today=today()))
+
+    @app.put("/api/salaries/{transaction_id}/month", response_model=m.EffectOut)
+    async def set_salary_month(transaction_id: str, request: Request):
+        asked = _month_body(await _json_body(request))
+        if isinstance(asked, str):
+            return _refusal(asked)
+        # ponytail: synchronous store calls inside an async route, as in _set_colour.
+        with _editing(url, request) as conn:
+            return _salary_answer(lambda: salary.save(conn, transaction_id, *asked, today=today()))
+
+    @app.delete("/api/salaries/{transaction_id}/month", response_model=m.EffectOut)
+    async def remove_salary_month(transaction_id: str, request: Request):
+        with _editing(url, request) as conn:
+            return _salary_answer(lambda: salary.remove(conn, transaction_id, today=today()))
+
+
 def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> FastAPI:
     url = db_url or os.environ.get("MONEYFLOW_DATABASE_URL")
     if not url:
@@ -615,6 +681,7 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
             return store.load_ruling_changes(conn, transaction_id)
 
     _not_counted_routes(app, url, today)
+    _salary_routes(app, url, today)
     _transfer_routes(app, url, today)
     _cash_edit_routes(app, url, today)
 

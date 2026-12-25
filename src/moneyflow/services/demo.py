@@ -231,20 +231,26 @@ def demo_inputs(today: date) -> Demo:
 
 
 def load_demo(conn: store.Connection, today: date) -> bool:
-    """Write the made-up data into an empty store; False and no write when the store has data."""
+    """Write the made-up data into an empty store, or finish a load that stopped; False and no write when the store
+    has other data. The balances are written last: made-up rows with no balance mean the load stopped."""
     found = store.counts(conn)
     if found["owners"] or found["accounts"] or found["transactions"]:
-        return False
+        rows = () if found["balances"] else store.load_inputs(conn, today=today).transactions
+        if not rows:
+            return False
+        today = max(row.date for row in rows)  # the made-up data has a row on the day it was made for
+        if {row.id for row in rows} != {row.id for row in demo_inputs(today).imported["transactions"]}:
+            return False
     demo = demo_inputs(today)
     store.replace_imported(conn, **demo.imported)
     # a debt transfer is booked to this category; it is the app's own, not one the made rows use
     if "Debts" not in store.load_category_names(conn):
         store.add_category(conn, "Debts")
     store.set_category_colour(conn, "Debts", "#8a8f98")
-    store.save_balances(conn, demo.balances, demo.balance_rates)
-    for move in demo.transfers:
+    for move in demo.transfers[found["transfers"]:]:
         transfers.record(
             conn, date=move.date, from_account=move.from_account, to_account=move.to_account, amount=move.amount,
             note=move.note, today=today, now=datetime.combine(today, time(12)))
     rebuild(conn, today=today)
+    store.save_balances(conn, demo.balances, demo.balance_rates)
     return True

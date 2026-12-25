@@ -6,6 +6,7 @@ from datetime import date
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
+from pymongo.errors import OperationFailure
 
 from moneyflow import __main__ as cli
 from moneyflow.api import web
@@ -161,3 +162,43 @@ def test_plain_migrate_loads_nothing(served, store_conn, store_url, capsys):
     assert capsys.readouterr().out == "migrated\n"
     found = store.counts(store_conn)
     assert (found["owners"], found["accounts"], found["transactions"]) == (0, 0, 0)
+
+
+@pytest.fixture
+def slept(monkeypatch):
+    waits = []
+    monkeypatch.setattr("time.sleep", waits.append)
+    return waits
+
+
+def _refusing(monkeypatch, message, times):
+    calls = []
+
+    def migrate(url):
+        calls.append(url)
+        if len(calls) <= times:
+            raise OperationFailure(message)
+
+    monkeypatch.setattr(cli.store, "migrate", migrate)
+    return calls
+
+
+def test_migrate_waits_for_rights_given_a_moment_ago(served, monkeypatch, slept, capsys):
+    calls = _refusing(monkeypatch, "Missing or insufficient permissions.", 2)
+    assert cli.main(["migrate", "--db", DB]) == 0
+    assert (len(calls), slept) == (3, [15, 15])
+    assert capsys.readouterr().out == "migrated\n"
+
+
+def test_migrate_gives_up_on_missing_rights_after_5_minutes(served, monkeypatch, slept):
+    _refusing(monkeypatch, "Missing or insufficient permissions.", 1000)
+    with pytest.raises(OperationFailure):
+        cli.main(["migrate", "--db", DB])
+    assert sum(slept) == 300
+
+
+def test_migrate_does_not_wait_on_another_refusal(served, monkeypatch, slept):
+    calls = _refusing(monkeypatch, "Index with name already exists with different options", 1)
+    with pytest.raises(OperationFailure):
+        cli.main(["migrate", "--db", DB])
+    assert (len(calls), slept) == (1, [])

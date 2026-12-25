@@ -22,6 +22,8 @@ from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.core._builders import TODAY as BUILD_TODAY
 from tests.core._builders import account, attribute_ruling, debt_account, fx_rate, owner, tx
+from tests.services import test_salary
+from tests.services.not_counted_seed import plant_ruling
 from tests.storage.test_category_rulings import seed_rebuildable
 from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _p, _plan, _rates, seed, seed_days, unconvert
 
@@ -58,7 +60,7 @@ def _get(client, path, **params):
 def _row(tid, date, description, account, category, subcategory, amount, currency, uah, mcc=None):
     return {"transaction_id": tid, "part": 0, "date": date, "description": description, "account": account,
             "category": category, "subcategory": subcategory, "amount": amount, "currency": currency,
-            "amount_uah": uah, "mcc": mcc, "editable": True, "ruled": False}
+            "amount_uah": uah, "mcc": mcc, "editable": True, "ruled": False, "salary": False}
 
 
 F7 = _row("f7", "2026-02-08", "Mystery USD", "Card USD", None, None, "-3.00", "USD", None)
@@ -81,13 +83,14 @@ def _groups(body):
 def test_meta(client):
     assert _get(client, "/api/meta") == {
         "months": ["2026-02", "2026-01"], "open_month": "2026-02", "categories": list(CATEGORIES),
-        "category_colours": {}, "to_review_count": 3, "today": "2026-02-10", "not_live": None}
+        "category_colours": {}, "to_review_count": 3, "today": "2026-02-10", "waiting_salaries": [],
+        "not_live": None}
 
 
 def test_meta_of_an_empty_store(empty_client):
     assert _get(empty_client, "/api/meta") == {
         "months": [], "open_month": None, "categories": [], "category_colours": {}, "to_review_count": 0,
-        "today": "2026-02-10", "not_live": None}
+        "today": "2026-02-10", "waiting_salaries": [], "not_live": None}
 
 
 def test_meta_carries_the_colour_map(mongo_db_url, mongo_conn):
@@ -459,7 +462,8 @@ def test_the_write_routes_are_the_category_edits(client):
     app = client.app
     api = [r for r in app.routes if getattr(r, "path", "").startswith("/api")]
     gets = [r for r in api if set(r.methods) & {"GET", "HEAD"}]
-    assert sorted(r.path for r in gets) == sorted((*ALL_ROUTES, "/api/transactions/{transaction_id}/history", "/api/accounts", "/api/transfers", "/api/cash-edits"))
+    assert sorted(r.path for r in gets) == sorted((*ALL_ROUTES, "/api/transactions/{transaction_id}/history", "/api/accounts", "/api/transfers", "/api/cash-edits",
+        "/api/salaries/{transaction_id}", "/api/salaries/{transaction_id}/preview"))
     assert all(set(r.methods) <= {"GET", "HEAD"} for r in gets)
     others = [r for r in api if r not in gets]
     assert sorted((r.path, sorted(r.methods)) for r in others) == sorted([
@@ -475,7 +479,8 @@ def test_the_write_routes_are_the_category_edits(client):
         ("/api/transactions/{transaction_id}/not-counted", ["PUT"]),
         ("/api/transactions/{transaction_id}/not-counted", ["DELETE"]),
         ("/api/transfers", ["POST"]), ("/api/transfers/{transfer_id}", ["DELETE"]),
-        ("/api/cash-edits", ["POST"]), ("/api/cash-edits/{edit_id}", ["DELETE"])])
+        ("/api/cash-edits", ["POST"]), ("/api/cash-edits/{edit_id}", ["DELETE"]),
+        ("/api/salaries/{transaction_id}/month", ["PUT"]), ("/api/salaries/{transaction_id}/month", ["DELETE"])])
 
 
 @pytest.mark.parametrize("path", [r for r in ALL_ROUTES if r != "/api/categories"])
@@ -1918,3 +1923,169 @@ def test_plan_read_adds_no_payout_key_to_spending_cells(payout_writer):
     cells = [c for cat in plan["categories"] for row in (cat, *cat["subcategories"]) for c in row["cells"]]
     assert cells
     assert [c for c in cells if "due_prev_month" in c or "payout_date" in c] == []
+
+
+# ---------------------------------------------------------------- the month of a salary (MF-52/T2)
+
+SALARY = "/api/salaries/s"
+CAME = {"month": "2026-02", "start": "2026-01-28"}
+CAME_EFFECT = {
+    "month": "2026-02", "start": "2026-01-28", "month_start": "2026-01-28", "start_changes": True,
+    "previous": {"month": "2026-01", "end": "2026-01-27"}, "moved": 4}
+WAITING = {"date": "2026-01-28", "amount": "500.00", "currency": "UAH", "amount_uah": "500.00", "description": "shop"}
+
+
+def _salary_client(url, conn):
+    test_salary.seed(conn)
+    return TestClient(create_app(url, today=lambda: test_salary.TODAY, gate=Local()), base_url="http://127.0.0.1")
+
+
+@pytest.fixture
+def salaries(mongo_db_url, mongo_conn):
+    return _salary_client(mongo_db_url, mongo_conn)
+
+
+def _said(response):
+    return response.status_code, response.json()
+
+
+def test_get_a_salary(salaries):
+    assert _said(salaries.get(SALARY)) == (200, {
+        "transaction_id": "s", **WAITING, "month": None, "start": None,
+        "months": ["2025-12", "2026-01", "2026-02"], "suggested_month": "2026-02"})
+
+
+def test_preview_a_month(salaries):
+    assert _said(salaries.get(f"{SALARY}/preview", params=CAME)) == (200, CAME_EFFECT)
+
+
+def test_preview_a_month_with_no_start(salaries):
+    response = salaries.get(f"{SALARY}/preview", params={"month": "2026-02"})
+    assert response.status_code == 200 and response.json()["start"] == "2026-02-01"
+
+
+def test_put_a_month(salaries, mongo_conn):
+    assert _said(salaries.put(f"{SALARY}/month", json=CAME)) == (200, CAME_EFFECT)
+    assert mongo_conn.db.rulings.find_one({"_id": "attribute:s"})["payload"] == {"budget_month": "2026-02"}
+
+
+def test_preview_and_delete_a_month(salaries, mongo_conn):
+    assert salaries.put(f"{SALARY}/month", json=CAME).status_code == 200
+    previewed = salaries.get(f"{SALARY}/preview", params={"remove": "true"})
+    removed = salaries.delete(f"{SALARY}/month")
+    assert (previewed.status_code, removed.status_code) == (200, 200)
+    assert previewed.json() == removed.json()
+    got = removed.json()
+    assert (got["month"], got["start"], got["month_start"], got["previous"], got["moved"]) == (
+        "2026-02", None, None, {"month": "2026-01", "end": None}, 4)
+    assert mongo_conn.db.rulings.find_one({"_id": "attribute:s"}) is None
+
+
+def test_the_history_of_a_salary_carries_the_month_and_the_start(salaries):
+    assert salaries.put(f"{SALARY}/month", json=CAME).status_code == 200
+    history = _get(salaries, "/api/transactions/s/history")
+    assert [(h["old"], h["new"]) for h in history] == [(None, {"budget_month": "2026-02", "start": "2026-01-28"})]
+
+
+def _refused_call(client, conn, status, send, detail=None):
+    before = test_salary.everything(conn)
+    response = send(client)
+    assert response.status_code == status, response.text
+    got = response.json()["detail"]
+    if detail is None:
+        assert got not in ("Not Found", "Method Not Allowed", "internal error")
+    else:
+        assert got == detail
+    assert test_salary.everything(conn) == before
+
+
+UNKNOWN_SALARY = {
+    "get": lambda c: c.get("/api/salaries/nope"),
+    "preview": lambda c: c.get("/api/salaries/nope/preview", params=CAME),
+    "put": lambda c: c.put("/api/salaries/nope/month", json=CAME),
+    "delete": lambda c: c.delete("/api/salaries/nope/month"),
+}
+
+
+@pytest.mark.parametrize("call", UNKNOWN_SALARY)
+def test_an_unknown_salary_is_404(salaries, mongo_conn, call):
+    _refused_call(salaries, mongo_conn, 404, UNKNOWN_SALARY[call], "no such transaction")
+
+
+def test_delete_with_no_month_is_404(salaries, mongo_conn):
+    _refused_call(salaries, mongo_conn, 404, lambda c: c.delete(f"{SALARY}/month"))
+
+
+@pytest.mark.parametrize("body", [
+    {"content": b""}, {"content": b"not json"}, {"json": []}, {"json": {}},
+    {"json": {"month": "2026-02"}}, {"json": {"start": "2026-01-28"}},
+    {"json": {**CAME, "month": "2026-13"}}, {"json": {**CAME, "month": 2}},
+    {"json": {**CAME, "start": "2026-02-30"}}, {"json": {**CAME, "start": "20260128"}}, {"json": {**CAME, "start": None}},
+], ids=["no-body", "not-json", "list", "empty", "no-start", "no-month", "month-13", "month-number", "no-such-day",
+        "day-no-dashes", "null-start"])
+def test_put_refuses_a_wrong_body(salaries, mongo_conn, body):
+    _refused_call(salaries, mongo_conn, 400, lambda c: c.put(f"{SALARY}/month", **body))
+
+
+@pytest.mark.parametrize("params", [
+    {}, {"month": "2026-13"}, {"month": "2026-02", "start": "2026-02-30"},
+], ids=["no-month", "month-13", "no-such-day"])
+def test_preview_refuses_a_wrong_month_or_day(salaries, mongo_conn, params):
+    _refused_call(salaries, mongo_conn, 400, lambda c: c.get(f"{SALARY}/preview", params=params))
+
+
+@pytest.mark.parametrize("send", [
+    lambda c: c.put(f"{SALARY}/month", json={**CAME, "month": "2026-07"}),
+    lambda c: c.get(f"{SALARY}/preview", params={**CAME, "month": "2026-07"}),
+], ids=["put", "preview"])
+def test_a_month_outside_the_list_is_400(salaries, mongo_conn, send):
+    _refused_call(salaries, mongo_conn, 400, send)
+
+
+@pytest.mark.parametrize("send", [
+    lambda c: c.get("/api/salaries/e1"),
+    lambda c: c.get("/api/salaries/e1/preview", params=CAME),
+    lambda c: c.put("/api/salaries/e1/month", json=CAME),
+], ids=["get", "preview", "put"])
+def test_a_row_that_is_not_a_salary_is_409(salaries, mongo_conn, send):
+    _refused_call(salaries, mongo_conn, 409, send)
+
+
+def test_a_split_salary_is_409(salaries, mongo_conn):
+    for n, amount in ((1, "100.00"), (2, "400.00")):
+        plant_ruling(mongo_conn, f"split:s:{n}", "s", "split",
+                     {"amount": amount, "category": "food", "subcategory": None, "label": None, "date": None})
+    rebuild(mongo_conn, today=test_salary.TODAY)
+    _refused_call(salaries, mongo_conn, 409, lambda c: c.put(f"{SALARY}/month", json=CAME),
+                  "change it with the entries command")
+
+
+def test_months_out_of_order_are_409_with_the_reason_of_the_build(salaries, mongo_conn):
+    _refused_call(salaries, mongo_conn, 409, lambda c: c.put(f"{SALARY}/month", json={**CAME, "month": "2025-12"}),
+                  "2026-01 would start on 2026-01-05, but 2025-12 starts on 2026-01-28")
+
+
+@pytest.mark.parametrize("send", [
+    lambda c: c.delete("/api/salaries/jan/month"),
+    lambda c: c.get("/api/salaries/jan/preview", params={"remove": "true"}),
+], ids=["delete", "preview"])
+def test_removing_the_only_month_is_409(salaries, mongo_conn, send):
+    _refused_call(salaries, mongo_conn, 409, send, "this is the only month, it can't be removed")
+
+
+def test_meta_lists_the_waiting_salaries_oldest_first(salaries):
+    assert _get(salaries, "/api/meta")["waiting_salaries"] == [
+        {"transaction_id": "s", **WAITING},
+        {"transaction_id": "b", **WAITING, "date": "2026-02-12"}]
+
+
+def test_salary_is_true_only_on_counted_income_of_an_income_account(salaries, mongo_conn):
+    plant_ruling(mongo_conn, "attribute:s", "s", "attribute", {"budget_month": "2026-02"})
+    rebuild(mongo_conn, today=test_salary.TODAY)
+    got = {}
+    for month in ("2026-01", "2026-02"):
+        page = _get(salaries, "/api/transactions", month=month)
+        rows = [r for g in page["groups"] for r in g["rows"]] + page["to_review"]
+        got |= {r["transaction_id"]: r.get("salary") for r in rows}
+    assert {"jan", "s", "gift", "fee", "e1", "e2"} <= set(got)
+    assert got == {i: i in ("jan", "s") for i in got}
