@@ -572,6 +572,10 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
     def _busy(request: Request, exc: Busy) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
+    @app.exception_handler(store.NotLive)
+    def _not_live(request: Request, exc: store.NotLive) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+
     @app.exception_handler(pymongo.errors.PyMongoError)
     def _unavailable(request: Request, exc: Exception) -> JSONResponse:
         log.line("ERROR", error=type(exc).__name__, code=getattr(exc, "code", None))
@@ -580,7 +584,8 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
     @app.get("/api/meta", response_model=m.Meta)
     def meta():
         with store.connect(url) as conn:
-            return screens.meta(conn, today=today())
+            found = dataclasses.asdict(screens.meta(conn, today=today()))
+            return found | {"not_live": store.load_not_live(conn)}
 
     @app.get("/api/cycle", response_model=m.CycleScreen)
     def cycle(month: str | None = None, currency: Currency = "ALL"):

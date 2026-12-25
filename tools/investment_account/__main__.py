@@ -36,7 +36,7 @@ def _report(name: str, before: Account | None, after: Account) -> None:
 
 
 @one_line_sign_in
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> int | None:
     parser = argparse.ArgumentParser(prog="python -m tools.investment_account")
     for flag in ("--db", "--id", "--name", "--opening"):
         parser.add_argument(flag, required=True)
@@ -51,7 +51,11 @@ def main(argv: list[str] | None = None) -> None:
             rebuild_or_exit(conn, "investment_account")
     except (BadName, store.AccountRefused, StoreRefused) as refusal:
         _refuse(refusal)
+    except store.NotLive as refusal:
+        print(f"investment_account: {refusal}", file=sys.stderr)
+        return 1
+    return None
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

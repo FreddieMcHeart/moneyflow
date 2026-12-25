@@ -23,6 +23,11 @@ class PlanCell(BaseModel):
     change: Money | None = None
 
 
+class NotLiveMark(BaseModel):
+    live_at: str | None
+    since: datetime
+
+
 class WaitingSalary(BaseModel):
     transaction_id: str
     date: date
@@ -39,6 +44,7 @@ class Meta(BaseModel):
     category_colours: dict[str, str]
     to_review_count: int
     today: date
+    not_live: NotLiveMark | None
     waiting_salaries: list[WaitingSalary]
 
 

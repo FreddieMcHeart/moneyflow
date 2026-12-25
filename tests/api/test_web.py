@@ -83,13 +83,14 @@ def _groups(body):
 def test_meta(client):
     assert _get(client, "/api/meta") == {
         "months": ["2026-02", "2026-01"], "open_month": "2026-02", "categories": list(CATEGORIES),
-        "category_colours": {}, "to_review_count": 3, "today": "2026-02-10", "waiting_salaries": []}
+        "category_colours": {}, "to_review_count": 3, "today": "2026-02-10", "waiting_salaries": [],
+        "not_live": None}
 
 
 def test_meta_of_an_empty_store(empty_client):
     assert _get(empty_client, "/api/meta") == {
         "months": [], "open_month": None, "categories": [], "category_colours": {}, "to_review_count": 0,
-        "today": "2026-02-10", "waiting_salaries": []}
+        "today": "2026-02-10", "waiting_salaries": [], "not_live": None}
 
 
 def test_meta_carries_the_colour_map(mongo_db_url, mongo_conn):

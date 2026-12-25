@@ -28,6 +28,7 @@ from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCod
 from moneyflow.core.screens import Cells, MarkedRow, StoredRow, category_flags
 from moneyflow.core.totals import AccountTotal, TotalCell, cell_order
 from moneyflow.storage.gcloud_token import GcloudToken, SignInFailed
+from moneyflow.storage.marks import refuse_not_live
 from moneyflow.storage.mongo_checks import (
     INPUT_COLLECTIONS, StoreRefused, check_balances, check_change, check_entry_change, check_inputs,
     check_ruling_change,
@@ -55,6 +56,12 @@ _INDEXES = (
     ("cash_edits", ("date",), "cash_edits_date_idx", False),
     ("transactions", ("source", "date"), "transactions_source_date_idx", False),
     ("fx_rates", ("kind",), "fx_rates_kind_idx", False),
+)
+# Sparse: a mark written without `seq` does not count; `_id` is the seq the loaders read.
+_SEQ_COLLECTIONS = ("name_changes", "ruling_changes")
+INDEX_NAMES = (
+    *((collection, name) for collection, _, name, _ in _INDEXES),
+    *((collection, f"{collection}_seq") for collection in _SEQ_COLLECTIONS),
 )
 # Firestore refuses the second page of a cursor inside a transaction (the first is 101 documents by default).
 _ONE_PAGE = 100_000
@@ -124,9 +131,8 @@ def migrate(url: str) -> None:
                 store.db.create_collection(collection)
         for collection, fields, name, unique in _INDEXES:
             store.db[collection].create_index([(f, ASCENDING) for f in fields], name=name, unique=unique)
-        # Sparse: a mark written without `seq` does not count; `_id` is the seq the loaders read.
-        store.db.name_changes.create_index([("seq", ASCENDING)], name="name_changes_seq", unique=True, sparse=True)
-        store.db.ruling_changes.create_index([("seq", ASCENDING)], name="ruling_changes_seq", unique=True, sparse=True)
+        for collection in _SEQ_COLLECTIONS:
+            store.db[collection].create_index([("seq", ASCENDING)], name=f"{collection}_seq", unique=True, sparse=True)
 
 
 
@@ -335,6 +341,7 @@ def _move_version(db: Database, version: int, session: ClientSession) -> None:
 
     Only a save of the results comes here, so it also marks their shape and time.
     """
+    refuse_not_live(db, session)
     stamp = {"shape": SHAPE, "saved_at": _now()}
     if version == 0:
         try:
@@ -390,6 +397,7 @@ def _write_input[T](store: MongoStore, body: Callable[[ClientSession], T]) -> T:
     """
 
     def versioned(session: ClientSession) -> T:
+        refuse_not_live(store.db, session)
         store.db.build_state.update_one({"_id": "ledger"}, {"$inc": {"version": 1}}, upsert=True, session=session)
         return body(session)
 
@@ -467,6 +475,7 @@ def save_balances(
     skipped: list[str] = []
     db = store.db
     with store.client.start_session() as session, session.start_transaction():
+        refuse_not_live(db, session)
         currencies = {d["_id"]: d["currency"] for d in db.accounts.find({}, {"currency": 1}, session=session, batch_size=_ONE_PAGE)}
         for doc in balance_docs:
             if currencies.get(doc["_id"]) != doc["currency"]:
@@ -1032,8 +1041,13 @@ def find_transactions(
 
 def _in_transaction[T](store: MongoStore, body: Callable[[ClientSession], T]) -> T:
     """One transaction for a write that leaves the version alone; `body` runs again after a write conflict."""
+
+    def marked(session: ClientSession) -> T:
+        refuse_not_live(store.db, session)
+        return body(session)
+
     with store.client.start_session() as session:
-        return session.with_transaction(body)
+        return session.with_transaction(marked)
 
 
 def _inherited_due_day(
