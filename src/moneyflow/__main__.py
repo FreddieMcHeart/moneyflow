@@ -1,19 +1,22 @@
 """Command line: `python -m moneyflow serve --db URL [--host H] [--port N]`, `python -m moneyflow rebuild --db URL`,
 `python -m moneyflow check --db URL`, `python -m moneyflow migrate --db URL`, `python -m moneyflow mcp --db URL`,
 `python -m moneyflow entries ACTION --db URL` (entries_cli.py), `python -m moneyflow bank-import --db URL --files DIR`,
-`python -m moneyflow pull-list --db URL` (bank_import_cli.py).
+`python -m moneyflow pull-list --db URL` (bank_import_cli.py), `python -m moneyflow to-review --db URL`.
 
 `serve` is the only way to start the app. It reads MONEYFLOW_AUTH (`local` or `iap`) and, for `iap`,
-MONEYFLOW_IAP_AUDIENCE and MONEYFLOW_PEOPLE; a wrong setting is one line on stderr and exit 2."""
+MONEYFLOW_IAP_AUDIENCE and MONEYFLOW_PEOPLE; a wrong setting is one line on stderr and exit 2.
+
+In Cloud Run an error no command handles is one log line without its message, and exit 1."""
 
 import argparse
+import json
 import os
 import sys
 from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import date
 
-from moneyflow import bank_import_cli, entries_cli
+from moneyflow import bank_import_cli, entries_cli, log
 from moneyflow.adapters import rates
 from moneyflow.api.gate import Local, gate_from_env
 from moneyflow.core.model import BuildRefused
@@ -22,6 +25,7 @@ from moneyflow.services.check import Difference, check
 from moneyflow.services.demo import load_demo
 from moneyflow.services.entry_checks import EntryRefused
 from moneyflow.services.rebuild import rebuild
+from moneyflow.services.to_review import to_review
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import StoreRefused
 
@@ -39,6 +43,7 @@ def _parser() -> argparse.ArgumentParser:
     migrate.add_argument("--db", default=default)
     migrate.add_argument("--demo", action="store_true", help="load made-up data when the store has none")
     sub.add_parser("mcp", help="serve the read-only MCP tools over stdio").add_argument("--db", default=default)
+    sub.add_parser("to-review", help="print the rows that wait for a ruling as JSON").add_argument("--db", default=default)
     serve = sub.add_parser("serve", help="serve the app")
     serve.add_argument("--db", default=default)
     serve.add_argument("--host", default="127.0.0.1")
@@ -51,6 +56,8 @@ def _parser() -> argparse.ArgumentParser:
 def _serve(db_url: str, host: str, port: int) -> int:
     try:
         gate = gate_from_env(os.environ)
+        if isinstance(gate, Local) and store.is_cloud(db_url):
+            raise ValueError(store.CLOUD_REFUSED)
         if isinstance(gate, Local) and host not in _THIS_COMPUTER:
             raise ValueError("local mode works only on this computer's own address (127.0.0.1), "
                              f"not {host}. Set MONEYFLOW_AUTH=iap to serve it elsewhere")
@@ -61,7 +68,22 @@ def _serve(db_url: str, host: str, port: int) -> int:
 
     from moneyflow.api.web import create_app
 
-    uvicorn.run(create_app(db_url, today=lambda: date.today(), gate=gate), host=host, port=port)
+    uvicorn.run(create_app(db_url, today=lambda: date.today(), gate=gate), host=host, port=port, access_log=False)
+    return 0
+
+
+def _mcp(db_url: str) -> int:
+    if store.is_cloud(db_url):
+        print(store.CLOUD_REFUSED, file=sys.stderr)
+        return 2
+    from moneyflow.api.mcp_server import create_server
+
+    create_server(db_url).run(transport="stdio")
+    return 0
+
+
+def _to_review(conn: store.Connection) -> int:
+    print(json.dumps(to_review(conn, today=date.today()), ensure_ascii=False))
     return 0
 
 
@@ -107,11 +129,19 @@ def _build(command: Callable[[store.Connection], int], url: str) -> int:
     return 1
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def _command(argv: Sequence[str] | None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     if not args.db:
         parser.error("--db or MONEYFLOW_DATABASE_URL is required")
+    try:
+        return _run(args)
+    except store.SignInFailed as refusal:
+        print(refusal, file=sys.stderr)
+        return 2
+
+
+def _run(args: argparse.Namespace) -> int:
     if args.command == "serve":
         return _serve(args.db, args.host, args.port)
     if args.command == "migrate":
@@ -119,15 +149,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("migrated")
         return _build(_load_demo, args.db) if args.demo else 0
     if args.command == "mcp":
-        from moneyflow.api.mcp_server import create_server
-
-        create_server(args.db).run(transport="stdio")
-        return 0
+        return _mcp(args.db)
+    if args.command == "to-review":
+        return _build(_to_review, args.db)
     if args.command == "entries":
         return _build(lambda conn: entries_cli.run(conn, args, today=date.today()), args.db)
     if args.command in ("bank-import", "pull-list"):
         return _build(lambda conn: bank_import_cli.run(conn, args, today=date.today()), args.db)
     return _build(_check if args.command == "check" else _rebuild, args.db)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    try:
+        return _command(argv)
+    except Exception as error:
+        if "K_SERVICE" not in os.environ and "CLOUD_RUN_JOB" not in os.environ:
+            raise
+        # a traceback would put the message, which can hold data, into the cloud's logs
+        log.line("ERROR", **log.error_fields(error))
+        return 1
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ from moneyflow.core.kinds.exclude import NOT_COUNTED, OPERATOR_MARK
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
 from moneyflow.core.screens import Cells, MarkedRow, StoredRow, category_flags
 from moneyflow.core.totals import AccountTotal, TotalCell, cell_order
+from moneyflow.storage.gcloud_token import GcloudToken, SignInFailed
 from moneyflow.storage.mongo_checks import (
     INPUT_COLLECTIONS, StoreRefused, check_balances, check_change, check_entry_change, check_inputs,
     check_ruling_change,
@@ -68,9 +69,35 @@ class MongoStore:
     who: str = "command line"
 
 
+CLOUD_REFUSED = "the local app doesn't open a cloud database, use its address"
+
+
+def _cloud_hosts(url: str) -> list[bool]:
+    """For each host of the URL, whether it is a cloud database."""
+    # cut as pymongo does it, urlsplit stops at a # of the password; not parse_uri: for mongodb+srv it asks DNS
+    hosts = url.partition("://")[2].partition("?")[0].partition("/")[0].rpartition("@")[2].split(",")
+    return [host.partition(":")[0].rstrip(".").lower().endswith(".firestore.goog") for host in hosts]
+
+
+def is_cloud(url: str) -> bool:
+    """Whether any host of the URL is a cloud database."""
+    return any(_cloud_hosts(url))
+
+
+def _sign_in(url: str) -> dict:
+    """The client settings that sign in with gcloud, for an OIDC URL that names no environment of its own."""
+    options = parse_uri(url)["options"]
+    if options.get("authMechanism") != "MONGODB-OIDC" or "ENVIRONMENT" in options.get("authMechanismProperties", {}):
+        return {}
+    # pymongo checks the host only for a sign-in in the browser, so another host would get the token
+    if not all(_cloud_hosts(url)) or not options.get("tls"):
+        raise SignInFailed("the gcloud token goes only to a Firestore address with tls=true")
+    return {"authMechanismProperties": {"OIDC_CALLBACK": GcloudToken()}}
+
+
 @cache
 def _client(url: str) -> MongoClient:
-    return MongoClient(url, tz_aware=False)
+    return MongoClient(url, tz_aware=False, **_sign_in(url))
 
 
 @contextmanager

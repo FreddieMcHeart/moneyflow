@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from moneyflow.storage import store
+from tools.signed_in import one_line_sign_in
 
 
 _COMPARED = ("income", "total_actual", "cycle_start", "cycle_end")
@@ -51,6 +52,7 @@ def compare(conn: store.Connection, path: Path) -> list[str]:
     return lines
 
 
+@one_line_sign_in
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m tools.month_totals")
     parser.add_argument("action", choices=("dump", "compare"))

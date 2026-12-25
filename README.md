@@ -35,6 +35,8 @@ uv run python -m moneyflow mcp --db "$MONEYFLOW_DATABASE_URL"
 
 `python -m moneyflow check --db "$MONEYFLOW_DATABASE_URL"` compares what `rebuild` stored with a fresh build from the source data and writes nothing. It prints the ids and field names that differ, and exits 1 when something does.
 
+`python -m moneyflow to-review --db "$MONEYFLOW_DATABASE_URL"` prints the transactions that wait for a ruling as JSON, the same rows as the Transactions page shows, for every month. For a URL with `authMechanism=MONGODB-OIDC` and no `ENVIRONMENT`, as for a cloud database from your own computer, the sign-in is the access token of `gcloud`: run `gcloud auth login` first, and `CLOUDSDK_ACTIVE_CONFIG_NAME` picks the configuration. The token goes only to a host ending in `.firestore.goog` with `tls=true`, any other URL is refused. The local app never opens a cloud database (a host ending in `.firestore.goog`): `serve` in `local` mode, `mcp` and `./local.sh` (all but `web --mock`, which opens no database) refuse it and exit 2.
+
 ## Run the app locally
 
 Needs Node 22 with npm, uv, and Docker or Podman. Run from the repo root.
@@ -64,6 +66,8 @@ To try the app over a database without your own data, run `python -m moneyflow m
 Both `up` and `web` run `npm ci` in `web/` first when `web/node_modules` is missing.
 
 ## Starting the app
+
+The app writes one JSON line on stdout for each request: `severity`, `method`, `route`, `status` and `ms`. The route is the template, such as `/api/transactions/{transaction_id}/category`, or `/assets`, `gate` (refused by the sign-in check) or `none` (no route matched). The address, the search text, names, headers, bodies and error messages never go into it, and uvicorn's access log is off. An error gets its own line with its class: for an error in the code also the file and line of each step, for a database error also its code.
 
 `serve` is the only way to start the app. `./local.sh up` and `./local.sh web` run it for you. There is no default mode: without `MONEYFLOW_AUTH` it does not start.
 
