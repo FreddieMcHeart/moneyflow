@@ -8,6 +8,7 @@ from contextlib import nullcontext
 import pymongo.errors
 import pytest
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 from moneyflow.api import web
 from moneyflow.api.gate import Local
@@ -177,12 +178,12 @@ def test_a_database_error_is_503_with_the_class_and_the_code(no_ui, monkeypatch,
     assert [(r["route"], r["status"], r["severity"]) for r in requests] == [("/api/meta", 503, "ERROR")], found
 
 
-def _drive(app):
+def _drive(app, incoming=None):
     """One request through RequestLog around `app`: what was sent, and the error that came out."""
     sent = []
 
     async def receive():
-        return {"type": "http.request", "body": b""}
+        return incoming or {"type": "http.request", "body": b""}
 
     async def send(message):
         sent.append(message)
@@ -206,6 +207,7 @@ def test_an_error_before_the_answer_is_not_raised_again(lines):
     assert json.loads(b"".join(m.get("body", b"") for m in sent)) == {"detail": "internal error"}
     found = lines()
     assert [line["error"] for line in found if "error" in line] == ["ValueError"], found
+    _only([line for line in found if "error" not in line], 500, "none")
 
 
 def test_an_error_after_the_answer_began_sends_nothing_twice(lines):
@@ -222,3 +224,14 @@ def test_an_error_after_the_answer_began_sends_nothing_twice(lines):
     assert sent == begun
     found = lines()
     assert [line["error"] for line in found if "error" in line] == ["ValueError"], found
+    _only([line for line in found if "error" not in line], 200, "none")
+
+
+def test_a_client_that_goes_away_is_not_an_error(lines):
+    async def app(scope, receive, send):
+        await Request(scope, receive).body()
+
+    sent, raised = _drive(app, {"type": "http.disconnect"})
+    assert (sent, raised) == ([], None)
+    found = lines()
+    assert [(line["severity"], line["status"], "error" in line) for line in found] == [("INFO", None, False)], found

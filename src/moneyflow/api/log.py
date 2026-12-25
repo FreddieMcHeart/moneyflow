@@ -3,6 +3,7 @@
 import time
 from http import HTTPMethod
 
+from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -51,6 +52,8 @@ class RequestLog:
 
         try:
             await self.app(scope, receive, watched)
+        except ClientDisconnect:
+            pass  # nobody is left to answer, and it is not our error
         except Exception as error:
             # not raised again: the server would print the message of the error
             log.line("ERROR", **log.error_fields(error))
