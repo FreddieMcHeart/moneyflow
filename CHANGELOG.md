@@ -1,3 +1,9 @@
+## [0.64.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.63.0...v0.64.0) (2026-12-25)
+
+### Features
+
+* **MF-52/T3:** the app asks which month a salary is for ([#184](https://github.com/FreddieMcHeart/moneyflow/issues/184)) ([3b3a0d4](https://github.com/FreddieMcHeart/moneyflow/commit/3b3a0d49ab3fdcec3dd860cd690444fb57199eff))
+
 ## [0.63.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.62.0...v0.63.0) (2026-12-25)
 
 ### Features
