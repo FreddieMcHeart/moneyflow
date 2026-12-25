@@ -9,11 +9,9 @@ from datetime import date
 from pathlib import Path
 
 from moneyflow.adapters import bank_files, rates
-from moneyflow.core.build import entries_before
-from moneyflow.core.cycles import counted_days, salaries_without_month
+from moneyflow.core.cycles import counted_days
 from moneyflow.core.model import Account, BuildRefused, FxRate, Inputs, Transaction
 from moneyflow.core.rate_dates import needed_dates
-from moneyflow.core.stages.cycles import cycles
 from moneyflow.services import entries
 from moneyflow.services.change import Proposed, apply_change, no_check
 from moneyflow.services.entry_checks import Documents, EntryRefused
@@ -125,14 +123,7 @@ def _entries(
 
 
 def _refuse_salaries(inputs: Inputs, months: Mapping[str, str]) -> None:
-    """A salary with no month, and one that would start its month before the 1st with no word about it."""
-    unnamed = salaries_without_month(entries_before(cycles, inputs), inputs)
-    if unnamed:
-        options = " ".join(f"--month={key}=YYYY-MM" for key in unnamed)
-        raise EntryRefused(
-            f"salaries with no budget month: {', '.join(unnamed)}; add {options}, and for one that came before "
-            "its month --counted-on=ID=YYYY-MM-DD"
-        )
+    """A salary given a month that it would start before the 1st with no word about it."""
     dates = {t.id: t.date for t in inputs.transactions}
     ruled = counted_days(inputs)
     for key, month in sorted(months.items()):

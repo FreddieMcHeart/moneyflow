@@ -34,7 +34,7 @@ REQUIRED_INPUTS = {
 }
 _NOT_NULL = REQUIRED | REQUIRED_INPUTS
 
-LEDGER_ENTRIES_STATUS_CHECK = frozenset({"kept", "excluded", "unresolved", "outside_cycle"})
+LEDGER_ENTRIES_STATUS_CHECK = frozenset({"kept", "excluded", "unresolved", "outside_cycle", "waiting"})
 LEDGER_ENTRIES_DIRECTION_CHECK = frozenset({"income", "expense", "reimbursement"})
 LEDGER_ENTRIES_SIGN_CHECK = LEDGER_ENTRIES_DIRECTION_CHECK  # the constraint names the same three directions
 LEDGER_ENTRIES_RATE_KIND_CHECK = frozenset({"sell", "official"})

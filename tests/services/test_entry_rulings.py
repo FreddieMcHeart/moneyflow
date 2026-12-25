@@ -84,8 +84,7 @@ OTHER = {
     "exclude": {"transaction": "e1", "reason": "credit-drawdown", "note": "bank money"},
     "exclude-cross-owner": {"transaction": "e1", "reason": "internal-transfer", "note": "own money"},
 }
-# the build refuses a salary with no month, so a month entry can't be removed
-REMOVABLE = [name for name in CASES if not name.startswith("month")]
+REMOVABLE = list(CASES)
 
 
 def seed(conn):
@@ -248,12 +247,12 @@ def test_remove_and_its_undo(conn, name):
     assert_results_are_a_fresh_build(conn)
 
 
-def test_removing_the_month_of_a_salary_is_refused_by_the_build(conn):
+def test_removing_the_month_of_a_salary_leaves_it_waiting(conn):
     set_(conn, "month", CASES["month"][1])
-    before = everything(conn)
-    with pytest.raises(BuildRefused):
-        remove(conn, "month", "pay2")
-    assert everything(conn) == before
+    remove(conn, "month", "pay2")
+    salary = ledger(conn, "pay2")[0]
+    assert (salary["status"], salary["budget_month"]) == ("waiting", None)
+    assert_results_are_a_fresh_build(conn)
 
 
 # ---------------------------------------------------------------- the ledger shows the entry

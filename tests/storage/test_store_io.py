@@ -219,6 +219,14 @@ def test_outside_cycle_status_accepted_by_db(store_conn):
     assert store.load_ledger(store_conn) == (entry,)
 
 
+def test_waiting_status_accepted_by_db(store_conn):
+    _write(store_conn, transactions=(tx("t1"),), categories=("food",))
+    entry = replace(_entry("t1", "food"), status="waiting")
+    seed_ledger(store_conn, (entry,), summaries=())
+    assert store.load_ledger(store_conn) == (entry,)
+    assert store.count_unresolved(store_conn) == 0
+
+
 def test_ledger_entry_fx_columns_round_trip(store_conn):
     _write(store_conn, transactions=(tx("t1"), tx("t2")), categories=("food", "misc"))
     entry = replace(

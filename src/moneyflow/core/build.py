@@ -20,8 +20,9 @@ STAGES: list[Stage] = [ingest, exclude, reclassify, categorize, exclude_late, sp
 
 
 def _refuse_manual_not_kept(inputs: Inputs, entries: list[LedgerEntry]) -> None:
-    """A30/A31: a manual transaction exists to be counted, so one that ends excluded, unresolved or outside every cycle is an error."""
-    kept = {e.transaction_id for e in entries if e.status == "kept"}
+    """A30/A31: a manual transaction exists to be counted, so one that ends excluded, unresolved or outside every cycle
+    is an error. A salary waiting for its month is not."""
+    kept = {e.transaction_id for e in entries if e.status in ("kept", "waiting")}
     outside = {e.transaction_id: e for e in entries if e.status == "outside_cycle"}
     for tx in inputs.transactions:
         if tx.source != "manual" or tx.id in kept:

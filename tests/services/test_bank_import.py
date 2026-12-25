@@ -363,9 +363,15 @@ def salary(id, day, amount="5100.00"):
     return row(id, day=day, amount=amount, direction="income", time="09:00:00")
 
 
-def test_every_salary_with_no_month_is_named_with_the_option(conn, files):
-    directory = files(inc=[salary("payA", "2026-02-02"), salary("payB", "2026-02-03", "5200.00")])
-    refused(conn, directory, "payA", "payB", "--month=")
+def test_salaries_with_no_month_are_saved_and_wait(conn, files):
+    directory = files(inc=[salary("payA", "2026-02-02"), salary("payB", "2026-02-03", "5200.00")],
+                      acc1=[row("n1", day="2026-02-04")])
+    result = run(conn, directory)
+    assert result.added == ("n1", "payA", "payB")
+    for key in ("payA", "payB"):
+        found = entry_of(conn, key)
+        assert (found["status"], found["budget_month"]) == ("waiting", None)
+    assert_results_are_a_fresh_build(conn)
 
 
 def test_a_salary_with_its_month_is_saved_as_the_month_entry(conn, files):

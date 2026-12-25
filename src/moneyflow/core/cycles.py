@@ -2,7 +2,7 @@
 
 A cycle starts on the earliest anchor of its attributed month and ends the day before the next cycle starts;
 the last cycle has no end. A row, or one split part, goes by its counted day: the `counted_on` ruling's date,
-else its own. Derived from the entries on every call, never stored.
+else its own. Months start in month order. Derived from the entries on every call, never stored.
 """
 
 import re
@@ -90,23 +90,24 @@ def salaries_without_month(entries: list[LedgerEntry], inputs: Inputs) -> tuple[
 
 
 def _anchors(entries: list[LedgerEntry], inputs: Inputs) -> dict[str, date]:
-    """Budget month -> start date, refusing a candidate with no attribution and an attribution on a non-candidate."""
+    """Budget month -> start date, refusing an attribution on a non-candidate; a candidate without one starts nothing."""
     candidates = _anchor_dates(entries, inputs)
     attribution = _attribution(inputs)
     for transaction_id in sorted(attribution):
         if transaction_id not in candidates:
             raise BuildRefused(f"attribute ruling {transaction_id} is not on an income-account income row", transaction_id)
-    for transaction_id in salaries_without_month(entries, inputs):
-        raise BuildRefused(f"income {transaction_id} on an income account has no attribute ruling", transaction_id)
     starts: dict[str, date] = {}
-    for transaction_id, day in candidates.items():
-        month = attribution[transaction_id]
+    for transaction_id, month in attribution.items():
+        day = candidates[transaction_id]
         starts[month] = min(day, starts.get(month, day))
     return starts
 
 
 def build_cycles(entries: list[LedgerEntry], inputs: Inputs) -> tuple[Cycle, ...]:
-    ordered = sorted(_anchors(entries, inputs).items(), key=lambda item: item[1])
+    ordered = sorted(_anchors(entries, inputs).items())
+    for (before, first), (month, start) in zip(ordered, ordered[1:]):
+        if start <= first:
+            raise BuildRefused(f"{month} would start on {start}, but {before} starts on {first}", None)
     ends = [start - timedelta(days=1) for _, start in ordered[1:]] + [None]
     return tuple(Cycle(month, start, end) for (month, start), end in zip(ordered, ends))
 
