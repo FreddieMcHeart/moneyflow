@@ -11,9 +11,9 @@ import os
 import sys
 from collections import Counter
 from collections.abc import Callable, Sequence
-from datetime import date
+from datetime import date, datetime
 
-from moneyflow import bank_import_cli, entries_cli
+from moneyflow import bank_import_cli, copy_cli, entries_cli
 from moneyflow.adapters import rates
 from moneyflow.api.gate import Local, gate_from_env
 from moneyflow.core.model import BuildRefused
@@ -45,6 +45,7 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=8765)
     entries_cli.add_parser(sub, default)
     bank_import_cli.add_parsers(sub, default)
+    copy_cli.add_parsers(sub, default)
     return parser
 
 
@@ -127,6 +128,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _build(lambda conn: entries_cli.run(conn, args, today=date.today()), args.db)
     if args.command in ("bank-import", "pull-list"):
         return _build(lambda conn: bank_import_cli.run(conn, args, today=date.today()), args.db)
+    if args.command in ("save-copy", "load-copy", "not-live"):
+        return _build(lambda conn: copy_cli.run(conn, args, now=datetime.now()), args.db)
     return _build(_check if args.command == "check" else _rebuild, args.db)
 
 
