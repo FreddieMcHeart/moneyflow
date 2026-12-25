@@ -1,3 +1,9 @@
+## [0.56.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.55.0...v0.56.0) (2026-12-25)
+
+### Features
+
+* **MF-52/T1:** a salary with no month waits instead of stopping the bank import ([#177](https://github.com/FreddieMcHeart/moneyflow/issues/177)) ([8e69287](https://github.com/FreddieMcHeart/moneyflow/commit/8e69287315e54781520d2578251adf60555d2357))
+
 ## [0.55.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.54.0...v0.55.0) (2026-12-24)
 
 ### Features
