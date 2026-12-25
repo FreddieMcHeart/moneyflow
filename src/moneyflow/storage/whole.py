@@ -6,21 +6,16 @@ from moneyflow.storage.marks import LOADING, MARKS
 from moneyflow.storage.mongo import _ONE_PAGE, COLLECTIONS, INDEX_NAMES, MongoStore
 
 _BATCH = 500
-# The move of MF-36 emptied this collection and left it in the database.
-_RETIRED = "people"
 
 
 class UnknownCollection(Exception):
-    """The database has a collection that COLLECTIONS doesn't; the text names it."""
-
-
-def _holds_nothing(store: MongoStore, collection: str) -> bool:
-    return collection == _RETIRED and store.db[collection].find_one() is None
+    """The database has documents in a collection that COLLECTIONS doesn't have; the text names it."""
 
 
 def _refuse_unknown(store: MongoStore) -> None:
+    # an empty one has nothing to lose: the move of MF-36 left `people` like that
     found = sorted(set(store.db.list_collection_names()) - set(COLLECTIONS))
-    unknown = [name for name in found if not _holds_nothing(store, name)]
+    unknown = [name for name in found if store.db[name].find_one()]
     if unknown:
         raise UnknownCollection(f"the database has a collection this version doesn't know: {', '.join(unknown)}")
 
