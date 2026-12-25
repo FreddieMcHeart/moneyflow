@@ -104,9 +104,14 @@ class Preview:
 
 def preview[T](conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], *, today: date) -> Preview:
     """What `change` would do to the ledger with the same `propose`; writes nothing."""
+    return difference(current(conn, propose, today=today))
+
+
+def current[T](conn: store.Connection, propose: Callable[[Inputs], Proposed[T]], *, today: date) -> Built[T]:
+    """A build of what is stored now; writes nothing."""
     for built in builds(conn, propose, today=today):
         if store.load_version(conn) == built.version:
-            return difference(built)
+            return built
     raise AssertionError("unreachable: builds ends with Busy")
 
 

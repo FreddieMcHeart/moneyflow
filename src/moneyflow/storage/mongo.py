@@ -21,7 +21,7 @@ from moneyflow.core.model import (
     PlanLine, Rule, Ruling, RulingChange, StoredDocument, Transaction, Transfer,
 )
 from moneyflow.core.cash_edits import INCOME
-from moneyflow.core.cycles import Cycle
+from moneyflow.core.cycles import Cycle, parse_day
 from moneyflow.core.kinds import debt, investment
 from moneyflow.core.kinds.exclude import NOT_COUNTED, OPERATOR_MARK
 from moneyflow.core.names import FIXED_CATEGORIES, InUse, NameChange, NamedInCode, NameTaken, NoSuchName
@@ -1551,7 +1551,7 @@ def _ledger_values(db: Database, session: ClientSession, transaction_id: str) ->
 
 
 def _append_ruling_change(
-    store: MongoStore, session: ClientSession, transaction_id: str, old: dict, new: dict | None
+    store: MongoStore, session: ClientSession, transaction_id: str, old: dict | None, new: dict | None
 ) -> RulingChange:
     db = store.db
     seq = _next_seq(db.ruling_changes, session)
@@ -1611,6 +1611,79 @@ def clear_category_ruling(store: MongoStore, transaction_id: str, *, session: Cl
     old = _ledger_values(db, session, transaction_id)
     db.rulings.delete_many({"transaction_id": transaction_id, "kind": "category"}, session=session)
     _record(store, session, "transaction.category", transaction_id, _category_of(old), None)
+    return _append_ruling_change(store, session, transaction_id, old, None)
+
+
+def load_transaction_rows(store: MongoStore, transaction_id: str) -> tuple[StoredRow, ...]:
+    query = {"transaction_id": transaction_id}
+    return tuple(_stored_row(d) for d in store.db.ledger_entries.find(query, {"time": 0}))
+
+
+def load_waiting_rows(store: MongoStore) -> tuple[StoredRow, ...]:
+    """The rows of the salaries no month is given to yet."""
+    return tuple(_stored_row(d) for d in store.db.ledger_entries.find({"status": "waiting"}, {"time": 0}))
+
+
+def load_income_account_ids(store: MongoStore) -> frozenset[str]:
+    return frozenset(d["_id"] for d in store.db.accounts.find({"role": "income"}, {"_id": 1}))
+
+
+def _answer_rulings(transaction_id: str) -> dict:
+    """The filter for the month of a salary and the day of its whole row."""
+    whole_day = {"kind": "counted_on", "payload.part": None}
+    return {"transaction_id": transaction_id, "$or": [{"kind": "attribute"}, whole_day]}
+
+
+def load_salary_answer(
+    store: MongoStore, transaction_id: str, *, session: ClientSession | None = None
+) -> tuple[str, date | None] | None:
+    """(budget month, the day it counts from when that is stored), None for a salary with no month."""
+    found = {r["kind"]: r["payload"] for r in store.db.rulings.find(_answer_rulings(transaction_id), session=session)}
+    if "attribute" not in found:
+        return None
+    return found["attribute"]["budget_month"], parse_day(found.get("counted_on", {}).get("date"))
+
+
+def _salary_history(
+    store: MongoStore, session: ClientSession, transaction_id: str
+) -> tuple[date, dict | None]:
+    """The salary's own day and its answer as the histories hold it."""
+    own = _date(store.db.transactions.find_one({"_id": transaction_id}, session=session)["date"])
+    answer = load_salary_answer(store, transaction_id, session=session)
+    if answer is None:
+        return own, None
+    return own, {"budget_month": answer[0], "start": (answer[1] or own).isoformat()}
+
+
+def set_salary_month(
+    store: MongoStore, transaction_id: str, month: str, start: date | None, *, session: ClientSession
+) -> RulingChange | None:
+    """Store the operator's month and day and log the change; None when that answer is stored already."""
+    own, old = _salary_history(store, session, transaction_id)
+    new = {"budget_month": month, "start": (start or own).isoformat()}
+    if old == new:
+        return None
+    rulings = [("attribute", {"budget_month": month})]
+    if start is not None:
+        rulings.append(("counted_on", {"date": start.isoformat(), "part": None}))
+    store.db.rulings.delete_many(_answer_rulings(transaction_id), session=session)
+    for kind, payload in rulings:
+        store.db.rulings.insert_one(
+            _to_document("rulings", {
+                "id": f"{kind}:{transaction_id}", "transaction_id": transaction_id, "kind": kind, "payload": payload,
+                "created_by": "operator", "created_at": _now(),
+            }),
+            session=session,
+        )
+    _record(store, session, "transaction.month", transaction_id, old, new)
+    return _append_ruling_change(store, session, transaction_id, old, new)
+
+
+def clear_salary_month(store: MongoStore, transaction_id: str, *, session: ClientSession) -> RulingChange:
+    """Delete the month and the day of a salary and log it with new null, in the caller's transaction."""
+    _, old = _salary_history(store, session, transaction_id)
+    store.db.rulings.delete_many(_answer_rulings(transaction_id), session=session)
+    _record(store, session, "transaction.month", transaction_id, old, None)
     return _append_ruling_change(store, session, transaction_id, old, None)
 
 

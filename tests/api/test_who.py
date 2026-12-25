@@ -43,7 +43,8 @@ def _seed(conn):
     store.replace_imported(
         conn, owners=(owner(),),
         accounts=(account("acc1"), account("inc", role="income"), cash, debt_account("alice", "Alice", "500.00")),
-        transactions=(salary, tx("t1", day=10)), rules=(),
+        transactions=(salary, tx("t1", day=10), tx("later", account_id="inc", direction="income", day=20, hour=9)),
+        rules=(),
         rulings=(dataclasses.replace(attribute_ruling("salary", "2026-01"), created_by="import"),),
         categories=("Debts", "Food", "Hobby", "Misc"), fx_rates=(), category_colours={})
     for category, name in (("Food", "Cafe"), ("Misc", "Games")):
@@ -78,6 +79,8 @@ MARK = "/api/transactions/t1/not-counted"
 TRANSFER = {"date": "2026-01-20", "from_account": "alice", "to_account": "cash", "amount": "200.00", "note": None}
 CASH_EDIT = {"counted": "700.00", "expected": "1000.00", "kind": "correction"}
 KEY = {"month": "2026-01", "category": "Food", "subcategory": "Cafe"}
+SALARY = "/api/salaries/later/month"
+SALARY_MONTH = {"month": "2026-02", "start": "2026-01-20"}
 
 
 def _nothing(client):
@@ -100,6 +103,10 @@ def _a_cash_edit(client):
     return _ok(client.post("/api/cash-edits", json=CASH_EDIT)).json()["id"]
 
 
+def _a_month(client):
+    _ok(client.put(SALARY, json=SALARY_MONTH))
+
+
 def _fixed(target):
     return lambda made, response: target
 
@@ -114,6 +121,12 @@ def _id_made(made, response):
 
 # (method, route): (what must be there first, the request, the action, the target)
 WRITES = {
+    ("PUT", "/api/salaries/{transaction_id}/month"): (
+        _nothing, lambda c, i: c.put(SALARY, json=SALARY_MONTH),
+        "transaction.month", _fixed("later")),
+    ("DELETE", "/api/salaries/{transaction_id}/month"): (
+        _a_month, lambda c, i: c.delete(SALARY),
+        "transaction.month", _fixed("later")),
     ("PUT", "/api/categories/{name}/colour"): (
         _nothing, lambda c, i: c.put("/api/categories/Food/colour", json={"colour": "#aabbcc"}),
         "category.colour", _fixed("Food")),

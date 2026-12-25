@@ -6,6 +6,7 @@ else its own. Months start in month order. Derived from the entries on every cal
 """
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -25,6 +26,12 @@ class Cycle:
 
 def _income_account_ids(inputs: Inputs) -> frozenset[str]:
     return frozenset(a.id for a in inputs.accounts if a.role == "income")
+
+
+def is_salary(entry: LedgerEntry, income_accounts: Collection[str]) -> bool:
+    """A counted income row on an income account, one waiting for its month included."""
+    counted = entry.status in ("kept", "unresolved", "waiting")
+    return counted and entry.direction == "income" and entry.account_id in income_accounts
 
 
 def parse_day(value: object) -> date | None:
@@ -117,6 +124,43 @@ def cycle_of(cycles: tuple[Cycle, ...], day: date) -> Cycle | None:
         if day >= cycle.start and (cycle.end is None or day <= cycle.end):
             return cycle
     return None
+
+
+def start_without(entries: list[LedgerEntry], inputs: Inputs, month: str, transaction_id: str) -> date | None:
+    """The start `month` has from the salaries other than this one, None when there is no other."""
+    attribution = _attribution(inputs)
+    days = _anchor_dates(entries, inputs).items()
+    return min((d for t, d in days if t != transaction_id and attribution.get(t) == month), default=None)
+
+
+def _shift(month: str, by: int) -> str:
+    year, index = divmod(int(month[:4]) * 12 + int(month[5:]) - 1 + by, 12)
+    return f"{year:04d}-{index + 1:02d}"
+
+
+def month_choices(cycles: tuple[Cycle, ...], day: date) -> tuple[str, ...]:
+    """From the month before the first to the one after the last; with none, the month of `day` and the next."""
+    own = f"{day:%Y-%m}"
+    last = _shift(cycles[-1].budget_month if cycles else own, 1)
+    months = [_shift(cycles[0].budget_month, -1) if cycles else own]
+    while months[-1] < last:
+        months.append(_shift(months[-1], 1))
+    return tuple(months)
+
+
+def suggested_month(cycles: tuple[Cycle, ...], day: date) -> str:
+    """The month after the last one; with none, the month after `day`."""
+    return _shift(cycles[-1].budget_month if cycles else f"{day:%Y-%m}", 1)
+
+
+def suggested_start(day: date, month: str, started: date | None) -> date:
+    """For a salary of `day` given to `month`. A month already `started` keeps its start where one of the two
+    choices allows; a new one starts on `day` when that is at most 3 days before the 1st, else on the 1st.
+    """
+    first = date(int(month[:4]), int(month[5:]), 1)
+    if started is None:
+        return day if (first - day).days <= 3 else first
+    return first if day < started <= first else day
 
 
 def describe(cycle: Cycle) -> str:

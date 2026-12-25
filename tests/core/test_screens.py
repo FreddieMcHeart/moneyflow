@@ -132,7 +132,8 @@ def resolve_month(data: Data, month: str | None) -> str:
 def meta(data: Data) -> screens.Meta:
     return screens.meta(
         data.summaries, categories=data.categories, category_colours=data.category_colours,
-        to_review_count=sum(1 for e in data.ledger if e.status == "unresolved"), today=data.today)
+        to_review_count=sum(1 for e in data.ledger if e.status == "unresolved"), today=data.today,
+        waiting_salaries=())
 
 
 def cycle_screen(data: Data, month: str, view: str) -> screens.CycleScreen:
@@ -140,7 +141,8 @@ def cycle_screen(data: Data, month: str, view: str) -> screens.CycleScreen:
     return screens.cycle_screen(
         _budget(data), month_totals(data.ledger).get(month, ()), month, view,
         unresolved=_rows(data, month, ("unresolved",)), account_names=data.account_names,
-        bank_to=max((t.date for t in data.transactions.values() if t.source == "bank"), default=None))
+        bank_to=max((t.date for t in data.transactions.values() if t.source == "bank"), default=None),
+        income_accounts=frozenset())
 
 
 def months_screen(data: Data, view: str) -> screens.MonthsScreen:
@@ -153,7 +155,7 @@ def transactions_screen(
     month = resolve_month(data, month)
     return screens.transactions_screen(
         _rows(data, month, ("kept", "unresolved")), month, view, category, text, account_names=data.account_names,
-        not_counted=())
+        not_counted=(), income_accounts=frozenset())
 
 
 def plan_screen(data: Data, view: str) -> screens.PlanScreen:
@@ -868,7 +870,8 @@ def test_cycle_to_review_lists_unresolved_rows_of_every_currency_newest_first():
     assert [r.transaction_id for r in rows] == ["u2", "u1", "i2"]
     assert rows[0] == TxRow(
         transaction_id="u2", part=0, date=date(2026, 1, 11), description="desc u2", account="Main card",
-        category=None, subcategory=None, amount=D("-5.00"), currency="USD", amount_uah=D("-205.00"), mcc=None, editable=True, ruled=False)
+        category=None, subcategory=None, amount=D("-5.00"), currency="USD", amount_uah=D("-205.00"), mcc=None, editable=True, ruled=False,
+        salary=False)
 
 
 # ---------------------------------------------------------------- a plan line closed by hand (MF-42, spec 6a)
@@ -1249,7 +1252,8 @@ def test_transactions_row_carries_the_transaction_text_and_the_account_name():
     group = found[("Food", "Groceries")]
     assert group.rows[:1] == (TxRow(
         transaction_id="c3", part=0, date=date(2026, 1, 9), description="Coffee", account="Savings", category="Food",
-        subcategory="Groceries", amount=D("-40.00"), currency="UAH", amount_uah=D("-40.00"), mcc="5411", editable=False, ruled=False),)
+        subcategory="Groceries", amount=D("-40.00"), currency="UAH", amount_uah=D("-40.00"), mcc="5411", editable=False, ruled=False,
+        salary=False),)
 
 
 def test_transactions_a_part_of_a_split_row_is_not_editable():
