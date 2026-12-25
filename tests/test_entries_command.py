@@ -23,7 +23,7 @@ from moneyflow.services.change import preview
 from moneyflow.storage import mongo
 from moneyflow.storage.mongo_checks import StoreRefused
 from tests.services.test_change import TODAY, assert_results_are_a_fresh_build, dump, move_the_version
-from tests.services.test_entries import mark_moved, seed as seed_white_card
+from tests.services.test_entries import seed as seed_white_card
 from tests.services.test_entry_inputs import CASES, COLLECTIONS, an_account, cash_account, seed
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,7 +57,6 @@ def the_day(monkeypatch):
 def conn(store_conn):
     store_conn.db.entry_changes.delete_many({})
     seed(store_conn)
-    mark_moved(store_conn)
     yield store_conn
     store_conn.db.entry_changes.delete_many({})
 
@@ -189,7 +188,6 @@ def prepare(conn):
             for name in mongo.COLLECTIONS:
                 conn.db[name].delete_many({})
             seed_white_card(conn)
-            mark_moved(conn)
 
     return prepared
 

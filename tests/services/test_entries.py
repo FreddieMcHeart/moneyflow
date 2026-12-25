@@ -54,11 +54,6 @@ def seed(conn):
     store.add_subcategory(conn, "food", "cafe")
 
 
-def mark_moved(conn):
-    conn.db.build_state.update_one(
-        {"_id": "inputs"}, {"$set": {"files_moved_at": datetime(2026, 2, 1)}}, upsert=True)
-
-
 @pytest.fixture
 def seeded(store_conn):
     store_conn.db.entry_changes.delete_many({})

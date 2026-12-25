@@ -4,7 +4,7 @@ Synthetic data only. The seeds are those of the other entry tests; a category "e
 where a test renames or removes it.
 """
 
-from datetime import date, datetime
+from datetime import date
 
 import pytest
 
@@ -25,13 +25,11 @@ COLLECTIONS = (*mongo.COLLECTIONS, "entry_changes")
 
 @pytest.fixture
 def make(store_conn):
-    """The store seeded by one of the other test modules, with the account fields moved."""
+    """The store seeded by one of the other test modules."""
 
     def seeded(module):
         store_conn.db.entry_changes.delete_many({})
         module.seed(store_conn)
-        store_conn.db.build_state.update_one(
-            {"_id": "inputs"}, {"$set": {"files_moved_at": datetime(2026, 2, 1)}}, upsert=True)
         return store_conn
 
     yield seeded

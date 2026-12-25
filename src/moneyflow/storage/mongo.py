@@ -1172,7 +1172,7 @@ def set_investment_account(
     return _write_input(store, body)
 
 
-_DEBT_PEOPLE = "a debt subcategory is a debt account: add people in manual.yaml debt_people"
+_DEBT_PEOPLE = "a debt subcategory is a debt account: add people with python -m moneyflow entries set person FILE"
 
 
 def _now() -> datetime:
