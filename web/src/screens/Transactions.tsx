@@ -12,6 +12,7 @@ import { MonthSelect } from '../components/MonthSelect';
 import { SearchBox } from '../components/SearchBox';
 import { money, type View } from '../format';
 import { QueryState } from '../QueryState';
+import { SalaryToast, type SalarySaved } from './SalaryMonth';
 import { TransactionEditor } from './TransactionEditor';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 
@@ -76,11 +77,11 @@ function toRows(rows: TxRow[], view: View, open?: (r: TxRow) => void) {
     mcc: r.mcc ? <span className="chip chip-mcc">{r.mcc}</span> : <span className="tx-no-mcc">—</span>,
     amount: (
       <>
-        {r.editable && open ? (
+        {(r.editable || r.salary) && open ? (
           <button
             type="button"
             className="btn btn-ghost btn-icon tx-edit-btn"
-            aria-label="Edit category"
+            aria-label={r.editable ? 'Edit category' : 'Edit month'}
             onClick={(e) => {
               e.stopPropagation();
               open(r);
@@ -133,11 +134,20 @@ export function TransactionsScreen() {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [saved, setSaved] = useState<(Undoable & { n: number; failure: string | null }) | null>(null);
   const [undoing, setUndoing] = useState(false);
+  // one toast at a time: a month answer and a category take each other's place
+  const [monthSaved, setMonthSaved] = useState<(SalarySaved & { n: number }) | null>(null);
+  const dismissMonth = useCallback(() => setMonthSaved(null), []);
+  const showMonth = (s: SalarySaved) => {
+    setSaved(null);
+    setMonthSaved((old) => ({ ...s, n: (old?.n ?? 0) + 1 }));
+  };
   const queryClient = useQueryClient();
   const dismiss = useCallback(() => setSaved(null), []);
   // A new transaction or kind remounts the toast, which restarts its timer.
-  const show = (t: Undoable, failure: string | null) =>
+  const show = (t: Undoable, failure: string | null) => {
+    setMonthSaved(null);
     setSaved((s) => ({ id: t.id, kind: t.kind, failure, n: failure !== null && s?.id === t.id && s.kind === t.kind ? s.n : (s?.n ?? 0) + 1 }));
+  };
   const undo = async (t: Undoable) => {
     setUndoing(true);
     setSaved((s) => (s?.id === t.id ? { ...s, failure: null } : s));
@@ -153,13 +163,13 @@ export function TransactionsScreen() {
     }
   };
   const toggle = (r: TxRow) => {
-    if (r.editable) setOpenKey((k) => (k === rowKey(r) ? null : rowKey(r)));
+    if (r.editable || r.salary) setOpenKey((k) => (k === rowKey(r) ? null : rowKey(r)));
   };
   const tableProps = (rows: TxRow[]) => ({
     onRowClick: (i: number) => toggle(rows[i]),
-    isRowClickable: (i: number) => rows[i].editable,
+    isRowClickable: (i: number) => rows[i].editable || rows[i].salary,
     detail: (i: number) =>
-      openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} onSaved={(r, kind) => show({ id: r.transaction_id, kind }, null)} /> : null,
+      openKey === rowKey(rows[i]) ? <TransactionEditor row={rows[i]} onClose={() => setOpenKey(null)} onSaved={(r, kind) => show({ id: r.transaction_id, kind }, null)} onMonthSaved={showMonth} /> : null,
   });
   const [params, setParams] = useSearchParams();
   const view = parseView(params.get('currency'));
@@ -167,13 +177,20 @@ export function TransactionsScreen() {
   const text = params.get('text') ?? '';
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
   const colourOf = useCategoryColour();
+  // A month can go away with the salary that opened it: the open month takes its place.
+  const asked = params.get('month');
   const month =
-    params.get('month') ?? (meta.data ? (meta.data.open_month ?? meta.data.months[0]) : undefined);
+    asked !== null && (!meta.data || meta.data.months.includes(asked)) ? asked : (meta.data?.open_month ?? meta.data?.months[0]);
   const tx = useQuery({
     queryKey: ['transactions', month, category, text, view],
     queryFn: () => getTransactions({ month: month as string, category, text: text === '' ? undefined : text, currency: view }),
     enabled: month !== undefined,
   });
+
+  // A row that left the list closes its editor for good: it must not open by itself when the row is back.
+  // Not while a fetch runs: the rows on screen are still the old ones.
+  const listed = tx.data && !tx.isFetching ? [...tx.data.to_review, ...tx.data.groups.flatMap((g) => g.rows)] : null;
+  if (openKey !== null && listed && !listed.some((r) => rowKey(r) === openKey)) setOpenKey(null);
 
   function update(key: string, value: string | undefined) {
     const next = new URLSearchParams(params);
@@ -244,6 +261,7 @@ export function TransactionsScreen() {
         )}
       </QueryState>
       {saved ? <Toast key={saved.n} message={saved.failure !== null ? saved.failure : saved.kind === 'category' ? 'Category saved' : 'Not counted'} actionLabel="Undo" busy={undoing} onAction={() => void undo(saved)} onDismiss={dismiss} /> : null}
+      {monthSaved ? <SalaryToast key={monthSaved.n} saved={monthSaved} onDismiss={dismissMonth} /> : null}
     </>
   );
 }

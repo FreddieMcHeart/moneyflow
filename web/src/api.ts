@@ -19,6 +19,39 @@ export interface TxRow {
   mcc: string | null
   editable: boolean
   ruled: boolean
+  salary: boolean
+}
+
+export interface WaitingSalary {
+  transaction_id: string
+  date: string
+  amount: Money
+  currency: string
+  amount_uah: Money | null
+  description: string
+}
+
+// `month` and `start` are null while the salary waits.
+export interface Salary extends WaitingSalary {
+  month: string | null
+  start: string | null
+  months: string[]
+  suggested_month: string
+}
+
+export interface SalaryEffect {
+  month: string
+  start: string | null
+  month_start: string | null
+  start_changes: boolean
+  previous: { month: string | null; end: string | null }
+  moved: number
+  counted_month: string | null
+}
+
+export interface SalaryMonthSnapshot {
+  budget_month: string
+  start: string
 }
 
 export interface Meta {
@@ -28,6 +61,7 @@ export interface Meta {
   to_review_count: number
   today: string
   category_colours: Record<string, string>
+  waiting_salaries: WaitingSalary[]
   /** Set when this database is a copy: it takes no changes. */
   not_live?: { live_at: string | null; since: string } | null
 }
@@ -534,8 +568,8 @@ export interface NotCountedSnapshot {
 export interface RulingChange {
   seq: number
   transaction_id: string
-  old: RulingSnapshot | NotCountedSnapshot | null
-  new: RulingSnapshot | NotCountedSnapshot | null
+  old: RulingSnapshot | NotCountedSnapshot | SalaryMonthSnapshot | null
+  new: RulingSnapshot | NotCountedSnapshot | SalaryMonthSnapshot | null
   source: string
   created_at: string
 }
@@ -597,6 +631,38 @@ export async function clearNotCounted(id: string): Promise<unknown> {
     return {}
   }
   return send(txPath(id, 'not-counted'), 'DELETE')
+}
+
+const salaryPath = (id: string, tail = '') => `/api/salaries/${enc(id)}${tail}`
+
+// the mock data holds no salary
+function noMockSalary(): void {
+  if (isMock()) throw new ApiError(404, 'no salary in the mock data')
+}
+
+export async function getSalary(id: string): Promise<Salary> {
+  noMockSalary()
+  return request<Salary>(salaryPath(id), {})
+}
+
+export async function previewSalaryMonth(id: string, month: string, start?: string): Promise<SalaryEffect> {
+  noMockSalary()
+  return request<SalaryEffect>(salaryPath(id, '/preview'), { month, start })
+}
+
+export async function previewSalaryRemoval(id: string): Promise<SalaryEffect> {
+  noMockSalary()
+  return request<SalaryEffect>(salaryPath(id, '/preview'), { remove: 'true' })
+}
+
+export async function putSalaryMonth(id: string, body: { month: string; start: string }): Promise<SalaryEffect> {
+  noMockSalary()
+  return send<SalaryEffect>(salaryPath(id, '/month'), 'PUT', body)
+}
+
+export async function removeSalaryMonth(id: string): Promise<SalaryEffect> {
+  noMockSalary()
+  return send<SalaryEffect>(salaryPath(id, '/month'), 'DELETE')
 }
 
 export async function getTransactionHistory(id: string): Promise<RulingChange[]> {

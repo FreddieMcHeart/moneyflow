@@ -51,6 +51,7 @@ const meta = (not_live: Meta['not_live']): Meta => ({
   to_review_count: 7,
   today: '2026-01-15',
   category_colours: {},
+  waiting_salaries: [],
   not_live,
 });
 

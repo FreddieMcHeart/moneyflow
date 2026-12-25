@@ -9,7 +9,7 @@ import { TransactionEditor } from './TransactionEditor';
 const ROW: TxRow = {
   transaction_id: 'tx-1', part: 0, date: '2099-01-02', description: 'Made up row', account: 'Card',
   category: 'Food', subcategory: null, amount: '-1.00', currency: 'UAH', amount_uah: null,
-  mcc: null, editable: true, ruled: false,
+  mcc: null, editable: true, ruled: false, salary: false,
 };
 
 afterEach(() => vi.unstubAllGlobals());

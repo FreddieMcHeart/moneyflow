@@ -14,7 +14,8 @@
       "amount_uah": "-120.50",
       "mcc": "5411",
       "editable": true,
-      "ruled": false
+      "ruled": false,
+      "salary": false
     }
   ],
   "groups": [
@@ -37,7 +38,8 @@
           "amount_uah": "-120.50",
           "mcc": null,
           "editable": true,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         },
         {
           "transaction_id": "tx-3",
@@ -52,7 +54,8 @@
           "amount_uah": "-30.00",
           "mcc": null,
           "editable": true,
-          "ruled": true
+          "ruled": true,
+          "salary": false
         },
         {
           "transaction_id": "tx-5",
@@ -67,7 +70,8 @@
           "amount_uah": "-410.00",
           "mcc": null,
           "editable": false,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         }
       ]
     },
@@ -90,7 +94,8 @@
           "amount_uah": "-100.00",
           "mcc": null,
           "editable": true,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         }
       ]
     },
@@ -113,7 +118,8 @@
           "amount_uah": "-45.00",
           "mcc": null,
           "editable": true,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         },
         {
           "transaction_id": "tx-7",
@@ -128,7 +134,8 @@
           "amount_uah": "-25.00",
           "mcc": null,
           "editable": true,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         }
       ]
     },
@@ -151,7 +158,8 @@
           "amount_uah": "-60.00",
           "mcc": null,
           "editable": true,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         },
         {
           "transaction_id": "tx-9",
@@ -166,7 +174,8 @@
           "amount_uah": "-55.00",
           "mcc": null,
           "editable": true,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         },
         {
           "transaction_id": "tx-10",
@@ -181,7 +190,8 @@
           "amount_uah": "-50.00",
           "mcc": null,
           "editable": true,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         }
       ]
     },
@@ -204,7 +214,8 @@
           "amount_uah": "-15.00",
           "mcc": null,
           "editable": true,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         },
         {
           "transaction_id": "tx-12",
@@ -219,7 +230,8 @@
           "amount_uah": "-20.00",
           "mcc": null,
           "editable": true,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         }
       ]
     },
@@ -242,7 +254,8 @@
           "amount_uah": "-22.00",
           "mcc": null,
           "editable": true,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         },
         {
           "transaction_id": "tx-14",
@@ -257,7 +270,8 @@
           "amount_uah": "-18.00",
           "mcc": null,
           "editable": true,
-          "ruled": false
+          "ruled": false,
+          "salary": false
         }
       ]
     }

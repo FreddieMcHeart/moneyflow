@@ -17,7 +17,7 @@ import { ThemeToggle } from './shell/ThemeToggle';
 
 function Shell() {
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
-  const toReviewCount = meta.data?.to_review_count ?? 0;
+  const toReviewCount = (meta.data?.to_review_count ?? 0) + (meta.data?.waiting_salaries?.length ?? 0);
   return (
     <>
       <NotLive mark={meta.data?.not_live} />

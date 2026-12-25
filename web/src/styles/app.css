@@ -1070,6 +1070,32 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
   [aria-labelledby="tx-group-not-counted"] .data-table.data-table tr > td.col-undo { grid-area: 3 / 4 / 4 / 5; justify-self: end; padding: var(--s2) 0 0 var(--s3); }
 }
 
+/* MF-52/T3: the month of a salary */
+.salary-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s1) var(--s3); }
+.salary-card > svg { align-self: start; margin-top: var(--s1); color: var(--ink-2); }
+.salary-card-text { overflow-wrap: anywhere; }
+.panel.salary-card h2 { margin: 0 0 var(--s1); font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 600; }
+.salary-card p { margin: 0; color: var(--ink-2); font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.salary-card .salary-card-note { margin-right: var(--s2); }
+.salary-card + .state, :not(.cycle) > .salary-card { margin-bottom: var(--s3); }
+.salary-about { margin: 0; color: var(--ink-2); font-size: calc(var(--fs-small) * var(--fs-scale)); overflow-wrap: anywhere; }
+.salary-dialog .field-box { display: flex; }
+.salary-starts { display: flex; }
+.segmented.salary-starts button { flex: 1 1 auto; padding-inline: var(--s1); white-space: normal; }
+.salary-effect, .salary-line { padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-row); }
+.salary-effect { font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.salary-effect p, .salary-line p { margin: 0; }
+.salary-effect .plan-editor-note, .salary-line .plan-editor-note { color: var(--ink-3); }
+.salary-effect p + p { color: var(--ink-2); }
+.salary-effect p:first-child { font-weight: 600; }
+.salary-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.btn.salary-remove { margin-right: auto; }
+@media (max-width: 639px) {
+  .salary-card { grid-template-columns: auto minmax(0, 1fr); }
+  .salary-card .salary-card-note, .salary-card .btn { grid-column: 2; justify-self: start; }
+  .salary-card .btn { margin-top: var(--s2); }
+}
+
 /* MF-53/T3: the sign of a copy. z-index: over the page, under popovers, dialogs and sign-in */
 .copy-bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--s4); height: 36px; padding: 0 20px; background: var(--bg-review); border-bottom: 1px solid var(--border-review); font-size: calc(var(--fs-body) * var(--fs-scale)); line-height: 20px; white-space: nowrap; }
 .copy-bar-title { font-weight: 600; color: var(--j-heading); }
