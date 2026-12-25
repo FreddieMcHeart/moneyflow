@@ -37,3 +37,36 @@ def test_a_cloud_url_in_env_is_refused(command, tmp_path, monkeypatch, capsys):
     output = capsys.readouterr()
     assert REFUSED in output.out + output.err
     assert "firestore.goog" not in output.out + output.err
+
+
+@pytest.mark.parametrize("command", ["up", "refresh", "status", "stop"])
+def test_a_cloud_url_in_the_environment_is_refused(command, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MF_MONGO_URL", CLOUD)
+    monkeypatch.setattr(mongo, "MongoClient", _no_client)
+    runner = Runner()
+
+    assert local.main([command], root=_built_root(tmp_path), runner=runner) == 2
+    assert runner.calls == []
+    assert REFUSED in capsys.readouterr().err
+
+
+def _no_client(*args, **kwargs):
+    raise AssertionError("a database client was opened")
+
+
+def test_web_takes_its_url_from_env_file_alone(tmp_path, monkeypatch):
+    monkeypatch.setenv("MF_MONGO_URL", CLOUD)
+    runner = Runner()
+
+    assert local.main(["web"], root=_built_root(tmp_path), runner=runner) == 0
+    assert runner.calls and "firestore.goog" not in str(vars(runner))
+
+
+def test_web_on_fake_data_does_not_look_at_the_url(tmp_path):
+    root = _built_root(tmp_path)
+    with open(root / ".env", "a") as env:
+        env.write(f"\nMF_MONGO_URL={CLOUD}\n")
+    runner = Runner()
+
+    assert local.main(["web", "--mock"], root=root, runner=runner) == 0
+    assert runner.calls
