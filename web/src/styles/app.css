@@ -1075,7 +1075,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .copy-bar-title { font-weight: 600; color: var(--j-heading); }
 .copy-bar-note { color: var(--ink-2); }
 .copy-bar-link { margin-left: auto; font-weight: 600; color: var(--accent-ink); }
-/* so that the bar doesn't cover an element that gets the focus */
+/* so that the bar doesn't cover an element that gets the focus, and the pinned months row of Plan stops under it (its view timeline uses scroll-padding) */
 html:has(.copy-bar) { scroll-padding-top: 36px; }
 .copy-bar + .app { min-height: calc(100vh - 36px); }
 .copy-bar + .app .sidebar { top: 36px; height: calc(100vh - 36px); }
