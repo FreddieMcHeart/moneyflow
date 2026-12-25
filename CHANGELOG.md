@@ -1,3 +1,9 @@
+## [0.62.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.61.0...v0.62.0) (2026-12-25)
+
+### Features
+
+* **MF-53/T2:** an encrypted copy of the database, and a mark that turns changes off ([#180](https://github.com/FreddieMcHeart/moneyflow/issues/180)) ([d59ab16](https://github.com/FreddieMcHeart/moneyflow/commit/d59ab16e2e2fc2d23bc401a04c18b62f2aa6d294))
+
 ## [0.61.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.60.0...v0.61.0) (2026-12-25)
 
 ### Features
