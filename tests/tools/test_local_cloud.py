@@ -31,7 +31,7 @@ def test_a_cloud_url_in_env_is_refused(command, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(mongo, "MongoClient", opened)
     runner = Runner()
 
-    code = local.main([command], root=root, runner=runner, moved=lambda url: bool(asked.append("moved")))
+    code = local.main([command], root=root, runner=runner)
 
     assert (code, runner.calls, asked) == (2, [], [])
     output = capsys.readouterr()
