@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
-import { putPlanClosed, type PlanClosed, type State } from '../api';
+import { putPlanClosed, refusedText, type PlanClosed, type State } from '../api';
 import { Toast } from '../components/Toast';
 
 export type LineKind = 'unplanned' | 'over' | 'closed' | 'paid' | 'open';
@@ -42,8 +42,8 @@ export function CloseLineProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     try {
       await putPlanClosed(mark.body);
-    } catch {
-      show((mark.body.closed ? 'Close' : 'Undo') + ' failed, try again', 'Retry', mark);
+    } catch (e) {
+      show(refusedText(e, (mark.body.closed ? 'Close' : 'Undo') + ' failed, try again'), 'Retry', mark);
       return;
     } finally {
       running.current = false;

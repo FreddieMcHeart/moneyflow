@@ -1095,3 +1095,17 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
   .salary-card .salary-card-note, .salary-card .btn { grid-column: 2; justify-self: start; }
   .salary-card .btn { margin-top: var(--s2); }
 }
+
+/* MF-53/T3: the sign of a copy. z-index: over the page, under popovers, dialogs and sign-in */
+.copy-bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--s4); height: 36px; padding: 0 20px; background: var(--bg-review); border-bottom: 1px solid var(--border-review); font-size: calc(var(--fs-body) * var(--fs-scale)); line-height: 20px; white-space: nowrap; }
+.copy-bar-title { font-weight: 600; color: var(--j-heading); }
+.copy-bar-note { color: var(--ink-2); }
+.copy-bar-link { margin-left: auto; font-weight: 600; color: var(--accent-ink); }
+/* so that the bar doesn't cover an element that gets the focus, and the pinned months row of Plan stops under it (its view timeline uses scroll-padding) */
+html:has(.copy-bar) { scroll-padding-top: 36px; }
+.copy-bar + .app { min-height: calc(100vh - 36px); }
+.copy-bar + .app .sidebar { top: 36px; height: calc(100vh - 36px); }
+@media (max-width: 639px) {
+  .copy-bar { padding: 0 16px; }
+  .copy-bar-note { display: none; }
+}
