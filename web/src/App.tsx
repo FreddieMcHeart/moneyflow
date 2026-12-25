@@ -10,6 +10,7 @@ import { PlanScreen } from './screens/Plan';
 import { TransactionsScreen } from './screens/Transactions';
 import { ThisCycleScreen } from './screens/ThisCycle';
 import { MobileTabBar } from './shell/MobileTabBar';
+import { NotLive } from './shell/NotLive';
 import { Sidebar } from './shell/Sidebar';
 import { SidebarBalances } from './shell/SidebarBalances';
 import { ThemeToggle } from './shell/ThemeToggle';
@@ -18,24 +19,27 @@ function Shell() {
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
   const toReviewCount = meta.data?.to_review_count ?? 0;
   return (
-    <div className="app">
-      <Sidebar toReviewCount={toReviewCount} balances={<SidebarBalances />} />
-      <main className="main">
-        <header className="topbar">
-          <div className="brand"><span className="logo" aria-hidden="true">MF</span>MoneyFlow</div>
-          <ThemeToggle />
-        </header>
-        <Routes>
-          <Route path="/" element={<ThisCycleScreen />} />
-          <Route path="/months" element={<MonthsScreen />} />
-          <Route path="/transactions" element={<TransactionsScreen />} />
-          <Route path="/plan" element={<PlanScreen />} />
-          <Route path="/categories" element={<CategoriesScreen />} />
-          <Route path="/accounts" element={<AccountsScreen />} />
-        </Routes>
-      </main>
-      <MobileTabBar toReviewCount={toReviewCount} />
-    </div>
+    <>
+      <NotLive mark={meta.data?.not_live} />
+      <div className="app">
+        <Sidebar toReviewCount={toReviewCount} balances={<SidebarBalances />} />
+        <main className="main">
+          <header className="topbar">
+            <div className="brand"><span className="logo" aria-hidden="true">MF</span>MoneyFlow</div>
+            <ThemeToggle />
+          </header>
+          <Routes>
+            <Route path="/" element={<ThisCycleScreen />} />
+            <Route path="/months" element={<MonthsScreen />} />
+            <Route path="/transactions" element={<TransactionsScreen />} />
+            <Route path="/plan" element={<PlanScreen />} />
+            <Route path="/categories" element={<CategoriesScreen />} />
+            <Route path="/accounts" element={<AccountsScreen />} />
+          </Routes>
+        </main>
+        <MobileTabBar toReviewCount={toReviewCount} />
+      </div>
+    </>
   );
 }
 
