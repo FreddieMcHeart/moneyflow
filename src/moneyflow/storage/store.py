@@ -18,15 +18,16 @@ from moneyflow.core.totals import AccountTotal
 from moneyflow.storage import mongo, result_docs
 from moneyflow.storage.mongo import (
     AccountRefused, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
-    Results, VersionMoved,
+    Results, SignInFailed, VersionMoved, is_cloud,
 )
 
 __all__ = [
     "AccountRefused", "CannotLeaveOut", "Connection", "Counted", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
-    "Results", "VersionMoved",
+    "Results", "SignInFailed", "VersionMoved", "is_cloud",
 ]
 
 Connection = mongo.MongoStore
+CLOUD_REFUSED = mongo.CLOUD_REFUSED
 RESULTS = mongo.RESULTS
 OLD_RESULTS = mongo.OLD_RESULTS
 
