@@ -8,16 +8,12 @@ import pytest
 
 from moneyflow import __main__ as cli
 from moneyflow.adapters import rates
-from moneyflow.services.demo import load_demo
 from tests.api.test_who import WRITES, _client, _seed
 from tests.copy_helpers import MARKS, REFUSAL, put_mark, whole_store
 from tests.services.test_bank_import import Pages, pull, row, seed as seed_bank
 from tests.services.test_change import TODAY
-from tests.services.test_entries import mark_moved
 from tests.services.test_entry_inputs import a_rule
 from tests.tools.test_accounts_kind import _person
-from tests.tools.test_import_old import _db_repo
-from tests.tools.test_move_files import _repo
 
 # ---------------------------------------------------------------- routes
 
@@ -74,7 +70,6 @@ def the_day(monkeypatch):
 
 def _seeded(conn):
     seed_bank(conn)
-    mark_moved(conn)
 
 
 def _rebuild(conn, tmp_path, url):
@@ -122,11 +117,6 @@ def _accounts_kind(conn, tmp_path, url):
     return []
 
 
-def _adopt_overrides(conn, tmp_path, url):
-    _seeded(conn)
-    return []
-
-
 def _investment_account(conn, tmp_path, url):
     _seeded(conn)
     return ["--id", "fund", "--name", "Fund", "--opening", "10.00"]
@@ -139,14 +129,6 @@ def _recolour(conn, tmp_path, url):
     return ["apply", str(path)]
 
 
-def _import_old(conn, tmp_path, url):
-    return ["--old-repo", str(_db_repo(tmp_path))]
-
-
-def _move_files(conn, tmp_path, url):
-    return ["--old-repo", str(_repo(tmp_path))]
-
-
 # name: (the module of main(), what must be there first and the arguments)
 COMMANDS = {
     "rebuild": ("cli", _rebuild),
@@ -156,10 +138,7 @@ COMMANDS = {
     "entries undo": ("cli", _entries_undo),
     "bank-import": ("cli", _bank_import),
     "tools.accounts_kind": ("accounts_kind", _accounts_kind),
-    "tools.adopt_overrides": ("adopt_overrides", _adopt_overrides),
-    "tools.import_old": ("import_old", _import_old),
     "tools.investment_account": ("investment_account", _investment_account),
-    "tools.move_files": ("move_files", _move_files),
     "tools.recolour apply": ("recolour", _recolour),
 }
 
@@ -208,5 +187,5 @@ def test_every_tool_is_classified():
 
     tools = Path(__file__).resolve().parents[2] / "tools"
     found = {p.parent.name for p in tools.glob("*/__main__.py")}
-    no_write = {"local", "month_totals", "parity", "penpot_tokens"}  # "local" writes through the commands above
+    no_write = {"local", "month_totals", "penpot_tokens"}  # "local" writes through the commands above
     assert found <= no_write | {module for module, _ in COMMANDS.values()}
