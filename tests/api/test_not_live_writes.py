@@ -111,6 +111,11 @@ def _bank_import(conn, tmp_path, url):
     return ["bank-import", "--files", str(pull(tmp_path / "files", acc1=[row("new1")]))]
 
 
+def _bank_load(conn, tmp_path, url):
+    _seeded(conn)
+    return ["bank-load", "--held-only"]
+
+
 def _accounts_kind(conn, tmp_path, url):
     _seeded(conn)
     _person(conn, "alice", "Alice", "37.50")
@@ -137,6 +142,7 @@ COMMANDS = {
     "entries remove": ("cli", _entries_remove),
     "entries undo": ("cli", _entries_undo),
     "bank-import": ("cli", _bank_import),
+    "bank-load --held-only": ("cli", _bank_load),
     "tools.accounts_kind": ("accounts_kind", _accounts_kind),
     "tools.investment_account": ("investment_account", _investment_account),
     "tools.recolour apply": ("recolour", _recolour),

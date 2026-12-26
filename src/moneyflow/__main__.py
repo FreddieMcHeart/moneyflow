@@ -1,7 +1,8 @@
 """Command line: `python -m moneyflow serve --db URL [--host H] [--port N]`, `python -m moneyflow rebuild --db URL`,
 `python -m moneyflow check --db URL`, `python -m moneyflow migrate --db URL`, `python -m moneyflow mcp --db URL`,
 `python -m moneyflow entries ACTION --db URL` (entries_cli.py), `python -m moneyflow bank-import --db URL --files DIR`,
-`python -m moneyflow pull-list --db URL` (bank_import_cli.py), `python -m moneyflow to-review --db URL`,
+`python -m moneyflow pull-list --db URL` (bank_import_cli.py), `python -m moneyflow bank-load --db URL`
+(bank_load_cli.py), `python -m moneyflow to-review --db URL`,
 `python -m moneyflow save-copy FILE`, `load-copy FILE` and `not-live` (copy_cli.py).
 
 `serve` is the only way to start the app. It reads MONEYFLOW_AUTH (`local` or `iap`) and, for `iap`,
@@ -20,7 +21,7 @@ from datetime import UTC, date, datetime
 
 from pymongo.errors import OperationFailure
 
-from moneyflow import bank_import_cli, copy_cli, entries_cli, log
+from moneyflow import bank_import_cli, bank_load_cli, copy_cli, entries_cli, log
 from moneyflow.adapters import rates
 from moneyflow.api.gate import Local, gate_from_env
 from moneyflow.core.model import BuildRefused
@@ -55,6 +56,7 @@ def _parser() -> argparse.ArgumentParser:
     entries_cli.add_parser(sub, default)
     bank_import_cli.add_parsers(sub, default)
     copy_cli.add_parsers(sub, default)
+    bank_load_cli.add_parsers(sub, default)
     return parser
 
 
@@ -154,6 +156,8 @@ def _store_command(args: argparse.Namespace) -> int:
         return _build(lambda conn: entries_cli.run(conn, args, today=date.today()), args.db)
     if args.command in ("bank-import", "pull-list"):
         return _build(lambda conn: bank_import_cli.run(conn, args, today=date.today()), args.db)
+    if args.command == "bank-load":
+        return _build(lambda conn: bank_load_cli.run(conn, args), args.db)
     if args.command in ("save-copy", "load-copy", "not-live"):
         return _build(lambda conn: copy_cli.run(conn, args, now=datetime.now(UTC).replace(tzinfo=None)), args.db)
     return _build(_check if args.command == "check" else _rebuild, args.db)

@@ -145,6 +145,25 @@ A salary with no month does not stop the import. It is saved with the status `wa
 | `--exclude=ID=REASON` | leave a row out; the reason is `cross-owner-unpaired`, `internal-transfer` or `credit-drawdown` |
 | `--white-card=ID=CATEGORY[/SUBCATEGORY]` | a transfer to the other owner's card that is spending |
 
+## Asking the bank
+
+`bank-load` asks Monobank itself, then saves the rows and the balances: no files. It asks the bank accounts the database holds, each with the token in the variable its `token_env` names, one request a minute per token.
+
+```
+uv run python -m moneyflow bank-load --db "$MONEYFLOW_DATABASE_URL"
+```
+
+It asks from 7 days before the last good load, at least 31 days back. A row the ledger refuses is held aside in the database and tried again by every next load, the other rows are saved. Only one load goes at a time. An existing database needs no migration.
+
+| Option | What |
+|---|---|
+| `--from=ID=YYYY-MM-DD` | ask one account from this day, can repeat |
+| `--held-only` | ask the bank nothing, only load the rows held aside; needs no token |
+| `--exclude`, `--white-card`, `--counted-on` | as in "Loading bank rows"; with `--held-only` an answer replaces the other one |
+| `--answer-within=SECONDS` | how long one answer of the bank may take, 30 by default |
+
+Exit codes: 0 saved, also with held rows or without new balances; 1 the load failed, or another run took it over; 2 wrong options or a missing setting; 3 another load is going.
+
 ## Copy of the database
 
 ```

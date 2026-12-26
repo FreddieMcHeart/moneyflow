@@ -3,7 +3,7 @@
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import cache
 from typing import NamedTuple
@@ -1544,6 +1544,117 @@ def refuse_category_edit(store: MongoStore, transaction_id: str) -> None:
 def refuse_unknown_names(store: MongoStore, category: str, subcategory: str | None) -> None:
     with store.client.start_session() as session, session.start_transaction():
         _refuse_unknown_names(store.db, session, category, subcategory)
+
+
+class LoadLost(Exception):
+    """The run isn't the one that is going any more, so it may write nothing."""
+
+    def __init__(self) -> None:
+        super().__init__("another run took over this load")
+
+
+@dataclass(frozen=True)
+class BankLoad:
+    """The document `bank_load` of build_state: the lock, the progress, the marks and the rows held aside."""
+
+    run: str
+    state: str  # starting, going, done, failed
+    by: str  # button, schedule
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+    alive_until: datetime | None = None
+    doing: str | None = None  # statement, balances, save
+    step: int | None = None
+    steps: int | None = None
+    share: float | None = None
+    grew: bool = False
+    error: str | None = None
+    error_token: str | None = None  # the setting's name of a refused token
+    added: int | None = None
+    changed: int | None = None
+    balances_ok: bool | None = None
+    differences: int | None = None
+    last_ok_at: datetime | None = None
+    marks: Mapping[str, datetime] = field(default_factory=dict)  # by account id
+    held: tuple[tuple[Transaction, str], ...] = ()  # (row, reason)
+
+
+_LOAD = "bank_load"  # the _id of the document
+LOAD_LEASE = timedelta(minutes=5)  # how long a run is alive after its last word
+_LOAD_TIMES = ("started_at", "ended_at", "alive_until", "last_ok_at")
+_LOAD_CLEARED = (  # what a new run starts without
+    "ended_at", "doing", "step", "steps", "share", "error", "error_token", "added", "changed", "balances_ok",
+    "differences",
+)
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    return None if value is None else value.replace(tzinfo=UTC)
+
+
+def _load_fields(changed: Mapping[str, object]) -> dict:
+    """The fields as they are stored: times without a zone, marks and held rows as lists, no id as a field name."""
+    found = {name: _instant(value) if name in _LOAD_TIMES else value for name, value in changed.items()}
+    if "marks" in found:
+        found["marks"] = [{"account_id": i, "at": _instant(at)} for i, at in found["marks"].items()]
+    if "held" in found:
+        found["held"] = [
+            {"row": _to_document("transactions", asdict(row)), "reason": reason} for row, reason in found["held"]
+        ]
+    return found
+
+
+def _bank_load(doc: dict) -> BankLoad:
+    values = {name: value for name, value in doc.items() if name != "_id"}
+    values.update({name: _utc(values.get(name)) for name in _LOAD_TIMES})
+    values["marks"] = {mark["account_id"]: _utc(mark["at"]) for mark in doc.get("marks", ())}
+    values["held"] = tuple(
+        (_transaction(_from_document("transactions", one["row"])), one["reason"]) for one in doc.get("held", ())
+    )
+    return BankLoad(**values)
+
+
+def load_bank_load(store: MongoStore) -> BankLoad | None:
+    """The document of the load, None before the first one; times come back in UTC."""
+    doc = store.db.build_state.find_one({"_id": _LOAD})
+    return None if doc is None else _bank_load(doc)
+
+
+def _taken(old: dict, run: str, now: datetime) -> dict | None:
+    """The document of the new run, made from the old one; None while that one is going and alive."""
+    alive = old.get("state") in ("starting", "going") and old["alive_until"] > _instant(now)
+    if alive and old["state"] == "going":
+        return None
+    kept = {name: old[name] for name in ("marks", "held", "last_ok_at") if name in old}
+    return {
+        "_id": _LOAD, "marks": [], "held": [], "last_ok_at": None, **kept, **dict.fromkeys(_LOAD_CLEARED),
+        **_load_fields({"started_at": now, "alive_until": now + LOAD_LEASE}),
+        "run": run, "state": "going", "by": old["by"] if alive else "schedule", "grew": False,
+    }
+
+
+def take_bank_load(store: MongoStore, *, run: str, now: datetime) -> BankLoad | None:
+    """Take the lock for `run`; None while another run is going and alive."""
+
+    def body(session: ClientSession) -> dict | None:
+        doc = _taken(store.db.build_state.find_one({"_id": _LOAD}, session=session) or {}, run, now)
+        if doc is not None:
+            store.db.build_state.replace_one({"_id": _LOAD}, doc, upsert=True, session=session)
+        return doc
+
+    taken = _in_transaction(store, body)  # a write conflict reads again
+    return None if taken is None else _bank_load(taken)
+
+
+def step_bank_load(
+    store: MongoStore, run: str, fields: Mapping[str, object], *, session: ClientSession | None = None
+) -> None:
+    """Update the document of `run` while it is going, or raise LoadLost."""
+    found = store.db.build_state.update_one(
+        {"_id": _LOAD, "run": run, "state": "going"}, {"$set": _load_fields(fields)}, session=session
+    )
+    if not found.matched_count:
+        raise LoadLost
 
 
 def now_ms() -> datetime:

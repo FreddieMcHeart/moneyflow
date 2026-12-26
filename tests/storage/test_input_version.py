@@ -181,7 +181,7 @@ INSIDE_A_CALLERS_TRANSACTION = {
 }
 NOT_A_BUILD_INPUT = {
     "save", "_move_version", "_write_difference", "save_balances", "set_category_colour", "set_plan_amount",
-    "set_due_day", "set_line_closed",
+    "set_due_day", "set_line_closed", "take_bank_load", "step_bank_load",
 }
 
 

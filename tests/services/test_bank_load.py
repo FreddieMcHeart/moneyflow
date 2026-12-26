@@ -1,0 +1,455 @@
+"""One run of `bank-load` as a service (MF-54/T2): a made-up bank on `ask` and a clock that only moves by `sleep`."""
+
+import dataclasses
+import urllib.request
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from itertools import combinations
+
+import pytest
+from pymongo.errors import PyMongoError
+
+from moneyflow.services import bank_import
+from moneyflow.services import bank_load as service
+from moneyflow.services.bank_import import Options
+from moneyflow.storage import store
+from tests.bank_load_fakes import (
+    ANNA_TOKEN, BOB, BOB_TOKEN, CARD, FOP, FOP_DESCRIPTION, SECOND, START, TOKENS, FakeBank, FakeClock,
+    beside_the_load, item, run_load, seed, status, status_of, stored,
+)
+from tests.core._builders import tx
+from tests.services.test_bank_import import Pages
+from tests.services.test_change import TODAY, assert_results_are_a_fresh_build
+from tests.store_rows import insert_row
+
+FIVE_MINUTES = timedelta(minutes=5)
+MONTH = timedelta(days=31)
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def opened(*args, **kwargs):
+        raise AssertionError("a test opened a connection")
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", opened)
+
+
+@pytest.fixture
+def conn(store_conn):
+    store_conn.db.entry_changes.delete_many({})
+    seed(store_conn)
+    yield store_conn
+    store_conn.db.entry_changes.delete_many({})
+
+
+@pytest.fixture
+def clock():
+    return FakeClock()
+
+
+@pytest.fixture
+def bank(clock):
+    return FakeBank(clock)
+
+
+def ago(**span) -> datetime:
+    return START - timedelta(**span)
+
+
+def document(conn):
+    return store.load_bank_load(conn)
+
+
+def watch(conn, bank) -> list:
+    """The document as it was at each request."""
+    seen = []
+    bank.hook = lambda request: seen.append((request, document(conn)))
+    return seen
+
+
+def one_row_each(bank) -> None:
+    bank.add(CARD, item("card-1", ago(days=2)))
+    bank.add(SECOND, item("second-1", ago(days=3)))
+    bank.add(BOB, item("bob-1", ago(days=4)))
+
+
+def assert_one_token_waits(requests) -> None:
+    for first, second in combinations(requests, 2):
+        if first.token == second.token:
+            assert abs(second.at - first.at) >= timedelta(seconds=65)
+
+
+def lonely_transfer(id: str = "transfer-1", when: datetime | None = None) -> dict:
+    """A transfer of Anna's to Bob with no income on Bob's card."""
+    return item(id, when or ago(days=5), -10000, "to partner")
+
+
+def its_income(id: str = "arrived-1", when: datetime | None = None) -> dict:
+    return item(id, when or ago(days=5), 10000, "from orig")
+
+
+# ---------------------------------------------------------------- 18: a normal run
+
+
+def test_a_normal_run_saves_the_rows_and_the_balances(conn, clock, bank):
+    one_row_each(bank)
+    seen, said = watch(conn, bank), []
+    run_load(conn, bank, said=said, fetch=Pages(official="41.45678"))
+
+    assert all(stored(conn, i) for i in ("card-1", "second-1", "bob-1"))
+    balances, rates = store.load_balances(conn)
+    assert {i: b.amount for i, b in balances.items()} == dict.fromkeys((CARD, SECOND, BOB, FOP), Decimal("1234.00"))
+    assert (rates["USD"].rate, rates["USD"].date) == (Decimal("41.4568"), TODAY)
+
+    assert sorted(r.account for r in bank.statements()) == sorted((CARD, SECOND, BOB))
+    assert sorted(r.token for r in bank.requests if r.kind == "balances") == sorted(TOKENS.values())
+    assert len(bank.requests) == 5
+    assert_one_token_waits(bank.requests)
+    assert {(r.start, r.end) for r in bank.statements()} == {(START - MONTH, START)}
+
+    end = clock.now()
+    found = document(conn)
+    assert (found.state, found.by, found.error, found.error_token) == ("done", "schedule", None, None)
+    assert (found.step, found.steps, found.share, found.grew) == (6, 6, 1.0, False)
+    assert (found.added, found.changed, found.balances_ok, found.differences) == (3, 0, True, 0)
+    assert (found.started_at, found.ended_at, found.last_ok_at) == (START, end, end)
+    assert found.marks == dict.fromkeys((CARD, SECOND, BOB), START)
+    assert found.held == ()
+    assert_results_are_a_fresh_build(conn)
+
+    assert [(r.kind, d.doing) for r, d in seen] == [(r.kind, r.kind) for r in bank.requests]
+    assert (seen[0][1].step, seen[0][1].steps, seen[0][1].share) == (0, 6, 0.0)
+    assert sorted(line["kind"] for line in said if "kind" in line) == ["balances"] * 2 + ["save"] + ["statement"] * 3
+    assert [line["step"] for line in said if "kind" in line] == [1, 2, 3, 4, 5, 6]
+    assert [line["status"] for line in said if line.get("kind") in ("statement", "balances")] == [200] * 5
+
+
+def test_from_takes_one_account_further_back(conn, bank):
+    run_load(conn, bank, asked={CARD: date(2025, 12, 1)})
+    pieces = bank.statements(CARD)
+    assert (pieces[0].start, pieces[-1].end) == (datetime(2025, 12, 1, tzinfo=UTC), START)
+    assert [p.end for p in pieces[:-1]] == [p.start for p in pieces[1:]]
+    assert [(r.start, r.end) for r in bank.statements(SECOND)] == [(START - MONTH, START)]
+
+
+@pytest.mark.parametrize("salary", [False, True])
+def test_from_asks_an_account_on_demand_once(conn, bank, salary):
+    if salary:  # that alone would ask it too
+        bank.add(CARD, item("salary-card", ago(days=1), 500000, FOP_DESCRIPTION))
+    run_load(conn, bank, asked={FOP: date(2026, 2, 1)})
+    assert len(bank.statements(FOP)) == 1  # from the earlier of the two days: 31 days back
+    assert bank.statements(FOP)[0].start == START - MONTH
+    assert document(conn).marks[FOP] == START
+
+
+def test_with_no_mark_the_newest_stored_row_is_the_mark(conn, bank):
+    old = dataclasses.replace(
+        tx("card-old", account_id=CARD), date=date(2025, 12, 20), time=datetime(2025, 12, 20, 15, 0))
+    insert_row(conn, "transactions", dataclasses.asdict(old))
+    run_load(conn, bank)
+    assert bank.statements(CARD)[0].start == datetime(2025, 12, 13, tzinfo=UTC)
+
+
+# ---------------------------------------------------------------- 19, 20: the plan grows
+
+
+def test_a_salary_from_the_fop_account_asks_that_account_too(conn, bank):
+    bank.add(CARD, item("salary-card", ago(days=1), 500000, FOP_DESCRIPTION))
+    bank.add(FOP, item("salary-fop", ago(days=1), -500000, "made-up payout"))
+    seen = watch(conn, bank)
+    run_load(conn, bank)
+    assert stored(conn, "salary-fop") is not None
+    assert len(bank.statements(FOP)) == 1
+    assert len(bank.requests) == 6
+    assert bank.statements(FOP)[0].end == START
+    assert_one_token_waits(bank.requests)
+    found = document(conn)
+    assert (found.grew, found.step, found.steps, found.share) == (True, 7, 7, 1.0)
+    shares = [d.share for _, d in seen] + [found.share]
+    assert shares == sorted(shares)
+    assert (seen[0][1].steps, seen[0][1].grew) == (6, False)
+
+
+def test_500_rows_ask_again_up_to_the_oldest_of_them(conn, bank):
+    rows = [item(f"many-{n:03}", ago(hours=1, minutes=n), -100) for n in range(600)]
+    bank.add(CARD, *rows)
+    seen = watch(conn, bank)
+    run_load(conn, bank)
+    first, second = bank.statements(CARD)
+    assert (first.start, first.end) == (START - MONTH, START)
+    assert (second.start, int(second.end.timestamp())) == (START - MONTH, rows[499]["time"])
+    assert conn.db.transactions.count_documents({"account_id": CARD}) == 600
+    found = document(conn)
+    assert (found.grew, found.steps, found.added, found.share) == (True, 7, 600, 1.0)
+    shares = [d.share for _, d in seen] + [found.share]
+    assert shares == sorted(shares)
+
+
+# ---------------------------------------------------------------- 21: a store that never had the document
+
+
+def test_the_first_run_of_a_store_and_a_second_one_right_after(conn, clock, bank):
+    assert store.load_bank_load(conn) is None
+    one_row_each(bank)
+    run_load(conn, bank)
+    assert (document(conn).added, document(conn).changed) == (3, 0)
+    rows = list(conn.db.transactions.find().sort("_id"))
+    first_run = len(bank.requests)
+
+    run_load(conn, bank)
+    found = document(conn)
+    assert (found.state, found.added, found.changed) == ("done", 0, 0)
+    assert list(conn.db.transactions.find().sort("_id")) == rows
+    again = [r for r in bank.requests[first_run:] if r.kind == "statement"]
+    assert len(again) == 3
+    assert {r.end - r.start for r in again} == {MONTH}
+
+
+# ---------------------------------------------------------------- 22: a run that fails
+
+
+def good_run_then_a_day(conn, clock, bank) -> None:
+    one_row_each(bank)
+    run_load(conn, bank)
+    clock.later(days=1)
+    bank.add(CARD, item("card-2", ago(hours=1)))
+    bank.requests.clear()
+
+
+def assert_failed(conn, clock, bank, code: str, error_token: str | None, **how) -> None:
+    """The run fails with `code` and only the document differs."""
+    before, good = beside_the_load(conn), document(conn)
+    with pytest.raises(service.LoadFailed) as failure:
+        run_load(conn, bank, **how)
+    assert failure.value.code == code
+    assert beside_the_load(conn) == before
+    found = document(conn)
+    assert (found.state, found.error, found.error_token, found.ended_at) == ("failed", code, error_token, clock.now())
+    assert (found.marks, found.held, found.last_ok_at) == (good.marks, good.held, good.last_ok_at)
+
+
+@pytest.mark.parametrize(("answer", "code", "error_token", "tries"), [
+    (status(401), "token_refused", "TOKEN_BOB", 1),
+    (status(503), "bank_down", None, 3),
+], ids=["token-refused", "bank-down"])
+def test_a_bank_failure_on_one_token_saves_nothing(conn, clock, bank, answer, code, error_token, tries):
+    good_run_then_a_day(conn, clock, bank)
+    bank.hook = lambda request: answer if request.token == BOB_TOKEN else None
+    assert_failed(conn, clock, bank, code, error_token)
+    assert [r.token for r in bank.requests].count(BOB_TOKEN) == tries
+    assert bank.requests[-1].token == BOB_TOKEN
+
+
+def test_a_refused_save_fails_as_row_refused(conn, clock, bank):
+    good_run_then_a_day(conn, clock, bank)
+    options = Options(exclude={"nobody-made-up": "internal-transfer"})
+    assert_failed(conn, clock, bank, "row_refused", None, options=options)
+
+
+@pytest.mark.parametrize(("error", "code"), [
+    (PyMongoError("secret made-up words"), "database"),
+    (RuntimeError("secret made-up words"), "other"),
+], ids=["database", "other"])
+def test_any_other_failure_is_written_down_without_its_message(conn, clock, bank, error, code):
+    good_run_then_a_day(conn, clock, bank)
+
+    def broken(request):
+        raise error
+
+    bank.hook = broken
+    said = []
+    assert_failed(conn, clock, bank, code, None, said=said)
+    assert "secret made-up words" not in str(said)
+    if code == "other":
+        assert any("RuntimeError" in line.values() for line in said)
+
+
+# ---------------------------------------------------------------- 23: the balances fail
+
+
+@pytest.mark.parametrize("how", ["bank-down", "refused", "one-account", "no-rate"])
+def test_failed_balances_leave_the_rows_saved(conn, clock, bank, how):
+    good_run_then_a_day(conn, clock, bank)
+    old, old_rates = store.load_balances(conn)
+    answers = {"bank-down": status(503), "refused": status(401)}
+
+    def balances_fail(request):
+        if request.kind != "balances":
+            return None
+        if how == "one-account" and request.token == BOB_TOKEN:
+            bank.accounts[BOB_TOKEN] = []
+        return answers.get(how)
+
+    bank.hook = balances_fail
+    run_load(conn, bank, fetch=Pages(official=None) if how == "no-rate" else Pages(official="44.00"))
+
+    assert stored(conn, "card-2") is not None
+    found = document(conn)
+    assert (found.state, found.error, found.balances_ok, found.added) == ("done", None, False, 1)
+    assert found.last_ok_at == clock.now()
+    assert found.marks[CARD] > START
+    new, new_rates = store.load_balances(conn)
+    if how in ("bank-down", "refused"):
+        assert {i: b.read_at for i, b in new.items()} == {i: b.read_at for i, b in old.items()}
+    elif how == "one-account":
+        assert new[BOB].read_at == old[BOB].read_at
+        assert new[CARD].read_at > old[CARD].read_at
+    else:  # what was read is saved, only the rate is the old one
+        assert new[CARD].read_at > old[CARD].read_at
+        assert new_rates == old_rates
+
+
+# ---------------------------------------------------------------- 24: rows held aside
+
+
+def test_a_held_row_is_added_to_the_next_run(conn, clock, bank):
+    bank.add(CARD, lonely_transfer(), item("card-1", ago(days=2)))
+    run_load(conn, bank)
+    found = document(conn)
+    assert (found.state, found.added) == ("done", 1)
+    assert [(row.id, reason) for row, reason in found.held] == [("transfer-1", "no_second_side")]
+    assert found.held[0][0].amount == Decimal("100.00")
+    assert stored(conn, "transfer-1") is None
+
+    clock.later(days=1)
+    bank.rows = {BOB: [its_income()]}  # the bank no longer gives the held row
+    run_load(conn, bank)
+    assert stored(conn, "transfer-1") is not None
+    assert stored(conn, "arrived-1") is not None
+    assert (document(conn).held, document(conn).added) == ((), 2)
+
+
+def test_held_only_asks_the_bank_nothing(conn, clock, bank):
+    bank.add(CARD, lonely_transfer())
+    run_load(conn, bank)
+    before, balances = document(conn), store.load_balances(conn)
+    bank.requests.clear()
+    clock.later(days=1)
+
+    options = Options(exclude={"transfer-1": "cross-owner-unpaired"}, replace=True)
+    run_load(conn, bank, tokens={}, held_only=True, options=options)
+
+    assert bank.requests == []
+    assert status_of(conn, "transfer-1") == "excluded"
+    found = document(conn)
+    assert (found.state, found.held, found.added, found.share) == ("done", (), 1, 1.0)
+    assert (found.marks, found.last_ok_at) == (before.marks, before.last_ok_at)  # the bank said nothing new
+    assert (found.ended_at, found.balances_ok) == (clock.now(), None)
+    assert store.load_balances(conn) == balances
+
+
+def test_a_held_row_that_is_stored_by_now_leaves_held_and_is_not_written_again(conn, clock, bank):
+    """Review focus 5: `bank-import` on the Mac stored the row, with a newer text than the held copy."""
+    bank.add(CARD, lonely_transfer())
+    run_load(conn, bank)
+    held = document(conn).held[0][0]
+    bank_import.import_rows(
+        conn, (dataclasses.replace(held, comment="made-up later text"),),
+        Options(exclude={held.id: "cross-owner-unpaired"}), today=TODAY, fetch=Pages(), guard=lambda session: None)
+
+    clock.later(days=1)
+    bank.rows = {}
+    run_load(conn, bank)
+    found = document(conn)
+    assert (found.state, found.held, found.added, found.changed) == ("done", (), 0, 0)
+    assert stored(conn, "transfer-1")["comment"] == "made-up later text"
+
+
+# ---------------------------------------------------------------- 25, 26, 27: the lock
+
+
+def test_a_run_that_lost_its_lock_before_the_save_saves_nothing(conn, bank):
+    one_row_each(bank)
+    before, pages, taken = beside_the_load(conn), Pages(), []
+
+    def another_run_takes_over(url: str) -> bytes:
+        if not taken:  # the rates are asked between the last statement and the save
+            conn.db.build_state.update_one({"_id": "bank_load"}, {"$set": {"run": "the-other-run"}})
+            taken.append(conn.db.build_state.find_one({"_id": "bank_load"}))
+        return pages(url)
+
+    with pytest.raises(store.LoadLost):
+        run_load(conn, bank, fetch=another_run_takes_over)
+    assert len(bank.statements()) == 3
+    assert beside_the_load(conn) == before
+    assert conn.db.build_state.find_one({"_id": "bank_load"}) == taken[0]
+
+
+def test_alive_until_is_five_minutes_ahead_at_every_wait_and_request(conn, clock, bank):
+    one_row_each(bank)
+    tries: dict[tuple[str, str], int] = {}
+    checked = []
+
+    def check(what: str) -> None:
+        assert document(conn).alive_until == clock.now() + FIVE_MINUTES, what
+        checked.append(what)
+
+    def every_second_try(request):
+        check("request")
+        clock.later(seconds=30)  # a try takes as long as an answer may
+        key = (request.path, request.token)
+        tries[key] = tries.get(key, 0) + 1
+        if tries[key] <= 2:
+            raise OSError("no answer")
+        return status(429, retry_after="120") if tries[key] == 3 else None
+
+    bank.hook = every_second_try
+    clock.before_sleep = lambda seconds: check("wait")
+    run_load(conn, bank)
+
+    assert len(bank.requests) == 20
+    assert checked.count("request") == 20
+    assert clock.slept.count(120) == 5
+    assert clock.now() - START > 2 * FIVE_MINUTES
+    assert document(conn).state == "done"
+
+
+class Died(BaseException):
+    """The process is gone: nothing may catch this and write."""
+
+
+def test_the_run_after_a_dead_one_asks_the_same_days_and_no_row_twice(conn, clock, bank):
+    one_row_each(bank)
+    run_load(conn, bank)
+    good = document(conn)
+
+    clock.later(days=40)
+    now = clock.now()
+    bank.add(CARD, item("card-2", now - timedelta(days=30)), lonely_transfer("transfer-2", now - timedelta(days=2)))
+    bank.add(BOB, item("bob-2", now - timedelta(days=1)))
+
+    def die(request):
+        if request.kind == "balances":
+            raise Died
+
+    bank.hook = die
+    bank.requests.clear()
+    with pytest.raises(Died):
+        run_load(conn, bank)
+    dead_starts = {(r.account, r.start) for r in bank.statements()}
+    assert stored(conn, "card-2") is not None  # the rows were saved before it died
+    found = document(conn)
+    assert (found.state, found.marks, found.held, found.last_ok_at) == ("going", good.marks, (), good.last_ok_at)
+    rows = conn.db.transactions.count_documents({})
+
+    clock.later(minutes=10)
+    bank.hook = None
+    bank.requests.clear()
+    started = clock.now()
+    run_load(conn, bank)
+
+    assert {(r.account, r.start) for r in bank.statements()} >= {
+        (account_id, START - timedelta(days=7)) for account_id in (CARD, SECOND, BOB)}
+    assert dead_starts >= {(account_id, START - timedelta(days=7)) for account_id in (CARD, SECOND, BOB)}
+    assert conn.db.transactions.count_documents({}) == rows
+    found = document(conn)
+    assert (found.state, found.added, found.changed) == ("done", 0, 0)
+    assert found.marks == dict.fromkeys((CARD, SECOND, BOB), started)
+    assert [row.id for row, _ in found.held] == ["transfer-2"]
+
+
+def test_missing_names_every_setting_a_run_needs(conn):
+    accounts = store.load_inputs(conn, today=TODAY).accounts
+    assert service.missing(accounts, TOKENS) == ()
+    assert sorted(service.missing(accounts, {})) == ["TOKEN_ANNA", "TOKEN_BOB"]
+    assert service.missing(accounts, {"TOKEN_ANNA": ANNA_TOKEN}) == ("TOKEN_BOB",)
