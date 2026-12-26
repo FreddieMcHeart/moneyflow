@@ -1,3 +1,9 @@
+## [0.66.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.65.0...v0.66.0) (2026-12-26)
+
+### Features
+
+* **MF-54/T2:** one command loads the bank, never twice at once ([#189](https://github.com/FreddieMcHeart/moneyflow/issues/189)) ([b253bea](https://github.com/FreddieMcHeart/moneyflow/commit/b253bea05ab9491d0f153a7588ae8d8bced4673a))
+
 ## [0.65.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.64.0...v0.65.0) (2026-12-26)
 
 ### Features
