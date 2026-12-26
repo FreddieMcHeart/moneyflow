@@ -4,7 +4,7 @@ import csv
 import re
 import sys
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -12,6 +12,7 @@ from pathlib import Path
 from pymongo.client_session import ClientSession
 
 from moneyflow.adapters import bank_files, rates
+from moneyflow.core.cross_owner import waiting
 from moneyflow.core.cycles import counted_days
 from moneyflow.core.model import Account, BuildRefused, FxRate, Inputs, Transaction
 from moneyflow.core.rate_dates import needed_dates
@@ -273,14 +274,32 @@ def _to_hold(
     return tuple(Held(row, refusal.code or "other") for row in rows if row.id in new)
 
 
+def _waiting(inputs: Inputs, rows: tuple[Transaction, ...], options: Options) -> tuple[Held, ...]:
+    """The new transfers to an owner whose rows don't reach their day yet. Saved now, such a row would stop every
+    load from the owner's next row on."""
+    stored = {t.id for t in inputs.transactions}
+    new = tuple(row for row in rows if row.id not in stored)
+    answered = {*options.exclude, *options.white_cards}
+    waits = waiting(replace(inputs, transactions=(*inputs.transactions, *new))) - answered
+    return tuple(Held(row, "waits_for_rows") for row in new if row.id in waits)
+
+
+def _without(rows: tuple[Transaction, ...], held: tuple[Held, ...]) -> tuple[Transaction, ...]:
+    out = {one.row.id for one in held}
+    return tuple(row for row in rows if row.id not in out)
+
+
 def save_rows(
     conn: store.Connection, rows: tuple[Transaction, ...], options: Options, *, today: date,
     fetch: Callable[[str], bytes], guard: Callable[[ClientSession, tuple[Held, ...]], None],
 ) -> Saved:
     """`import_rows`, holding aside the new rows the build refuses; `guard` gets them inside the save."""
     fetch = cache(fetch)  # each build asks for the same rates
+    inputs = store.load_inputs(conn, today=today)
     held: tuple[Held, ...] = ()
     for tries_left in range(_HOLDS, -1, -1):
+        held += _waiting(inputs, rows, options)
+        rows = _without(rows, held)
         try:
             return Saved(import_rows(
                 conn, rows, options, today=today, fetch=fetch, guard=lambda session: guard(session, held)), held)
@@ -289,8 +308,7 @@ def save_rows(
             if not (found and tries_left):
                 raise
             held += found
-            out = {h.row.id for h in found}
-            rows = tuple(row for row in rows if row.id not in out)
+            rows = _without(rows, found)
     raise AssertionError("unreachable: the last try raises")
 
 

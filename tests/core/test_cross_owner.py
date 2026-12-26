@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 
 from moneyflow.core.build import build
-from moneyflow.core.cross_owner import coverage, cross_owner
+from moneyflow.core.cross_owner import coverage, cross_owner, waiting
 from moneyflow.core.model import Account, BuildRefused, Owner, Transaction
 from moneyflow.core.stages.exclude import _exclude_rulings
 from moneyflow.core.stages.ingest import ingest
@@ -270,8 +270,43 @@ def test_a_listed_id_that_is_not_a_detected_leg_refuses():
     assert refused.value.transaction_id == "plain"
 
 
-def test_a_listed_leg_outside_her_coverage_window_refuses_and_points_to_a_category_ruling():
-    inp = world(white_leg("w", "coffee"), rulings=white("w"), windows={"his": (1, 28), "hers": (1, 10)})
+HERS_LATE = {"his": (1, 28), "hers": (1, 14)}  # a leg of the 15th waits for her next row
+
+
+def test_a_listed_leg_that_waits_for_her_rows_is_kept_and_stays_kept_when_they_come():
+    for windows in (HERS_LATE, None):
+        inp = world(white_leg("w", "coffee"), rulings=white("w"), windows=windows)
+        assert run(inp) == {}
+        (e,) = [e for e in build(inp) if e.transaction_id == "w"]
+        assert (e.status, e.category) == ("kept", "food")
+
+
+@pytest.mark.parametrize(("windows", "waits"), [
+    (HERS_LATE, True),
+    ({"his": (1, 28), "hers": (1, 15)}, False),  # she has a row of that very day
+    ({"his": (1, 28), "hers": (16, 28)}, False),  # before her first row
+    ({"his": (1, 28)}, False),  # no row of hers at all
+    ({"his": (1, 28), "hers": (1, 10), "second": (20, 28)}, False),  # one of her cards is further
+    ({"his": (1, 28), "hers": (1, 10), "second": (1, 14)}, True),
+], ids=["later", "same-day", "before", "no-rows", "other-card-later", "both-cards-before"])
+def test_a_leg_waits_only_after_the_last_row_of_all_her_cards(windows, waits):
+    inp = world(white_leg("w", "coffee"), accounts=(*ACCOUNTS, acct("second", "owner_b")), windows=windows)
+    assert waiting(inp) == (frozenset({"w"}) if waits else frozenset())
+
+
+def test_only_an_unruled_expense_that_names_her_waits():
+    named = white_leg("w", "coffee")
+    blessed = exclude_ruling("exclude:cross-owner-unpaired:w", "w", "cross-owner-unpaired")
+    assert waiting(world(named, rulings=(blessed,), windows=HERS_LATE)) == frozenset()
+    assert waiting(world(named, rulings=white("w"), windows=HERS_LATE)) == frozenset()
+    income = row("i", "his", "From: Owner B Test", direction="income")
+    assert waiting(world(row("shop", "his", "shop"), income, windows=HERS_LATE)) == frozenset()
+    left_out = (acct("his", "owner_a"), acct("hers", "owner_b", include=False))
+    assert waiting(world(named, accounts=left_out, windows=HERS_LATE)) == frozenset()
+
+
+def test_a_listed_leg_before_her_first_row_refuses_and_points_to_a_category_ruling():
+    inp = world(white_leg("w", "coffee"), rulings=white("w"), windows={"his": (1, 28), "hers": (20, 28)})
     with pytest.raises(BuildRefused, match="category ruling") as refused:
         run(inp)
     assert refused.value.transaction_id == "w"

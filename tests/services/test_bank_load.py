@@ -361,6 +361,90 @@ def test_a_run_with_nothing_to_save_still_writes_what_it_holds(conn, clock, bank
     assert [row.id for row, _ in document(conn).held] == ["transfer-1"]
 
 
+# Bob's newest row in the seed is of the 19th, a transfer of the 20th waits for the next one
+
+
+def fresh_transfer() -> dict:
+    return lonely_transfer(when=ago(hours=1))
+
+
+def held_reasons(conn) -> list[tuple[str, str]]:
+    return [(row.id, reason) for row, reason in document(conn).held]
+
+
+def test_a_transfer_waits_for_the_next_row_of_the_other_person_and_then_has_no_second_side(conn, clock, bank):
+    bank.add(CARD, fresh_transfer(), item("card-1", ago(days=2)))
+    run_load(conn, bank)
+    assert (document(conn).state, document(conn).added) == ("done", 1)
+    assert held_reasons(conn) == [("transfer-1", "waits_for_rows")]
+    assert stored(conn, "transfer-1") is None
+
+    clock.later(days=1)
+    bank.add(BOB, item("bob-later", clock.now() - timedelta(hours=1)))
+    for added in (1, 0):
+        run_load(conn, bank)
+        assert (document(conn).state, document(conn).added, document(conn).differences) == ("done", added, 0)
+        assert held_reasons(conn) == [("transfer-1", "no_second_side")]
+        clock.later(days=1)
+    assert stored(conn, "bob-later") is not None
+
+
+def test_a_saved_transfer_that_the_bank_gives_again_is_not_held(conn, bank):
+    saved = dataclasses.replace(
+        tx("transfer-1", account_id=CARD, amount="100.00", description="to partner"),
+        date=date(2026, 2, 20), time=datetime(2026, 2, 20, 9, 0))
+    insert_row(conn, "transactions", dataclasses.asdict(saved))
+    bank.add(CARD, fresh_transfer())
+    run_load(conn, bank)
+    assert (document(conn).state, document(conn).held) == ("done", ())
+
+
+def test_a_waiting_transfer_goes_in_with_its_income_once(conn, clock, bank):
+    bank.add(CARD, fresh_transfer())
+    run_load(conn, bank)
+    assert held_reasons(conn) == [("transfer-1", "waits_for_rows")]
+    clock.later(days=1)
+    bank.add(BOB, its_income(when=ago(hours=1)), item("bob-later", clock.now() - timedelta(hours=1)))
+    for added in (3, 0):
+        run_load(conn, bank)
+        assert (document(conn).state, document(conn).added, document(conn).held) == ("done", added, ())
+        clock.later(days=1)
+    assert (status_of(conn, "transfer-1"), status_of(conn, "arrived-1")) == ("excluded", "excluded")
+
+
+@pytest.mark.parametrize(("answer", "status"), [
+    ({"exclude": {"transfer-1": "cross-owner-unpaired"}}, "excluded"),
+    ({"white_cards": {"transfer-1": ("food", None)}}, "kept"),
+], ids=["exclude", "white-card"])
+def test_a_waiting_transfer_can_be_answered_and_stays_answered(conn, clock, bank, answer, status):
+    bank.add(CARD, fresh_transfer())
+    run_load(conn, bank)
+    run_load(conn, bank, tokens={}, held_only=True, options=Options(**answer, replace=True))
+    assert (status_of(conn, "transfer-1"), document(conn).held) == (status, ())
+    clock.later(days=1)
+    bank.add(BOB, item("bob-later", clock.now() - timedelta(hours=1)))
+    run_load(conn, bank)
+    assert (status_of(conn, "transfer-1"), document(conn).held, document(conn).state) == (status, (), "done")
+
+
+def test_a_day_alone_is_no_answer_for_a_waiting_transfer(conn, bank):
+    """It still says nothing about what the row is. The run fails, so the answer isn't lost in silence."""
+    bank.add(CARD, fresh_transfer())
+    with pytest.raises(service.LoadFailed):
+        run_load(conn, bank, options=Options(counted_on={"transfer-1": "2026-02-20"}))
+    assert stored(conn, "transfer-1") is None
+
+
+def test_a_transfer_waits_when_the_later_row_of_the_other_person_is_held_itself(conn, bank):
+    """Two transfers and one income of the 20th: the three are held, so Bob has no row of that day after all."""
+    bank.add(CARD, fresh_transfer(), lonely_transfer("transfer-2", ago(hours=2)), item("z-other", ago(minutes=30), -7000, "to partner"))
+    bank.add(BOB, its_income(when=ago(hours=1)))
+    run_load(conn, bank)
+    assert sorted(held_reasons(conn)) == [
+        ("arrived-1", "sides_differ"), ("transfer-1", "sides_differ"), ("transfer-2", "sides_differ"),
+        ("z-other", "waits_for_rows")]
+
+
 def test_one_of_two_equal_held_transfers_is_answered_alone(conn, bank):
     bank.add(CARD, lonely_transfer(), lonely_transfer("transfer-2"))
     run_load(conn, bank)
