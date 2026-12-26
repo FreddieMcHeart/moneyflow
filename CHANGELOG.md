@@ -1,3 +1,9 @@
+## [0.65.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.64.0...v0.65.0) (2026-12-26)
+
+### Features
+
+* **MF-54/T1:** MoneyFlow knows what to ask the bank and gets the same rows as today ([#188](https://github.com/FreddieMcHeart/moneyflow/issues/188)) ([e6d1b60](https://github.com/FreddieMcHeart/moneyflow/commit/e6d1b60f87bcf0af33436fa557e81545b871f282))
+
 ## [0.64.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.63.0...v0.64.0) (2026-12-25)
 
 ### Features
