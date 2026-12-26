@@ -14,7 +14,7 @@ from http.client import IncompleteRead
 import pytest
 
 from moneyflow.adapters import rates
-from moneyflow.core.model import FxRate
+from moneyflow.core.model import BalanceRate, FxRate
 
 DAY = date(2026, 2, 10)
 URL = "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&date=20260210&json"
@@ -186,3 +186,23 @@ def test_nothing_from_the_monobank_answer_is_in_the_message():
     with pytest.raises(rates.NoRate) as refused:
         rates.monobank_sell(DAY, lambda url: b'{"errorDescription": "synthetic-marker"}')
     assert "synthetic-marker" not in str(refused.value)
+
+
+@pytest.mark.parametrize("written, stored", [
+    ("41.45678", "41.4568"),
+    ("41.45665", "41.4566"),  # a half goes to the even digit, as the format of bank_balances.py does
+    ("41.45675", "41.4568"),
+    ("41", "41.0000"),
+], ids=["up", "half-down-to-even", "half-up-to-even", "whole"])
+def test_the_balance_rate_is_the_official_one_with_4_decimals(written, stored):
+    fetch, asked = answer(nbu_row(written))
+    found = rates.balance_rate(DAY, fetch)
+    assert found == BalanceRate("USD", Decimal(stored), DAY)
+    assert str(found.rate) == stored
+    assert asked == [URL]
+
+
+def test_no_row_is_no_balance_rate():
+    fetch, _ = answer()
+    with pytest.raises(rates.NoRate, match="2026-02-10"):
+        rates.balance_rate(DAY, fetch)
