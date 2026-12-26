@@ -293,10 +293,12 @@ def test_a_listed_leg_stays_accepted_when_another_card_of_hers_starts_after_it()
     ({"his": (1, 28), "hers": (1, 15)}, False),  # she has a row of that very day
     ({"his": (1, 28), "hers": (16, 28)}, False),  # before her first row
     ({"his": (1, 28)}, False),  # no row of hers at all
-    ({"his": (1, 28), "hers": (1, 10), "second": (20, 28)}, False),  # one of her cards is further
+    ({"his": (1, 28), "hers": (1, 10), "second": (20, 28)}, True),  # the first card's next row covers the day
+    ({"his": (1, 28), "hers": (1, 10), "second": (14, 28)}, False),  # the second card covers it already
+    ({"his": (1, 28), "hers": (16, 28), "second": (20, 28)}, False),  # before the first row of both
     ({"his": (1, 28), "hers": (1, 10), "second": (1, 14)}, True),
-], ids=["later", "same-day", "before", "no-rows", "other-card-later", "both-cards-before"])
-def test_a_leg_waits_only_after_the_last_row_of_all_her_cards(windows, waits):
+], ids=["later", "same-day", "before", "no-rows", "between-two-cards", "other-card-covers", "before-both", "both-cards-before"])
+def test_a_leg_waits_while_a_card_of_hers_can_still_grow_over_its_day(windows, waits):
     inp = world(white_leg("w", "coffee"), accounts=(*ACCOUNTS, acct("second", "owner_b")), windows=windows)
     assert waiting(inp) == (frozenset({"w"}) if waits else frozenset())
 

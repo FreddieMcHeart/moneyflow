@@ -17,7 +17,7 @@ from tests.bank_load_fakes import (
     ANNA_TOKEN, BOB, BOB_TOKEN, CARD, FOP, FOP_DESCRIPTION, SECOND, START, TOKENS, FakeBank, FakeClock,
     beside_the_load, item, run_load, seed, status, status_of, stored,
 )
-from tests.core._builders import tx
+from tests.core._builders import account, tx
 from tests.services.test_bank_import import Pages
 from tests.services.test_change import TODAY, assert_results_are_a_fresh_build
 from tests.store_rows import insert_row
@@ -458,6 +458,26 @@ def test_a_transfer_waits_when_only_a_waiting_one_reaches_its_day(conn, clock, b
     run_load(conn, bank)
     assert (document(conn).state, stored(conn, "card-2") is not None) == ("done", True)
     assert sorted(held_reasons(conn)) == [("anna-out", "waits_for_rows"), ("bob-out", "no_second_side")]
+
+
+def test_a_transfer_between_the_rows_of_two_cards_waits_for_the_first_card(conn, clock, bank):
+    """Bob's card ends on the 19th and his second one starts on the 23rd; Anna's transfer is of the 21st."""
+    second = dataclasses.replace(account("acc-bob-second"), owner="p", pull="always", token_env="TOKEN_BOB")
+    insert_row(conn, "accounts", dataclasses.asdict(second))
+    bank.accounts[BOB_TOKEN].append(second.id)
+    clock.later(days=4)
+    bank.add(CARD, lonely_transfer("anna-out", START + timedelta(days=1)))
+    bank.add(second.id, item("bob-second-1", START + timedelta(days=3)))
+    run_load(conn, bank)
+    assert (document(conn).state, held_reasons(conn)) == ("done", [("anna-out", "waits_for_rows")])
+
+    clock.later(days=1)
+    bank.add(BOB, item("bob-later", clock.now() - timedelta(hours=1)))
+    for added in (1, 0):
+        run_load(conn, bank)
+        assert (document(conn).state, document(conn).added) == ("done", added)
+        assert held_reasons(conn) == [("anna-out", "no_second_side")]
+        clock.later(days=1)
 
 
 def test_one_of_two_equal_held_transfers_is_answered_alone(conn, bank):

@@ -93,20 +93,14 @@ def _recipient(tx: Transaction, ctx: _Context) -> str | None:
     return other if other and _covered(ctx.coverage, ctx.pool.get(other, frozenset()), tx.date) else None
 
 
-def _may_be_covered(tx: Transaction, ctx: _Context) -> bool:
-    """An expense that names another owner with an account that ends before its day: the account's next row covers it."""
-    pool = ctx.pool.get(_first_named(tx, _payer(tx, ctx), ctx) or "", frozenset())
-    ends = [ctx.coverage[a][1] for a in pool if a in ctx.coverage]
-    return tx.direction == "expense" and any(last < tx.date for last in ends)
-
-
 def _waits(tx: Transaction, ctx: _Context) -> bool:
-    """An expense that names another owner whose accounts all end before its day: nobody can say yet what it is."""
-    if tx.direction != "expense":
-        return False
+    """An expense that names another owner on a day no account of theirs covers yet, but one can still grow over:
+    its rows end before that day. Nobody can say yet what the row is."""
     pool = ctx.pool.get(_first_named(tx, _payer(tx, ctx), ctx) or "", frozenset())
-    ends = [ctx.coverage[a][1] for a in pool if a in ctx.coverage]
-    return bool(ends) and max(ends) < tx.date
+    if tx.direction != "expense" or _covered(ctx.coverage, pool, tx.date):
+        return False
+    grown = {account: (first, date.max) for account, (first, _) in ctx.coverage.items()}
+    return _covered(grown, pool, tx.date)
 
 
 def _detect(ctx: _Context) -> dict[str, str]:
@@ -156,7 +150,7 @@ def _detail(txs: Iterable[Transaction]) -> str:
 def _refuse_listing(ruled: set[str], detected: Mapping[str, str], ctx: _Context) -> None:
     for tx_id in sorted(ctx.white & ruled):
         raise BuildRefused("white-card leg that is both a white-card leg and excluded by a ruling", tx_id)
-    early = {t.id for t in ctx.open if t.id in ctx.white and _may_be_covered(t, ctx)}
+    early = {t.id for t in ctx.open if t.id in ctx.white and _waits(t, ctx)}
     for tx_id in sorted(ctx.white - detected.keys() - early):
         raise BuildRefused(
             "white-card leg that is not a detected cross-owner expense leg; "
@@ -212,7 +206,7 @@ def cross_owner(entries: list[LedgerEntry], inputs: Inputs, coverage: Coverage) 
 
 
 def waiting(inputs: Inputs) -> frozenset[str]:
-    """The unruled expenses that name another owner whose rows don't reach their day yet."""
+    """The unruled expenses that name another owner whose rows can still grow over their day."""
     ctx = _context([], inputs, coverage(inputs.transactions))
     ruled = {r.transaction_id for r in inputs.rulings}
     return frozenset(t.id for t in inputs.transactions if t.id not in ruled and _waits(t, ctx))
