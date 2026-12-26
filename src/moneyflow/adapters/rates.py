@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from http.client import HTTPException
 
-from moneyflow.core.model import FxRate
+from moneyflow.core.model import BalanceRate, FxRate
 
 _URL = "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&date={:%Y%m%d}&json"
 _SELL_URL = "https://api.monobank.ua/bank/currency"
@@ -51,6 +51,11 @@ def monobank_sell(day: date, fetch: Callable[[str], bytes] = fetch_url) -> FxRat
     if rate is None:
         raise NoRate(day)
     return FxRate(f"sell-{day.isoformat()}", day, rate, "sell", "bank-currency")
+
+
+def balance_rate(day: date, fetch: Callable[[str], bytes] = fetch_url) -> BalanceRate:
+    """The official USD rate of `day` as balances are valued with it, to 4 decimals."""
+    return BalanceRate("USD", official_usd(day, fetch).rate.quantize(Decimal("0.0001")), day)
 
 
 def _rows(answer: object) -> list[dict]:
