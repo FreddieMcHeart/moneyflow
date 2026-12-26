@@ -12,7 +12,7 @@ from moneyflow.services.change import Busy
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
-from tests.conftest import wait_for_indexes
+from tests.conftest import after_an_index_drop, wait_for_indexes
 from tests.core._builders import TODAY, account, attribute_ruling, owner, rule, tx
 from tests.seed_ledger import seed_ledger
 from tests.services.test_change import dump, move_the_version, seed
@@ -227,7 +227,7 @@ def test_main_migrate_creates_the_mongo_indexes(mongo_db_url):
         for name in store_.db.transactions.index_information():
             if name != "_id_":
                 store_.db.transactions.drop_index(name)
-        assert main(["migrate", "--db", mongo_db_url]) == 0
+        assert after_an_index_drop(lambda: main(["migrate", "--db", mongo_db_url])) == 0
         assert "transactions_date_idx" in wait_for_indexes(store_.db.transactions, {"transactions_date_idx"})
 
 

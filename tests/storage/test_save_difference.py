@@ -7,10 +7,12 @@ from decimal import Decimal
 import pytest
 from bson.decimal128 import Decimal128
 from pymongo.collection import Collection
+from pymongo.errors import OperationFailure
 
 from moneyflow.core.model import CashEdit, Transfer
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
+from tests.conftest import is_firestore
 from tests.core._builders import TODAY, account, inputs, tx
 from tests.services.test_rebuild import _seed
 from tests.storage.test_mongo_ledger import entry, seed, summary
@@ -139,9 +141,39 @@ def test_a_moved_version_writes_nothing(store_conn):
     assert store.load_version(store_conn) == 1
 
 
-def test_a_write_conflict_is_version_moved(store_conn):
+def _the_first_commit_wins(conn) -> None:
+    """The write conflict on Firestore: the first transaction to commit wins, not the first to write."""
+    other_version = {"_id": "ledger", "version": 7}
+
+    def overtaken(session):
+        _mark(conn, "mine")(session)
+        with conn.client.start_session() as other, other.start_transaction():
+            conn.db.build_state.replace_one({"_id": "ledger"}, other_version, session=other)
+
+    with pytest.raises(store.VersionMoved):
+        _save(conn, 1, (entry("t1"),), write=overtaken)
+    assert _marks(conn) == []
+    assert _amounts(conn) == {}
+    assert list(conn.db.build_state.find()) == [other_version]
+
+    with conn.client.start_session() as other:
+        other.start_transaction()
+        conn.db.build_state.replace_one({"_id": "ledger"}, {"_id": "ledger", "version": 20}, session=other)
+        _save(conn, 7, (entry("t1"),), write=_mark(conn, "mine"))
+        with pytest.raises(OperationFailure) as refused:
+            other.commit_transaction()
+    assert refused.value.has_error_label("TransientTransactionError")
+    assert _marks(conn) == ["mine"]
+    assert _amounts(conn) == {"t1|0": Decimal128("-10.00")}
+    assert store.load_version(conn) == 8
+
+
+def test_a_write_conflict_is_version_moved(store_conn, store_url):
     seed(store_conn, ["t1"])
     store_conn.db.build_state.insert_one({"_id": "ledger", "version": 1})
+    if is_firestore(store_url):
+        _the_first_commit_wins(store_conn)
+        return
     with store_conn.client.start_session() as other, other.start_transaction():
         store_conn.db.build_state.update_one({"_id": "ledger"}, {"$set": {"version": 2}}, session=other)
         with pytest.raises(store.VersionMoved):

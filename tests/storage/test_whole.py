@@ -3,6 +3,7 @@
 import pytest
 
 from moneyflow.storage import mongo, whole
+from tests.conftest import after_an_index_drop
 from tests.copy_helpers import MARKS, canonical, put_demo, put_mark, whole_store
 
 
@@ -62,4 +63,4 @@ def test_has_indexes_after_migrate_and_not_after_one_is_dropped(store_conn, stor
     try:
         assert whole.has_indexes(store_conn) is False
     finally:
-        mongo.migrate(store_url)
+        after_an_index_drop(lambda: mongo.migrate(store_url))
