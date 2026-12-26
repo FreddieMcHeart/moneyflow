@@ -160,6 +160,8 @@ def _refuse_unless_blessed(where: str, legs: list[Transaction], partners: list[T
         f"naming the payer ({_detail(legs + partners)}); "
         "write an exclude ruling for the leg if it really is one-sided",
         legs[0].id,
+        code="sides_differ" if partners else "no_second_side",
+        group=tuple(t.id for t in legs + partners),
     )
 
 
@@ -174,6 +176,8 @@ def _decide(key: Key, all_legs: list[Transaction], ctx: _Context) -> list[str]:
             f"{where}: white-card leg(s) listed but {len(partners)} income partner(s) name the payer "
             f"({_detail(listed + partners)}); if the money reached the pulled card, drop the white_card ruling",
             listed[0].id,
+            code="second_side_late",
+            group=tuple(t.id for t in listed + partners),
         )
     if legs and len(legs) != len(partners):
         _refuse_unless_blessed(where, legs, partners, ctx)

@@ -110,6 +110,13 @@ def balances(accounts: Sequence[Account]) -> tuple[Balances, ...]:
     return tuple(Balances(env) for env in dict.fromkeys(a.token_env for a in accounts if _from_bank(a)))
 
 
+def next_share(share: float, left: int) -> float:
+    """The share of the bar after one more step; `left` counts that step."""
+    if left < 1:
+        raise ValueError("no step is left")
+    return 1.0 if left == 1 else share + (1 - share) / left
+
+
 def next_request(
     waiting: Sequence[Statement | Balances], free_at: Mapping[str, datetime], now: datetime,
 ) -> tuple[Statement | Balances, timedelta]:

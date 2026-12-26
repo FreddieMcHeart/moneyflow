@@ -70,7 +70,10 @@ def _refuse_debt_outside(entries: list[LedgerEntry], inputs: Inputs, found: tupl
     debts = {r.transaction_id for r in inputs.rulings if r.kind == "debt"}
     for e in entries:
         if e.status == "outside_cycle" and e.transaction_id in debts:
-            raise BuildRefused(f"debt on {e.transaction_id} is outside every budget cycle ({outside_text(e, found)})", e.transaction_id)
+            raise BuildRefused(
+                f"debt on {e.transaction_id} is outside every budget cycle ({outside_text(e, found)})",
+                e.transaction_id, code="not_in_a_month",
+            )
 
 
 def cycles(entries: list[LedgerEntry], inputs: Inputs) -> list[LedgerEntry]:

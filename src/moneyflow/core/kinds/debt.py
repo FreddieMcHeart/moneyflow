@@ -59,7 +59,10 @@ def check_balances(booked: list[Booked]) -> None:
     """Per person in time order from `opening_balance`: lent adds, repaid subtracts, never below 0."""
     for account, _kind, tx, before, after in _walk(booked, _opening(b[0] for b in booked)):
         if after < 0:
-            raise BuildRefused(f"repaid {tx.amount:.2f} is more than {account.name} owes ({before:.2f} before this row)", tx.id)
+            raise BuildRefused(
+                f"repaid {tx.amount:.2f} is more than {account.name} owes ({before:.2f} before this row)", tx.id,
+                code="debt_over",
+            )
 
 
 def balances(inputs: Inputs) -> dict[str, Decimal]:

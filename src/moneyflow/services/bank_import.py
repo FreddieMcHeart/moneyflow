@@ -6,7 +6,10 @@ import sys
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import date
+from functools import cache
 from pathlib import Path
+
+from pymongo.client_session import ClientSession
 
 from moneyflow.adapters import bank_files, rates
 from moneyflow.core.cycles import counted_days
@@ -19,6 +22,7 @@ from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import StoreRefused
 
 _NOTE = "bank-import"
+_HOLDS = 20  # builds after the first one, each with more rows held aside
 
 
 @dataclass(frozen=True)
@@ -29,6 +33,7 @@ class Options:
     counted_on: Mapping[str, str] = field(default_factory=dict)  # YYYY-MM-DD
     exclude: Mapping[str, str] = field(default_factory=dict)  # a reason
     white_cards: Mapping[str, tuple[str, str | None]] = field(default_factory=dict)  # category, subcategory
+    replace: bool = False  # --exclude and --white-card take the place of the other answer
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,22 @@ class Imported:
     rates: tuple[FxRate, ...]
     entries: tuple[int, ...]  # their numbers in the log
     no_sell_rate: bool  # Monobank gave no rate for today; the run went on
+
+
+@dataclass(frozen=True)
+class Held:
+    """A row the ledger refused, kept out of the save."""
+
+    row: Transaction
+    reason: str
+
+
+@dataclass(frozen=True)
+class Saved:
+    """What one load saved and what it held aside."""
+
+    imported: Imported
+    held: tuple[Held, ...]
 
 
 @dataclass(frozen=True)
@@ -103,14 +124,26 @@ def _asked(options: Options) -> Iterator[tuple[str, str, str, dict]]:
         yield "--exclude", key, "exclude", {"reason": reason, "note": _NOTE}
 
 
+def _replaced(conn: store.Connection, inputs: Inputs, options: Options) -> Iterator[entries.Replacement]:
+    """With `replace`, the removal of each answer that --exclude or --white-card takes the place of."""
+    if not options.replace:
+        return
+    for kind, keys in (("white-card", options.exclude), ("exclude", options.white_cards)):
+        for key in sorted(keys):
+            if one := entries.removal(conn, kind, key, inputs):
+                yield one
+
+
 def _entries(
     conn: store.Connection, inputs: Inputs, options: Options, in_files: set[str]
 ) -> tuple[Inputs, tuple[entries.Replacement, ...]]:
-    """The entries the options add or change, each made on the inputs with the ones before it."""
+    """The entries the options remove, add or change, each made on the inputs with the ones before it."""
     absent = sorted(set(options.white_cards) - in_files)
-    if absent:
+    if absent and not options.replace:
         raise EntryRefused(f"--white-card={absent[0]}: the row is not in the files of this pull")
-    found = []
+    found = list(_replaced(conn, inputs, options))
+    for one in found:
+        inputs = store.with_documents(inputs, one.before, one.after)
     for option, key, kind, raw in _asked(options):
         try:
             one = entries.replacement(conn, kind, {"transaction": key, **raw}, inputs)
@@ -168,12 +201,14 @@ def _fetch_rates(inputs: Inputs, fetch: Callable[[str], bytes]) -> tuple[tuple[F
 
 
 def _proposal(
-    conn: store.Connection, plan: _Plan, fetched: tuple[FxRate, ...], no_sell: bool
+    conn: store.Connection, plan: _Plan, fetched: tuple[FxRate, ...], no_sell: bool,
+    guard: Callable[[ClientSession], None],
 ) -> Proposed[Imported]:
     inputs, rate_documents = _rated(plan.inputs, fetched)
     saved = {d.document["_id"] for d in rate_documents}
 
     def write(session) -> Imported:
+        guard(session)
         before = (*plan.before, *(d for e in plan.entries for d in e.before))
         after = (*plan.after, *rate_documents, *(d for e in plan.entries for d in e.after))
         if before or after:  # a save of stale results alone validates nothing, as `rebuild`
@@ -210,20 +245,53 @@ def _without_amounts(refusal: BuildRefused) -> BuildRefused:
     )
 
 
-def _import(
-    conn: store.Connection, directory: Path, options: Options, today: date, fetch: Callable[[str], bytes]
+def import_rows(
+    conn: store.Connection, rows: tuple[Transaction, ...], options: Options, *, today: date,
+    fetch: Callable[[str], bytes], guard: Callable[[ClientSession], None],
 ) -> Imported:
+    """Save `rows`; `guard(session)` runs first inside the save. A BuildRefused comes through as the build made it."""
     inputs = store.load_inputs(conn, today=today)
-    rows = _read_files(directory, inputs.accounts)
     first = _plan(conn, inputs, rows, options)
     fetched, no_sell = _fetch_rates(first.inputs, fetch)  # never inside the change
 
     def propose(current: Inputs) -> Proposed[Imported]:
-        return _proposal(conn, _plan(conn, current, rows, options), fetched, no_sell)
+        return _proposal(conn, _plan(conn, current, rows, options), fetched, no_sell, guard)
 
     nothing = not (first.after or first.entries or fetched)
     _, saved = apply_change(conn, propose, today=today, only_if_different=nothing)
     return saved or Imported((), (), (), (), no_sell)
+
+
+def _to_hold(
+    conn: store.Connection, refusal: BuildRefused, rows: tuple[Transaction, ...], options: Options
+) -> tuple[Held, ...]:
+    """The new rows the refusal names; none when one of them has an option of its own."""
+    named = set(refusal.group or (refusal.transaction_id,))
+    found = store.stored_documents(conn, [("transactions", {"_id": {"$in": [row.id for row in rows]}})])
+    new = named - {d.document["_id"] for d in found}
+    if new & {*options.months, *options.counted_on, *options.exclude, *options.white_cards}:
+        return ()
+    return tuple(Held(row, refusal.code or "other") for row in rows if row.id in new)
+
+
+def save_rows(
+    conn: store.Connection, rows: tuple[Transaction, ...], options: Options, *, today: date,
+    fetch: Callable[[str], bytes], guard: Callable[[ClientSession], None],
+) -> Saved:
+    """`import_rows`, holding aside the new rows the build refuses."""
+    fetch = cache(fetch)  # each build asks for the same rates
+    held: tuple[Held, ...] = ()
+    for tries_left in range(_HOLDS, -1, -1):
+        try:
+            return Saved(import_rows(conn, rows, options, today=today, fetch=fetch, guard=guard), held)
+        except BuildRefused as refusal:
+            found = _to_hold(conn, refusal, rows, options)
+            if not (found and tries_left):
+                raise
+            held += found
+            out = {h.row.id for h in found}
+            rows = tuple(row for row in rows if row.id not in out)
+    raise AssertionError("unreachable: the last try raises")
 
 
 def bank_import(
@@ -232,7 +300,8 @@ def bank_import(
 ) -> Imported:
     """Save the rows of `directory`/*.csv, or raise EntryRefused, BuildRefused, NoRate, StoreRefused or Busy with nothing written."""
     try:
-        return _import(conn, directory, options, today, fetch)
+        rows = _read_files(directory, store.load_inputs(conn, today=today).accounts)
+        return import_rows(conn, rows, options, today=today, fetch=fetch, guard=lambda session: None)
     except BuildRefused as refusal:
         raise _without_amounts(refusal) from refusal
 
