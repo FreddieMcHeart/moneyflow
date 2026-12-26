@@ -445,6 +445,21 @@ def test_a_transfer_waits_when_the_later_row_of_the_other_person_is_held_itself(
         ("z-other", "waits_for_rows")]
 
 
+def test_a_transfer_waits_when_only_a_waiting_one_reaches_its_day(conn, clock, bank):
+    """Two transfers across: Anna's of the 22nd waits for Bob, and Bob's of the 21st had only hers after it."""
+    clock.later(days=2)
+    bank.add(CARD, item("card-1", ago(days=2)), lonely_transfer("anna-out", clock.now() - timedelta(hours=1)))
+    bank.add(BOB, item("bob-out", clock.now() - timedelta(days=1), -5000, "to orig"))
+    run_load(conn, bank)
+    assert sorted(held_reasons(conn)) == [("anna-out", "waits_for_rows"), ("bob-out", "waits_for_rows")]
+
+    clock.later(days=1)
+    bank.add(CARD, item("card-2", clock.now() - timedelta(hours=1)))
+    run_load(conn, bank)
+    assert (document(conn).state, stored(conn, "card-2") is not None) == ("done", True)
+    assert sorted(held_reasons(conn)) == [("anna-out", "waits_for_rows"), ("bob-out", "no_second_side")]
+
+
 def test_one_of_two_equal_held_transfers_is_answered_alone(conn, bank):
     bank.add(CARD, lonely_transfer(), lonely_transfer("transfer-2"))
     run_load(conn, bank)

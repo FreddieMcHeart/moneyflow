@@ -93,6 +93,13 @@ def _recipient(tx: Transaction, ctx: _Context) -> str | None:
     return other if other and _covered(ctx.coverage, ctx.pool.get(other, frozenset()), tx.date) else None
 
 
+def _may_be_covered(tx: Transaction, ctx: _Context) -> bool:
+    """An expense that names another owner with an account that ends before its day: the account's next row covers it."""
+    pool = ctx.pool.get(_first_named(tx, _payer(tx, ctx), ctx) or "", frozenset())
+    ends = [ctx.coverage[a][1] for a in pool if a in ctx.coverage]
+    return tx.direction == "expense" and any(last < tx.date for last in ends)
+
+
 def _waits(tx: Transaction, ctx: _Context) -> bool:
     """An expense that names another owner whose accounts all end before its day: nobody can say yet what it is."""
     if tx.direction != "expense":
@@ -149,7 +156,7 @@ def _detail(txs: Iterable[Transaction]) -> str:
 def _refuse_listing(ruled: set[str], detected: Mapping[str, str], ctx: _Context) -> None:
     for tx_id in sorted(ctx.white & ruled):
         raise BuildRefused("white-card leg that is both a white-card leg and excluded by a ruling", tx_id)
-    early = {t.id for t in ctx.open if t.id in ctx.white and _waits(t, ctx)}  # detected when her rows come
+    early = {t.id for t in ctx.open if t.id in ctx.white and _may_be_covered(t, ctx)}
     for tx_id in sorted(ctx.white - detected.keys() - early):
         raise BuildRefused(
             "white-card leg that is not a detected cross-owner expense leg; "

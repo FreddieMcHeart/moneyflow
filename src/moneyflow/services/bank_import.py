@@ -298,8 +298,9 @@ def save_rows(
     inputs = store.load_inputs(conn, today=today)
     held: tuple[Held, ...] = ()
     for tries_left in range(_HOLDS, -1, -1):
-        held += _waiting(inputs, rows, options)
-        rows = _without(rows, held)
+        while waits := _waiting(inputs, rows, options):  # a held row may be the one another transfer counted on
+            held += waits
+            rows = _without(rows, waits)
         try:
             return Saved(import_rows(
                 conn, rows, options, today=today, fetch=fetch, guard=lambda session: guard(session, held)), held)

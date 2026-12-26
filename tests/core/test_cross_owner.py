@@ -281,6 +281,13 @@ def test_a_listed_leg_that_waits_for_her_rows_is_kept_and_stays_kept_when_they_c
         assert (e.status, e.category) == ("kept", "food")
 
 
+def test_a_listed_leg_stays_accepted_when_another_card_of_hers_starts_after_it():
+    accounts = (*ACCOUNTS, acct("second", "owner_b"))
+    windows = {"his": (1, 28), "hers": (1, 10), "second": (21, 28)}
+    inp = world(white_leg("w", "coffee"), rulings=white("w"), accounts=accounts, windows=windows)
+    assert run(inp) == {}
+
+
 @pytest.mark.parametrize(("windows", "waits"), [
     (HERS_LATE, True),
     ({"his": (1, 28), "hers": (1, 15)}, False),  # she has a row of that very day
