@@ -44,7 +44,7 @@ def plain(id="n1"):
     return tx(id, amount="16.00", day=10)
 
 
-def no_guard(session) -> None:
+def no_guard(session, held=()) -> None:
     pass
 
 

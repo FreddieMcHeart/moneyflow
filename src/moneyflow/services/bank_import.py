@@ -265,25 +265,25 @@ def import_rows(
 def _to_hold(
     conn: store.Connection, refusal: BuildRefused, rows: tuple[Transaction, ...], options: Options
 ) -> tuple[Held, ...]:
-    """The new rows the refusal names; none when one of them has an option of its own."""
+    """The new rows the refusal names, but not those that have an option of their own."""
     named = set(refusal.group or (refusal.transaction_id,))
     found = store.stored_documents(conn, [("transactions", {"_id": {"$in": [row.id for row in rows]}})])
     new = named - {d.document["_id"] for d in found}
-    if new & {*options.months, *options.counted_on, *options.exclude, *options.white_cards}:
-        return ()
+    new -= {*options.months, *options.counted_on, *options.exclude, *options.white_cards}
     return tuple(Held(row, refusal.code or "other") for row in rows if row.id in new)
 
 
 def save_rows(
     conn: store.Connection, rows: tuple[Transaction, ...], options: Options, *, today: date,
-    fetch: Callable[[str], bytes], guard: Callable[[ClientSession], None],
+    fetch: Callable[[str], bytes], guard: Callable[[ClientSession, tuple[Held, ...]], None],
 ) -> Saved:
-    """`import_rows`, holding aside the new rows the build refuses."""
+    """`import_rows`, holding aside the new rows the build refuses; `guard` gets them inside the save."""
     fetch = cache(fetch)  # each build asks for the same rates
     held: tuple[Held, ...] = ()
     for tries_left in range(_HOLDS, -1, -1):
         try:
-            return Saved(import_rows(conn, rows, options, today=today, fetch=fetch, guard=guard), held)
+            return Saved(import_rows(
+                conn, rows, options, today=today, fetch=fetch, guard=lambda session: guard(session, held)), held)
         except BuildRefused as refusal:
             found = _to_hold(conn, refusal, rows, options)
             if not (found and tries_left):

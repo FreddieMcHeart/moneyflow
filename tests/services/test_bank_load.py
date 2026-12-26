@@ -319,6 +319,58 @@ def test_a_held_row_is_added_to_the_next_run(conn, clock, bank):
     assert (document(conn).held, document(conn).added) == ((), 2)
 
 
+def test_a_row_held_by_a_run_that_died_after_the_save_is_still_held(conn, clock, bank):
+    """The next run may start after the day of that row, so nothing else would bring it back."""
+    bank.add(CARD, lonely_transfer(when=ago(days=40)), item("card-1", ago(days=2)))
+
+    def dies(request):
+        if request.kind == "balances":
+            raise KeyboardInterrupt
+
+    bank.hook = dies
+    with pytest.raises(KeyboardInterrupt):
+        run_load(conn, bank, asked={CARD: date(2025, 12, 1)})
+    assert stored(conn, "card-1") is not None
+    bank.hook = None
+    clock.later(days=1)
+    run_load(conn, bank)
+    assert [(row.id, reason) for row, reason in document(conn).held] == [("transfer-1", "no_second_side")]
+
+
+def test_held_rows_are_written_in_the_save_itself(conn, bank, monkeypatch):
+    bank.add(CARD, lonely_transfer(), item("card-1", ago(days=2)))
+    real = service.save_rows
+
+    def dies_after(*args, **kwargs):
+        real(*args, **kwargs)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(service, "save_rows", dies_after)
+    with pytest.raises(KeyboardInterrupt):
+        run_load(conn, bank)
+    assert stored(conn, "card-1") is not None
+    assert [row.id for row, _ in document(conn).held] == ["transfer-1"]
+
+
+def test_a_run_with_nothing_to_save_still_writes_what_it_holds(conn, clock, bank):
+    run_load(conn, bank)  # today's rate is stored
+    clock.later(minutes=10)
+    bank.add(CARD, lonely_transfer())
+    run_load(conn, bank)
+    assert (document(conn).state, document(conn).added) == ("done", 0)
+    assert [row.id for row, _ in document(conn).held] == ["transfer-1"]
+
+
+def test_one_of_two_equal_held_transfers_is_answered_alone(conn, bank):
+    bank.add(CARD, lonely_transfer(), lonely_transfer("transfer-2"))
+    run_load(conn, bank)
+    assert len(document(conn).held) == 2
+    options = Options(exclude={"transfer-1": "cross-owner-unpaired"}, replace=True)
+    run_load(conn, bank, tokens={}, held_only=True, options=options)
+    assert status_of(conn, "transfer-1") == "excluded"
+    assert [row.id for row, _ in document(conn).held] == ["transfer-2"]
+
+
 def test_held_only_asks_the_bank_nothing(conn, clock, bank):
     bank.add(CARD, lonely_transfer())
     run_load(conn, bank)
@@ -375,6 +427,19 @@ def test_a_run_that_lost_its_lock_before_the_save_saves_nothing(conn, bank):
     assert conn.db.build_state.find_one({"_id": "bank_load"}) == taken[0]
 
 
+def test_a_run_that_lost_its_lock_while_it_asked_for_a_rate_saves_no_balances(conn, clock, bank):
+    pages = Pages()
+
+    def fetch(url: str) -> bytes:
+        if document(conn).step == 5:  # all is asked, the rate of the balances is what is left
+            conn.db.build_state.update_one({"_id": "bank_load"}, {"$set": {"run": "r-other"}})
+        return pages(url)
+
+    with pytest.raises(store.LoadLost):
+        run_load(conn, bank, fetch=fetch)
+    assert store.load_balances(conn)[0] == {}
+
+
 def test_alive_until_is_five_minutes_ahead_at_every_wait_and_request(conn, clock, bank):
     one_row_each(bank)
     tries: dict[tuple[str, str], int] = {}
@@ -429,7 +494,8 @@ def test_the_run_after_a_dead_one_asks_the_same_days_and_no_row_twice(conn, cloc
     dead_starts = {(r.account, r.start) for r in bank.statements()}
     assert stored(conn, "card-2") is not None  # the rows were saved before it died
     found = document(conn)
-    assert (found.state, found.marks, found.held, found.last_ok_at) == ("going", good.marks, (), good.last_ok_at)
+    assert (found.state, found.marks, found.last_ok_at) == ("going", good.marks, good.last_ok_at)
+    assert [row.id for row, _ in found.held] == ["transfer-2"]  # kept with the save that left it out
     rows = conn.db.transactions.count_documents({})
 
     clock.later(minutes=10)

@@ -13,7 +13,7 @@ from moneyflow.core.bank_plan import (
     rest_of, start_of, statements,
 )
 from moneyflow.core.model import Account, BankBalance, BuildRefused, Inputs, Transaction
-from moneyflow.services.bank_import import Options, Saved, save_rows
+from moneyflow.services.bank_import import Held, Options, Saved, save_rows
 from moneyflow.services.check import check
 from moneyflow.services.entry_checks import EntryRefused
 from moneyflow.storage import store
@@ -57,6 +57,10 @@ class Wanted:
 def missing(accounts: Sequence[Account], tokens: Mapping[str, str]) -> tuple[str, ...]:
     """The settings a run needs and doesn't have."""
     return tuple(one.token_env for one in balances(accounts) if not tokens.get(one.token_env))
+
+
+def _pairs(held: tuple[Held, ...]) -> tuple[tuple[Transaction, str], ...]:
+    return tuple((one.row, one.reason) for one in held)
 
 
 def _code(error: Exception) -> str:
@@ -226,9 +230,10 @@ class _Run:
         taken = self.clock.now() - self.since
         self.say(step=self.step, kind=kind, status=status, ms=round(taken.total_seconds() * 1000))
 
-    def _guard(self, session) -> None:
-        alive_until = self.clock.now() + store.LOAD_LEASE
-        store.step_bank_load(self.conn, self.found.run, {"alive_until": alive_until}, session=session)
+    def _guard(self, session, held: tuple[Held, ...]) -> None:
+        """Held rows are written with the saved ones: the next run may not ask for their days again."""
+        fields = {"alive_until": self.clock.now() + store.LOAD_LEASE, "held": _pairs(held)}
+        store.step_bank_load(self.conn, self.found.run, fields, session=session)
 
     def _save_balances(self) -> None:
         """What was read is saved, also when there is no rate for it."""
@@ -238,6 +243,7 @@ class _Run:
             rate = (rates.balance_rate(self._today(), self.fetch),)
         except rates.NoRate:
             rate, self.balances_ok = (), False
+        self._alive()  # the rate took time, and a run that lost its lock saves nothing
         if store.save_balances(self.conn, self.read, rate):
             self.balances_ok = False
 
@@ -247,6 +253,7 @@ class _Run:
         self._alive(doing="save", step=self.step, steps=self.steps, share=self.share)
         saved = save_rows(
             self.conn, rows, self.wanted.options, today=self._today(), fetch=self.fetch, guard=self._guard)
+        self._alive(held=_pairs(saved.held))  # with nothing to save the guard isn't called
         spent = self.clock.now() - started
         self._ask_balances(accounts)
         self.since = self.clock.now() - spent
@@ -264,8 +271,7 @@ class _Run:
         now = self.clock.now()
         self._finished(
             "save", "ok", state="done", ended_at=now,
-            last_ok_at=self.found.last_ok_at if self.wanted.held_only else now, marks={**self.found.marks, **self.marks},
-            held=tuple((one.row, one.reason) for one in saved.held), **counts)
+            last_ok_at=self.found.last_ok_at if self.wanted.held_only else now, marks={**self.found.marks, **self.marks}, **counts)
         self.say(held=len(saved.held), **counts)
 
 

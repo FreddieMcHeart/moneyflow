@@ -114,7 +114,7 @@ def next_share(share: float, left: int) -> float:
     """The share of the bar after one more step; `left` counts that step."""
     if left < 1:
         raise ValueError("no step is left")
-    return 1.0 if left == 1 else share + (1 - share) / left
+    return share + (1 - share) / left
 
 
 def next_request(
