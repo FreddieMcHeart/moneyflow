@@ -1,9 +1,11 @@
 """The connection and `migrate` (MF-49/T2): what Firestore refuses, and one client per URL."""
 
 import pytest
+from pymongo import MongoClient, monitoring
 
 from moneyflow.storage import mongo, store
 from moneyflow.storage.mongo_checks import StoreRefused
+from tests.conftest import after_an_index_drop, is_firestore
 from tests.core._builders import account, owner
 
 
@@ -52,11 +54,38 @@ def test_connect_gives_one_client_per_url(mongo_db_url):
     assert other.client is not first.client
 
 
-def test_migrate_creates_every_collection(store_conn, store_url):
+class _Created(monitoring.CommandListener):
+    """The collections whose `create` command succeeded."""
+
+    def __init__(self) -> None:
+        self._asked: dict[int, str] = {}
+        self.names: set[str] = set()
+
+    def started(self, event) -> None:
+        if event.command_name == "create":
+            self._asked[event.request_id] = event.command["create"]
+
+    def succeeded(self, event) -> None:
+        if event.command_name == "create":
+            self.names.add(self._asked[event.request_id])
+
+    def failed(self, event) -> None:
+        pass
+
+
+def test_migrate_creates_every_collection(store_conn, store_url, monkeypatch):
+    created = _Created()
     try:
         for name in store_conn.db.list_collection_names():
             store_conn.db.drop_collection(name)
-        mongo.migrate(store_url)
-        assert sorted(set(mongo.COLLECTIONS) - set(store_conn.db.list_collection_names())) == []
+        with (
+            MongoClient(store_url, tz_aware=False, event_listeners=[created]) as client,
+            monkeypatch.context() as patched,
+        ):
+            patched.setattr(mongo, "_client", lambda url: client)
+            after_an_index_drop(lambda: mongo.migrate(store_url))
+        # Firestore does not list an empty collection, so there the answers to `create` are the evidence
+        there = created.names if is_firestore(store_url) else set(store_conn.db.list_collection_names())
+        assert sorted(set(mongo.COLLECTIONS) - there) == []
     finally:
-        mongo.migrate(store_url)
+        after_an_index_drop(lambda: mongo.migrate(store_url))

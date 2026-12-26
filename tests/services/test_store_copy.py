@@ -15,6 +15,7 @@ from moneyflow.api.gate import Local
 from moneyflow.api.web import create_app
 from moneyflow.services import store_copy
 from moneyflow.storage import marks, mongo, store, whole
+from tests.conftest import after_an_index_drop
 from tests.copy_helpers import (
     NOW, PASSPHRASE, lines_of, mark_of, put_demo, put_mark, seal, unseal, whole_store, wipe,
 )
@@ -213,7 +214,7 @@ def test_a_store_without_the_indexes_is_refused(store_conn, store_url, path, typ
     try:
         _refused(store_conn, path)
     finally:
-        mongo.migrate(store_url)
+        after_an_index_drop(lambda: mongo.migrate(store_url))
 
 
 def test_a_store_marked_loading_is_emptied_and_loaded(store_conn, path, typed):

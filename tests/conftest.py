@@ -3,9 +3,11 @@
 import os
 import re
 import time
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import pytest
+from pymongo.errors import OperationFailure
 from pymongo.uri_parser import parse_uri
 
 from moneyflow.storage import mongo
@@ -14,10 +16,15 @@ def is_firestore(url: str) -> bool:
     return (urlsplit(url).hostname or "").endswith(".firestore.goog")
 
 
+def is_test_database(url: str) -> bool:
+    """Whether the database name ends in "_test" or "-test": a Firestore name can't have "_"."""
+    return (parse_uri(url)["database"] or "").endswith(("_test", "-test"))
+
+
 def require_test_mongo(url: str) -> None:
     """The fixture drops collections of this database: refuse a name that does not end in "_test" or "-test"."""
-    name = parse_uri(url)["database"] or ""
-    if not name.endswith(("_test", "-test")):  # a Firestore name can't have "_"
+    if not is_test_database(url):
+        name = parse_uri(url)["database"] or ""
         pytest.fail(f"refusing to run tests on mongo database {name!r}: its name does not end in '_test' or '-test'")
 
 
@@ -30,6 +37,19 @@ def wait_for_indexes(collection, names) -> dict:
             return indexes
         if not is_firestore(os.environ["MONEYFLOW_TEST_MONGO_URL"]):
             return indexes
+        time.sleep(10)
+
+
+def after_an_index_drop[T](migrate: Callable[[], T]) -> T:
+    """`migrate()`; on Firestore, again while a dropped index is still being deleted (10 minutes at most)."""
+    deadline = time.monotonic() + 600
+    while True:
+        try:
+            return migrate()
+        except OperationFailure as error:
+            being_deleted = error.code == 86 and "being deleted" in str(error)
+            if not being_deleted or not is_firestore(os.environ["MONEYFLOW_TEST_MONGO_URL"]) or time.monotonic() > deadline:
+                raise
         time.sleep(10)
 
 

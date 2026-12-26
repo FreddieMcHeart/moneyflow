@@ -6,6 +6,7 @@ import sys
 
 import pytest
 
+from tests.conftest import is_test_database
 from tools import local
 from tools.local import Refused, detect_compose, ensure_env, read_env
 
@@ -457,7 +458,7 @@ def asked(monkeypatch):
     urls, real = [], local.store.connect
 
     def connect(url):
-        if "_test" in url:
+        if is_test_database(url):
             return real(url)
         urls.append(url)
         raise AssertionError("a test asked a database that is not its own")

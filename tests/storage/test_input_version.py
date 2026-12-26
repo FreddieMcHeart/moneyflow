@@ -11,6 +11,7 @@ from pymongo.errors import DuplicateKeyError, OperationFailure
 
 from moneyflow.core.names import NameTaken
 from moneyflow.storage import mongo, store
+from tests.conftest import is_firestore
 from tests.in_transaction import in_transaction
 from tests.core._builders import account, owner, tx
 from tests.storage.test_mongo_ledger import declare, seed_names
@@ -150,11 +151,16 @@ def test_a_name_edit_retries_a_write_conflict(mongo_conn, monkeypatch):
     assert store.load_version(mongo_conn) == 8
 
 
-def test_a_repeated_transfer_id_is_refused_by_the_id_key(store_conn):
+def test_a_repeated_transfer_id_is_refused_by_the_id_key(store_conn, store_url):
     seed(store_conn, build=False)
     in_transaction(store_conn, store.insert_transfer, make("t1"))
-    with pytest.raises(DuplicateKeyError, match="_id_"):
+    first = list(store_conn.db.transfers.find())
+    # MongoDB names the index, Firestore names the key of the document
+    refusal = r'E11000.*"_id": "t1"' if is_firestore(store_url) else "_id_"
+    with pytest.raises(DuplicateKeyError, match=refusal):
         in_transaction(store_conn, store.insert_transfer, make("t1", amount=Decimal("5.00")))
+    assert [d["_id"] for d in first] == ["t1"]
+    assert list(store_conn.db.transfers.find()) == first
 
 
 _WRITES = frozenset({
