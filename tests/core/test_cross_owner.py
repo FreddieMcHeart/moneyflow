@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 
 from moneyflow.core.build import build
-from moneyflow.core.cross_owner import coverage, cross_owner
+from moneyflow.core.cross_owner import coverage, cross_owner, waiting
 from moneyflow.core.model import Account, BuildRefused, Owner, Transaction
 from moneyflow.core.stages.exclude import _exclude_rulings
 from moneyflow.core.stages.ingest import ingest
@@ -270,8 +270,52 @@ def test_a_listed_id_that_is_not_a_detected_leg_refuses():
     assert refused.value.transaction_id == "plain"
 
 
-def test_a_listed_leg_outside_her_coverage_window_refuses_and_points_to_a_category_ruling():
-    inp = world(white_leg("w", "coffee"), rulings=white("w"), windows={"his": (1, 28), "hers": (1, 10)})
+HERS_LATE = {"his": (1, 28), "hers": (1, 14)}  # a leg of the 15th waits for her next row
+
+
+def test_a_listed_leg_that_waits_for_her_rows_is_kept_and_stays_kept_when_they_come():
+    for windows in (HERS_LATE, None):
+        inp = world(white_leg("w", "coffee"), rulings=white("w"), windows=windows)
+        assert run(inp) == {}
+        (e,) = [e for e in build(inp) if e.transaction_id == "w"]
+        assert (e.status, e.category) == ("kept", "food")
+
+
+def test_a_listed_leg_stays_accepted_when_another_card_of_hers_starts_after_it():
+    accounts = (*ACCOUNTS, acct("second", "owner_b"))
+    windows = {"his": (1, 28), "hers": (1, 10), "second": (21, 28)}
+    inp = world(white_leg("w", "coffee"), rulings=white("w"), accounts=accounts, windows=windows)
+    assert run(inp) == {}
+
+
+@pytest.mark.parametrize(("windows", "waits"), [
+    (HERS_LATE, True),
+    ({"his": (1, 28), "hers": (1, 15)}, False),  # she has a row of that very day
+    ({"his": (1, 28), "hers": (16, 28)}, False),  # before her first row
+    ({"his": (1, 28)}, False),  # no row of hers at all
+    ({"his": (1, 28), "hers": (1, 10), "second": (20, 28)}, True),  # the first card's next row covers the day
+    ({"his": (1, 28), "hers": (1, 10), "second": (14, 28)}, False),  # the second card covers it already
+    ({"his": (1, 28), "hers": (16, 28), "second": (20, 28)}, False),  # before the first row of both
+    ({"his": (1, 28), "hers": (1, 10), "second": (1, 14)}, True),
+], ids=["later", "same-day", "before", "no-rows", "between-two-cards", "other-card-covers", "before-both", "both-cards-before"])
+def test_a_leg_waits_while_a_card_of_hers_can_still_grow_over_its_day(windows, waits):
+    inp = world(white_leg("w", "coffee"), accounts=(*ACCOUNTS, acct("second", "owner_b")), windows=windows)
+    assert waiting(inp) == (frozenset({"w"}) if waits else frozenset())
+
+
+def test_only_an_unruled_expense_that_names_her_waits():
+    named = white_leg("w", "coffee")
+    blessed = exclude_ruling("exclude:cross-owner-unpaired:w", "w", "cross-owner-unpaired")
+    assert waiting(world(named, rulings=(blessed,), windows=HERS_LATE)) == frozenset()
+    assert waiting(world(named, rulings=white("w"), windows=HERS_LATE)) == frozenset()
+    income = row("i", "his", "From: Owner B Test", direction="income")
+    assert waiting(world(row("shop", "his", "shop"), income, windows=HERS_LATE)) == frozenset()
+    left_out = (acct("his", "owner_a"), acct("hers", "owner_b", include=False))
+    assert waiting(world(named, accounts=left_out, windows=HERS_LATE)) == frozenset()
+
+
+def test_a_listed_leg_before_her_first_row_refuses_and_points_to_a_category_ruling():
+    inp = world(white_leg("w", "coffee"), rulings=white("w"), windows={"his": (1, 28), "hers": (20, 28)})
     with pytest.raises(BuildRefused, match="category ruling") as refused:
         run(inp)
     assert refused.value.transaction_id == "w"
@@ -306,3 +350,62 @@ def test_ruled_leg_scan_only_reads_cross_owner_rulings():
     # cannot pair with (and exclude) an income row.
     rulings = (exclude_ruling("exclude:cash-withdrawal:out", "out", "cash-withdrawal"),)
     assert run(world(*pair(), rulings=rulings)) == {}
+
+
+# ---------------------------------------------------------------- MF-54/T2: a refusal names its group and its kind
+
+WHERE = "cross-owner transfer owner_b -> owner_a on 2026-01-15"
+ONE_SIDED = "; write an exclude ruling for the leg if it really is one-sided"
+
+
+def refusal_of(*txs, rulings=()) -> BuildRefused:
+    with pytest.raises(BuildRefused) as refused:
+        run(world(*txs, rulings=rulings))
+    return refused.value
+
+
+def lone_leg():
+    return (row("out", "hers", OUT, "1200.00"),), ()
+
+
+def two_legs_one_income():
+    return (row("o1", "hers", OUT, "250.00"), row("o2", "hers", "Owner A Test", "250.00"),
+            row("b1", "his", BACK, "250.00", "income")), ()
+
+
+def one_leg_two_incomes():
+    return (row("out", "hers", OUT, "200.00"), row("b1", "his", BACK, "200.00", "income"),
+            row("b2", "his", "Owner B Test", "200.00", "income")), ()
+
+
+def white_leg_with_income():
+    return (white_leg("w", "coffee"), her_income()), white("w")
+
+
+@pytest.mark.parametrize("case, code, group", [
+    (lone_leg, "no_second_side", ["out"]),
+    (two_legs_one_income, "sides_differ", ["b1", "o1", "o2"]),
+    (one_leg_two_incomes, "sides_differ", ["b1", "b2", "out"]),
+    (white_leg_with_income, "second_side_late", ["partner", "w"]),
+], ids=["leg-alone", "two-legs-one-income", "one-leg-two-incomes", "white-card-leg-with-income"])
+def test_a_transfer_refusal_has_a_code_and_the_ids_of_its_group(case, code, group):
+    txs, rulings = case()
+    refused = refusal_of(*txs, rulings=rulings)
+    assert (refused.code, sorted(refused.group)) == (code, group)
+
+
+@pytest.mark.parametrize("case, text", [
+    (lone_leg, f"{WHERE} 1200.00 UAH: 1 detected expense leg(s) but 0 income partner(s) naming the payer "
+               f"(out 2026-01-15 1200.00 UAH expense){ONE_SIDED} (transaction out)"),
+    (two_legs_one_income,
+     f"{WHERE} 250.00 UAH: 2 detected expense leg(s) but 1 income partner(s) naming the payer "
+     "(o1 2026-01-15 250.00 UAH expense; o2 2026-01-15 250.00 UAH expense; b1 2026-01-15 250.00 UAH income)"
+     f"{ONE_SIDED} (transaction o1)"),
+    (white_leg_with_income,
+     "cross-owner transfer owner_a -> owner_b on 2026-01-15 4500.00 UAH: white-card leg(s) listed but 1 income "
+     "partner(s) name the payer (w 2026-01-15 4500.00 UAH expense; partner 2026-01-15 4500.00 UAH income); "
+     "if the money reached the pulled card, drop the white_card ruling (transaction w)"),
+], ids=["leg-alone", "two-legs-one-income", "white-card-leg-with-income"])
+def test_the_texts_of_the_transfer_refusals_stay(case, text):
+    txs, rulings = case()
+    assert str(refusal_of(*txs, rulings=rulings)) == text

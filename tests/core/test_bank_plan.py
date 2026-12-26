@@ -310,3 +310,36 @@ def test_a_normal_run_is_5_requests_65_seconds_apart_on_a_token():
         free_at[request.token_env] = now + timedelta(seconds=65)
         waiting.remove(request)
     assert sent == [(0, A1), (0, B1), (65, A2), (65, Balances("B_TOKEN")), (130, Balances("A_TOKEN"))]
+
+
+# ---------------------------------------------------------------- the bar
+
+
+def shares(share: float, *left: int) -> list[float]:
+    found = []
+    for steps in left:
+        share = bank_plan.next_share(share, steps)
+        found.append(share)
+    return found
+
+
+def test_four_planned_steps_are_four_quarters():
+    assert shares(0.0, 4, 3, 2, 1) == [0.25, 0.5, 0.75, 1.0]
+
+
+def test_a_plan_that_grows_never_takes_the_bar_back_and_ends_at_1():
+    got = shares(0.0, 2) + shares(0.5, 4, 3, 2, 1)
+    assert got[0] == 0.5
+    assert got == sorted(set(got))
+    assert got[-1] == 1.0
+
+
+@pytest.mark.parametrize("share", [0.0, 0.1, 0.3, 0.7, 0.9999999999])
+def test_the_last_step_ends_at_exactly_1(share):
+    assert bank_plan.next_share(share, 1) == 1.0
+
+
+@pytest.mark.parametrize("left", [0, -1])
+def test_no_step_left_is_refused(left):
+    with pytest.raises(ValueError):
+        bank_plan.next_share(0.5, left)

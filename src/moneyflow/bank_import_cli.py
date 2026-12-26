@@ -38,7 +38,7 @@ def add_parsers(commands, default_db: str | None) -> None:
         "--db", default=default_db)
 
 
-def _by_id(option: str, values: list[str]) -> dict[str, str]:
+def by_id(option: str, values: list[str]) -> dict[str, str]:
     """The ID=VALUE pairs of one option; split at the last "=", an id can hold one."""
     found: dict[str, str] = {}
     for text in values:
@@ -51,9 +51,9 @@ def _by_id(option: str, values: list[str]) -> dict[str, str]:
     return found
 
 
-def _white_cards(values: list[str]) -> dict[str, tuple[str, str | None]]:
+def white_cards(values: list[str]) -> dict[str, tuple[str, str | None]]:
     cards = {}
-    for key, value in _by_id("--white-card", values).items():
+    for key, value in by_id("--white-card", values).items():
         category, separator, subcategory = value.partition("/")
         cards[key] = (category, subcategory if separator else None)
     return cards
@@ -61,8 +61,8 @@ def _white_cards(values: list[str]) -> dict[str, tuple[str, str | None]]:
 
 def _options(args: argparse.Namespace) -> service.Options:
     return service.Options(
-        months=_by_id("--month", args.month), counted_on=_by_id("--counted-on", args.counted_on),
-        exclude=_by_id("--exclude", args.exclude), white_cards=_white_cards(args.white_card),
+        months=by_id("--month", args.month), counted_on=by_id("--counted-on", args.counted_on),
+        exclude=by_id("--exclude", args.exclude), white_cards=white_cards(args.white_card),
     )
 
 

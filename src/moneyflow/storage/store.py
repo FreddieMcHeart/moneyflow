@@ -1,6 +1,6 @@
 """One storage API over MongoDB: connect picks the store from the URL scheme."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -18,16 +18,17 @@ from moneyflow.core.totals import AccountTotal
 from moneyflow.storage import marks, mongo, result_docs
 from moneyflow.storage.marks import NotLive
 from moneyflow.storage.mongo import (
-    AccountRefused, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling, NoRuling, NoSuchTransaction, NotCategorizable,
-    Results, SignInFailed, VersionMoved, is_cloud,
+    AccountRefused, BankLoad, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling, LoadLost, NoRuling,
+    NoSuchTransaction, NotCategorizable, Results, SignInFailed, VersionMoved, is_cloud,
 )
 
 __all__ = [
     "AccountRefused", "CannotLeaveOut", "Connection", "Counted", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
-    "NotLive", "Results", "SignInFailed", "VersionMoved", "is_cloud",
+    "LOAD_LEASE", "BankLoad", "LoadLost", "NotLive", "Results", "SignInFailed", "VersionMoved", "is_cloud",
 ]
 
 Connection = mongo.MongoStore
+LOAD_LEASE = mongo.LOAD_LEASE
 COLLECTIONS = mongo.COLLECTIONS
 CLOUD_REFUSED = mongo.CLOUD_REFUSED
 RESULTS = mongo.RESULTS
@@ -310,6 +311,18 @@ def load_salary_answer(conn, transaction_id: str) -> tuple[str, date | None] | N
 
 def load_ruling_changes(conn, transaction_id: str) -> tuple[RulingChange, ...]:
     return mongo.load_ruling_changes(conn, transaction_id)
+
+
+def load_bank_load(conn) -> BankLoad | None:
+    return mongo.load_bank_load(conn)
+
+
+def take_bank_load(conn, *, run: str, now: datetime) -> BankLoad | None:
+    return mongo.take_bank_load(conn, run=run, now=now)
+
+
+def step_bank_load(conn, run: str, fields: Mapping[str, object], *, session: ClientSession | None = None) -> None:
+    mongo.step_bank_load(conn, run, fields, session=session)
 
 
 def now_ms() -> datetime:

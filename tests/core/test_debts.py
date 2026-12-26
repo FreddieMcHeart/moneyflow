@@ -163,3 +163,31 @@ def test_t1_debt_accounts_in_inputs_change_no_other_ledger_row():
     with_debts = _built(txs, (debt_ruling("t1", "alice", "lent", id="d1"),), debts)
     assert (with_debts[("t1", 0)].category, with_debts[("t1", 0)].subcategory) == ("Debts", "Alice")
     assert {k: v for k, v in with_debts.items() if k[0] != "t1"} == {k: v for k, v in base.items() if k[0] != "t1"}
+
+
+# MF-54/T2: the code of a refusal
+
+
+def test_a_repayment_over_the_debt_has_the_code_debt_over():
+    txs = (tx("t1", amount="50.00"), tx("t2", amount="60.00", direction="income", day=2))
+    rulings = (debt_ruling("t1", "alice", "lent", id="d1"), debt_ruling("t2", "alice", "repaid", id="d2"))
+    with pytest.raises(BuildRefused) as refusal:
+        build(_ins(txs, rulings, (ALICE,)))
+    assert (refusal.value.code, refusal.value.transaction_id) == ("debt_over", "t2")
+
+
+def test_a_debt_outside_every_cycle_has_the_code_not_in_a_month():
+    from tests.core._builders import attribute_ruling
+
+    accounts = (account("acc1"), account("inc", role="income"))
+    salary = tx("s", account_id="inc", direction="income", amount="500.00", day=10, hour=9)
+    rulings = (attribute_ruling("s", "2026-01"), debt_ruling("t1", "alice", "lent", id="d1"))
+    with pytest.raises(BuildRefused) as refusal:
+        build(_ins((salary, tx("t1", amount="50.00", day=2)), rulings, (ALICE,), accounts))
+    assert (refusal.value.code, refusal.value.transaction_id) == ("not_in_a_month", "t1")
+
+
+def test_a_refusal_with_no_code_has_none_and_no_group():
+    with pytest.raises(BuildRefused) as refusal:
+        build(_ins((tx(amount="50.00"),), (debt_ruling("t1", "nobody", "lent", id="d1"),), (ALICE,)))
+    assert (refusal.value.code, refusal.value.group) == (None, ())

@@ -32,7 +32,7 @@ class Balances:
     token_env: str
 
 
-def _from_bank(account: Account) -> bool:
+def from_bank(account: Account) -> bool:
     """Whether the account is one the bank can be asked about."""
     return account.include and account.kind == "bank" and bool(account.token_env)
 
@@ -51,7 +51,7 @@ def _any_since(called: Sequence[datetime], mark: datetime | None) -> bool:
 
 def daily(accounts: Sequence[Account]) -> tuple[Account, ...]:
     """The accounts every run asks."""
-    return tuple(a for a in accounts if _from_bank(a) and a.pull == "always")
+    return tuple(a for a in accounts if from_bank(a) and a.pull == "always")
 
 
 def mark_of(account_id: str, marks: Mapping[str, datetime], newest: Mapping[str, date]) -> datetime | None:
@@ -102,12 +102,19 @@ def also_needed(
     on_demand = [a for a in accounts if a.pull == "on-demand"]
     own = {a.id for a in on_demand}
     called = [_moment(row) for row in rows if FOP_TEXT in row.description and row.account_id not in own]
-    return tuple(a for a in on_demand if _from_bank(a) and _any_since(called, marks.get(a.id)))
+    return tuple(a for a in on_demand if from_bank(a) and _any_since(called, marks.get(a.id)))
 
 
 def balances(accounts: Sequence[Account]) -> tuple[Balances, ...]:
     """One balance request per token."""
-    return tuple(Balances(env) for env in dict.fromkeys(a.token_env for a in accounts if _from_bank(a)))
+    return tuple(Balances(env) for env in dict.fromkeys(a.token_env for a in accounts if from_bank(a)))
+
+
+def next_share(share: float, left: int) -> float:
+    """The share of the bar after one more step; `left` counts that step."""
+    if left < 1:
+        raise ValueError("no step is left")
+    return share + (1 - share) / left
 
 
 def next_request(

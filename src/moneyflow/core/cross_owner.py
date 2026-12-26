@@ -88,12 +88,19 @@ def _payer(tx: Transaction, ctx: _Context) -> str:
 
 def _recipient(tx: Transaction, ctx: _Context) -> str | None:
     """The owner this expense names, when that owner was being observed on the day."""
-    mine = _payer(tx, ctx)
-    for other, needles in ctx.strings.items():
-        if other != mine and _names(tx, needles):
-            # stop at the first owner named, covered or not: two names must not make two transfers
-            return other if _covered(ctx.coverage, ctx.pool.get(other, frozenset()), tx.date) else None
-    return None
+    # the first owner named, covered or not: two names must not make two transfers
+    other = _first_named(tx, _payer(tx, ctx), ctx)
+    return other if other and _covered(ctx.coverage, ctx.pool.get(other, frozenset()), tx.date) else None
+
+
+def _waits(tx: Transaction, ctx: _Context) -> bool:
+    """An expense that names another owner on a day no account of theirs covers yet, but one can still grow over:
+    its rows end before that day. Nobody can say yet what the row is."""
+    pool = ctx.pool.get(_first_named(tx, _payer(tx, ctx), ctx) or "", frozenset())
+    if tx.direction != "expense" or _covered(ctx.coverage, pool, tx.date):
+        return False
+    grown = {account: (first, date.max) for account, (first, _) in ctx.coverage.items()}
+    return _covered(grown, pool, tx.date)
 
 
 def _detect(ctx: _Context) -> dict[str, str]:
@@ -114,10 +121,10 @@ def _group(detected: Mapping[str, str], ctx: _Context) -> dict[Key, list[Transac
     return keys
 
 
-def _first_named(tx: Transaction, recipient: str, ctx: _Context) -> str | None:
-    """The first other owner a row names: one row has one payer, however many names it holds."""
+def _first_named(tx: Transaction, mine: str, ctx: _Context) -> str | None:
+    """The first owner but `mine` that a row names: one row has one other side, however many names it holds."""
     for other, needles in ctx.strings.items():
-        if other != recipient and _names(tx, needles):
+        if other != mine and _names(tx, needles):
             return other
     return None
 
@@ -143,10 +150,11 @@ def _detail(txs: Iterable[Transaction]) -> str:
 def _refuse_listing(ruled: set[str], detected: Mapping[str, str], ctx: _Context) -> None:
     for tx_id in sorted(ctx.white & ruled):
         raise BuildRefused("white-card leg that is both a white-card leg and excluded by a ruling", tx_id)
-    for tx_id in sorted(ctx.white - detected.keys()):
+    early = {t.id for t in ctx.open if t.id in ctx.white and _waits(t, ctx)}
+    for tx_id in sorted(ctx.white - detected.keys() - early):
         raise BuildRefused(
             "white-card leg that is not a detected cross-owner expense leg; "
-            "a leg outside the counterparty's coverage is never detected: "
+            "a leg before the counterparty's coverage is never detected: "
             "drop its white_card ruling and decide its category with a category ruling instead",
             tx_id,
         )
@@ -160,6 +168,8 @@ def _refuse_unless_blessed(where: str, legs: list[Transaction], partners: list[T
         f"naming the payer ({_detail(legs + partners)}); "
         "write an exclude ruling for the leg if it really is one-sided",
         legs[0].id,
+        code="sides_differ" if partners else "no_second_side",
+        group=tuple(t.id for t in legs + partners),
     )
 
 
@@ -174,6 +184,8 @@ def _decide(key: Key, all_legs: list[Transaction], ctx: _Context) -> list[str]:
             f"{where}: white-card leg(s) listed but {len(partners)} income partner(s) name the payer "
             f"({_detail(listed + partners)}); if the money reached the pulled card, drop the white_card ruling",
             listed[0].id,
+            code="second_side_late",
+            group=tuple(t.id for t in listed + partners),
         )
     if legs and len(legs) != len(partners):
         _refuse_unless_blessed(where, legs, partners, ctx)
@@ -191,3 +203,10 @@ def cross_owner(entries: list[LedgerEntry], inputs: Inputs, coverage: Coverage) 
     for key, legs in _group(detected, ctx).items():
         out.update(dict.fromkeys(_decide(key, legs, ctx), REASON))
     return out
+
+
+def waiting(inputs: Inputs) -> frozenset[str]:
+    """The unruled expenses that name another owner whose rows can still grow over their day."""
+    ctx = _context([], inputs, coverage(inputs.transactions))
+    ruled = {r.transaction_id for r in inputs.rulings}
+    return frozenset(t.id for t in inputs.transactions if t.id not in ruled and _waits(t, ctx))

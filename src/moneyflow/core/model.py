@@ -209,7 +209,11 @@ Ledger = tuple[LedgerEntry, ...]
 
 
 class BuildRefused(Exception):
-    def __init__(self, reason: str, transaction_id: str | None):
+    def __init__(
+        self, reason: str, transaction_id: str | None, *, code: str | None = None, group: tuple[str, ...] = ()
+    ):
         super().__init__(reason if transaction_id is None else f"{reason} (transaction {transaction_id})")
         self.reason = reason
         self.transaction_id = transaction_id
+        self.code = code
+        self.group = group

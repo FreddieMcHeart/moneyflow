@@ -306,15 +306,23 @@ def to_set(
     return _replacing(conn, lambda inputs: replacement(conn, kind, raw, inputs), needed)
 
 
+def removal(conn: store.Connection, kind: str, key: str, inputs: Inputs) -> Replacement | None:
+    """The stored entry of `key` with nothing in its place, for a change that deletes it; None when there is none."""
+    table = _kind(kind)
+    before = store.stored_documents(conn, table.wanted(key))
+    if key not in table.entries(before):
+        return None
+    return _guarded(conn, kind, key, before, (), inputs)
+
+
 def to_remove(conn: store.Connection, kind: str, key: str) -> _Propose:
     """A change that deletes one entry."""
 
     def decide(inputs: Inputs) -> Replacement:
-        table = _kind(kind)
-        before = store.stored_documents(conn, table.wanted(key))
-        if key not in table.entries(before):
+        found = removal(conn, kind, key, inputs)
+        if found is None:
             raise EntryRefused(f"no {kind} entry: {key}")
-        return _guarded(conn, kind, key, before, (), inputs)
+        return found
 
     return _replacing(conn, decide)
 
