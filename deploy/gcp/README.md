@@ -44,7 +44,8 @@ gcloud projects get-ancestors-iam-policy PROJECT_ID
   After it, reads and writes are billed per unit
 - In `europe-west1`: backups cost 0.033 USD per GiB a month, the history 0.165 USD per GiB a
   month, and a restore 0.22 USD per GiB once
-- The setup job runs once for each new version and uses the Cloud Run free amount
+- The setup job runs once for each new version and each change of `database`, and uses the Cloud
+  Run free amount
 
 Prices change. Check Google's pricing pages.
 
@@ -163,6 +164,9 @@ enabled, wait and apply again. Open `url` and sign in with an account from `peop
 - A release without the `databases` input knows the database by another address. Before the
   apply, from your root: `terraform state mv 'module.moneyflow.google_firestore_database.this["moneyflow"]' module.moneyflow.google_firestore_database.this`.
   It works only while the live database is `moneyflow`
+- Such a release also has no backups, log filter or checker, so the apply removes them. Daily
+  backups stop, and the request log with search text is kept again. Take the newer inputs out of
+  your module call too, or Terraform refuses them
 - The oldest version to go back to is the first release with this setup job
 
 ## Backups and restore
@@ -186,11 +190,12 @@ Take a backup whose state is `READY`. Then [take the new database in](#take-the-
 
 ### From the 7 days of history
 
-Good for a wrong edit: pick a whole minute before it, in UTC.
+Good for a wrong edit: pick a whole minute before it, in UTC. `LIVE_NAME` is the value of
+`database`: after an earlier restore it isn't `moneyflow`, and the old one still answers.
 
 ```sh
 gcloud firestore databases clone --project=PROJECT_ID \
-  --source-database=projects/PROJECT_ID/databases/moneyflow \
+  --source-database=projects/PROJECT_ID/databases/LIVE_NAME \
   --snapshot-time=YYYY-MM-DDTHH:MM:00Z \
   --destination-database=NEW_NAME
 ```
@@ -204,7 +209,7 @@ The file and its passphrase are all it needs, see
 no Google Cloud at all.
 
 1. Add `NEW_NAME` to `databases` and apply. This makes an empty database. In a new project,
-   apply the module first and use its database
+   apply the module without `demo_data` and use its database: a file loads only into an empty one
 2. Get its id:
 
    ```sh
@@ -221,7 +226,7 @@ no Google Cloud at all.
    uv run python -m moneyflow load-copy FILE --live --db "$MONEYFLOW_DATABASE_URL"
    ```
 
-4. Set `database = "NEW_NAME"` and apply
+4. Set `database = "NEW_NAME"` and apply, see [what happens then](#switch-the-live-database)
 
 ### Take the new database in
 
@@ -236,9 +241,23 @@ For a database made by `restore` or `clone`:
 
 3. Apply. The plan may change the new database in place. Stop if it wants to replace or destroy
    a database
-4. Look at the data, or compare it with a file: `load-copy FILE --check`
-5. Set `database = "NEW_NAME"` and apply. The rights, the backup schedule, the setup job and
-   the service move to it. Backups of the old database stay until they expire
+4. To compare it with a save-copy file, get the id and set the two variables as in
+   [From a save-copy file](#from-a-save-copy-file), then:
+
+   ```sh
+   uv run python -m moneyflow load-copy FILE --check --db "$MONEYFLOW_DATABASE_URL"
+   ```
+
+5. Set `database = "NEW_NAME"` and apply
+
+### Switch the live database
+
+Changing `database` moves the rights, the backup schedule, the setup job and the service.
+
+- The app doesn't work during this apply: its rights move first, the service last
+- If the setup job fails, the app stays down. Apply again, or set `database` back and apply
+- Backups of the old database stay until they expire
+- Change the name in the workflow that [watches the backups](#watch-the-backups)
 
 ## Delete a database
 
@@ -255,10 +274,11 @@ Terraform never deletes a protected database, so do it by hand. It can't be the 
 ## Watch the backups
 
 Google sends nothing when a scheduled backup is missed, so the check runs outside the project.
-[check-backup.sh](check-backup.sh) takes the project and the live database:
+[check-backup.sh](check-backup.sh) takes the project and the live database. It needs `gcloud` and
+`jq`. From the top of the repository:
 
 ```sh
-./check-backup.sh PROJECT_ID moneyflow
+deploy/gcp/check-backup.sh PROJECT_ID moneyflow
 ```
 
 It prints one `ok:` line and exits 0. It exits 1 with the reason when billing is off, when the
@@ -268,14 +288,14 @@ A new schedule has no backup on its first day, so it fails until there is one.
 To run it every day from GitHub:
 
 1. Set `checker_repository` to your repository and apply
-2. In that repository, add a scheduled workflow on `main` with the permission
-   `id-token: write`. It signs in with `google-github-actions/auth`, giving
+2. In that repository, add a scheduled workflow on `main` with the permissions
+   `id-token: write` and `contents: read`. It signs in with `google-github-actions/auth`, giving
    `checker_provider` as `workload_identity_provider` and `checker_account` as
    `service_account`, installs the Cloud CLI and runs the script
 3. Make it fail once on purpose, with `MAX_AGE_HOURS=0`, to see that the email reaches you
 
 No key is stored anywhere. The account can list backups and read the project, not a document.
-Change the name in the workflow when you change `database`.
+Every workflow that runs on `main` can use it, also one started by `pull_request_target`.
 
 ## Remove it
 
@@ -291,9 +311,6 @@ in it.
 
 ## Not proven yet
 
-- Cloud Run pulling the app's image through the `ghcr.io` repository has not been tried. The
-  repository itself is created without errors
-- The database, the two grants and the setup job have not been applied to a real project
 - That a failed run of the setup job fails the apply has not been tried
 - The history, the backup schedule, the log filter and the checker have not been applied to a
   real project
