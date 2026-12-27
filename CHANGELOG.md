@@ -1,3 +1,9 @@
+## [0.71.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.70.1...v0.71.0) (2026-12-27)
+
+### Features
+
+* **MF-54/T5:** a job, its tokens and a schedule for the bank load in the GCP module ([#198](https://github.com/FreddieMcHeart/moneyflow/issues/198)) ([79f6bb6](https://github.com/FreddieMcHeart/moneyflow/commit/79f6bb61fea26410d56e0111da5d3779520845c0))
+
 ## [0.70.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.70.0...v0.70.1) (2026-12-27)
 
 ### Bug Fixes
