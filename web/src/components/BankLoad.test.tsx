@@ -237,15 +237,15 @@ describe('BankLoad: a done run', () => {
 });
 
 const held = (reason: string, over: Partial<Load['held'][number]> = {}) =>
-  ({ day: '2030-01-09', amount: '250.00', currency: 'UAH', account: 'Blue card', reason, ...over });
+  ({ id: 't-1', description: 'Transfer to a card', day: '2030-01-09', amount: '250.00', currency: 'UAH', account: 'Blue card', reason, ...over });
 
 describe('BankLoad: held rows', () => {
-  it('one row: "1 transaction is not loaded" and its line, with no buttons of its own', async () => {
+  it('one row: "1 transaction is not loaded" and its line, with the two buttons of a transfer', async () => {
     await show(doneLoad(at(10, 7, 3), { held: [held('no_second_side')] }));
     expect(page()).toContain('1 transaction is not loaded');
     expect(page()).toContain('250.00 ₴ on 9 Jan, Blue card');
     expect(page()).toContain('A transfer with no second side');
-    expect(anyButton().map((b) => b.textContent)).toEqual(['Load now']);
+    expect(anyButton().map((b) => b.textContent)).toEqual(["It's spending", "Don't count", 'Load now']);
   });
 
   it('two rows: "2 transactions are not loaded" and a line for each', async () => {

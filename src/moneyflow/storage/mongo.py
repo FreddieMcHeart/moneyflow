@@ -1553,6 +1553,16 @@ class LoadLost(Exception):
         super().__init__("another run took over this load")
 
 
+class BankLoadGoing(Exception):
+    def __init__(self) -> None:
+        super().__init__("a load is going")
+
+
+class NotHeld(Exception):
+    def __init__(self) -> None:
+        super().__init__("not held")
+
+
 @dataclass(frozen=True)
 class BankLoad:
     """The document `bank_load` of build_state: the lock, the progress, the marks and the rows held aside."""
@@ -1699,6 +1709,32 @@ def step_bank_load(
     )
     if not found.matched_count:
         raise LoadLost
+
+
+def _held_row(doc: dict, transaction_id: str, now: datetime) -> dict:
+    """The stored row a person may answer for in the document of the load."""
+    if _alive(doc, now):
+        raise BankLoadGoing
+    for one in doc.get("held", ()):
+        if one["row"]["_id"] == transaction_id and one["reason"] == "no_second_side":
+            return one["row"]
+    raise NotHeld
+
+
+def find_held(store: MongoStore, transaction_id: str, *, now: datetime) -> Transaction:
+    """The held row with no second side; BankLoadGoing while a run holds the lock, else NotHeld."""
+    doc = store.db.build_state.find_one({"_id": _LOAD}) or {}
+    return _transaction(_from_document("transactions", _held_row(doc, transaction_id, now)))
+
+
+def take_from_held(
+    store: MongoStore, transaction_id: str, new: object, *, now: datetime, session: ClientSession
+) -> None:
+    """Take the row out of `held` and record it, with the checks of `find_held` in the caller's transaction."""
+    doc = store.db.build_state.find_one({"_id": _LOAD}, session=session) or {}
+    _held_row(doc, transaction_id, now)
+    store.db.build_state.update_one({"_id": _LOAD}, {"$pull": {"held": {"row._id": transaction_id}}}, session=session)
+    _record(store, session, "bank.held", transaction_id, None, new)
 
 
 def now_ms() -> datetime:

@@ -44,6 +44,8 @@ class HeldLine:
     currency: str
     account: str
     reason: str
+    id: str
+    description: str
 
 
 @dataclass(frozen=True)
@@ -82,7 +84,8 @@ def _held(conn: store.Connection, held: tuple[tuple[Transaction, str], ...]) -> 
         return ()
     names = store.load_account_names(conn)
     return tuple(
-        HeldLine(row.date, row.amount, row.currency, names.get(row.account_id, ""), reason) for row, reason in held)
+        HeldLine(row.date, row.amount, row.currency, names.get(row.account_id, ""), reason, row.id, row.description)
+        for row, reason in held)
 
 
 def read(conn: store.Connection, *, now: datetime) -> LoadState:

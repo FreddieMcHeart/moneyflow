@@ -890,7 +890,7 @@ export interface BankLoad {
   } | null
   result: { added: number; changed: number; balances_ok: boolean | null; differences: number } | null
   error: { code: string; person?: string | null } | null
-  held: { day: string; amount: Money; currency: string; account: string; reason: string }[]
+  held: { id: string; description: string; day: string; amount: Money; currency: string; account: string; reason: string }[]
 }
 
 export async function getBankLoad(): Promise<BankLoad> {
@@ -908,4 +908,16 @@ export async function startBankLoad(): Promise<{ status: 202 | 409 | 503; load: 
     return { status: res.status as 409 | 503, load }
   }
   return { status: 202, load: (await res.json()) as BankLoad }
+}
+
+const heldPath = (id: string): string => `/api/bank-load/held/${enc(id)}`
+
+export async function settleAsSpending(id: string, body: { category: string; subcategory: string | null }): Promise<BankLoad> {
+  if (isMock()) return getBankLoad()
+  return send<BankLoad>(`${heldPath(id)}/spending`, 'POST', body)
+}
+
+export async function leaveHeldOut(id: string, note: string): Promise<BankLoad> {
+  if (isMock()) return getBankLoad()
+  return send<BankLoad>(`${heldPath(id)}/not-counted`, 'POST', { note })
 }

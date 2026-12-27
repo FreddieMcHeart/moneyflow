@@ -470,6 +470,8 @@ def test_the_write_routes_are_the_category_edits(client):
         ("/api/categories/{name}/colour", ["PUT"]), ("/api/plan", ["PUT"]), ("/api/plan/due-day", ["PUT"]),
         ("/api/plan/closed", ["PUT"]),
         ("/api/categories", ["POST"]), ("/api/bank-load", ["POST"]),
+        ("/api/bank-load/held/{transaction_id}/spending", ["POST"]),
+        ("/api/bank-load/held/{transaction_id}/not-counted", ["POST"]),
         ("/api/categories/{name}", ["PATCH"]), ("/api/categories/{name}", ["DELETE"]),
         ("/api/categories/{name}/subcategories", ["POST"]),
         ("/api/categories/{name}/subcategories/{sub}", ["PATCH"]),

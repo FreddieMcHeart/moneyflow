@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, getCycle, type CycleScreen } from '../api';
-import { BankLoad } from '../components/BankLoad';
+import { BankCard, useHeldWindow } from '../components/BankLoad';
 import type { View } from '../format';
 import { QueryState } from '../QueryState';
 import { useIsPhone } from '../useIsPhone';
@@ -62,9 +62,10 @@ export function ThisCycleScreen() {
   });
   // the salary whose month is being chosen
   const [salaryId, setSalaryId] = useState<string | null>(null);
+  const held = useHeldWindow();
   const cards = (
     <>
-      <BankLoad />
+      <BankCard held={held} />
       <SalaryCards onChoose={setSalaryId} />
     </>
   );
@@ -96,6 +97,7 @@ export function ThisCycleScreen() {
           )
         }
       </QueryState>
+      {held.window}
       <SalaryAnswer id={salaryId} onClose={() => setSalaryId(null)} />
     </CloseLineProvider>
   );

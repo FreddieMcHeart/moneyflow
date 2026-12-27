@@ -10,10 +10,9 @@ import {
   type RulingChange,
   type TxRow,
 } from "../api";
-import { useCategoryColour } from "../categoryColour";
 import { ArrowRight, ChevronRight } from "../components/Icons";
 import { Modal } from "../components/Modal";
-import { Select } from "../components/Select";
+import { CategoryFields, ReasonField } from "../components/TxFields";
 import { dayMonth, money } from "../format";
 import { SalaryMonthForm, type SalarySaved } from "./SalaryMonth";
 import { monthYear } from "./salaryText";
@@ -87,7 +86,6 @@ export function TransactionEditor({
 }) {
   const titleId = useId();
   const queryClient = useQueryClient();
-  const colourOf = useCategoryColour();
   const cats = useQuery({ queryKey: ["categories"], queryFn: getCategories });
   const [category, setCategory] = useState(row.category ?? "");
   const [sub, setSub] = useState(row.subcategory ?? NONE);
@@ -108,9 +106,6 @@ export function TransactionEditor({
   };
 
   const entries = cats.data?.categories ?? [];
-  const subs = (
-    entries.find((c) => c.category === category)?.subcategories ?? []
-  ).filter((s): s is string => !!s);
   const changed =
     category !== (row.category ?? "") || sub !== (row.subcategory ?? NONE);
 
@@ -203,17 +198,7 @@ export function TransactionEditor({
         <p className="plan-editor-note">
           {row.description} · {money(row.amount, row.currency === "USD" ? "USD" : "UAH")} · {row.date}
         </p>
-        <label className="field-box">
-          <span className="field-label">Reason</span>
-          <input
-            className="field"
-            autoFocus
-            maxLength={200}
-            placeholder="For example: paid for a friend"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </label>
+        <ReasonField value={reason} onChange={setReason} />
         <p className="plan-editor-note">It leaves its group and every total. You can undo it.</p>
         {errorLine}
         <div className="modal-actions">
@@ -227,30 +212,16 @@ export function TransactionEditor({
     <>
       {monthLine}
       {row.editable ? (
-      <>
-      <div className="field-box">
-      <span className="field-label" aria-hidden="true">Category</span>
-      <Select
-        label="Category"
-        value={category}
-        placeholder="Choose…"
-        options={entries.map((c) => ({ value: c.category, label: c.category, colourStyle: colourOf(c.category) }))}
-        onChange={(v) => {
+      <CategoryFields
+        entries={entries}
+        category={category}
+        sub={sub}
+        onCategory={(v) => {
           setCategory(v);
           setSub(NONE);
         }}
+        onSub={setSub}
       />
-      </div>
-      <div className="field-box">
-      <span className="field-label" aria-hidden="true">Subcategory</span>
-      <Select
-        label="Subcategory"
-        value={sub}
-        options={[{ value: NONE, label: 'none' }, ...subs.map((s) => ({ value: s, label: s }))]}
-        onChange={setSub}
-      />
-      </div>
-      </>
       ) : null}
       {errorLine}
       <History id={row.transaction_id} />

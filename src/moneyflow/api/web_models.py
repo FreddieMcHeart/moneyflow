@@ -388,6 +388,8 @@ class HeldRow(BaseModel):
     currency: str
     account: str
     reason: str
+    id: str
+    description: str
 
 
 class BankLoadOut(BaseModel):

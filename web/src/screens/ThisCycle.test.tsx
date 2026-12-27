@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -283,5 +283,46 @@ describe('MF-54/T4: the bank load card on This cycle', () => {
     expect(await screen.findByText('Bakery')).toBeInTheDocument();
     await waitFor(() => expect(fetchFn.mock.calls.map((c) => String(c[0]))).toContain('/api/bank-load'));
     expect(screen.queryByText(/Bank loaded|Load now/)).toBeNull();
+  });
+});
+
+describe('ThisCycleScreen: the window of a held row stays with its text', () => {
+  const held = doneLoad(at(10, 7, 3), {
+    held: [{ id: 't-1', description: 'Transfer to a card', day: '2030-01-09', amount: '250.00', currency: 'UAH', account: 'Blue card', reason: 'no_second_side' }],
+  });
+  const typeReason = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: "Don't count" }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reason' }), 'paid in cash');
+  };
+
+  it('when the save fails and the cycle cannot be read again', async () => {
+    let down = false;
+    stubFetch(() => (down ? json({ detail: 'boom' }, 503) : json(UAH)), () => (down ? json({ detail: 'boom' }, 503) : json(held)));
+    renderScreen();
+    await typeReason();
+    down = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Reason' })).toHaveValue('paid in cash');
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not be saved, try again');
+  });
+
+  it('when a phone is turned', async () => {
+    let wide = false;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() { return !wide && query.includes('max-width'); },
+      media: query,
+      addEventListener: (_: string, f: () => void) => listeners.add(f),
+      removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+    }));
+    stubFetch(() => json(UAH), () => json(held));
+    renderScreen();
+    await typeReason();
+    expect(document.querySelector('[data-layout="desktop"]')).toBeNull();
+    wide = true;
+    act(() => listeners.forEach((f) => f()));
+    expect(document.querySelector('[data-layout="desktop"]')).not.toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Reason' })).toHaveValue('paid in cash');
   });
 });

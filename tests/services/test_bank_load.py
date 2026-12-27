@@ -9,7 +9,7 @@ from itertools import combinations
 import pytest
 from pymongo.errors import PyMongoError
 
-from moneyflow.services import bank_import
+from moneyflow.services import bank_held, bank_import
 from moneyflow.services import bank_load as service
 from moneyflow.services.bank_import import Options
 from moneyflow.services.rebuild import rebuild
@@ -669,3 +669,61 @@ def test_left_is_the_count_of_the_token_with_the_most_requests_at_each_request(c
     assert len(asked) == 5 and expected[0] == 3
     assert [found.left for _, found in seen] == expected
     assert document(conn).left == 0
+
+
+# ---------------------------------------------------------------- the two buttons (MF-54/T8)
+
+
+def held_transfer(conn, bank) -> None:
+    bank.add(CARD, lonely_transfer(), item("card-1", ago(days=2)))
+    run_load(conn, bank)
+
+
+def saved_row(conn) -> tuple:
+    """The row, its answers and its place in the ledger."""
+    return (
+        stored(conn, "transfer-1"),
+        sorted((r["kind"], r["payload"]) for r in conn.db.rulings.find({"transaction_id": "transfer-1"})),
+        list(conn.db.ledger_entries.find({"transaction_id": "transfer-1"})))
+
+
+def spend(conn, clock) -> None:
+    bank_held.count_as_spending(conn, "transfer-1", "food", None, today=TODAY, now=clock.now, fetch=Pages())
+
+
+def drop(conn, clock) -> None:
+    bank_held.leave_out(conn, "transfer-1", "made-up reason", today=TODAY, now=clock.now, fetch=Pages())
+
+
+@pytest.mark.parametrize(("answer", "status"), [(spend, "kept"), (drop, "excluded")], ids=["spending", "not-counted"])
+def test_the_next_load_does_not_change_an_answer_of_a_button(conn, clock, bank, answer, status):
+    held_transfer(conn, bank)
+    answer(conn, clock)
+    assert (status_of(conn, "transfer-1"), document(conn).held) == (status, ())
+    before = saved_row(conn)
+    clock.later(days=1)
+    run_load(conn, bank)  # the bank still gives the row
+    assert (document(conn).state, document(conn).held, document(conn).changed) == ("done", (), 0)
+    assert saved_row(conn) == before
+
+
+def test_the_second_side_after_not_counted_goes_in_as_its_pair(conn, clock, bank):
+    held_transfer(conn, bank)
+    drop(conn, clock)
+    assert (status_of(conn, "transfer-1"), document(conn).held) == ("excluded", ())
+    bank.add(BOB, its_income())
+    clock.later(days=1)
+    run_load(conn, bank)
+    assert (status_of(conn, "transfer-1"), status_of(conn, "arrived-1")) == ("excluded", "excluded")
+    found = document(conn)
+    assert (found.state, found.held, found.differences) == ("done", (), 0)
+
+
+def test_the_second_side_after_spending_is_held_as_late(conn, clock, bank):
+    held_transfer(conn, bank)
+    spend(conn, clock)
+    bank.add(BOB, its_income())
+    clock.later(days=1)
+    run_load(conn, bank)
+    assert status_of(conn, "transfer-1") == "kept"
+    assert held_reasons(conn) == [("arrived-1", "second_side_late")]

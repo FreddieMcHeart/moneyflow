@@ -35,6 +35,7 @@ class Options:
     exclude: Mapping[str, str] = field(default_factory=dict)  # a reason
     white_cards: Mapping[str, tuple[str, str | None]] = field(default_factory=dict)  # category, subcategory
     replace: bool = False  # --exclude and --white-card take the place of the other answer
+    note: str = _NOTE  # of what --exclude writes
 
 
 @dataclass(frozen=True)
@@ -122,7 +123,7 @@ def _asked(options: Options) -> Iterator[tuple[str, str, str, dict]]:
     for key, day in sorted(options.counted_on.items()):
         yield "--counted-on", key, "counted-on", {"date": day}
     for key, reason in sorted(options.exclude.items()):
-        yield "--exclude", key, "exclude", {"reason": reason, "note": _NOTE}
+        yield "--exclude", key, "exclude", {"reason": reason, "note": options.note}
 
 
 def _replaced(conn: store.Connection, inputs: Inputs, options: Options) -> Iterator[entries.Replacement]:
@@ -248,9 +249,12 @@ def _without_amounts(refusal: BuildRefused) -> BuildRefused:
 
 def import_rows(
     conn: store.Connection, rows: tuple[Transaction, ...], options: Options, *, today: date,
-    fetch: Callable[[str], bytes], guard: Callable[[ClientSession], None],
+    fetch: Callable[[str], bytes], guard: Callable[[ClientSession], None], always: bool = False,
 ) -> Imported:
-    """Save `rows`; `guard(session)` runs first inside the save. A BuildRefused comes through as the build made it."""
+    """Save `rows`; `guard(session)` runs first inside the save. A BuildRefused comes through as the build made it.
+
+    With nothing to write there is no save and no guard, unless `always`.
+    """
     inputs = store.load_inputs(conn, today=today)
     first = _plan(conn, inputs, rows, options)
     fetched, no_sell = _fetch_rates(first.inputs, fetch)  # never inside the change
@@ -258,7 +262,7 @@ def import_rows(
     def propose(current: Inputs) -> Proposed[Imported]:
         return _proposal(conn, _plan(conn, current, rows, options), fetched, no_sell, guard)
 
-    nothing = not (first.after or first.entries or fetched)
+    nothing = not (always or first.after or first.entries or fetched)
     _, saved = apply_change(conn, propose, today=today, only_if_different=nothing)
     return saved or Imported((), (), (), (), no_sell)
 
