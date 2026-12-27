@@ -9,6 +9,7 @@ import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
+import { makeStale } from '../makeStale';
 
 type Cell = { month: string; amount: string; currency?: string | null; native?: string | null; change?: string | null };
 type Target = { category: string; subcategory: string | null; openMonth: string };
@@ -87,7 +88,7 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
     if (pending) return;
     setPending(true);
     setError(null);
-    const refetch = () => void Promise.all(['plan', 'cycle', 'months'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+    const refetch = () => void makeStale(queryClient);
     let written = 0;
     try {
       for (const line of forwardLines(cell, target, row, months, draft.trim().replace(',', '.'), scope).lines) {
@@ -311,7 +312,7 @@ function PopoverForm({ title, sub, write, children }: PopoverFormProps) {
     try {
       await write();
       onDone();
-      void Promise.all(['plan', 'cycle'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+      void Promise.all(['plan', 'cycle'].map((k) => makeStale(queryClient, { queryKey: [k] })));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed');
     } finally {
@@ -601,7 +602,7 @@ function useAddSave(months: string[], draft: Draft, onDone: () => void) {
   const save = async () => {
     if (pending || !draft.category) return;
     if (draft.category === INCOME && !draft.subcategory) return;
-    const refetch = () => void Promise.all(['plan', 'cycle', 'months'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+    const refetch = () => void makeStale(queryClient);
     setPending(true);
     setError(null);
     let written = 0;

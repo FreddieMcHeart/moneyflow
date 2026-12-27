@@ -15,6 +15,7 @@ import { QueryState } from '../QueryState';
 import { SalaryToast, type SalarySaved } from './SalaryMonth';
 import { TransactionEditor } from './TransactionEditor';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
+import { makeStale } from '../makeStale';
 
 function parseView(raw: string | null): View {
   return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
@@ -155,7 +156,7 @@ export function TransactionsScreen() {
       await (t.kind === 'category' ? clearTransactionCategory : clearNotCounted)(t.id);
       setSaved((s) => (s?.id === t.id ? null : s));
       // awaited: Undo stays off until the undone row has left the list
-      await Promise.all(['transactions', 'cycle', 'months', 'plan', 'accounts'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+      await makeStale(queryClient);
     } catch (e) {
       show(t, refusedText(e, 'Undo failed, try again'));
     } finally {

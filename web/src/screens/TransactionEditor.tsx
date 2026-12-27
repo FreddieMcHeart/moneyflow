@@ -16,9 +16,9 @@ import { CategoryFields, ReasonField } from "../components/TxFields";
 import { dayMonth, money } from "../format";
 import { SalaryMonthForm, type SalarySaved } from "./SalaryMonth";
 import { monthYear } from "./salaryText";
+import { makeStale } from '../makeStale';
 
 const NONE = "";
-const INVALIDATE = ["transactions", "cycle", "months", "plan", "accounts"];
 
 type Snapshot = RulingChange["new"];
 
@@ -117,9 +117,7 @@ export function TransactionEditor({
       await write();
       onClose();
       done?.();
-      void Promise.all(
-        INVALIDATE.map((k) => queryClient.invalidateQueries({ queryKey: [k] })),
-      );
+      void makeStale(queryClient);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
       setPending(false);

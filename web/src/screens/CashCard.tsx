@@ -8,8 +8,8 @@ import { Select } from '../components/Select';
 import { Toast } from '../components/Toast';
 import { balance, dayMonth, fromKopecks, isNegative, plain, toKopecks, uahExact } from '../format';
 import { SectionHead, Segmented, UndoDialog, errorText, useRefresh } from './accountParts';
+import { makeStale } from '../makeStale';
 
-const CASH_KEYS = ['accounts', 'cash-edits', 'cycle', 'months', 'transactions', 'plan'];
 const NOT_SPENDING = ['Income', 'Debts', 'Investments', 'Credit'];
 const KIND: Record<CashEditKind, string> = { spending: 'Spending', income: 'Income', correction: 'Correction' };
 const NOTE: Record<CashEditKind, string> = {
@@ -59,7 +59,7 @@ function CashEditor({ expected, onCancel, onSaved }: { expected: string; onCance
     onError: async (e) => {
       const now = e instanceof ApiError && e.status === 409 ? /^cash in hand is now (-?\d+(?:\.\d+)?)$/.exec(e.detail)?.[1] : undefined;
       if (now === undefined) return setError(errorText(e));
-      await queryClient.invalidateQueries({ queryKey: ['accounts'] });
+      await makeStale(queryClient, { queryKey: ['accounts'] });
       setError(`Cash is now ${uahExact(now)}. Check the difference and save again`);
     },
     onSettled: () => {
@@ -157,7 +157,7 @@ function CashEditor({ expected, onCancel, onSaved }: { expected: string; onCance
 }
 
 export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }) {
-  const refresh = useRefresh(CASH_KEYS);
+  const refresh = useRefresh();
   const edits = useQuery({ queryKey: ['cash-edits'], queryFn: getCashEdits });
   const [editing, setEditing] = useState(false);
   const [pastOpen, setPastOpen] = useState(false);

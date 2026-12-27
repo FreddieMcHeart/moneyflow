@@ -8,6 +8,7 @@ import type { Meta, RulingChange, TransactionsScreen as TxData, TxRow } from '..
 import metaMock from '../mocks/meta.json';
 import { listOptions, pickOption } from '../test/select';
 import { TransactionsScreen } from './Transactions';
+import { allStale } from '../test/allStale';
 
 // MF-31/T5 items 3-8. Labels come from the approved boards "MF-31 / Edit category / 1..5":
 // button "Edit category"; selects "Category" and "Subcategory" (option "none"); buttons "Save" and
@@ -114,9 +115,7 @@ function renderScreen() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  const invalidated = () =>
-    new Set(invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]));
-  return { invalidated, reset: () => invalidate.mockClear() };
+  return { allStale: () => allStale(invalidate), reset: () => invalidate.mockClear() };
 }
 
 afterEach(() => {
@@ -150,7 +149,6 @@ async function openEditor(id: string): Promise<HTMLElement> {
 
 const flat = (el: HTMLElement) => (el.textContent ?? '').replace(/\s+/g, ' ');
 const optionTexts = (sel: HTMLElement) => listOptions(userEvent, sel);
-const FIVE = ['transactions', 'cycle', 'months', 'plan', 'accounts'];
 
 describe('MF-31/T5 Transactions category editor', () => {
   it('3: an editable row has an "Edit category" button; a non-editable row has none and opens nothing', async () => {
@@ -193,7 +191,7 @@ describe('MF-31/T5 Transactions category editor', () => {
 
   it('6: Save sends PUT without an authorization header, invalidates the five queries and closes the editor; a ruled row shows "Edited"', async () => {
     const calls = stubFetch();
-    const { invalidated } = renderScreen();
+    const view = renderScreen();
     expect(within(await rowEl('tx-2')).getByText('Edited')).toBeInTheDocument();
     expect(within(await rowEl('tx-1')).queryByText('Edited')).toBeNull();
     const editor = await openEditor('tx-1');
@@ -205,13 +203,13 @@ describe('MF-31/T5 Transactions category editor', () => {
     expect(put.url).toBe('/api/transactions/tx-1/category');
     expect(put.headers).not.toHaveProperty('authorization');
     expect(put.body).toEqual({ category: 'Fun', subcategory: 'Cinema' });
-    await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
+    await waitFor(() => expect(view.allStale()).toBe(true));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
   });
 
   it('7: after a save the toast shows Undo; Undo sends DELETE without an authorization header and invalidates the five queries; history lines render old → new', async () => {
     const calls = stubFetch({ history: HISTORY });
-    const { invalidated, reset } = renderScreen();
+    const { allStale: all, reset } = renderScreen();
     const editor = await openEditor('tx-2');
     await waitFor(() => expect(flat(editor)).toMatch(/2099-01-04\D+10:30\s+Eating out\s+Food\s+Groceries/));
     expect(flat(editor)).toMatch(/2099-01-03\D+09:15\s+Food\s+Groceries\s+Fun\s+Cinema/);
@@ -220,14 +218,14 @@ describe('MF-31/T5 Transactions category editor', () => {
     await pickOption(userEvent, within(editor).getByLabelText('Category'), 'Fun');
     await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
     const undo = within(await screen.findByRole('status')).getByRole('button', { name: 'Undo' });
-    await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
+    await waitFor(() => expect(all()).toBe(true));
     reset(); // the Undo refresh is counted on its own
     await userEvent.click(undo);
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
     const del = calls.find((c) => c.method === 'DELETE') as Call;
     expect(del.url).toBe('/api/transactions/tx-2/category');
     expect(del.headers).not.toHaveProperty('authorization');
-    await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
+    await waitFor(() => expect(all()).toBe(true));
   });
 
 });

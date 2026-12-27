@@ -2,14 +2,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError } from '../api';
-
-const TRANSFER_KEYS = ['accounts', 'transfers', 'cycle', 'months', 'transactions'];
+import { makeStale } from '../makeStale';
 
 export const errorText = (e: unknown): string => (e instanceof ApiError ? e.detail : e instanceof Error ? e.message : String(e));
 
-export function useRefresh(keys: string[] = TRANSFER_KEYS) {
+export function useRefresh() {
   const queryClient = useQueryClient();
-  return () => Promise.all(keys.map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+  return () => makeStale(queryClient);
 }
 
 export function SectionHead({ id, title, count, sum }: { id: string; title: string; count?: number; sum: string }) {

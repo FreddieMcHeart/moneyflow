@@ -8,6 +8,7 @@ import type { Meta } from '../api';
 import {
   ANSWERED, effectOf, flat, isOn, json, salaryOf, startOption, stubMedia, stubSalaryApi, waiting, type Stub,
 } from '../test/salary';
+import { allStale } from '../test/allStale';
 import { listOptions, pickOption } from '../test/select';
 import { SalaryMonthForm } from './SalaryMonth';
 import { ThisCycleScreen } from './ThisCycle';
@@ -24,7 +25,6 @@ afterEach(() => {
 });
 
 const OWN = '29 Jan, the day it came';
-const KEYS = ['meta', 'transactions', 'cycle', 'months', 'plan', 'accounts', 'salary', 'transaction-history'];
 
 function mount(ui: React.ReactElement, path = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -35,7 +35,7 @@ function mount(ui: React.ReactElement, path = '/') {
     </QueryClientProvider>,
   );
   const stale = () => invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
-  return { view, stale, forget: () => invalidate.mockClear() };
+  return { view, stale, allStale: () => allStale(invalidate), forget: () => invalidate.mockClear() };
 }
 
 function mountForm(opts: Stub = {}, canRemove = false) {
@@ -216,11 +216,12 @@ describe('save and remove', () => {
   });
 
   it('a save makes every list that shows months stale', async () => {
-    const { stale, onSaved } = mountForm();
+    const view = mountForm();
+    const { onSaved } = view;
     await ready();
     await userEvent.click(save());
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    await waitFor(() => expect(stale()).toEqual(expect.arrayContaining(KEYS)));
+    await waitFor(() => expect(view.allStale()).toBe(true));
   });
 
   it('there is no "Remove month" without canRemove', async () => {
@@ -243,7 +244,7 @@ describe('save and remove', () => {
   });
 
   it('Remove deletes the month, hands back the answer before and makes the lists stale', async () => {
-    const { writes, onSaved, stale } = mountForm({ salary: ANSWERED }, true);
+    const { writes, onSaved, allStale: all } = mountForm({ salary: ANSWERED }, true);
     await userEvent.click(await screen.findByRole('button', { name: 'Remove month' }));
     const remove = await screen.findByRole('button', { name: 'Remove' });
     await waitFor(() => expect(remove).toBeEnabled());
@@ -252,7 +253,7 @@ describe('save and remove', () => {
       id: 's1', message: 'The salary waits for a month again', previous: { month: '2099-02', start: '2099-01-29' },
     }));
     expect(writes()).toEqual([{ url: '/api/salaries/s1/month', method: 'DELETE', body: undefined }]);
-    await waitFor(() => expect(stale()).toEqual(expect.arrayContaining(KEYS)));
+    await waitFor(() => expect(all()).toBe(true));
   });
 });
 
@@ -361,15 +362,15 @@ describe('the cards on This cycle', () => {
   });
 
   it('Undo of a first answer removes it and makes the lists stale', async () => {
-    const { writes, stale, forget } = mountCycle();
+    const { writes, forget, allStale: all } = mountCycle();
     await answerCard();
     const toast = await screen.findByRole('status');
-    await waitFor(() => expect(stale()).toEqual(expect.arrayContaining(KEYS)));
+    await waitFor(() => expect(all()).toBe(true));
     forget();
     await userEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(writes().map((c) => c.method)).toEqual(['PUT', 'DELETE']));
     expect(writes()[1].url).toBe('/api/salaries/s1/month');
-    await waitFor(() => expect(stale()).toEqual(expect.arrayContaining(KEYS)));
+    await waitFor(() => expect(all()).toBe(true));
   });
 
   it('a refused Undo shows the reason in the toast', async () => {

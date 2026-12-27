@@ -10,6 +10,7 @@ import { listOptions, pickOption } from '../test/select';
 import type { PlanScreen as PlanData } from '../api';
 import { approx, money, signed } from '../format';
 import { PlanScreen } from './Plan';
+import { allStale } from '../test/allStale';
 
 const cell = (month: string, amount: string) => ({ month, amount });
 
@@ -562,8 +563,7 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(puts).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
-    const keys = invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
-    expect(keys).toEqual(expect.arrayContaining(['plan', 'cycle', 'months']));
+    await waitFor(() => expect(allStale(invalidate)).toBe(true));
   });
 
   it('on 400 shows the detail as an alert under the cell and keeps the editor open', async () => {
@@ -946,8 +946,7 @@ describe('PlanScreen add a plan line fixes (MF-22/T2 fix round)', () => {
     await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('month is closed');
     expect(puts).toHaveLength(2);
-    const keys = invalidate.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
-    expect(keys).toEqual(expect.arrayContaining(['["plan"]', '["cycle"]', '["months"]']));
+    await waitFor(() => expect(allStale(invalidate)).toBe(true));
     expect(within(g).getByLabelText('Amount')).toHaveValue('500');
   });
 
@@ -972,10 +971,7 @@ describe('PlanScreen add a plan line fixes (MF-22/T2 fix round)', () => {
     await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
     await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(puts).toHaveLength(1));
-    await waitFor(() => {
-      const keys = invalidate.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
-      expect(keys).toEqual(expect.arrayContaining(['["plan"]', '["cycle"]', '["months"]']));
-    });
+    await waitFor(() => expect(allStale(invalidate)).toBe(true));
   });
 });
 
@@ -1031,8 +1027,6 @@ const setAmount = async (td: HTMLElement, v: string) => {
 };
 const chooseEvery = (td: HTMLElement) => userEvent.click(within(td).getByRole('radio', { name: 'From this month on' }));
 const save = (td: HTMLElement) => userEvent.click(within(td).getByRole('button', { name: 'Save' }));
-const keysOf = (invalidate: { mock: { calls: unknown[][] } }) =>
-  invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
 
 describe('MF-26 every month from this one', () => {
   beforeEach(() => localStorage.clear());
@@ -1134,19 +1128,19 @@ describe('MF-26 every month from this one', () => {
     await waitFor(() => expect(puts).toHaveLength(2));
     expect(await within(td()).findByRole('alert')).toHaveTextContent('month is closed');
     expect(within(td()).getByRole('textbox')).toHaveValue('250');
-    await waitFor(() => expect(keysOf(invalidate)).toEqual(expect.arrayContaining(['plan', 'cycle', 'months'])));
+    await waitFor(() => expect(allStale(invalidate)).toBe(true));
     expect(puts).toHaveLength(2);
   });
 
-  it('on success the editor closes and invalidateQueries runs 3 times, once per key', async () => {
+  it('on success the editor closes and invalidateQueries runs once, with no filter', async () => {
     const { puts, invalidate, g, td } = await openFwd('Cafe', '2099-02');
     await setAmount(td(), '250');
     await chooseEvery(td());
     await save(td());
     await waitFor(() => expect(puts).toHaveLength(4));
     await waitFor(() => expect(within(fwdCell(g, 'Cafe', '2099-02')).queryByRole('textbox')).toBeNull());
-    expect(invalidate).toHaveBeenCalledTimes(3);
-    expect([...keysOf(invalidate)].sort()).toEqual(['cycle', 'months', 'plan']);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(allStale(invalidate)).toBe(true);
   });
 
   it('reopening the editor after an "every" save shows "Only this month" selected', async () => {

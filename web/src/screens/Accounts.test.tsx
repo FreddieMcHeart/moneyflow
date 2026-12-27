@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { allStale } from '../test/allStale';
 // @ts-expect-error node typings are not installed in this project; vitest runs in node
 import { readFileSync } from 'node:fs';
 import { MemoryRouter } from 'react-router-dom';
@@ -143,7 +144,7 @@ function renderScreen() {
   );
   const invalidated = () =>
     new Set(invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]));
-  return { invalidated };
+  return { invalidated, allStale: () => allStale(invalidate) };
 }
 
 const today = () => {
@@ -229,15 +230,13 @@ describe('Accounts page: record a transfer', () => {
 
   it('after a 201 it invalidates accounts, transfers, cycle, months and transactions', async () => {
     const calls = stubApi();
-    const { invalidated } = renderScreen();
+    const view = renderScreen();
     await screen.findByText('Record a transfer');
     await userEvent.click(await screen.findByLabelText('Lent in cash'));
     await fill('Alex', '300.00');
     await userEvent.click(screen.getByRole('button', { name: 'Record transfer' }));
     await waitFor(() => expect(posts(calls)).toHaveLength(1));
-    await waitFor(() => {
-      for (const k of ['accounts', 'transfers', 'cycle', 'months', 'transactions']) expect(invalidated().has(k), k).toBe(true);
-    });
+    await waitFor(() => expect(view.allStale()).toBe(true));
   });
 
   it('a 409 shows the server message next to the form and invalidates nothing', async () => {

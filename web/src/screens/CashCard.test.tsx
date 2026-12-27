@@ -9,6 +9,7 @@ import type { AccountRow, AccountsScreen as AccountsData, CashEdit } from '../ap
 import { plain, uahExact } from '../format';
 import { listOptions } from '../test/select';
 import { AccountsScreen } from './Accounts';
+import { allStale } from '../test/allStale';
 
 // MF-44/T2 (red). The number at the start of a name is the behaviour in the plan; "focus" is its review focus.
 
@@ -18,7 +19,6 @@ const SAME = 'The same as the app has';
 const NOTE_SPENDING = "Counts as spending in this cycle's budget";
 const NOTE_INCOME = "Counts as income in this cycle's budget";
 const NOTE_CORRECTION = 'Changes cash and the total, not the budget';
-const KEYS = ['accounts', 'cash-edits', 'cycle', 'months', 'transactions', 'plan'];
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -152,7 +152,7 @@ function renderScreen() {
     </QueryClientProvider>,
   );
   const invalidated = () => invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
-  return { invalidate, invalidated };
+  return { invalidate, invalidated, allStale: () => allStale(invalidate) };
 }
 
 // Waits for an element and fails by assertion, not by a library error.
@@ -565,7 +565,7 @@ describe('CashCard: save', () => {
     expect(field()).toBeNull();
     await waitFor(() => expect(pencil()).toHaveFocus());
     await waitFor(() => expect(flat(screen.getByTestId('cash-account').textContent)).toContain(flat(uahExact(value + '.00'))));
-    expect(view.invalidated()).toEqual(expect.arrayContaining(KEYS));
+    await waitFor(() => expect(view.allStale()).toBe(true));
   }
 
   it('9 saved spending: editor closed, toast, new balance, six lists refreshed', async () =>
@@ -584,7 +584,7 @@ describe('CashCard: save', () => {
     expect(api.deletes()[0].url).toBe('/api/cash-edits/ce%2Fnew%201');
     expect(api.deletes()[0].auth).toBeNull();
     expect(dialog()).toBeNull();
-    await waitFor(() => expect(view.invalidated()).toEqual(expect.arrayContaining(KEYS)));
+    await waitFor(() => expect(view.allStale()).toBe(true));
   });
 
   it('9 a failed toast Undo says so and keeps the action', async () => {
@@ -742,7 +742,7 @@ describe('CashCard: past edits', () => {
     await userEvent.click(within(d).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(dialog()).toBeNull());
     expect(api.deletes().map((c) => [c.url, c.auth])).toEqual([['/api/cash-edits/ce-2', null]]);
-    await waitFor(() => expect(view.invalidated()).toEqual(expect.arrayContaining(KEYS)));
+    await waitFor(() => expect(view.allStale()).toBe(true));
   });
 
   async function undoFromList(second: string) {
