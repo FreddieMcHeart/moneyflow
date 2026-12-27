@@ -9,10 +9,14 @@ import time
 import urllib.request
 from pathlib import Path
 
+from moneyflow.storage.store import is_cloud
 from tests.services.test_screens import seed
 
 WORD = "zebraquill"
 SRC = Path(__file__).parents[2] / "src"
+# `serve` in local mode refuses a cloud database (tests/test_cloud_refusal.py); here only the output matters.
+NO_REFUSAL = ("import sys; from moneyflow.storage import store; store.is_cloud = lambda url: False; "
+              "from moneyflow.__main__ import main; sys.exit(main())")
 
 
 def _free_port():
@@ -38,8 +42,9 @@ def test_the_output_of_the_server_does_not_hold_the_address(mongo_db_url, mongo_
     env = {name: value for name, value in os.environ.items() if name not in ("K_SERVICE", "CLOUD_RUN_JOB")}
     env.update(MONEYFLOW_AUTH="local", PYTHONPATH=str(SRC))
     env.pop("PYTHONUNBUFFERED", None)  # a line has to be flushed by the app itself
+    start = ["-c", NO_REFUSAL] if is_cloud(mongo_db_url) else ["-m", "moneyflow"]
     process = subprocess.Popen(
-        [sys.executable, "-m", "moneyflow", "serve", "--db", mongo_db_url, "--port", str(port)],
+        [sys.executable, *start, "serve", "--db", mongo_db_url, "--port", str(port)],
         env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
         _wait_for(port, process)

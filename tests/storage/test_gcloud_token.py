@@ -1,6 +1,7 @@
 """The sign-in of the cloud database (MF-53/T1, spec section 2). `gcloud` is a small script put on PATH."""
 
 import subprocess
+from urllib.parse import urlsplit
 
 import pytest
 from pymongo import MongoClient
@@ -106,6 +107,8 @@ def test_the_token_goes_only_to_firestore_over_tls(opened, url):
 
 def test_a_real_client_passes_the_refusal_on(path, store_url):
     _gcloud(path, "exit 1")
-    client = MongoClient(store_url, authMechanism="MONGODB-OIDC", authMechanismProperties={"OIDC_CALLBACK": GcloudToken()})
+    parts = urlsplit(store_url)  # this sign-in refuses a URL with a password, and the Firestore test URL has one
+    url = parts._replace(netloc=parts.netloc.rpartition("@")[2]).geturl()
+    client = MongoClient(url, authMechanism="MONGODB-OIDC", authMechanismProperties={"OIDC_CALLBACK": GcloudToken()})
     with client, pytest.raises(mongo.SignInFailed, match="gcloud auth login"):
         client.admin.command("ping")

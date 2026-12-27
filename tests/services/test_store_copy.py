@@ -359,7 +359,9 @@ def test_check_counts_missing_extra_and_different_and_writes_nothing(store_conn,
     _load(store_conn, path)
     store_conn.db.owners.delete_one({"_id": "o1"})
     store_conn.db.categories.insert_one({"_id": "Food"})
-    store_conn.db.accounts.update_one({"_id": "a1"}, {"$set": {"trailing": Decimal128("1.0")}})
+    # A new document: Firestore skips an update of 1.00 to 1.0, the number is the same.
+    account = store_conn.db.accounts.find_one_and_delete({"_id": "a1"})
+    store_conn.db.accounts.insert_one(account | {"trailing": Decimal128("1.0")})
     store_conn.db.build_state.update_one({"_id": "ledger"}, {"$set": {"version": Int64(3)}})
     before = whole_store(store_conn)
     found = _check(store_conn, path)
