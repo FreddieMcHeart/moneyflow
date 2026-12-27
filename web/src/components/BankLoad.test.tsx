@@ -297,10 +297,20 @@ describe('BankLoad: a failed run', () => {
   ])('code %s reads "%s"', async (code, words) => {
     await show(failedLoad(code));
     expect(page()).toContain(words);
-    expect(page()).toContain('Your data has not changed.');
     expect(page()).toContain('Last good load: today, 07:03');
     expect(button('Try again')).toBeEnabled();
     expect(button('Load now')).toBeNull();
+  });
+
+  it.each(['token_refused', 'bank_down', 'row_refused', 'not_started'])('%s comes before anything is saved, so the data has not changed', async (code) => {
+    await show(failedLoad(code));
+    expect(page()).toContain('Your data has not changed.');
+  });
+
+  it.each(['stopped', 'database', 'other', 'a_new_code'])('%s can come after the rows are saved, so nothing is said about the data', async (code) => {
+    await show(failedLoad(code));
+    expect(page()).toContain('Last good load: today, 07:03');
+    expect(page()).not.toContain('Your data');
   });
 
   it('a refused key names the person', async () => {
@@ -615,7 +625,7 @@ describe('BankLoad: the button', () => {
 
   it('an old GET answer that lands after the POST does not bring the old state back', async () => {
     await show(REST);
-    let land = (_: Response): void => undefined;
+    let land: (answer: Response) => void = () => undefined;
     get = () => new Promise<Response>((resolve) => { land = resolve; });
     await comeBack();
     post = answers(started, 202);
@@ -639,6 +649,31 @@ describe('BankLoad: the button', () => {
     }
     await settle();
     expect(posts()).toHaveLength(1);
+  });
+
+  it('a lost answer, and the page comes back when the run has ended: no error', async () => {
+    await show(REST);
+    post = () => Promise.reject(new TypeError('Failed to fetch'));
+    get = () => json({ detail: 'boom' }, 500);
+    await press();
+    expect(screen.getByRole('alert')).toHaveTextContent('The load could not be started');
+    get = answers(doneLoad(at(10, 11, 59), { run: 'r-2' }));
+    await comeBack();
+    expect(page()).toContain('Bank loaded just now');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a press on one screen keeps the button off on the other', async () => {
+    const client = newClient();
+    get = answers(REST);
+    const first = mount(client);
+    await settle();
+    post = () => new Promise<Response>(() => undefined);
+    await press();
+    first.unmount();
+    mount(client);
+    await settle();
+    expect(screen.getByRole('button', { name: 'Load now' })).toBeDisabled();
   });
 
   it('two quick presses send one POST, and the button is off meanwhile', async () => {

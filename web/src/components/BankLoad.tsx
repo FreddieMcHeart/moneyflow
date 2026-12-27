@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useReducer, useState } from 'react';
 import { getBankLoad, refusedText, startBankLoad, type BankLoad as Load } from '../api';
 import { MONTHS, balance, dayMonth } from '../format';
@@ -20,6 +20,9 @@ const ERRORS: Record<string, string> = {
   database: 'The database did not answer',
   other: 'Something went wrong',
 };
+
+// These come before the rows are saved. Any other can come after it, so the page must not say that nothing changed.
+const NOTHING_SAVED = ['token_refused', 'bank_down', 'row_refused', 'not_started'];
 
 const REASONS: Record<string, string> = {
   no_second_side: 'A transfer with no second side',
@@ -91,8 +94,10 @@ export function BankLoad() {
   });
   const [toast, setToast] = useState<string | null>(null);
   const dismiss = useCallback(() => setToast(null), []);
-  const start = useMutation({
-    mutationFn: startBankLoad,
+  const start = useMutation<Awaited<ReturnType<typeof startBankLoad>>, Error, string | null>({
+    mutationKey: KEY,
+    // the run on the page at the press: its error is over when another run is there
+    mutationFn: () => startBankLoad(),
     // offline it must fail now, not start a load later
     networkMode: 'always',
     onSuccess: async ({ status, load: next }) => {
@@ -104,11 +109,8 @@ export function BankLoad() {
     // the answer can be lost after the load has started, so ask
     onError: () => client.invalidateQueries({ queryKey: KEY, exact: true }),
   });
-  const { isError: startFailed, reset: forgetStart } = start;
-  const going = isGoing(load);
-  useEffect(() => {
-    if (going && startFailed) forgetStart();
-  }, [going, startFailed, forgetStart]);
+  // from the cache, so a press on one screen counts on the other
+  const starting = useIsMutating({ mutationKey: KEY }) > 0;
 
   // "just now" and "today" stop being true on an open page
   const [, tick] = useReducer((n: number) => n + 1, 0);
@@ -133,12 +135,12 @@ export function BankLoad() {
   const stale = load.state === 'done' && load.result?.balances_ok === false;
   const held = load.held.length;
   const review = load.state === 'done' && (stale || held > 0);
-  const startError = start.isError ? refusedText(start.error, 'The load could not be started') : null;
+  const startError = start.isError && start.variables === load.run ? refusedText(start.error, 'The load could not be started') : null;
   const more = failed || stale || held > 0 || startError !== null;
 
   return (
     <>
-      {going ? (
+      {isGoing(load) ? (
         <Going load={load} />
       ) : (
         <section className={`panel ${review ? 'panel-review' : 'panel-plain'} bank bank-rest${more ? ' bank-more' : ''}`} aria-label="Bank load">
@@ -147,7 +149,8 @@ export function BankLoad() {
             <span className="bank-title">{failed ? errorWords(load) : doneWords(load, phone)}</span>
             {failed ? (
               <p className="stat-note bank-failed">
-                <span>Your data has not changed.</span> {load.last_ok_at ? <span>{`Last good load: ${when(load.last_ok_at)}`}</span> : null}
+                {NOTHING_SAVED.includes(load.error?.code ?? '') ? <span>Your data has not changed. </span> : null}
+                {load.last_ok_at ? <span>{`Last good load: ${when(load.last_ok_at)}`}</span> : null}
               </p>
             ) : null}
             {stale ? <p className="stat-note">Balances were not updated</p> : null}
@@ -169,7 +172,7 @@ export function BankLoad() {
             </ul>
           ) : null}
           {load.can_load ? (
-            <button type="button" className={`btn ${failed ? 'btn-primary' : 'btn-secondary'}`} disabled={start.isPending} onClick={() => start.mutate()}>
+            <button type="button" className={`btn ${failed ? 'btn-primary' : 'btn-secondary'}`} disabled={starting} onClick={() => start.mutate(load.run)}>
               {failed ? 'Try again' : 'Load now'}
             </button>
           ) : null}
