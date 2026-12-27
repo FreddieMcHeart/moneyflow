@@ -1,3 +1,9 @@
+## [0.67.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.66.0...v0.67.0) (2026-12-27)
+
+### Features
+
+* **MF-54/T3:** the app starts a bank load and tells how it goes ([#190](https://github.com/FreddieMcHeart/moneyflow/issues/190)) ([67b82a5](https://github.com/FreddieMcHeart/moneyflow/commit/67b82a5952e2775eb2fba8624f4515ed3a9ab171))
+
 ## [0.66.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.65.0...v0.66.0) (2026-12-26)
 
 ### Features
