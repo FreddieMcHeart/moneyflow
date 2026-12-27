@@ -1121,6 +1121,7 @@ html:has(.copy-bar) { scroll-padding-top: 36px; }
 .bank-dot-review { background: var(--accent); }
 .bank-dot-failed { background: var(--over); }
 .bank-text { grid-column: 2; grid-row: 1; min-width: 0; }
+.bank-text:first-child { grid-column: 1 / 3; }
 .bank-title { font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 500; color: var(--j-heading); }
 .bank-more .bank-title, .bank-going .bank-title { font-weight: 600; }
 .bank-text .stat-note { margin-top: var(--s1); }
@@ -1134,8 +1135,8 @@ html:has(.copy-bar) { scroll-padding-top: 36px; }
 .bank .btn-secondary:where(:enabled:not(:hover)) { background: var(--btn-bg); }
 .panel.bank-going { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s3); }
 .bank-left { margin-left: auto; color: var(--ink-3); }
-.panel.bank .bar.progress { flex: 0 0 100%; height: 4px; margin-top: var(--s2); border-radius: var(--r-pill); --cat: var(--accent); }
-.bar.progress i { border-radius: var(--r-pill); }
+.panel.bank .bar.progress { flex: 0 0 100%; height: 4px; margin-top: var(--s2); border-radius: var(--r-pill); }
+.panel.bank .bar.progress i { border-radius: var(--r-pill); background: var(--accent); }
 @media (max-width: 639px) {
   .bank-left { order: 1; }
   .bank-doing { order: 2; flex: 0 0 100%; margin-top: var(--s1); }
