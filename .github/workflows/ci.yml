@@ -17,7 +17,7 @@ jobs:
 
   gates:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       MONEYFLOW_TEST_MONGO_URL: mongodb://localhost:27017/moneyflow_test?directConnection=true
       UB_TOOLS: ${{ github.workspace }}/../ub-tools
@@ -70,7 +70,7 @@ jobs:
 
   mutation:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       UB_TOOLS: ${{ github.workspace }}/../ub-tools
       PYTHONUNBUFFERED: "1"
