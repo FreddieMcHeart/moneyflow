@@ -5,7 +5,7 @@ type Action =
   | { actionLabel: string; onAction: (e: MouseEvent<HTMLButtonElement>) => void }
   | { actionLabel?: undefined; onAction?: undefined };
 
-export function Toast({ message, actionLabel, onAction, onDismiss, busy = false }: { message: string; onDismiss: () => void; busy?: boolean } & Action) {
+export function Toast({ message, actionLabel, onAction, onDismiss, busy = false, failed = false }: { message: string; onDismiss: () => void; busy?: boolean; failed?: boolean } & Action) {
   useEffect(() => {
     const t = setTimeout(onDismiss, 8000);
     return () => clearTimeout(t);
@@ -18,7 +18,7 @@ export function Toast({ message, actionLabel, onAction, onDismiss, busy = false 
   }, []);
   return (
     <div ref={box} className="toast" role="status">
-      <span className="toast-dot" aria-hidden="true" />
+      <span className={failed ? 'toast-dot toast-dot-failed' : 'toast-dot'} aria-hidden="true" />
       <span>{message}</span>
       {actionLabel ? (
         <button type="button" className="btn btn-ghost" disabled={busy} onClick={onAction}>

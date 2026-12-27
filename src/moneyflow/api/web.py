@@ -1,4 +1,4 @@
-"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day` (an Income line takes `previous_month` too), `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`), and the start of a bank load (`POST /api/bank-load`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day` (an Income line takes `previous_month` too), `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`), the start of a bank load (`POST /api/bank-load`) and the two answers for a held row (`POST /api/bank-load/held/{id}/spending` and `.../not-counted`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app."""
 
 import dataclasses
 import os
@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -14,9 +15,10 @@ import pymongo.errors
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from moneyflow import log
-from moneyflow.adapters import cloud_run
+from moneyflow.adapters import cloud_run, rates
 from moneyflow.api import web_models as m
 from moneyflow.api.gate import Gate, GateMiddleware
 from moneyflow.api.log import RequestLog
@@ -24,7 +26,7 @@ from moneyflow.core import names
 from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.cycles import parse_day
 from moneyflow.core.model import BuildRefused
-from moneyflow.services import bank_load_state, cash_edits, category_edit, not_counted, salary, screens, transfers
+from moneyflow.services import bank_held, bank_load_state, cash_edits, category_edit, not_counted, salary, screens, transfers
 from moneyflow.services.change import Busy
 from moneyflow.services.entry_checks import EntryRefused
 from moneyflow.storage import store
@@ -222,6 +224,10 @@ async def _set_line_closed(url: str, request: Request, today: Callable[[], date]
     if not updated:
         return _refusal("no plan line for this subcategory")
     return {"updated": updated}
+
+
+_CATEGORY_SHAPE = "body must have category as a string and subcategory as a string or null"
+_REASON_SHAPE = "the reason must be 1 to 200 characters"
 
 
 def _category_body_ok(body: object) -> bool:
@@ -476,7 +482,7 @@ def _not_counted_routes(app: FastAPI, url: str, today: Callable[[], date]) -> No
     async def leave_transaction_out(transaction_id: str, request: Request):
         note = _note(await _json_body(request))
         if note is None:
-            return _refusal("the reason must be 1 to 200 characters")
+            return _refusal(_REASON_SHAPE)
         return edit(
             request, transaction_id, note,
             lambda conn: not_counted.leave_out(conn, transaction_id, note, today=today()))
@@ -572,7 +578,7 @@ def _start_bank_load(conn) -> int:
     return {None: 409, True: 202, False: 503}[started]
 
 
-def _bank_load_routes(app: FastAPI, url: str) -> None:
+def _bank_load_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
     @app.get("/api/bank-load", response_model=m.BankLoadOut)
     def read_bank_load():
         with store.connect(url) as conn:
@@ -583,6 +589,55 @@ def _bank_load_routes(app: FastAPI, url: str) -> None:
         with _editing(url, request) as conn:
             status = _start_bank_load(conn)
             return JSONResponse(_bank_load(conn).model_dump(mode="json"), status_code=status)
+
+    _held_routes(app, url, today)
+
+
+def _refused_answer(run: Callable[[], object]):
+    """Run an answer for a held row; its refusals become 404, 409, 422 or 503. The text of one never goes out."""
+    try:
+        return run()
+    except store.NotHeld:
+        return _refusal("not held", 404)
+    except store.BankLoadGoing:
+        return _refusal("a load is going", 409)
+    except BuildRefused as exc:
+        return _refusal(exc.code or "other", 422)
+    except EntryRefused:
+        return _refusal("other", 422)
+    except rates.NoRate:
+        return _refusal("no rate", 503)
+
+
+async def _answer_held(url: str, request: Request, save: Callable[..., None], today: Callable[[], date]):
+    """Run `save(conn, ...)` in the thread pool, as it may ask for rates; the answer is the state of the load."""
+
+    def answer():
+        with _editing(url, request) as conn:
+            save(conn, today=today(), now=lambda: datetime.now(UTC), fetch=rates.fetch_url)
+            return _bank_load(conn)
+
+    return await run_in_threadpool(_refused_answer, answer)
+
+
+def _held_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
+    @app.post("/api/bank-load/held/{transaction_id}/spending", response_model=m.BankLoadOut)
+    async def count_held_as_spending(transaction_id: str, request: Request):
+        body = await _json_body(request)
+        if not _category_body_ok(body):
+            return _refusal(_CATEGORY_SHAPE)
+        save = partial(
+            bank_held.count_as_spending, transaction_id=transaction_id, category=body["category"],
+            subcategory=body["subcategory"])
+        return await _answer_held(url, request, save, today)
+
+    @app.post("/api/bank-load/held/{transaction_id}/not-counted", response_model=m.BankLoadOut)
+    async def leave_held_out(transaction_id: str, request: Request):
+        note = _note(await _json_body(request))
+        if note is None:
+            return _refusal(_REASON_SHAPE)
+        save = partial(bank_held.leave_out, transaction_id=transaction_id, note=note)
+        return await _answer_held(url, request, save, today)
 
 
 def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> FastAPI:
@@ -696,7 +751,7 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
         except ValueError:
             body = None
         if not _category_body_ok(body):
-            return _refusal("body must have category as a string and subcategory as a string or null")
+            return _refusal(_CATEGORY_SHAPE)
         # ponytail: synchronous store calls inside an async route, as in _set_colour.
         with _editing(url, request) as conn:
             return _category_edit(lambda: category_edit.set_category(
@@ -716,7 +771,7 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
 
     _not_counted_routes(app, url, today)
     _salary_routes(app, url, today)
-    _bank_load_routes(app, url)
+    _bank_load_routes(app, url, today)
     _transfer_routes(app, url, today)
     _cash_edit_routes(app, url, today)
 

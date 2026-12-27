@@ -1145,3 +1145,16 @@ html:has(.copy-bar) { scroll-padding-top: 36px; }
   .bank-more .btn { grid-column: 2; grid-row: auto; justify-self: start; margin-top: var(--s2); }
   .bank-held + .btn { margin-top: var(--s3); }
 }
+/* MF-54/T8: the buttons of a held row, and the red dot of a refused save. The lines between rows run the card's width. */
+.bank-held { grid-column: 1 / -1; }
+.bank-held li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s3); padding-left: calc(6px + var(--s2)); }
+.bank-held li > span { grid-column: 1; }
+.bank-held-actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; gap: var(--s2); }
+.bank-held-actions .btn { margin-top: 0; }
+.toast-dot-failed { background: var(--over); }
+@media (max-width: 639px) {
+  .bank-held li { grid-template-columns: minmax(0, 1fr); }
+  .bank-held-actions { grid-column: 1; grid-row: auto; flex-wrap: wrap; justify-self: start; margin-top: var(--s2); }
+  .bank-held:has(+ .btn) { padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+  .panel-review .bank-held:has(+ .btn) { border-color: var(--border-review); }
+}

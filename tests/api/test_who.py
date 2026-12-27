@@ -11,11 +11,12 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
-from moneyflow.adapters import cloud_run
+from moneyflow.adapters import cloud_run, rates
 from moneyflow.api.web import create_app
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.core._builders import TODAY, account, attribute_ruling, debt_account, owner, tx
+from tests.services.test_bank_import import Pages
 from tests.store_rows import insert_row
 
 OWNER = "owner@example.com"
@@ -42,9 +43,14 @@ def _seed(conn):
         account("cash", kind="cash", cash_from=date(2026, 1, 1)), cash_opening=Decimal("1000.00"))
     salary = tx("salary", account_id="inc", direction="income", amount="500.00", day=5, hour=9)
     store.replace_imported(
-        conn, owners=(owner(),),
-        accounts=(account("acc1"), account("inc", role="income"), cash, debt_account("alice", "Alice", "500.00")),
-        transactions=(salary, tx("t1", day=10), tx("later", account_id="inc", direction="income", day=20, hour=9)),
+        conn,
+        owners=(owner(counterparty_strings=("orig",)), owner("p", budget=False, counterparty_strings=("partner",))),
+        accounts=(
+            account("acc1"), account("inc", role="income"), cash, debt_account("alice", "Alice", "500.00"),
+            dataclasses.replace(account("bob"), owner="p")),
+        transactions=(
+            salary, tx("t1", day=10), tx("later", account_id="inc", direction="income", day=20, hour=9),
+            tx("bob-first", account_id="bob", day=2), tx("bob-last", account_id="bob", day=30)),
         rules=(),
         rulings=(dataclasses.replace(attribute_ruling("salary", "2026-01"), created_by="import"),),
         categories=("Debts", "Food", "Hobby", "Misc"), fx_rates=(), category_colours={})
@@ -55,11 +61,20 @@ def _seed(conn):
         "id": "2026-01|Food|Cafe|UAH", "budget_month": "2026-01", "category": "Food", "subcategory": "Cafe",
         "currency": "UAH", "amount": Decimal("100.00"), "source": "app", "handed_over": False})
     rebuild(conn, today=TODAY)
+    _hold(conn, tx("held-1", account_id="acc1", amount="250.00", day=15, description="to partner"))
+
+
+def _hold(conn, row):
+    """A transfer to the other person that a load left out: their card has no income for it."""
+    store.take_bank_load(conn, run="r-seed", now=datetime(2026, 1, 30))
+    counts = {"added": 0, "changed": 0, "balances_ok": True, "differences": 0}
+    store.step_bank_load(conn, "r-seed", {"state": "done", "held": ((row, "no_second_side"),), **counts})
 
 
 @pytest.fixture(autouse=True)
 def bank_job(monkeypatch):
-    """The app can start a load, and Google is a fake."""
+    """The app can start a load, and Google and the rate pages are fakes."""
+    monkeypatch.setattr(rates, "fetch_url", Pages())
     monkeypatch.setenv("MONEYFLOW_BANK_JOB", "projects/made-up/locations/made-up/jobs/moneyflow-bank")
     monkeypatch.setattr(cloud_run, "run_job", lambda job: None)
 
@@ -89,6 +104,7 @@ CASH_EDIT = {"counted": "700.00", "expected": "1000.00", "kind": "correction"}
 KEY = {"month": "2026-01", "category": "Food", "subcategory": "Cafe"}
 SALARY = "/api/salaries/later/month"
 SALARY_MONTH = {"month": "2026-02", "start": "2026-01-20"}
+HELD = "/api/bank-load/held/held-1"
 
 
 def _nothing(client):
@@ -184,6 +200,12 @@ WRITES = {
     ("POST", "/api/bank-load"): (
         _nothing, lambda c, i: c.post("/api/bank-load"),
         "bank.load", _run_of_the_answer),
+    ("POST", "/api/bank-load/held/{transaction_id}/spending"): (
+        _nothing, lambda c, i: c.post(f"{HELD}/spending", json={"category": "Misc", "subcategory": None}),
+        "bank.held", _fixed("held-1")),
+    ("POST", "/api/bank-load/held/{transaction_id}/not-counted"): (
+        _nothing, lambda c, i: c.post(f"{HELD}/not-counted", json={"note": "mine"}),
+        "bank.held", _fixed("held-1")),
     ("POST", "/api/transfers"): (
         _nothing, lambda c, i: c.post("/api/transfers", json=TRANSFER),
         "transfer.add", _id_of_the_answer),

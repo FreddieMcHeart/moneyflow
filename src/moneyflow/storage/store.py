@@ -9,7 +9,7 @@ from pymongo.client_session import ClientSession
 from moneyflow.core.cycles import Cycle
 from moneyflow.core.model import (
     Account, BalanceRate, BankBalance, CashEdit, EntryChange, FxRate, Inputs, Ledger, PlanLine, RulingChange,
-    StoredDocument, Transfer,
+    StoredDocument, Transaction, Transfer,
 )
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
@@ -18,13 +18,14 @@ from moneyflow.core.totals import AccountTotal
 from moneyflow.storage import marks, mongo, result_docs
 from moneyflow.storage.marks import NotLive
 from moneyflow.storage.mongo import (
-    AccountRefused, BankLoad, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling, LoadLost, NoRuling,
-    NoSuchTransaction, NotCategorizable, Results, SignInFailed, VersionMoved, is_cloud,
+    AccountRefused, BankLoad, BankLoadGoing, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling,
+    LoadLost, NoRuling, NoSuchTransaction, NotCategorizable, NotHeld, Results, SignInFailed, VersionMoved, is_cloud,
 )
 
 __all__ = [
     "AccountRefused", "CannotLeaveOut", "Connection", "Counted", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
-    "LOAD_LEASE", "START_LEASE", "BankLoad", "LoadLost", "NotLive", "Results", "SignInFailed", "VersionMoved",
+    "LOAD_LEASE", "START_LEASE", "BankLoad", "BankLoadGoing", "LoadLost", "NotHeld", "NotLive", "Results",
+    "SignInFailed", "VersionMoved",
     "is_cloud",
 ]
 
@@ -337,6 +338,14 @@ def load_token_person(conn, token_env: str) -> str | None:
 
 def step_bank_load(conn, run: str, fields: Mapping[str, object], *, session: ClientSession | None = None) -> None:
     mongo.step_bank_load(conn, run, fields, session=session)
+
+
+def find_held(conn, transaction_id: str, *, now: datetime) -> Transaction:
+    return mongo.find_held(conn, transaction_id, now=now)
+
+
+def take_from_held(conn, transaction_id: str, new: object, *, now: datetime, session: ClientSession) -> None:
+    mongo.take_from_held(conn, transaction_id, new, now=now, session=session)
 
 
 def now_ms() -> datetime:
