@@ -86,6 +86,26 @@ variable "database" {
   default = "moneyflow"
 }
 
+variable "bank_tokens" {
+  type    = list(string)
+  default = []
+}
+
+variable "bank_load" {
+  type    = bool
+  default = false
+}
+
+variable "bank_schedule" {
+  type    = string
+  default = null
+}
+
+variable "bank_database" {
+  type    = string
+  default = null
+}
+
 variable "backup_days" {
   type    = number
   default = 30
@@ -117,6 +137,10 @@ module "moneyflow" {
   database_protected   = var.database_protected
   databases            = var.databases
   database             = var.database
+  bank_tokens          = var.bank_tokens
+  bank_load            = var.bank_load
+  bank_schedule        = var.bank_schedule
+  bank_database        = var.bank_database
   backup_days          = var.backup_days
   time_zone            = var.time_zone
   checker_repository   = var.checker_repository

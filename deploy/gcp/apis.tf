@@ -14,6 +14,10 @@ resource "google_project_service" "this" {
       "iamcredentials.googleapis.com",
       "sts.googleapis.com",
     ],
+    length(var.bank_tokens) == 0 ? [] : [
+      "cloudscheduler.googleapis.com",
+      "secretmanager.googleapis.com",
+    ],
   ))
 
   project = var.project_id

@@ -111,6 +111,47 @@ variable "database" {
   default     = "moneyflow"
 }
 
+variable "bank_tokens" {
+  description = "Names of the bank tokens, as the accounts name them (token_env). One empty secret is made for each."
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for t in var.bank_tokens : can(regex("^[A-Za-z_][A-Za-z0-9_]*$", t))])
+    error_message = "bank_tokens takes names of environment variables: letters, digits and _, not starting with a digit. Never a token itself."
+  }
+
+  validation {
+    condition     = alltrue([for t in var.bank_tokens : t != "TZ" && !startswith(t, "MONEYFLOW_")])
+    error_message = "bank_tokens can't take TZ or a name starting with MONEYFLOW_: the job sets those itself."
+  }
+}
+
+variable "bank_load" {
+  description = "Make the job that loads the bank, and the app's button for it. Every secret needs a value first."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "bank_schedule" {
+  description = "When the bank is loaded, as a cron line read in time_zone. null means no schedule."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.bank_schedule == null ? true : trimspace(var.bank_schedule) != ""
+    error_message = "bank_schedule can't be empty. Set a cron line, or null for no schedule."
+  }
+}
+
+variable "bank_database" {
+  description = "The one of databases the bank is loaded into. null means database. Another one gets no button and no schedule."
+  type        = string
+  default     = null
+}
+
 variable "backup_days" {
   description = "Days a daily backup is kept."
   type        = number
@@ -123,7 +164,7 @@ variable "backup_days" {
 }
 
 variable "time_zone" {
-  description = "Time zone of the service and the setup job."
+  description = "Time zone of the service, the jobs and the bank schedule."
   type        = string
   default     = "Europe/Kyiv"
 }
