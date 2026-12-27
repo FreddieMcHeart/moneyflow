@@ -119,6 +119,7 @@ describe('the states in the app', () => {
     expect(active.length).toBeGreaterThan(1)
 
     vi.useFakeTimers()
+    vi.setSystemTime(Date.now() + 61_000) // younger data is not loaded again on focus
     refusal = { status: 401, detail: 'sign in' }
     act(() => void window.dispatchEvent(new Event('visibilitychange')))
     await pass(100)
@@ -139,6 +140,7 @@ describe('what was typed stays when the page is loaded again and gets a 401', ()
   /** The session ends, and coming back to the window loads the page's queries again. */
   async function endSession() {
     vi.useFakeTimers()
+    vi.setSystemTime(Date.now() + 61_000) // younger data is not loaded again on focus
     refusal = { status: 401, detail: 'sign in' }
     act(() => void window.dispatchEvent(new Event('visibilitychange')))
     await pass(10_000)

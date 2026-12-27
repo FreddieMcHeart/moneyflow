@@ -48,7 +48,8 @@ const ANSWERS = [401, 403, 404];
 const retry = (failures: number, error: Error) => !(error instanceof ApiError && ANSWERS.includes(error.status)) && failures < 3;
 
 export default function App() {
-  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry } } }));
+  // Data younger than this isn't loaded again on focus or page change, so every write must make stale what it changes.
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry, staleTime: 60_000 } } }));
   return (
     <QueryClientProvider client={client}>
       <SignInGate onSignedIn={() => void client.invalidateQueries()}>

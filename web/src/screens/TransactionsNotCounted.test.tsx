@@ -8,13 +8,13 @@ import type { Meta, NotCountedRow, RulingChange, TransactionsScreen as TxData, T
 import metaMock from '../mocks/meta.json';
 import { pickOption } from '../test/select';
 import { TransactionsScreen } from './Transactions';
+import { allStale } from '../test/allStale';
 
 // MF-48/T2: "Don't count" on the Transactions page. Synthetic data only.
 
 const META = metaMock as unknown as Meta;
 const TITLE = "Don't count this transaction";
 const NOTE = 'It leaves its group and every total. You can undo it.';
-const FIVE = ['transactions', 'cycle', 'months', 'plan', 'accounts'];
 const REFUSAL = "this income is set as the income of 2099-01, it can't be left out";
 
 const json = (body: unknown, status = 200) =>
@@ -108,7 +108,7 @@ function renderScreen(entry = '/transactions') {
   );
   const invalidated = () =>
     new Set(invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]));
-  return { invalidated, reset: () => invalidate.mockClear() };
+  return { invalidated, allStale: () => allStale(invalidate), reset: () => invalidate.mockClear() };
 }
 
 afterEach(() => {
@@ -256,7 +256,7 @@ describe('MF-48/T2 the "Don\'t count" dialog', () => {
 
   it('4: Save sends the trimmed reason, closes, reads the five queries again and shows the toast', async () => {
     const calls = stubFetch();
-    const { invalidated } = renderScreen();
+    const { allStale: all } = renderScreen();
     await mark('  paid for a friend  ');
     const toast = await screen.findByRole('status');
     expect(within(toast).getByText('Not counted')).toBeInTheDocument();
@@ -265,7 +265,7 @@ describe('MF-48/T2 the "Don\'t count" dialog', () => {
     expect(writes(calls)).toEqual([
       { url: '/api/transactions/tx-1/not-counted', method: 'PUT', body: { note: 'paid for a friend' } },
     ]);
-    await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
+    await waitFor(() => expect(all()).toBe(true));
   });
 
   it('4: while the save runs both buttons are off and a double click sends one PUT', async () => {
@@ -307,24 +307,24 @@ describe('MF-48/T2 the "Don\'t count" dialog', () => {
 describe('MF-48/T2 Undo', () => {
   it('6: Undo in the toast sends DELETE on the same path and reads the five queries again', async () => {
     const calls = stubFetch();
-    const { invalidated, reset } = renderScreen();
+    const { allStale: all, reset } = renderScreen();
     await mark('gift', 'bank/a:1');
     const toast = await screen.findByRole('status');
-    await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
+    await waitFor(() => expect(all()).toBe(true));
     reset();
     await userEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(writes(calls)).toHaveLength(2));
     expect(writes(calls)[1]).toMatchObject({ method: 'DELETE', url: '/api/transactions/bank%2Fa%3A1/not-counted' });
-    await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
+    await waitFor(() => expect(all()).toBe(true));
   });
 
   it('6: Undo in the row sends DELETE with the encoded id and reads the five queries again', async () => {
     const calls = stubFetch({ data: MARKED });
-    const { invalidated } = renderScreen();
+    const { allStale: all } = renderScreen();
     await userEvent.click(within(await rowOf('Skipped bank/b:2')).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({ method: 'DELETE', url: '/api/transactions/bank%2Fb%3A2/not-counted' });
-    await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
+    await waitFor(() => expect(all()).toBe(true));
   });
 
   it('6: after a not-counted Undo, the category toast Undo still sends DELETE .../category', async () => {
@@ -344,7 +344,7 @@ describe('MF-48/T2 Undo', () => {
 
   it('7: a failed Undo from the row shows the toast, and its Undo retries the same transaction', async () => {
     const calls = stubFetch({ data: MARKED, write: failFirstDelete() });
-    const { invalidated } = renderScreen();
+    const { allStale: all } = renderScreen();
     await userEvent.click(within(await rowOf('Skipped bank/b:2')).getByRole('button', { name: 'Undo' }));
     const toast = await screen.findByRole('status');
     expect(within(toast).getByText('Undo failed, try again')).toBeInTheDocument();
@@ -354,7 +354,7 @@ describe('MF-48/T2 Undo', () => {
       'DELETE /api/transactions/bank%2Fb%3A2/not-counted',
       'DELETE /api/transactions/bank%2Fb%3A2/not-counted',
     ]);
-    await waitFor(() => expect(invalidated()).toEqual(new Set(FIVE)));
+    await waitFor(() => expect(all()).toBe(true));
   });
 
   it('7: a failed Undo from the toast shows the failure, and its Undo retries the same transaction', async () => {

@@ -8,6 +8,7 @@ import type { RulingChange, TransactionsScreen as TxData, TxRow } from '../api';
 import { ANSWERED, flat, json, salaryOf, startOption, stubMedia, stubSalaryApi, topDialog, type Stub } from '../test/salary';
 import { pickOption } from '../test/select';
 import { TransactionsScreen } from './Transactions';
+import { allStale } from '../test/allStale';
 
 // MF-52/T3, behaviour 6, 7, 9 and 10. Made-up data only.
 
@@ -20,7 +21,6 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const KEYS = ['meta', 'transactions', 'cycle', 'months', 'plan', 'accounts', 'salary', 'transaction-history'];
 const MONTH_LINE = 'Salary for February 2099';
 
 const row = (id: string, over: Partial<TxRow> = {}): TxRow => ({
@@ -46,7 +46,7 @@ function mount(rows: TxRow[] = [row('s1')], opts: Stub = {}) {
     </QueryClientProvider>,
   );
   const stale = () => invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
-  return { ...api, stale, forget: () => invalidate.mockClear() };
+  return { ...api, stale, allStale: () => allStale(invalidate), forget: () => invalidate.mockClear() };
 }
 
 const open = async (id = 's1') => userEvent.click(await screen.findByText('Row ' + id));
@@ -119,23 +119,23 @@ describe('a salary row', () => {
   });
 
   it('a change shows one toast and makes the lists stale', async () => {
-    const { stale } = mount();
+    const view = mount();
     await changeToFirst();
     expect(await screen.findByRole('status')).toHaveTextContent('February, from 1 Feb');
     expect(screen.getAllByRole('status')).toHaveLength(1);
-    await waitFor(() => expect(stale()).toEqual(expect.arrayContaining(KEYS)));
+    await waitFor(() => expect(view.allStale()).toBe(true));
   });
 
   it('Undo of a change puts the answer before back', async () => {
-    const { writes, stale, forget } = mount();
+    const { writes, forget, allStale: all } = mount();
     await changeToFirst();
     const toast = await screen.findByRole('status');
-    await waitFor(() => expect(stale()).toEqual(expect.arrayContaining(KEYS)));
+    await waitFor(() => expect(all()).toBe(true));
     forget();
     await userEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(writes()).toHaveLength(2));
     expect(writes()[1]).toEqual({ url: '/api/salaries/s1/month', method: 'PUT', body: { month: '2099-02', start: '2099-01-29' } });
-    await waitFor(() => expect(stale()).toEqual(expect.arrayContaining(KEYS)));
+    await waitFor(() => expect(all()).toBe(true));
   });
 
   it('a removal says the salary waits, and Undo puts the month back', async () => {

@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { putPlanClosed, refusedText, type PlanClosed, type State } from '../api';
 import { Toast } from '../components/Toast';
+import { makeStale } from '../makeStale';
 
 export type LineKind = 'unplanned' | 'over' | 'closed' | 'paid' | 'open';
 
@@ -54,7 +55,7 @@ export function CloseLineProvider({ children }: { children: ReactNode }) {
       const name = subcategory ? category + ' · ' + subcategory : category;
       show(name + ' is closed', 'Undo', { body: { ...mark.body, closed: false }, announce: false });
     } else setNotice(null);
-    await Promise.all(['cycle', 'plan', 'months'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+    await Promise.all(['cycle', 'plan', 'months'].map((k) => makeStale(queryClient, { queryKey: [k] })));
   };
 
   return (

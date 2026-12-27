@@ -18,6 +18,7 @@ import { useCategoryColour } from '../categoryColour';
 import { CrossIcon, LockIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/Icons';
 import { QueryState } from '../QueryState';
 import { PRESETS } from '../palette';
+import { makeStale } from '../makeStale';
 
 const NO_COLOUR = '#000000';
 const PROTECTED = ['Debts', 'Credit', 'Investments'];
@@ -30,14 +31,14 @@ interface Edit {
   onError: (message: string | null) => void;
 }
 
-// One write: clears the old error, refreshes categories and meta on success, reports the detail on failure.
+// One write: clears the old error, makes every query stale on success, reports the detail on failure.
 function useEdit<A>(edit: Edit, run: (arg: A) => Promise<unknown>, onDone?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (arg: A) => run(arg),
     onMutate: () => edit.onError(null),
     onSuccess: async () => {
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['categories'] }), queryClient.invalidateQueries({ queryKey: ['meta'] })]);
+      await makeStale(queryClient);
       onDone?.();
     },
     onError: (e) => edit.onError(errorText(e)),
@@ -235,7 +236,7 @@ function useColour(category: string) {
     mutationFn: (colour: string) => putCategoryColour(category, colour),
     onSuccess: () => {
       setSaved(true);
-      return queryClient.invalidateQueries({ queryKey: ['meta'] });
+      return makeStale(queryClient, { queryKey: ['meta'] });
     },
   });
   return { mutation, saved, setSaved };

@@ -7,6 +7,7 @@ import { HeldDialog, type HeldKind, type HeldRow } from './HeldDialogs';
 import { heldReason } from './heldReason';
 import { ProgressBar } from './ProgressBar';
 import { Toast } from './Toast';
+import { makeStale } from '../makeStale';
 
 const KEY = ['bank-load'];
 // the last ended run the page has shown: in the cache, so both screens share it
@@ -43,7 +44,7 @@ function when(iso: string): string {
 }
 
 // every query but the load's own: the numbers on them have moved
-const readOthers = (client: QueryClient) => client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== KEY[0] });
+const readOthers = (client: QueryClient) => makeStale(client, { predicate: (q) => q.queryKey[0] !== KEY[0] });
 
 function alreadyGoing(load: Load): string {
   const who = load.by === 'button' ? 'it was started by hand' : 'the schedule started it';
@@ -114,7 +115,7 @@ export function useHeldWindow() {
   const [answered, answer] = useReducer((n: number) => n + 1, 0);
   const [open, setOpen] = useState<{ row: HeldRow; kind: HeldKind } | null>(null);
   // the row may have been saved, here or on another device
-  const reread = () => void client.invalidateQueries();
+  const reread = () => void makeStale(client);
   const close = () => setOpen(null);
   const end = (said: Parameters<Say>[0]) => {
     close();
@@ -188,7 +189,7 @@ export function BankCard({ held }: { held: Omit<ReturnType<typeof useHeldWindow>
       if (status === 409) held.say({ message: alreadyGoing(next) });
     },
     // the answer can be lost after the load has started, so ask
-    onError: () => client.invalidateQueries({ queryKey: KEY, exact: true }),
+    onError: () => makeStale(client, { queryKey: KEY, exact: true }),
   });
   // from the cache, so a press on one screen counts on the other
   const starting = useIsMutating({ mutationKey: KEY }) > 0;

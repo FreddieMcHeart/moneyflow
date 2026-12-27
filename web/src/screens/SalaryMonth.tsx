@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useId, useState } from 'react';
 import {
   getMeta,
@@ -16,6 +16,7 @@ import { Toast } from '../components/Toast';
 import { balance, dayMonth } from '../format';
 import { CardIcon } from '../shell/icons';
 import { effectLines, monthYear, removalLines, savedText } from './salaryText';
+import { makeStale } from '../makeStale';
 
 export type SalarySaved = { id: string; message: string; previous: { month: string; start: string } | null };
 
@@ -27,10 +28,6 @@ export type SalaryMonthFormProps = {
   titleId?: string; // names the dialog around the form
   onPending?: (pending: boolean) => void; // a write is on its way: the dialog must stay
 };
-
-const STALE = ['meta', 'transactions', 'cycle', 'months', 'plan', 'accounts', 'salary', 'transaction-history'];
-
-const makeStale = (client: QueryClient) => Promise.all(STALE.map((k) => client.invalidateQueries({ queryKey: [k] })));
 
 const reason = (e: unknown): string => (e instanceof Error ? e.message : 'Save failed');
 
