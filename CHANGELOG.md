@@ -1,3 +1,9 @@
+## [0.70.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.69.0...v0.70.0) (2026-12-27)
+
+### Features
+
+* **MF-53/T5:** backups, a week of history and no request log in the GCP module ([#195](https://github.com/FreddieMcHeart/moneyflow/issues/195)) ([2e5958c](https://github.com/FreddieMcHeart/moneyflow/commit/2e5958cb9b9c4829522bbfcbe1e1acc10e6cdeca))
+
 ## [0.69.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.68.0...v0.69.0) (2026-12-27)
 
 ### Features
