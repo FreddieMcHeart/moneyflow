@@ -5,9 +5,10 @@ Google accounts you list.
 
 **The list is not the only way in.** A grant of `roles/iap.httpsResourceAccessor` on the
 project, folder or organization also lets an account in, and Terraform does not show it. To
-list the grants at all these levels:
+list the grants at all these levels, once the project exists:
 
 ```sh
+gcloud auth login
 gcloud projects get-ancestors-iam-policy PROJECT_ID
 ```
 
@@ -36,12 +37,14 @@ gcloud projects get-ancestors-iam-policy PROJECT_ID
   account's admins and users at 50, 90 and 100 percent of `monthly_budget`, and when the
   forecast reaches 100 percent. Credits are not subtracted
 - Cloud Run has a free monthly amount (180,000 vCPU-seconds, 360,000 GiB-seconds,
-  2 million requests). With `min_instances = 0` light use stays inside it
+  2 million requests). With `min_instances = 0` light use stays inside it, and the first page
+  after a quiet time takes about 6 seconds
 - `min_instances = 1` costs about 10 USD a month
 - Artifact Registry: 0.5 GiB free, then about 0.10 USD per GiB a month
 - The cap on instances can be passed for a short time
 - Firestore has a free daily amount (1 GiB stored, 50,000 read units, 40,000 write units).
-  After it, reads and writes are billed per unit
+  After it, reads and writes are billed per unit. With 2,400 transactions one load of This cycle
+  is about 340 read units
 - In `europe-west1`: backups cost 0.033 USD per GiB a month, the history 0.165 USD per GiB a
   month, and a restore 0.22 USD per GiB once
 - The setup job runs once for each new version and each change of `database`, and uses the Cloud
@@ -51,9 +54,14 @@ Prices change. Check Google's pricing pages.
 
 ## You need
 
-- A Google account and Terraform 1.6 or newer
-- The Google Cloud CLI to sign in, or Cloud Shell, which has both
-- The Owner role on the project, and the right to make budgets on the billing account
+- A Google account
+- git, [Terraform](https://developer.hashicorp.com/terraform/install) 1.6 or newer and the
+  [Google Cloud CLI](https://cloud.google.com/sdk/docs/install)
+- The Owner role on the project, and on the billing account a role that can make budgets: Billing
+  Account Administrator or Billing Account Costs Manager
+- A version from the [releases](https://github.com/FreddieMcHeart/moneyflow/releases), 0.60.0 or
+  newer, that is also in the
+  [list of images](https://github.com/FreddieMcHeart/moneyflow/pkgs/container/moneyflow)
 
 ## Before the first apply, in the console
 
@@ -62,10 +70,12 @@ Do these in order.
 1. Create a project and link a billing account to it
 2. In **APIs & Services > Library**, enable **Service Usage API** and **Cloud Resource
    Manager API**. Terraform needs them to turn on the others
-3. In **Google Auth Platform > Branding**, set an app name and a support email. Under
-   **Audience**, choose **External**, leave the status at **Testing** and add every person
-   from `people` as a test user. Publishing also works, but Google asks for a public home
-   page and a privacy policy first
+3. Open **Google Auth Platform**. A new project shows **Get started** first: it asks for the app
+   name, the support email, the audience and a contact email. Later the same settings are under
+   **Branding** and **Audience**. Anyone who opens the address and is refused sees the support
+   email. To keep yours private, use a Google group you own. For the audience choose
+   **External**, leave the status at **Testing** and add every person from `people` as a test
+   user. Publishing also works, but Google asks for a public home page and a privacy policy first
 4. Under **Clients**, create a client of type **Web application**. Copy its id and secret.
    Then edit it and add this authorised redirect URI, with the id in place of `CLIENT_ID`:
    `https://iap.googleapis.com/v1/oauth/clientIds/CLIENT_ID:handleRedirect`
@@ -78,8 +88,8 @@ Google does not let Terraform create these clients.
 
 | Input | Default | |
 |---|---|---|
-| `project_id` | none | the project of step 1 |
-| `billing_account` | none | `XXXXXX-XXXXXX-XXXXXX` |
+| `project_id` | none | the project of step 1: its ID, not its name |
+| `billing_account` | none | `XXXXXX-XXXXXX-XXXXXX`, from `gcloud billing accounts list` or **Billing** in the console |
 | `people` | none | emails that may open the app |
 | `app_version` | none | a released version, `X.Y.Z` |
 | `monthly_budget` | none | whole units of the billing account's currency |
@@ -102,8 +112,9 @@ are `null` without `checker_repository`.
 The [example root](example/main.tf) passes on every input except `region` and the two
 instance counts. Add those to its module call if you need them.
 
-**Keep the Terraform state private.** It holds the OAuth client secret. Never commit
-`terraform.tfvars` or a state file.
+**Keep the Terraform state, and keep it private.** In the example it is the file
+`terraform.tfstate` next to `main.tf`. Without it Terraform can't update or remove what it made.
+It holds the OAuth client secret, so never commit it or `terraform.tfvars`.
 
 ## Apply
 
@@ -123,7 +134,7 @@ project_id          = "your-project-id"
 billing_account     = "XXXXXX-XXXXXX-XXXXXX"
 people              = ["you@example.com"]
 app_version         = "X.Y.Z" # a released version
-monthly_budget      = 10
+monthly_budget      = 10 # in the billing account's currency
 oauth_client_id     = "1234-abc.apps.googleusercontent.com"
 oauth_client_secret = "..."
 demo_data           = true # leave out to start with an empty database
@@ -139,15 +150,20 @@ terraform apply
 
 The apply runs the setup job and waits for it. The service is updated only after the job.
 
-- The first apply takes long: the indexes took about 20 minutes on an empty database
-  (measured once, 2026-12-25)
+- The first apply takes long: the indexes took 20 to 24 minutes on an empty database
+  (measured twice, 2026-12-25 and 2026-12-27)
 - On a new database, rights take a few minutes to work. The job waits up to 5 minutes for
   them
 - If the setup job fails, the apply fails and the service is not updated. Read the job's log
   in **Cloud Run > Jobs**, then apply again: the job is made and run again
 
 A newly enabled API can take a few minutes to answer. If the first apply says an API is not
-enabled, wait and apply again. Open `url` and sign in with an account from `people`.
+enabled, wait and apply again. Open `url` and sign in with an account from `people`. Any other
+account gets Google's refusal page.
+
+Taking `demo_data` out later removes nothing. To start with an empty database, add a new name to
+`databases`, set `database` to it, take `demo_data` out and apply. Then
+[delete the old one](#delete-a-database).
 
 ## Move to a new version
 
@@ -303,15 +319,15 @@ Every workflow that runs on `main` can use it, also one started by `pull_request
 service accounts, the budget, the log filter, the backup schedule and the checker. Backups
 already made stay, and are billed, until they expire. With `database_protected = true` every
 database and its data stay in the project, and Terraform forgets them: a later apply stops
-because the database exists. To delete them too, set `database_protected = false`, apply, then
-destroy. The APIs stay on, and the project, the consent screen and the OAuth clients stay too.
+because the database exists, until you import it as in
+[Take the new database in](#take-the-new-database-in). To delete the databases too, do it in this
+order: set `database_protected = false`, apply, then destroy. The APIs stay on, and the project, the consent screen and the OAuth clients stay too.
 GCP keeps the name of a deleted sign-in pool or custom role reserved for some weeks, so the
 checker can't be made again right away. Deleting the project in the console removes everything
 in it.
 
 ## Not proven yet
 
-- That a failed run of the setup job fails the apply has not been tried
 - The history, the backup schedule, the log filter and the checker have not been applied to a
   real project
 - A restore and a clone of this database have not been tried
