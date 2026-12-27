@@ -1,3 +1,9 @@
+## [0.70.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.70.0...v0.70.1) (2026-12-27)
+
+### Bug Fixes
+
+* an open tab no longer loads everything again on each focus ([#197](https://github.com/FreddieMcHeart/moneyflow/issues/197)) ([dd3fcc7](https://github.com/FreddieMcHeart/moneyflow/commit/dd3fcc740c179c75794b695311fc94611f2927af))
+
 ## [0.70.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.69.0...v0.70.0) (2026-12-27)
 
 ### Features
