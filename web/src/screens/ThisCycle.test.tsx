@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,8 @@ import { approx, money, signed } from '../format';
 import cycleAll from '../mocks/cycle.ALL.json';
 import cycleUah from '../mocks/cycle.json';
 import cycleUsd from '../mocks/cycle.USD.json';
+import { at, doneLoad, noBank } from '../test/bankLoad';
+import { stubSalaryApi, waiting } from '../test/salary';
 import { ThisCycle, ThisCycleScreen } from './ThisCycle';
 
 const UAH = cycleUah as unknown as CycleScreen;
@@ -42,8 +44,9 @@ function stubMatchMedia(mobile: boolean) {
   }));
 }
 
-function stubFetch(handler: (url: string) => Response) {
-  const fn = vi.fn((input: RequestInfo | URL) => Promise.resolve(handler(String(input))));
+function stubFetch(handler: (url: string) => Response, bank: () => Response = noBank) {
+  const fn = vi.fn((input: RequestInfo | URL) =>
+    Promise.resolve(String(input) === '/api/bank-load' ? bank() : handler(String(input))));
   vi.stubGlobal('fetch', fn);
   return fn;
 }
@@ -243,5 +246,42 @@ describe('ThisCycleScreen default currency', () => {
     await screen.findAllByText(leafText(money(ALL.stats.income, 'ALL')));
     const urls = fetchFn.mock.calls.map((c) => String(c[0]));
     expect(urls.some((u) => u.startsWith('/api/cycle') && u.includes('currency=ALL'))).toBe(true);
+  });
+});
+
+describe('MF-54/T4: the bank load card on This cycle', () => {
+  const loaded = () => json(doneLoad(at(9, 7, 3, 0, 2020)));
+  const WORDS = 'Bank loaded 9 Jan, 07:03';
+  const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it.each([['desktop', false], ['mobile', true]])('%s: stands under the headline, before the numbers', async (layout, mobile) => {
+    stubMatchMedia(mobile);
+    stubFetch(() => json(UAH), loaded);
+    const { container } = renderScreen();
+    const card = await screen.findByText(WORDS);
+    expect(container.querySelector(`[data-layout="${layout}"]`)).toContainElement(card);
+    expect(follows(screen.getByRole('heading', { level: 1 }), card)).toBe(true);
+    expect(follows(card, screen.getAllByText(leafText(money(UAH.stats.income, 'UAH')))[0])).toBe(true);
+  });
+
+  it('stands before the salary card', async () => {
+    stubSalaryApi({ meta: { waiting_salaries: [waiting()] }, bank: loaded });
+    renderScreen();
+    const card = await screen.findByText(WORDS);
+    expect(follows(card, await screen.findByRole('button', { name: 'Choose month' }))).toBe(true);
+  });
+
+  it('is there with no open cycle', async () => {
+    stubFetch(() => json({ detail: 'no such month' }, 404), loaded);
+    renderScreen();
+    expect(await screen.findByText(WORDS)).toBeInTheDocument();
+  });
+
+  it('a failed GET shows no card and leaves the screen', async () => {
+    const fetchFn = stubFetch(() => json(UAH), () => json({ detail: 'boom' }, 500));
+    renderScreen();
+    expect(await screen.findByText('Bakery')).toBeInTheDocument();
+    await waitFor(() => expect(fetchFn.mock.calls.map((c) => String(c[0]))).toContain('/api/bank-load'));
+    expect(screen.queryByText(/Bank loaded|Load now/)).toBeNull();
   });
 });

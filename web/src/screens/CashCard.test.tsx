@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noBank } from '../test/bankLoad';
 import type { AccountRow, AccountsScreen as AccountsData, CashEdit } from '../api';
 import { plain, uahExact } from '../format';
 import { listOptions } from '../test/select';
@@ -127,6 +128,7 @@ function stubApi(opts: Options = {}) {
       const headers = (init?.headers ?? {}) as Record<string, string>;
       const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ url, method, body, auth: headers.authorization ?? null });
+      if (url === '/api/bank-load') return Promise.resolve(noBank());
       return answer(url, method, body);
     }),
   );

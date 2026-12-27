@@ -1109,3 +1109,38 @@ html:has(.copy-bar) { scroll-padding-top: 36px; }
   .copy-bar { padding: 0 16px; }
   .copy-bar-note { display: none; }
 }
+
+/* MF-54: the bank load card, on Accounts and This cycle */
+.panel.bank { padding: 13px; }
+.panel.bank-rest { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); }
+.panel.bank-rest:not(.bank-more) { padding-block: 9px; }
+.panel.bank-rest.bank-more { align-items: start; }
+.cycle-toolbar ~ .bank { margin-bottom: var(--s3); }
+.bank-dot { grid-column: 1; grid-row: 1; width: 6px; height: 6px; border-radius: 50%; background: var(--kept-dot); }
+.bank-more .bank-dot { margin-top: 6px; }
+.bank-dot-review { background: var(--accent); }
+.bank-dot-failed { background: var(--over); }
+.bank-text { grid-column: 2; grid-row: 1; min-width: 0; }
+.bank-title { font-size: calc(var(--fs-body) * var(--fs-scale)); font-weight: 500; color: var(--j-heading); }
+.bank-more .bank-title, .bank-going .bank-title { font-weight: 600; }
+.bank-text .stat-note { margin-top: var(--s1); }
+.bank-text .bank-error { color: var(--error-ink); }
+.bank-held { grid-column: 2 / -1; margin: var(--s3) 0 0; padding: 0; list-style: none; }
+.bank-held li { display: flex; flex-direction: column; gap: var(--s1); padding-top: var(--s2); border-top: 1px solid var(--line); }
+.bank-held li + li { margin-top: var(--s2); }
+.panel-review .bank-held li { border-color: var(--border-review); }
+.bank-row { font-size: calc(var(--fs-small) * var(--fs-scale)); font-weight: 600; color: var(--j-heading); }
+.bank .btn { grid-column: 3; grid-row: 1; min-width: 92px; }
+.bank .btn-secondary:where(:enabled:not(:hover)) { background: var(--btn-bg); }
+.panel.bank-going { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s3); }
+.bank-left { margin-left: auto; color: var(--ink-3); }
+.panel.bank .bar.progress { flex: 0 0 100%; height: 4px; margin-top: var(--s2); border-radius: var(--r-pill); --cat: var(--accent); }
+.bar.progress i { border-radius: var(--r-pill); }
+@media (max-width: 639px) {
+  .bank-left { order: 1; }
+  .bank-doing { order: 2; flex: 0 0 100%; margin-top: var(--s1); }
+  .panel.bank .bar.progress { order: 3; margin-top: var(--s3); }
+  .bank-failed span { display: block; }
+  .bank-more .btn { grid-column: 2; grid-row: auto; justify-self: start; margin-top: var(--s2); }
+  .bank-held + .btn { margin-top: var(--s3); }
+}

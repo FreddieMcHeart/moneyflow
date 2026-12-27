@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noBank } from '../test/bankLoad';
 import App from '../App';
 import type { CycleScreen, MonthsScreen as MonthsData } from '../api';
 import cycleUah from '../mocks/cycle.json';
@@ -53,7 +54,7 @@ function strayButtons(root: ParentNode): string[] {
 beforeEach(() => {
   localStorage.clear();
   stubMatchMedia();
-  vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL) => Promise.resolve(json(String(url).includes('months') ? MONTHS : CYCLE))));
+  vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL) => Promise.resolve(String(url) === '/api/bank-load' ? noBank() : json(String(url).includes('months') ? MONTHS : CYCLE))));
 });
 afterEach(() => vi.unstubAllGlobals());
 

@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, getCycle, type CycleScreen } from '../api';
+import { BankLoad } from '../components/BankLoad';
 import type { View } from '../format';
 import { QueryState } from '../QueryState';
+import { useIsPhone } from '../useIsPhone';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 import {
   CategoriesPanel,
@@ -43,19 +45,6 @@ export function ThisCycle({ data, view, toolbar, cards }: ThisCycleProps) {
   );
 }
 
-const MOBILE_QUERY = '(max-width: 639px)';
-
-function subscribe(onChange: () => void): () => void {
-  if (typeof window.matchMedia !== 'function') return () => undefined;
-  const mq = window.matchMedia(MOBILE_QUERY);
-  mq.addEventListener('change', onChange);
-  return () => mq.removeEventListener('change', onChange);
-}
-
-function isMobile(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia(MOBILE_QUERY).matches;
-}
-
 function parseView(raw: string | null): View {
   return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
 }
@@ -66,14 +55,19 @@ export function ThisCycleScreen() {
   const [params] = useSearchParams();
   const view = parseView(params.get('currency'));
   const month = params.get('month') ?? undefined;
-  const mobile = useSyncExternalStore(subscribe, isMobile, () => false);
+  const mobile = useIsPhone();
   const query = useQuery({
     queryKey: ['cycle', month, view],
     queryFn: () => getCycle(month, view),
   });
   // the salary whose month is being chosen
   const [salaryId, setSalaryId] = useState<string | null>(null);
-  const cards = <SalaryCards onChoose={setSalaryId} />;
+  const cards = (
+    <>
+      <BankLoad />
+      <SalaryCards onChoose={setSalaryId} />
+    </>
+  );
   // No open cycle yet (404 without ?month=) is an empty state, not an error; an explicit month 404 stays an error.
   const noOpenCycle = !month && query.error instanceof ApiError && query.error.status === 404;
   return (

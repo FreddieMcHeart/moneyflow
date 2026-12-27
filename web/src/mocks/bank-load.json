@@ -1,0 +1,18 @@
+{
+  "can_load": true,
+  "state": "done",
+  "run": "r-1",
+  "by": "schedule",
+  "started_at": "2030-01-10T05:00:03Z",
+  "ended_at": "2030-01-10T05:03:12Z",
+  "last_ok_at": "2030-01-10T05:03:12Z",
+  "progress": null,
+  "result": {
+    "added": 6,
+    "changed": 1,
+    "balances_ok": true,
+    "differences": 0
+  },
+  "error": null,
+  "held": []
+}

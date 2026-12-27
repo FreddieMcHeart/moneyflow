@@ -871,3 +871,41 @@ export async function putPlanClosed(body: PlanClosed): Promise<{ updated: number
   if (isMock()) return { updated: 1 }
   return send<{ updated: number }>('/api/plan/closed', 'PUT', body)
 }
+
+export interface BankLoad {
+  can_load: boolean
+  state: 'never' | 'starting' | 'going' | 'done' | 'failed'
+  run: string | null
+  by: 'button' | 'schedule' | null
+  started_at: string | null
+  ended_at: string | null
+  last_ok_at: string | null
+  progress: {
+    step: number | null
+    steps: number | null
+    share: number
+    doing: 'statement' | 'balances' | 'save' | null
+    grew: boolean
+    minutes_left: number | null
+  } | null
+  result: { added: number; changed: number; balances_ok: boolean | null; differences: number } | null
+  error: { code: string; person?: string | null } | null
+  held: { day: string; amount: Money; currency: string; account: string; reason: string }[]
+}
+
+export async function getBankLoad(): Promise<BankLoad> {
+  if (isMock()) return (await import('./mocks/bank-load.json')).default as unknown as BankLoad
+  return request<BankLoad>('/api/bank-load', {})
+}
+
+export async function startBankLoad(): Promise<{ status: 202 | 409 | 503; load: BankLoad }> {
+  if (isMock()) return { status: 202, load: await getBankLoad() }
+  // not apiFetch: a 409 and a 503 carry the state of the load
+  const res = await fetch('/api/bank-load', { method: 'POST', headers: { 'x-requested-with': 'XMLHttpRequest' } })
+  if (!res.ok) {
+    const load = res.status === 409 || res.status === 503 ? ((await res.clone().json().catch(() => null)) as BankLoad | null) : null
+    if (!load?.state) return throwApiError(res, 'POST')
+    return { status: res.status as 409 | 503, load }
+  }
+  return { status: 202, load: (await res.json()) as BankLoad }
+}
