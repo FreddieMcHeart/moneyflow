@@ -37,7 +37,7 @@ resource "random_id" "setup" {
   keepers = {
     app_version = var.app_version
     demo_data   = tostring(var.demo_data)
-    database    = google_firestore_database.this.uid
+    database    = local.live.uid
   }
 }
 
@@ -71,6 +71,11 @@ resource "google_cloud_run_v2_job" "setup" {
         env {
           name  = "MONEYFLOW_DATABASE_URL"
           value = local.database_url
+        }
+
+        env {
+          name  = "TZ"
+          value = var.time_zone
         }
 
         resources {

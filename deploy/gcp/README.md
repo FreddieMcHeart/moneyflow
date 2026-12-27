@@ -17,7 +17,13 @@ gcloud projects get-ancestors-iam-policy PROJECT_ID
 - A Cloud Run service `moneyflow` (1 vCPU, 512 MiB, at most one instance)
 - Identity-Aware Proxy in front of it: Google sign-in, only for `people`
 - An Artifact Registry remote repository that pulls the image from ghcr.io
-- A Firestore database `moneyflow` (Enterprise edition, MongoDB access on) in `region`
+- A Firestore database for every name in `databases`, by default one, `moneyflow` (Enterprise
+  edition, MongoDB access on) in `region`, with delete protection and 7 days of history
+- A daily backup of the live database, `database`, kept `backup_days` days
+- A log filter that drops the request log of the service, because it holds whole addresses
+  with search text and category names. The app's own lines and the metrics stay
+- With `checker_repository`: a sign-in for a GitHub workflow and its account
+  `moneyflow-checker`, to [watch the backups](#watch-the-backups)
 - A service account `moneyflow-app` for the service, with `roles/datastore.user` on that
   database only
 - A Cloud Run job `moneyflow-setup` that creates the indexes, and the service account
@@ -36,6 +42,8 @@ gcloud projects get-ancestors-iam-policy PROJECT_ID
 - The cap on instances can be passed for a short time
 - Firestore has a free daily amount (1 GiB stored, 50,000 read units, 40,000 write units).
   After it, reads and writes are billed per unit
+- In `europe-west1`: backups cost 0.033 USD per GiB a month, the history 0.165 USD per GiB a
+  month, and a restore 0.22 USD per GiB once
 - The setup job runs once for each new version and uses the Cloud Run free amount
 
 Prices change. Check Google's pricing pages.
@@ -79,10 +87,16 @@ Google does not let Terraform create these clients.
 | `region` | `europe-west1` | |
 | `image` | `null` | `null` means the released image of `app_version`. Any other image runs without the setup job |
 | `demo_data` | `false` | `true` loads made-up data when the database has none |
-| `database_protected` | `true` | `false` lets `terraform destroy` delete the database and its data |
+| `database_protected` | `true` | `false` lets Terraform delete a database and its data, on `destroy` or when its name leaves `databases` |
+| `databases` | `["moneyflow"]` | every database Terraform looks after |
+| `database` | `"moneyflow"` | the live one, from `databases`: the app, the setup job, the backups and the rights use it |
+| `backup_days` | `30` | how long a daily backup is kept, 1 to 98 |
+| `time_zone` | `"Europe/Kyiv"` | `TZ` of the service and the job, which decides what day it is |
+| `checker_repository` | `null` | `owner/repo` on GitHub, as GitHub writes it, that may check the backups |
 | `min_instances`, `max_instances` | `0`, `1` | |
 
-Outputs: `url`, `project_number`, `setup_job`.
+Outputs: `url`, `project_number`, `setup_job`, `checker_provider`, `checker_account`. The last two
+are `null` without `checker_repository`.
 
 The [example root](example/main.tf) passes on every input except `region` and the two
 instance counts. Add those to its module call if you need them.
@@ -146,16 +160,134 @@ enabled, wait and apply again. Open `url` and sign in with an account from `peop
 
 - Do the same with the older version
 - The database stays as it is, because `migrate` only adds
+- A release without the `databases` input knows the database by another address. Before the
+  apply, from your root: `terraform state mv 'module.moneyflow.google_firestore_database.this["moneyflow"]' module.moneyflow.google_firestore_database.this`.
+  It works only while the live database is `moneyflow`
 - The oldest version to go back to is the first release with this setup job
+
+## Backups and restore
+
+A restore never writes over a database. It makes a new one, which stands next to the old one
+until you change `database`. Run `gcloud` with your own sign-in (`gcloud auth login`), and
+`terraform` in your root. Changes made in the app after the point you restore from are not in
+the new database.
+
+### From a scheduled backup
+
+```sh
+gcloud firestore backups list --project=PROJECT_ID --location=europe-west1 \
+  --format="table(name, database, state, snapshotTime)"
+gcloud firestore databases restore --project=PROJECT_ID \
+  --source-backup=projects/PROJECT_ID/locations/europe-west1/backups/BACKUP_ID \
+  --destination-database=NEW_NAME
+```
+
+Take a backup whose state is `READY`. Then [take the new database in](#take-the-new-database-in).
+
+### From the 7 days of history
+
+Good for a wrong edit: pick a whole minute before it, in UTC.
+
+```sh
+gcloud firestore databases clone --project=PROJECT_ID \
+  --source-database=projects/PROJECT_ID/databases/moneyflow \
+  --snapshot-time=YYYY-MM-DDTHH:MM:00Z \
+  --destination-database=NEW_NAME
+```
+
+Then [take the new database in](#take-the-new-database-in).
+
+### From a save-copy file
+
+The file and its passphrase are all it needs, see
+[the main README](../../README.md). It also loads into a database on your own computer, with
+no Google Cloud at all.
+
+1. Add `NEW_NAME` to `databases` and apply. This makes an empty database. In a new project,
+   apply the module first and use its database
+2. Get its id:
+
+   ```sh
+   gcloud firestore databases describe --project=PROJECT_ID --database=NEW_NAME --format="value(uid)"
+   ```
+
+3. From the top of the repository, create the indexes and load the file. `--live` makes the
+   database accept changes:
+
+   ```sh
+   export MONEYFLOW_DATABASE_URL="mongodb://UID.europe-west1.firestore.goog:443/NEW_NAME?loadBalanced=true&tls=true&retryWrites=false&authMechanism=MONGODB-OIDC"
+   export MONEYFLOW_COPY_PASSPHRASE="<the passphrase of the file>"
+   uv run python -m moneyflow migrate --db "$MONEYFLOW_DATABASE_URL"
+   uv run python -m moneyflow load-copy FILE --live --db "$MONEYFLOW_DATABASE_URL"
+   ```
+
+4. Set `database = "NEW_NAME"` and apply
+
+### Take the new database in
+
+For a database made by `restore` or `clone`:
+
+1. Add `NEW_NAME` to `databases`, keeping the old name
+2. Import it, with the name of your module block in place of `moneyflow` after `module.`:
+
+   ```sh
+   terraform import 'module.moneyflow.google_firestore_database.this["NEW_NAME"]' projects/PROJECT_ID/databases/NEW_NAME
+   ```
+
+3. Apply. The plan may change the new database in place. Stop if it wants to replace or destroy
+   a database
+4. Look at the data, or compare it with a file: `load-copy FILE --check`
+5. Set `database = "NEW_NAME"` and apply. The rights, the backup schedule, the setup job and
+   the service move to it. Backups of the old database stay until they expire
+
+## Delete a database
+
+Terraform never deletes a protected database, so do it by hand. It can't be the live one.
+
+1. Take its name out of `databases` and apply. Terraform forgets it and leaves it in the project
+2. Then:
+
+   ```sh
+   gcloud firestore databases update --project=PROJECT_ID --database=NAME --no-delete-protection
+   gcloud firestore databases delete --project=PROJECT_ID --database=NAME
+   ```
+
+## Watch the backups
+
+Google sends nothing when a scheduled backup is missed, so the check runs outside the project.
+[check-backup.sh](check-backup.sh) takes the project and the live database:
+
+```sh
+./check-backup.sh PROJECT_ID moneyflow
+```
+
+It prints one `ok:` line and exits 0. It exits 1 with the reason when billing is off, when the
+newest ready backup is older than `MAX_AGE_HOURS` (48), or when it can't read either of the two.
+A new schedule has no backup on its first day, so it fails until there is one.
+
+To run it every day from GitHub:
+
+1. Set `checker_repository` to your repository and apply
+2. In that repository, add a scheduled workflow on `main` with the permission
+   `id-token: write`. It signs in with `google-github-actions/auth`, giving
+   `checker_provider` as `workload_identity_provider` and `checker_account` as
+   `service_account`, installs the Cloud CLI and runs the script
+3. Make it fail once on purpose, with `MAX_AGE_HOURS=0`, to see that the email reaches you
+
+No key is stored anywhere. The account can list backups and read the project, not a document.
+Change the name in the workflow when you change `database`.
 
 ## Remove it
 
 `terraform destroy` removes the service, the job, the access list, the repository, the
-service accounts and the budget. With `database_protected = true` the database and its data
-stay in the project, and Terraform forgets them: a later apply stops because the database
-exists. To delete it too, set `database_protected = false`, apply, then destroy. The APIs
-stay on, and the project, the consent screen and the OAuth clients stay too. Deleting the
-project in the console removes everything in it.
+service accounts, the budget, the log filter, the backup schedule and the checker. Backups
+already made stay, and are billed, until they expire. With `database_protected = true` every
+database and its data stay in the project, and Terraform forgets them: a later apply stops
+because the database exists. To delete them too, set `database_protected = false`, apply, then
+destroy. The APIs stay on, and the project, the consent screen and the OAuth clients stay too.
+Google keeps the name of a deleted sign-in pool or custom role reserved for some weeks, so the
+checker can't be made again right away. Deleting the project in the console removes everything
+in it.
 
 ## Not proven yet
 
@@ -163,3 +295,6 @@ project in the console removes everything in it.
   repository itself is created without errors
 - The database, the two grants and the setup job have not been applied to a real project
 - That a failed run of the setup job fails the apply has not been tried
+- The history, the backup schedule, the log filter and the checker have not been applied to a
+  real project
+- A restore and a clone of this database have not been tried

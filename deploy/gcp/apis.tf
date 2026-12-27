@@ -1,12 +1,20 @@
 resource "google_project_service" "this" {
-  for_each = toset([
-    "artifactregistry.googleapis.com",
-    "billingbudgets.googleapis.com",
-    "firestore.googleapis.com",
-    "iam.googleapis.com",
-    "iap.googleapis.com",
-    "run.googleapis.com",
-  ])
+  for_each = toset(concat(
+    [
+      "artifactregistry.googleapis.com",
+      "billingbudgets.googleapis.com",
+      "firestore.googleapis.com",
+      "iam.googleapis.com",
+      "iap.googleapis.com",
+      "logging.googleapis.com",
+      "run.googleapis.com",
+    ],
+    var.checker_repository == null ? [] : [
+      "cloudbilling.googleapis.com",
+      "iamcredentials.googleapis.com",
+      "sts.googleapis.com",
+    ],
+  ))
 
   project = var.project_id
   service = each.value

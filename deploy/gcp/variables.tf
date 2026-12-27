@@ -86,7 +86,55 @@ variable "demo_data" {
 }
 
 variable "database_protected" {
-  description = "Refuse to delete the database. Set to false only in a project you will throw away."
+  description = "Refuse to delete any of the databases. Set to false only in a project you will throw away."
   type        = bool
   default     = true
+}
+
+variable "databases" {
+  description = "Firestore databases to look after. History is on for each."
+  type        = list(string)
+  default     = ["moneyflow"]
+
+  validation {
+    condition = length(var.databases) > 0 && alltrue([
+      for d in var.databases :
+      can(regex("^([a-z][a-z0-9-]{2,61}[a-z0-9]|\\(default\\))$", d)) && !can(regex("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", d))
+    ])
+    error_message = "databases needs at least one Firestore database name: 4 to 63 characters of a-z, 0-9 and -, from a letter to a letter or digit."
+  }
+}
+
+variable "database" {
+  description = "The live one of databases: the app, the setup job, the backups and the rights use it."
+  type        = string
+  default     = "moneyflow"
+}
+
+variable "backup_days" {
+  description = "Days a daily backup is kept."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.backup_days >= 1 && var.backup_days <= 98 && floor(var.backup_days) == var.backup_days
+    error_message = "backup_days must be a whole number from 1 to 98."
+  }
+}
+
+variable "time_zone" {
+  description = "Time zone of the service and the setup job."
+  type        = string
+  default     = "Europe/Kyiv"
+}
+
+variable "checker_repository" {
+  description = "GitHub repository (owner/repo) whose main branch may list the backups and read whether billing is on. null makes no checker."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.checker_repository == null || can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", var.checker_repository))
+    error_message = "checker_repository must look like owner/repo."
+  }
 }

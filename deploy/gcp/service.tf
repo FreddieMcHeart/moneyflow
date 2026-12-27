@@ -55,6 +55,12 @@ resource "google_cloud_run_v2_service" "this" {
         value = local.database_url
       }
 
+      # The app takes today's date from the server's clock.
+      env {
+        name  = "TZ"
+        value = var.time_zone
+      }
+
       resources {
         limits = {
           cpu    = "1"

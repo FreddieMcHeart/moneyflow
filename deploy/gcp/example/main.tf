@@ -76,6 +76,31 @@ variable "database_protected" {
   default = true
 }
 
+variable "databases" {
+  type    = list(string)
+  default = ["moneyflow"]
+}
+
+variable "database" {
+  type    = string
+  default = "moneyflow"
+}
+
+variable "backup_days" {
+  type    = number
+  default = 30
+}
+
+variable "time_zone" {
+  type    = string
+  default = "Europe/Kyiv"
+}
+
+variable "checker_repository" {
+  type    = string
+  default = null
+}
+
 module "moneyflow" {
   source = "../"
 
@@ -90,6 +115,11 @@ module "moneyflow" {
   image                = var.image
   demo_data            = var.demo_data
   database_protected   = var.database_protected
+  databases            = var.databases
+  database             = var.database
+  backup_days          = var.backup_days
+  time_zone            = var.time_zone
+  checker_repository   = var.checker_repository
 }
 
 output "url" {
@@ -102,4 +132,12 @@ output "project_number" {
 
 output "setup_job" {
   value = module.moneyflow.setup_job
+}
+
+output "checker_provider" {
+  value = module.moneyflow.checker_provider
+}
+
+output "checker_account" {
+  value = module.moneyflow.checker_account
 }
