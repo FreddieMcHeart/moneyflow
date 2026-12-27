@@ -29,6 +29,18 @@ gcloud projects get-ancestors-iam-policy PROJECT_ID
 - A Cloud Run job `moneyflow-setup` that creates the indexes, and the service account
   `moneyflow-setup` for it, with `roles/datastore.owner` on that database only
 - A budget with email alerts
+- With `bank_tokens`: one empty secret per name in Secret Manager, the service account
+  `moneyflow-bank` that may read them and use one database, and an audit log of who reads
+  a secret. Turns on the Secret Manager and Cloud Scheduler APIs. The module owns the whole
+  audit setting of Secret Manager in the project: a setting made by hand there is overwritten,
+  and it goes away with `bank_tokens`
+- With `bank_load`: a Cloud Run job `moneyflow-bank` that loads the bank, a button in the
+  app that starts it, and with `checker_repository` the right to list the job runs for its
+  account
+- With `bank_schedule`: a Cloud Scheduler job and its account `moneyflow-schedule`, which may
+  start the bank job and nothing else
+
+See [Load the bank](#load-the-bank).
 
 ## What it costs
 
@@ -46,6 +58,15 @@ gcloud projects get-ancestors-iam-policy PROJECT_ID
   month, and a restore 0.22 USD per GiB once
 - The setup job runs once for each new version and each change of `database`, and uses the Cloud
   Run free amount
+
+With the bank load, estimated:
+
+- A run of 4.5 minutes is 270 CPU-seconds, so one a day is about 8,400 a month, of the 240,000
+  free ones for jobs
+- Cloud Scheduler gives 3 schedules free, this uses 1
+- Secret Manager gives 6 secret versions free, one per token here. Each replaced token adds one
+- A run reads the whole store a few times, about 700 read units each. The free daily reads
+  belong to one database of a project, which may not be the live one. At most cents a month
 
 Prices change. Check Google's pricing pages.
 
@@ -91,8 +112,12 @@ Google does not let Terraform create these clients.
 | `database_protected` | `true` | `false` lets Terraform delete a database and its data, on `destroy` or when its name leaves `databases` |
 | `databases` | `["moneyflow"]` | every database Terraform looks after |
 | `database` | `"moneyflow"` | the live one, from `databases`: the app, the setup job, the backups and the rights use it |
+| `bank_tokens` | `[]` | names of the bank tokens, as the accounts name them (`token_env`). Letters, digits and `_`, not `TZ` and not starting with `MONEYFLOW_`. Never a token itself |
+| `bank_load` | `false` | `true` makes the bank job and the button. Needs `bank_tokens`, and a value in every secret |
+| `bank_schedule` | `null` | when to load, as a cron line in `time_zone`, for example `"0 7 * * *"` |
+| `bank_database` | `null` | the database from `databases` that the bank is loaded into. `null` means `database` |
 | `backup_days` | `30` | how long a daily backup is kept, 1 to 98 |
-| `time_zone` | `"Europe/Kyiv"` | `TZ` of the service and the job, which decides what day it is |
+| `time_zone` | `"Europe/Kyiv"` | `TZ` of the service and the jobs, which decides what day it is. Also the time zone of `bank_schedule` |
 | `checker_repository` | `null` | `owner/repo` on GitHub, as GitHub writes it, that may check the backups |
 | `min_instances`, `max_instances` | `0`, `1` | |
 
@@ -167,7 +192,79 @@ enabled, wait and apply again. Open `url` and sign in with an account from `peop
 - Such a release also has no backups, log filter or checker, so the apply removes them. Daily
   backups stop, and the request log with search text is kept again. Take the newer inputs out of
   your module call too, or Terraform refuses them
+- A release without the bank inputs removes the bank job, the schedule and the secrets **with
+  the tokens in them**. Take `bank_tokens`, `bank_load`, `bank_schedule` and `bank_database` out
+  of your module call too
 - The oldest version to go back to is the first release with this setup job
+
+## Load the bank
+
+The job `moneyflow-bank` runs `bank-load` with the same image as the app. It needs a token of the
+bank for every name your accounts use. Do these in order.
+
+1. Set `bank_tokens` to those names and apply. This makes the empty secrets and the rights
+2. Put each token in by hand, in Google's console: **Security > Secret Manager**, the secret,
+   **New version**. Paste the token. A line end after it isn't needed
+3. Every secret needs a value first. Then set `bank_load = true` and apply
+4. Press the button that loads the bank in the app, and check the result there
+5. Set `bank_schedule` and apply
+
+```hcl
+bank_tokens   = ["MONOBANK_TOKEN"] # the names your accounts use
+bank_load     = true
+bank_schedule = "0 7 * * *"
+```
+
+`bank_schedule` does nothing without `bank_load`, or while `bank_database` names another database.
+
+### Tokens
+
+- To replace a token, add a new version to its secret. The next run takes it, with no apply
+- Never switch a bad version off. The job takes the newest version even when it is switched
+  off, so add the right token as a new version
+- To add a name while `bank_load` is `true`: the apply makes the secret and may fail on the
+  job, because the secret is still empty. Put the token in and apply again. Don't do it in the
+  same apply as a new `app_version`, or the app waits too
+- Taking a name out of `bank_tokens` deletes its secret, **with the token in it**
+- Who read a token is in the audit log of Secret Manager, with the account and the secret's
+  name. Look in **Logging > Logs Explorer**, at the data access logs. The Owner of the project
+  can read the secrets
+
+### Load a clone first
+
+This needs `bank_tokens` with a value in each secret, and `bank_load = true`. To try the load
+without writing to the live database, make a clone of it and
+[take it into Terraform](#take-the-new-database-in), so its name is in `databases`. Leave out the
+last step there, which makes it live. Then set `bank_database = "NEW_NAME"`. The job writes to the
+clone only, and there is no button and no schedule. Start it in **Cloud Run > Jobs**. To go on
+with the live database, remove `bank_database` and apply.
+
+### What the job logs
+
+One JSON line for each step: its number, its kind (`statement`, `balances` or `save`), the HTTP
+code and the milliseconds. At the end, the counts. No id, name, amount, description or address.
+One exception: a run that failed with `row_refused` also logs the ids of the refused
+transactions, so that you know which rows to answer.
+
+## Watch the bank load
+
+A schedule that never fires leaves no failed run, so the check runs outside the project.
+[check-bank-load.sh](check-bank-load.sh) takes the project and the region. It needs `gcloud` and
+`jq`. From the top of the repository:
+
+```sh
+deploy/gcp/check-bank-load.sh PROJECT_ID europe-west1
+```
+
+It exits 1 when the newest successful run of `moneyflow-bank` is older than `MAX_AGE_HOURS` (36).
+With one load a day, one bad morning is quiet and the second one fails the check.
+
+To run it every day, add it after the morning load to the workflow that
+[watches the backups](#watch-the-backups). With `checker_repository` and `bank_load`, the
+checker's account may list the runs of every job in the project. It sees how they ended, who
+started them and their settings (the address of the database, the names of the secrets), never
+the value of a secret. The role for this is made with `checker_repository` alone and given with
+`bank_load`, because Google keeps a deleted role id reserved for weeks.
 
 ## Backups and restore
 
@@ -252,12 +349,15 @@ For a database made by `restore` or `clone`:
 
 ### Switch the live database
 
-Changing `database` moves the rights, the backup schedule, the setup job and the service.
+Changing `database` moves the rights, the backup schedule, the setup job and the service. The
+bank job's right moves too.
 
 - The app doesn't work during this apply: its rights move first, the service last
 - If the setup job fails, the app stays down. Apply again, or set `database` back and apply
 - Backups of the old database stay until they expire
 - Change the name in the workflow that [watches the backups](#watch-the-backups)
+- Don't switch during a bank load, or take `bank_schedule` out first. A load that starts in the
+  middle of the apply fails, and the next one catches up
 
 ## Delete a database
 
@@ -300,7 +400,8 @@ Every workflow that runs on `main` can use it, also one started by `pull_request
 ## Remove it
 
 `terraform destroy` removes the service, the job, the access list, the repository, the
-service accounts, the budget, the log filter, the backup schedule and the checker. Backups
+service accounts, the budget, the log filter, the backup schedule and the checker. It also
+removes the bank job, its schedule and the secrets **with the tokens in them**. Backups
 already made stay, and are billed, until they expire. With `database_protected = true` every
 database and its data stay in the project, and Terraform forgets them: a later apply stops
 because the database exists. To delete them too, set `database_protected = false`, apply, then
@@ -314,4 +415,9 @@ in it.
 - That a failed run of the setup job fails the apply has not been tried
 - The history, the backup schedule, the log filter and the checker have not been applied to a
   real project
+- The bank job, its schedule, the checker's right to list runs and the start from the app have
+  not been applied to a real project
+- The secrets and the audit log of reads have not been applied to a real project
+- What an apply does with an empty secret has not been tried
+- Loading a clone has not been tried
 - A restore and a clone of this database have not been tried

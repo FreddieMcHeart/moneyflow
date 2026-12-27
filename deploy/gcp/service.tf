@@ -61,6 +61,15 @@ resource "google_cloud_run_v2_service" "this" {
         value = var.time_zone
       }
 
+      dynamic "env" {
+        for_each = local.bank_button ? [google_cloud_run_v2_job.bank[0].id] : []
+
+        content {
+          name  = "MONEYFLOW_BANK_JOB"
+          value = env.value
+        }
+      }
+
       resources {
         limits = {
           cpu    = "1"
@@ -78,5 +87,6 @@ resource "google_cloud_run_v2_service" "this" {
     google_project_service.this,
     google_project_iam_member.app,
     google_cloud_run_v2_job.setup,
+    google_cloud_run_v2_job_iam_member.app,
   ]
 }

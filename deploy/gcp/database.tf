@@ -23,6 +23,11 @@ resource "google_firestore_database" "this" {
       condition     = contains(var.databases, var.database)
       error_message = "database must be one of databases."
     }
+
+    precondition {
+      condition     = contains(var.databases, local.bank_database)
+      error_message = "bank_database must be one of databases."
+    }
   }
 
   depends_on = [google_project_service.this]
@@ -34,11 +39,21 @@ moved {
 }
 
 locals {
-  live = google_firestore_database.this[var.database]
+  live          = google_firestore_database.this[var.database]
+  bank_database = coalesce(var.bank_database, var.database)
 
-  # No password: the service and the job sign in as their own service account.
-  database_url = "mongodb://${local.live.uid}.${local.live.location_id}.firestore.goog:443/${local.live.name}?loadBalanced=true&tls=true&retryWrites=false&authMechanism=MONGODB-OIDC&authMechanismProperties=ENVIRONMENT:gcp,TOKEN_RESOURCE:FIRESTORE"
+  # No password: the service and the jobs sign in as their own service account.
+  database_urls = {
+    for name, db in google_firestore_database.this :
+    name => "mongodb://${db.uid}.${db.location_id}.firestore.goog:443/${db.name}?loadBalanced=true&tls=true&retryWrites=false&authMechanism=MONGODB-OIDC&authMechanismProperties=ENVIRONMENT:gcp,TOKEN_RESOURCE:FIRESTORE"
+  }
 
-  # Limits a project grant to this one database.
-  database_condition = "resource.name == \"projects/${var.project_id}/databases/${local.live.name}\""
+  # Limits a project grant to one database.
+  database_conditions = {
+    for name, db in google_firestore_database.this :
+    name => "resource.name == \"projects/${var.project_id}/databases/${db.name}\""
+  }
+
+  database_url       = local.database_urls[var.database]
+  database_condition = local.database_conditions[var.database]
 }

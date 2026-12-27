@@ -74,3 +74,26 @@ resource "google_project_iam_member" "checker_billing" {
   role    = google_project_iam_custom_role.checker[0].name
   member  = google_service_account.checker[0].member
 }
+
+# A role on the project and not on the bank job: gcloud lists runs by project and label.
+# It shows how runs of every job in the project ended, who started them and their settings
+# (the address of the database, the names of the secrets), never the value of a secret.
+# The role doesn't wait for bank_load: Google keeps a deleted role id reserved for weeks.
+resource "google_project_iam_custom_role" "checker_runs" {
+  count = var.checker_repository == null ? 0 : 1
+
+  project     = var.project_id
+  role_id     = "moneyflowJobRuns"
+  title       = "MoneyFlow job runs"
+  permissions = ["run.executions.list"]
+
+  depends_on = [google_project_service.this]
+}
+
+resource "google_project_iam_member" "checker_runs" {
+  count = var.checker_repository != null && var.bank_load ? 1 : 0
+
+  project = var.project_id
+  role    = google_project_iam_custom_role.checker_runs[0].name
+  member  = google_service_account.checker[0].member
+}
