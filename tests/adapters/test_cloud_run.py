@@ -5,6 +5,7 @@ import json
 import traceback
 import urllib.error
 import urllib.request
+from http.client import IncompleteRead
 
 import pytest
 
@@ -64,18 +65,36 @@ def test_a_job_is_started_with_exactly_two_requests(google):
     ]
 
 
+SILENT = pytest.mark.parametrize("error", [
+    urllib.error.URLError(f"no route {TOKEN}"), TimeoutError(f"timed out {TOKEN}"), IncompleteRead(TOKEN.encode()),
+], ids=["no-connection", "timeout", "half-an-answer"])
+
+
 @pytest.mark.parametrize("at", ["token", "run"])
-@pytest.mark.parametrize(("error", "status"), [
-    (refused(403), 403),
-    (urllib.error.URLError(f"no route {TOKEN}"), None),
-    (TimeoutError(f"timed out {TOKEN}"), None),
-], ids=["403", "no-connection", "timeout"])
-def test_a_failed_request_is_not_started_with_its_status(google, at, error, status):
-    setattr(google, at, error)
+def test_a_refusal_is_not_started_with_its_status(google, at):
+    setattr(google, at, refused(403))
     found = not_started()
-    assert found.status == status
+    assert found.status == 403
     assert len(google.requests) == (1 if at == "token" else 2)
     assert TOKEN not in "".join(traceback.format_exception(found))
+
+
+@SILENT
+def test_no_access_token_is_not_started(google, error):
+    google.token = error
+    assert not_started().status is None
+    assert len(google.requests) == 1
+
+
+@SILENT
+def test_a_lost_answer_to_the_start_is_no_answer(google, error):
+    """The job may be on its way, so this is not a refusal."""
+    google.run = error
+    with pytest.raises(cloud_run.NoAnswer) as caught:
+        cloud_run.run_job(JOB)
+    assert not isinstance(caught.value, cloud_run.NotStarted)
+    assert len(google.requests) == 2
+    assert TOKEN not in "".join(traceback.format_exception(caught.value))
 
 
 @pytest.mark.parametrize("answer", [
@@ -90,7 +109,7 @@ def test_a_token_answer_without_a_token_is_not_started(google, answer):
 def test_the_message_is_the_same_for_every_failure(google):
     google.run = refused(403)
     first = str(not_started())
-    google.run = urllib.error.URLError(f"no route {TOKEN}")
+    google.token = urllib.error.URLError(f"no route {TOKEN}")
     second = str(not_started())
     assert first == second
     assert TOKEN not in first and JOB not in first

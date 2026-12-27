@@ -114,4 +114,6 @@ def start(
         say(severity="ERROR", code="not_started", status=error.status)
         store.refuse_bank_start(conn, run, now=now)
         return False
+    except cloud_run.NoAnswer:  # the job takes the run over, or its lease ends and it reads as stopped
+        say(severity="WARNING", code="no_answer")
     return True

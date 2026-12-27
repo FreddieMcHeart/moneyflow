@@ -17,6 +17,13 @@ class NotStarted(Exception):
         self.status = status
 
 
+class NoAnswer(Exception):
+    """Google was asked to start the job and said nothing, so the job may be on its way."""
+
+    def __init__(self) -> None:
+        super().__init__("Google did not answer")
+
+
 def _send(url: str, headers: dict[str, str], data: bytes | None = None) -> bytes:
     """A GET, or a POST when there is `data`; the body of the answer."""
     request = urllib.request.Request(url, data=data, headers=headers)
@@ -24,15 +31,25 @@ def _send(url: str, headers: dict[str, str], data: bytes | None = None) -> bytes
         return answer.read()
 
 
-def run_job(job: str) -> None:
-    """Ask Google to run `job`, its full name."""
+def _token() -> str:
+    """The app's own access token, from the machine it runs on."""
     try:
         token = json.loads(_send(_TOKEN_URL, {"Metadata-Flavor": "Google"}))["access_token"]
-        if not token:
-            raise ValueError("no token")
-        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-        _send(f"https://run.googleapis.com/v2/{job}:run", headers, b"")
     except urllib.error.HTTPError as error:  # before OSError, which it also is
         raise NotStarted(error.code) from None
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
         raise NotStarted from None
+    if not token:
+        raise NotStarted
+    return token
+
+
+def run_job(job: str) -> None:
+    """Ask Google to run `job`, its full name; NotStarted or NoAnswer."""
+    headers = {"Authorization": f"Bearer {_token()}", "Content-Type": "application/json"}
+    try:
+        _send(f"https://run.googleapis.com/v2/{job}:run", headers, b"")
+    except urllib.error.HTTPError as error:
+        raise NotStarted(error.code) from None
+    except (OSError, http.client.HTTPException):
+        raise NoAnswer from None

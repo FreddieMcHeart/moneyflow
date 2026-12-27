@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from moneyflow.adapters import cloud_run
+from moneyflow.services import bank_load_state
 from moneyflow.storage import store
 from tests.api.test_who import OWNER, _client
 from tests.copy_helpers import whole_store
@@ -242,6 +243,23 @@ def test_a_job_google_refuses_is_503_and_keeps_the_record(client, conn, jobs, ca
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
     (line,) = [line for line in lines if line.get("code") == "not_started"]
     assert line["status"] == 403
+
+
+def test_a_lost_answer_of_google_leaves_the_run_to_the_job(client, conn, jobs, capsys):
+    """The job can still come: it takes the run of the button, and the record names the run that went."""
+    jobs.error = cloud_run.NoAnswer()
+    assert_started(client.post(URL), conn, jobs)
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    assert [line["severity"] for line in lines if line.get("code") == "no_answer"] == ["WARNING"]
+    found = store.take_bank_load(conn, run="r-job", now=moment())
+    assert (found.by, found.run) == ("button", records(conn)[0][2])
+
+
+def test_a_run_is_dead_at_the_exact_end_of_its_lease(conn):
+    end = moment()
+    plant(conn, "going", alive_until=end)
+    assert bank_load_state.read(conn, now=end).state == "failed"
+    assert bank_load_state.read(conn, now=end - timedelta(milliseconds=1)).state == "going"
 
 
 @pytest.mark.parametrize("job", [None, ""], ids=["unset", "empty"])
