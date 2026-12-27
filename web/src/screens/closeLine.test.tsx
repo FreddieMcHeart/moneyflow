@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error node typings are not installed in this project; vitest runs in node
 import { readFileSync } from 'node:fs';
+import { noBank } from '../test/bankLoad';
 import type { CategoryLine, CycleScreen, PlanClosed, SubLine } from '../api';
 import { money } from '../format';
 import cycleMock from '../mocks/cycle.json';
@@ -90,6 +91,7 @@ function stubServer(opts: { data?: CycleScreen; refuse?: () => Response | null }
     const url = String(input);
     const method = init?.method ?? 'GET';
     if (url.startsWith('/api/meta')) return Promise.resolve(json(metaMock));
+    if (url === '/api/bank-load') return Promise.resolve(noBank());
     if (url.startsWith('/api/cycle')) {
       reads.cycle += 1;
       return Promise.resolve(json(state));

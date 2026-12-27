@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type MouseEvent } from 'react';
 
-// The kit toast: a status line with one action. It dismisses itself after a few seconds, counted again when the message changes.
-export function Toast({ message, actionLabel, onAction, onDismiss, busy = false }: { message: string; actionLabel: string; onAction: (e: MouseEvent<HTMLButtonElement>) => void; onDismiss: () => void; busy?: boolean }) {
+// The kit toast: a status line with at most one action. It dismisses itself after a few seconds, counted again when the message changes.
+type Action =
+  | { actionLabel: string; onAction: (e: MouseEvent<HTMLButtonElement>) => void }
+  | { actionLabel?: undefined; onAction?: undefined };
+
+export function Toast({ message, actionLabel, onAction, onDismiss, busy = false }: { message: string; onDismiss: () => void; busy?: boolean } & Action) {
   useEffect(() => {
     const t = setTimeout(onDismiss, 8000);
     return () => clearTimeout(t);
@@ -16,9 +20,11 @@ export function Toast({ message, actionLabel, onAction, onDismiss, busy = false 
     <div ref={box} className="toast" role="status">
       <span className="toast-dot" aria-hidden="true" />
       <span>{message}</span>
-      <button type="button" className="btn btn-ghost" disabled={busy} onClick={onAction}>
-        {actionLabel}
-      </button>
+      {actionLabel ? (
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={onAction}>
+          {actionLabel}
+        </button>
+      ) : null}
     </div>
   );
 }

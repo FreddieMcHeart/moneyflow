@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 import { getAccounts, getTransfers, recordTransfer, undoTransfer } from '../api';
 import type { AccountRow, AccountsTotal, TransferRow } from '../api';
 import { MONTHS, approx, balance, isNegative, isZero, plain, uahExact } from '../format';
+import { BankLoad } from '../components/BankLoad';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { printedBalance, useWithLimit } from '../withLimit';
@@ -374,6 +375,7 @@ export function AccountsScreen() {
           <p className="headline-sub">What I have and what people owe me</p>
         </div>
       </header>
+      <BankLoad />
       <QueryState isPending={accounts.isPending} isError={accounts.isError} error={accounts.error} data={accounts.data} refetch={accounts.refetch} isEmpty={() => false}>
         {(screen) => {
           const cash = screen.accounts.find((r) => r.kind === 'cash') ?? null;

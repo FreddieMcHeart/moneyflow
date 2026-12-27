@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 // @ts-expect-error node typings are not installed in this project; vitest runs in node
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { noBank } from '../test/bankLoad';
 import type { CycleScreen } from '../api';
 import { money } from '../format';
 import cycleUah from '../mocks/cycle.json';
@@ -131,8 +132,12 @@ describe('This cycle edge cases', () => {
     const empty: CycleScreen = { ...UAH, categories: [], pie: [], coming_up: [], to_review: [] };
     vi.stubGlobal(
       'fetch',
-      vi.fn(() =>
-        Promise.resolve(new Response(JSON.stringify(empty), { status: 200, headers: { 'content-type': 'application/json' } })),
+      vi.fn((input: RequestInfo | URL) =>
+        Promise.resolve(
+          String(input) === '/api/bank-load'
+            ? noBank()
+            : new Response(JSON.stringify(empty), { status: 200, headers: { 'content-type': 'application/json' } }),
+        ),
       ),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

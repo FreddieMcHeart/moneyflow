@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noBank } from '../test/bankLoad';
 import type { AccountsScreen as AccountsData, CashEdit, CycleScreen, TransactionsScreen as TxData } from '../api';
 import cycleMock from '../mocks/cycle.json';
 import metaMock from '../mocks/meta.json';
@@ -69,6 +70,7 @@ function showCycle(write: (n: number) => Response) {
   let puts = 0;
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url === '/api/bank-load') return Promise.resolve(noBank());
     if (url.startsWith('/api/meta')) return Promise.resolve(json(metaMock));
     if ((init?.method ?? 'GET') !== 'GET') return Promise.resolve(write(puts++));
     if (url.startsWith('/api/cycle')) return Promise.resolve(json(data));
@@ -143,6 +145,7 @@ async function undoCash(status: number) {
   const made: CashEdit = { id: 'ce-1', date: '2099-01-05', kind: 'correction', difference: '-300.00', counted: '950.00', category: null, subcategory: null, created_at: '2099-01-05T10:00:00' };
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url === '/api/bank-load') return Promise.resolve(noBank());
     const method = init?.method ?? 'GET';
     if (method === 'DELETE') return Promise.resolve(refuse(status));
     if (method === 'POST') {

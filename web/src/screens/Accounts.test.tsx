@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountRow, AccountsScreen as AccountsData, TransferRow } from '../api';
 import accountsMock from '../mocks/accounts.json';
 import { approx, balance, uahExact } from '../format';
+import { at, doneLoad, noBank } from '../test/bankLoad';
+import { stubMedia } from '../test/salary';
 import { AccountsScreen } from './Accounts';
 
 // MF-36/T3 (red). Labels from the approved board "Accounts": title "Accounts"; sections "Cash in hand",
@@ -103,7 +105,7 @@ interface Call {
   auth: string | null;
 }
 
-function stubApi(opts: { post?: () => Response | Promise<Response>; accounts?: AccountsData; transfers?: TransferRow[] } = {}) {
+function stubApi(opts: { post?: () => Response | Promise<Response>; accounts?: AccountsData; transfers?: TransferRow[]; bank?: () => Response | Promise<Response> } = {}) {
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
@@ -118,6 +120,7 @@ function stubApi(opts: { post?: () => Response | Promise<Response>; accounts?: A
         auth: headers.authorization ?? null,
       });
       if (method === 'GET' && url === '/api/cash-edits') return Promise.resolve(json([]));
+      if (url === '/api/bank-load') return Promise.resolve(opts.bank ? opts.bank() : noBank());
       if (url.startsWith('/api/accounts')) return Promise.resolve(json(opts.accounts ?? ACCOUNTS));
       if (method === 'GET' && url.startsWith('/api/transfers')) return Promise.resolve(json(opts.transfers ?? TRANSFERS));
       if (method === 'POST' && url.startsWith('/api/transfers')) return Promise.resolve(opts.post ? opts.post() : json(tr('t-x', '2099-01-10'), 201));
@@ -1008,5 +1011,39 @@ describe('Accounts page: card with a credit limit', () => {
     await show(only({ ...CARD, stale: true }));
     switchOf('Everyday card');
     expect(bankRow('Everyday card').querySelector('.chip.chip-over')?.textContent).toBe('old');
+  });
+});
+
+describe('MF-54/T4: the bank load card on Accounts', () => {
+  const loaded = () => json(doneLoad(at(9, 7, 3, 0, 2020)));
+  const WORDS = 'Bank loaded 9 Jan, 07:03';
+  const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it.each([['computer', false], ['phone', true]])('%s: stands under the page header, before the balances', async (_name, phone) => {
+    stubMedia(phone);
+    stubApi({ bank: loaded });
+    renderScreen();
+    const card = await screen.findByText(WORDS);
+    const cash = await screen.findByText('Cash in hand');
+    expect(follows(screen.getByRole('heading', { level: 1 }), card)).toBe(true);
+    expect(follows(card, cash)).toBe(true);
+  });
+
+  it('is there while the balances still load', async () => {
+    stubApi({ bank: loaded });
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).startsWith('/api/accounts') ? new Promise<Response>(() => undefined) : inner(input, init));
+    renderScreen();
+    expect(await screen.findByText(WORDS)).toBeInTheDocument();
+    expect(screen.queryByText('Cash in hand')).toBeNull();
+  });
+
+  it('a failed GET shows no card and leaves the screen', async () => {
+    const calls = stubApi({ bank: () => json({ detail: 'boom' }, 500) });
+    renderScreen();
+    expect(await screen.findByText('Cash in hand')).toBeInTheDocument();
+    await waitFor(() => expect(calls.map((c) => c.url)).toContain('/api/bank-load'));
+    expect(screen.queryByText(/Bank loaded|Load now/)).toBeNull();
   });
 });

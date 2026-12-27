@@ -14,10 +14,12 @@ import plan from './mocks/plan.json'
 import transactions from './mocks/transactions.json'
 import transfers from './mocks/transfers.json'
 import { resetSignIn } from './signIn'
+import { NO_BANK } from './test/bankLoad'
 import { pickOption } from './test/select'
 
 const DATA: Record<string, unknown> = {
   '/api/accounts': accounts,
+  '/api/bank-load': NO_BANK,
   '/api/cash-edits': cashEdits,
   '/api/categories': categories,
   '/api/cycle': cycle,

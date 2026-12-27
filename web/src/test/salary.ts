@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 import type { Meta, RulingChange, Salary, SalaryEffect, TransactionsScreen, WaitingSalary } from '../api';
 import cycleMock from '../mocks/cycle.json';
 import metaMock from '../mocks/meta.json';
+import { noBank } from './bankLoad';
 
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -41,6 +42,7 @@ export type Stub = {
   preview?: (query: URLSearchParams, id: string) => Response | Promise<Response> | undefined;
   put?: (n: number) => Response | undefined;
   del?: () => Response;
+  bank?: () => Response;
 };
 
 /** The default preview: the asked start, else the salary's day for February and the 1st for another month. */
@@ -72,6 +74,7 @@ export function stubSalaryApi(opts: Stub = {}) {
       return json({ ...(opts.salary ?? salaryOf()), transaction_id: id });
     }
     if (pathname === '/api/meta') return json({ ...metaMock, ...opts.meta, waiting_salaries: list });
+    if (pathname === '/api/bank-load') return opts.bank?.() ?? noBank();
     if (pathname === '/api/cycle') return opts.cycle?.() ?? json(cycleMock);
     if (pathname === '/api/categories') return json({ categories: [{ category: 'Income', subcategories: ['Salary', 'Bonus'] }] });
     if (pathname.endsWith('/history')) return json(opts.history ?? []);
