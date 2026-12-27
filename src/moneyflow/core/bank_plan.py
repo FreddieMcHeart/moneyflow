@@ -1,5 +1,6 @@
 """What a pull asks the bank and when. No I/O and no clock: the caller gives the accounts, the marks and the time."""
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -108,6 +109,16 @@ def also_needed(
 def balances(accounts: Sequence[Account]) -> tuple[Balances, ...]:
     """One balance request per token."""
     return tuple(Balances(env) for env in dict.fromkeys(a.token_env for a in accounts if from_bank(a)))
+
+
+def most_left(waiting: Sequence[Statement | Balances]) -> int:
+    """The count of the token that has the most requests waiting, 0 for none."""
+    return max(Counter(one.token_env for one in waiting).values(), default=0)
+
+
+def minutes_left(left: int) -> int:
+    """The minutes that `left` requests and the save take, rounded up."""
+    return -(-(left * GAP + timedelta(seconds=30)) // timedelta(minutes=1))
 
 
 def next_share(share: float, left: int) -> float:

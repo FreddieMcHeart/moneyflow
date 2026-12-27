@@ -343,3 +343,25 @@ def test_the_last_step_ends_at_exactly_1(share):
 def test_no_step_left_is_refused(left):
     with pytest.raises(ValueError):
         bank_plan.next_share(0.5, left)
+
+
+# the requests left and the minutes left
+
+
+def asks(token_env: str, count: int) -> list[Statement]:
+    return [Statement(f"acc-{token_env}-{i}", token_env, RUN - SECOND, RUN) for i in range(count)]
+
+
+@pytest.mark.parametrize(("waiting", "most"), [
+    ([], 0),
+    (asks("A_TOKEN", 3), 3),
+    ([*asks("A_TOKEN", 2), *asks("B_TOKEN", 3)], 3),
+    ([*asks("A_TOKEN", 2), Balances("A_TOKEN"), *asks("B_TOKEN", 1), Balances("B_TOKEN")], 3),
+], ids=["nothing", "one-token", "the-second-has-more", "statements-and-balances"])
+def test_most_left_counts_the_token_with_the_most_requests(waiting, most):
+    assert bank_plan.most_left(waiting) == most
+
+
+@pytest.mark.parametrize(("left", "minutes"), [(0, 1), (1, 2), (4, 5), (5, 6)])
+def test_minutes_left_is_the_gaps_and_half_a_minute_rounded_up(left, minutes):
+    assert bank_plan.minutes_left(left) == minutes

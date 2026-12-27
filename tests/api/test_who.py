@@ -11,6 +11,7 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
+from moneyflow.adapters import cloud_run
 from moneyflow.api.web import create_app
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
@@ -56,6 +57,13 @@ def _seed(conn):
     rebuild(conn, today=TODAY)
 
 
+@pytest.fixture(autouse=True)
+def bank_job(monkeypatch):
+    """The app can start a load, and Google is a fake."""
+    monkeypatch.setenv("MONEYFLOW_BANK_JOB", "projects/made-up/locations/made-up/jobs/moneyflow-bank")
+    monkeypatch.setattr(cloud_run, "run_job", lambda job: None)
+
+
 @pytest.fixture
 def client(mongo_db_url, mongo_conn):
     _seed(mongo_conn)
@@ -63,7 +71,7 @@ def client(mongo_db_url, mongo_conn):
 
 
 def _ok(response):
-    assert response.status_code in (200, 201, 204), response.text
+    assert response.status_code in (200, 201, 202, 204), response.text
     return response
 
 
@@ -109,6 +117,10 @@ def _a_month(client):
 
 def _fixed(target):
     return lambda made, response: target
+
+
+def _run_of_the_answer(made, response):
+    return response.json()["run"]
 
 
 def _id_of_the_answer(made, response):
@@ -169,6 +181,9 @@ WRITES = {
     ("DELETE", "/api/transactions/{transaction_id}/not-counted"): (
         _a_mark, lambda c, i: c.delete(MARK),
         "transaction.not_counted", _fixed("t1")),
+    ("POST", "/api/bank-load"): (
+        _nothing, lambda c, i: c.post("/api/bank-load"),
+        "bank.load", _run_of_the_answer),
     ("POST", "/api/transfers"): (
         _nothing, lambda c, i: c.post("/api/transfers", json=TRANSFER),
         "transfer.add", _id_of_the_answer),

@@ -654,3 +654,18 @@ def test_missing_names_every_setting_a_run_needs(conn):
     assert service.missing(accounts, TOKENS) == ()
     assert sorted(service.missing(accounts, {})) == ["TOKEN_ANNA", "TOKEN_BOB"]
     assert service.missing(accounts, {"TOKEN_ANNA": ANNA_TOKEN}) == ("TOKEN_BOB",)
+
+
+# ---------------------------------------------------------------- the requests left (MF-54/T3)
+
+
+def test_left_is_the_count_of_the_token_with_the_most_requests_at_each_request(conn, bank):
+    one_row_each(bank)
+    seen = watch(conn, bank)
+    run_load(conn, bank)
+
+    asked = [request.token for request, _ in seen]
+    expected = [max(asked[i:].count(token) for token in set(asked[i:])) for i in range(len(asked))]
+    assert len(asked) == 5 and expected[0] == 3
+    assert [found.left for _, found in seen] == expected
+    assert document(conn).left == 0

@@ -1,10 +1,10 @@
-"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day` (an Income line takes `previous_month` too), `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day` (an Income line takes `previous_month` too), `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`), and the start of a bank load (`POST /api/bank-load`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app."""
 
 import dataclasses
 import os
 import re
 from collections.abc import Callable, Mapping
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from moneyflow import log
+from moneyflow.adapters import cloud_run
 from moneyflow.api import web_models as m
 from moneyflow.api.gate import Gate, GateMiddleware
 from moneyflow.api.log import RequestLog
@@ -23,7 +24,7 @@ from moneyflow.core import names
 from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.cycles import parse_day
 from moneyflow.core.model import BuildRefused
-from moneyflow.services import cash_edits, category_edit, not_counted, salary, screens, transfers
+from moneyflow.services import bank_load_state, cash_edits, category_edit, not_counted, salary, screens, transfers
 from moneyflow.services.change import Busy
 from moneyflow.services.entry_checks import EntryRefused
 from moneyflow.storage import store
@@ -551,6 +552,39 @@ def _salary_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
             return _salary_answer(lambda: salary.remove(conn, transaction_id, today=today()))
 
 
+def _bank_job() -> str | None:
+    """The full name of the bank job; None where the app can't start one."""
+    return os.environ.get("MONEYFLOW_BANK_JOB") or None
+
+
+def _bank_load(conn) -> m.BankLoadOut:
+    found = bank_load_state.read(conn, now=datetime.now(UTC))
+    return m.BankLoadOut(can_load=_bank_job() is not None, **dataclasses.asdict(found))
+
+
+def _start_bank_load(conn) -> int:
+    """Start a run if the app can; the status of the answer."""
+    job = _bank_job()
+    if job is None:
+        return 503
+    started = bank_load_state.start(
+        conn, now=datetime.now(UTC), run_job=lambda: cloud_run.run_job(job), say=log.line)
+    return {None: 409, True: 202, False: 503}[started]
+
+
+def _bank_load_routes(app: FastAPI, url: str) -> None:
+    @app.get("/api/bank-load", response_model=m.BankLoadOut)
+    def read_bank_load():
+        with store.connect(url) as conn:
+            return _bank_load(conn)
+
+    @app.post("/api/bank-load", response_model=m.BankLoadOut, status_code=202)
+    def start_bank_load(request: Request):
+        with _editing(url, request) as conn:
+            status = _start_bank_load(conn)
+            return JSONResponse(_bank_load(conn).model_dump(mode="json"), status_code=status)
+
+
 def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> FastAPI:
     url = db_url or os.environ.get("MONEYFLOW_DATABASE_URL")
     if not url:
@@ -682,6 +716,7 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
 
     _not_counted_routes(app, url, today)
     _salary_routes(app, url, today)
+    _bank_load_routes(app, url)
     _transfer_routes(app, url, today)
     _cash_edit_routes(app, url, today)
 
