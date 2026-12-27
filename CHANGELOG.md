@@ -1,3 +1,9 @@
+## [0.69.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.68.0...v0.69.0) (2026-12-27)
+
+### Features
+
+* **MF-54/T8:** settle a transfer with no second side from the page ([#194](https://github.com/FreddieMcHeart/moneyflow/issues/194)) ([12f5821](https://github.com/FreddieMcHeart/moneyflow/commit/12f582129b1c35e06dbc4885b98137b0094ca7d8))
+
 ## [0.68.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.67.0...v0.68.0) (2026-12-27)
 
 ### Features
