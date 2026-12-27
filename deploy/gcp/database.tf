@@ -1,6 +1,9 @@
 resource "google_firestore_database" "this" {
+  # A restore makes a new database: a new name in a single resource would replace the old one.
+  for_each = toset(var.databases)
+
   project     = var.project_id
-  name        = "moneyflow"
+  name        = each.value
   location_id = var.region
   type        = "FIRESTORE_NATIVE"
 
@@ -8,16 +11,34 @@ resource "google_firestore_database" "this" {
   mongodb_compatible_data_access_mode = "DATA_ACCESS_MODE_ENABLED"
 
   delete_protection_state = var.database_protected ? "DELETE_PROTECTION_ENABLED" : "DELETE_PROTECTION_DISABLED"
-  # ABANDON: terraform destroy forgets a protected database and leaves it in the project.
+  # ABANDON: a protected database that leaves the list or is destroyed is only forgotten.
   deletion_policy = var.database_protected ? "ABANDON" : "DELETE"
+
+  # 7 days of history, for a wrong edit noticed before the week is over.
+  point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_ENABLED"
+
+  lifecycle {
+    # Here and not in the variable: a validation can't read another variable in Terraform 1.6.
+    precondition {
+      condition     = contains(var.databases, var.database)
+      error_message = "database must be one of databases."
+    }
+  }
 
   depends_on = [google_project_service.this]
 }
 
+moved {
+  from = google_firestore_database.this
+  to   = google_firestore_database.this["moneyflow"]
+}
+
 locals {
+  live = google_firestore_database.this[var.database]
+
   # No password: the service and the job sign in as their own service account.
-  database_url = "mongodb://${google_firestore_database.this.uid}.${google_firestore_database.this.location_id}.firestore.goog:443/${google_firestore_database.this.name}?loadBalanced=true&tls=true&retryWrites=false&authMechanism=MONGODB-OIDC&authMechanismProperties=ENVIRONMENT:gcp,TOKEN_RESOURCE:FIRESTORE"
+  database_url = "mongodb://${local.live.uid}.${local.live.location_id}.firestore.goog:443/${local.live.name}?loadBalanced=true&tls=true&retryWrites=false&authMechanism=MONGODB-OIDC&authMechanismProperties=ENVIRONMENT:gcp,TOKEN_RESOURCE:FIRESTORE"
 
   # Limits a project grant to this one database.
-  database_condition = "resource.name == \"projects/${var.project_id}/databases/${google_firestore_database.this.name}\""
+  database_condition = "resource.name == \"projects/${var.project_id}/databases/${local.live.name}\""
 }
