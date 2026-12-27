@@ -9,8 +9,8 @@ from pymongo.errors import PyMongoError
 
 from moneyflow.adapters import monobank, rates
 from moneyflow.core.bank_plan import (
-    GAP, Balances, Statement, also_needed, balances, daily, distinct, from_bank, mark_of, next_request, next_share,
-    rest_of, start_of, statements,
+    GAP, Balances, Statement, also_needed, balances, daily, distinct, from_bank, mark_of, most_left, next_request,
+    next_share, rest_of, start_of, statements,
 )
 from moneyflow.core.model import Account, BankBalance, BuildRefused, Inputs, Transaction
 from moneyflow.services.bank_import import Held, Options, Saved, save_rows
@@ -63,6 +63,11 @@ def _pairs(held: tuple[Held, ...]) -> tuple[tuple[Transaction, str], ...]:
     return tuple((one.row, one.reason) for one in held)
 
 
+def _refused_ids(refusal: BuildRefused) -> list[str]:
+    """The rows a person has to answer for: ids only, the log holds nothing else of a row."""
+    return sorted({i for i in (refusal.transaction_id, *refusal.group) if i})
+
+
 def _code(error: Exception) -> str:
     if isinstance(error, monobank.BankError):  # of a statement, one of the balances stops nothing
         return error.code
@@ -106,7 +111,8 @@ class _Run:
     def fail(self, error: Exception) -> str:
         """Write the failure down, as far as the database lets it; the code."""
         code = _code(error)
-        self.say(severity="ERROR", code=code, error=type(error).__name__)
+        ids = {"ids": _refused_ids(error)} if isinstance(error, BuildRefused) else {}
+        self.say(severity="ERROR", code=code, error=type(error).__name__, **ids)
         refused = self.token_env if code == "token_refused" else None
         try:
             self._write(state="failed", error=code, error_token=refused, ended_at=self.clock.now())
@@ -143,7 +149,8 @@ class _Run:
     def _plan(self, more: Sequence[Statement | Balances]) -> None:
         self.waiting += more
         self.steps += len(more)
-        self._alive(step=self.step, steps=self.steps, share=self.share, grew=self.grew)
+        self._alive(
+            step=self.step, steps=self.steps, share=self.share, grew=self.grew, left=most_left(self.waiting))
 
     def _statements_of(self, inputs: Inputs) -> tuple[Transaction, ...]:
         """Plan the run and ask every statement, those it turns out to need too; their rows."""
@@ -226,7 +233,7 @@ class _Run:
         """Count one step, write it down with `fields` and log it."""
         self.share = next_share(self.share, self.steps - self.step)
         self.step += 1
-        self._alive(step=self.step, share=self.share, **fields)
+        self._alive(step=self.step, share=self.share, left=most_left(self.waiting), **fields)
         taken = self.clock.now() - self.since
         self.say(step=self.step, kind=kind, status=status, ms=round(taken.total_seconds() * 1000))
 

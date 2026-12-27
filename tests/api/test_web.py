@@ -463,13 +463,13 @@ def test_the_write_routes_are_the_category_edits(client):
     api = [r for r in app.routes if getattr(r, "path", "").startswith("/api")]
     gets = [r for r in api if set(r.methods) & {"GET", "HEAD"}]
     assert sorted(r.path for r in gets) == sorted((*ALL_ROUTES, "/api/transactions/{transaction_id}/history", "/api/accounts", "/api/transfers", "/api/cash-edits",
-        "/api/salaries/{transaction_id}", "/api/salaries/{transaction_id}/preview"))
+        "/api/bank-load", "/api/salaries/{transaction_id}", "/api/salaries/{transaction_id}/preview"))
     assert all(set(r.methods) <= {"GET", "HEAD"} for r in gets)
     others = [r for r in api if r not in gets]
     assert sorted((r.path, sorted(r.methods)) for r in others) == sorted([
         ("/api/categories/{name}/colour", ["PUT"]), ("/api/plan", ["PUT"]), ("/api/plan/due-day", ["PUT"]),
         ("/api/plan/closed", ["PUT"]),
-        ("/api/categories", ["POST"]),
+        ("/api/categories", ["POST"]), ("/api/bank-load", ["POST"]),
         ("/api/categories/{name}", ["PATCH"]), ("/api/categories/{name}", ["DELETE"]),
         ("/api/categories/{name}/subcategories", ["POST"]),
         ("/api/categories/{name}/subcategories/{sub}", ["PATCH"]),

@@ -12,6 +12,7 @@ from pymongo.errors import PyMongoError
 from moneyflow.services import bank_import
 from moneyflow.services import bank_load as service
 from moneyflow.services.bank_import import Options
+from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.bank_load_fakes import (
     ANNA_TOKEN, BOB, BOB_TOKEN, CARD, FOP, FOP_DESCRIPTION, SECOND, START, TOKENS, FakeBank, FakeClock,
@@ -244,6 +245,21 @@ def test_a_refused_save_fails_as_row_refused(conn, clock, bank):
     good_run_then_a_day(conn, clock, bank)
     options = Options(exclude={"nobody-made-up": "internal-transfer"})
     assert_failed(conn, clock, bank, "row_refused", None, options=options)
+
+
+def test_a_refused_save_logs_the_ids_of_the_refusal_and_nothing_else_of_the_rows(conn, clock, bank):
+    """Two equal transfers saved while Bob had no row before the 5th; an older row of his covers their day."""
+    conn.db.transactions.delete_one({"_id": "bob-old-1"})
+    rebuild(conn, today=TODAY)
+    bank.add(CARD, lonely_transfer("transfer-1"), lonely_transfer("transfer-2"))
+    run_load(conn, bank)
+    bank.add(BOB, item("bob-older", ago(days=40)))
+    said = []
+    with pytest.raises(service.LoadFailed):
+        run_load(conn, bank, asked={BOB: ago(days=45).date()}, said=said)
+    (line,) = [line for line in said if line.get("code") == "row_refused"]
+    assert line == {
+        "severity": "ERROR", "code": "row_refused", "error": "BuildRefused", "ids": ["transfer-1", "transfer-2"]}
 
 
 @pytest.mark.parametrize(("error", "code"), [
@@ -638,3 +654,18 @@ def test_missing_names_every_setting_a_run_needs(conn):
     assert service.missing(accounts, TOKENS) == ()
     assert sorted(service.missing(accounts, {})) == ["TOKEN_ANNA", "TOKEN_BOB"]
     assert service.missing(accounts, {"TOKEN_ANNA": ANNA_TOKEN}) == ("TOKEN_BOB",)
+
+
+# ---------------------------------------------------------------- the requests left (MF-54/T3)
+
+
+def test_left_is_the_count_of_the_token_with_the_most_requests_at_each_request(conn, bank):
+    one_row_each(bank)
+    seen = watch(conn, bank)
+    run_load(conn, bank)
+
+    asked = [request.token for request, _ in seen]
+    expected = [max(asked[i:].count(token) for token in set(asked[i:])) for i in range(len(asked))]
+    assert len(asked) == 5 and expected[0] == 3
+    assert [found.left for _, found in seen] == expected
+    assert document(conn).left == 0

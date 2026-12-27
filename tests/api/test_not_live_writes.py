@@ -8,7 +8,7 @@ import pytest
 
 from moneyflow import __main__ as cli
 from moneyflow.adapters import rates
-from tests.api.test_who import WRITES, _client, _seed
+from tests.api.test_who import WRITES, _client, _seed, bank_job  # noqa: F401  (an autouse fixture)
 from tests.copy_helpers import MARKS, REFUSAL, put_mark, whole_store
 from tests.services.test_bank_import import Pages, pull, row, seed as seed_bank
 from tests.services.test_change import TODAY
@@ -50,7 +50,7 @@ def test_the_same_request_succeeds_on_a_store_without_a_mark(client, mongo_conn,
     made = prepare(client)
     before = whole_store(mongo_conn)
     response = send(client, made)
-    assert response.status_code in (200, 201, 204), response.text
+    assert response.status_code in (200, 201, 202, 204), response.text
     assert whole_store(mongo_conn) != before
 
 

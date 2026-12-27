@@ -359,3 +359,46 @@ class CashEditOut(BaseModel):
     category: str | None
     subcategory: str | None
     created_at: datetime
+
+
+class LoadProgress(BaseModel):
+    step: int | None
+    steps: int | None
+    share: float
+    doing: Literal["statement", "balances", "save"] | None
+    grew: bool
+    minutes_left: int | None
+
+
+class LoadResult(BaseModel):
+    added: int
+    changed: int
+    balances_ok: bool | None
+    differences: int
+
+
+class LoadError(BaseModel):
+    code: str
+    person: str | None = None
+
+
+class HeldRow(BaseModel):
+    day: date
+    amount: Money
+    currency: str
+    account: str
+    reason: str
+
+
+class BankLoadOut(BaseModel):
+    can_load: bool
+    state: Literal["never", "starting", "going", "done", "failed"]
+    run: str | None
+    by: Literal["button", "schedule"] | None
+    started_at: datetime | None
+    ended_at: datetime | None
+    last_ok_at: datetime | None
+    progress: LoadProgress | None
+    result: LoadResult | None
+    error: LoadError | None
+    held: list[HeldRow]

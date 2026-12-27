@@ -1568,6 +1568,7 @@ class BankLoad:
     steps: int | None = None
     share: float | None = None
     grew: bool = False
+    left: int | None = None  # requests left on the token that has the most of them
     error: str | None = None
     error_token: str | None = None  # the setting's name of a refused token
     added: int | None = None
@@ -1581,9 +1582,10 @@ class BankLoad:
 
 _LOAD = "bank_load"  # the _id of the document
 LOAD_LEASE = timedelta(minutes=5)  # how long a run is alive after its last word
+START_LEASE = timedelta(minutes=3)  # how long a started job has to take over
 _LOAD_TIMES = ("started_at", "ended_at", "alive_until", "last_ok_at")
 _LOAD_CLEARED = (  # what a new run starts without
-    "ended_at", "doing", "step", "steps", "share", "error", "error_token", "added", "changed", "balances_ok",
+    "ended_at", "doing", "step", "steps", "share", "left", "error", "error_token", "added", "changed", "balances_ok",
     "differences",
 )
 
@@ -1620,21 +1622,33 @@ def load_bank_load(store: MongoStore) -> BankLoad | None:
     return None if doc is None else _bank_load(doc)
 
 
-def _taken(old: dict, run: str, now: datetime) -> dict | None:
-    """The document of the new run, made from the old one; None while that one is going and alive."""
-    alive = old.get("state") in ("starting", "going") and old["alive_until"] > _instant(now)
-    if alive and old["state"] == "going":
-        return None
+def _alive(old: dict, now: datetime) -> bool:
+    """Whether the document is of a run that still holds the lock."""
+    return old.get("state") in ("starting", "going") and old["alive_until"] > _instant(now)
+
+
+def _new_run(old: dict, now: datetime, *, run: str, by: str, state: str, lease: timedelta) -> dict:
+    """The document of a new run, made from the old one."""
     kept = {name: old[name] for name in ("marks", "held", "last_ok_at") if name in old}
     return {
         "_id": _LOAD, "marks": [], "held": [], "last_ok_at": None, **kept, **dict.fromkeys(_LOAD_CLEARED),
-        **_load_fields({"started_at": now, "alive_until": now + LOAD_LEASE}),
-        "run": run, "state": "going", "by": old["by"] if alive else "schedule", "grew": False,
+        **_load_fields({"started_at": now, "alive_until": now + lease}),
+        "run": run, "state": state, "by": by, "grew": False,
     }
 
 
+def _taken(old: dict, run: str, now: datetime) -> dict | None:
+    """The document of the job's run; None while another run is going and alive."""
+    alive = _alive(old, now)
+    if alive and old["state"] == "going":
+        return None
+    return _new_run(
+        old, now, run=old["run"] if alive else run, by=old["by"] if alive else "schedule",
+        state="going", lease=LOAD_LEASE)
+
+
 def take_bank_load(store: MongoStore, *, run: str, now: datetime) -> BankLoad | None:
-    """Take the lock for `run`; None while another run is going and alive."""
+    """Take the lock for `run`, or for the run that is starting; None while another run is going and alive."""
 
     def body(session: ClientSession) -> dict | None:
         doc = _taken(store.db.build_state.find_one({"_id": _LOAD}, session=session) or {}, run, now)
@@ -1644,6 +1658,36 @@ def take_bank_load(store: MongoStore, *, run: str, now: datetime) -> BankLoad | 
 
     taken = _in_transaction(store, body)  # a write conflict reads again
     return None if taken is None else _bank_load(taken)
+
+
+def start_bank_load(store: MongoStore, *, run: str, now: datetime) -> BankLoad | None:
+    """The button's lock; None while a run is starting or going and alive."""
+
+    def body(session: ClientSession) -> dict | None:
+        old = store.db.build_state.find_one({"_id": _LOAD}, session=session) or {}
+        if _alive(old, now):
+            return None
+        doc = _new_run(old, now, run=run, by="button", state="starting", lease=START_LEASE)
+        store.db.build_state.replace_one({"_id": _LOAD}, doc, upsert=True, session=session)
+        _record(store, session, "bank.load", run, None, None)
+        return doc
+
+    started = _in_transaction(store, body)
+    return None if started is None else _bank_load(started)
+
+
+def refuse_bank_start(store: MongoStore, run: str, *, now: datetime) -> None:
+    """Write `not_started` on the run that is still starting."""
+    fields = _load_fields({"state": "failed", "error": "not_started", "ended_at": now})
+    _in_transaction(store, lambda session: store.db.build_state.update_one(
+        {"_id": _LOAD, "run": run, "state": "starting"}, {"$set": fields}, session=session))
+
+
+def load_token_person(store: MongoStore, token_env: str) -> str | None:
+    """The display name of the owner of an account with this token setting."""
+    account = store.db.accounts.find_one({"token_env": token_env}, {"owner": 1})
+    person = account and store.db.owners.find_one({"_id": account["owner"]}, {"display": 1})
+    return person["display"] if person else None
 
 
 def step_bank_load(

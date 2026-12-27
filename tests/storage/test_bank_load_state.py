@@ -11,7 +11,7 @@ import pytest
 from moneyflow.services.store_copy import load_copy, save_copy
 from moneyflow.storage import mongo, store
 from tests.copy_helpers import NOW, PASSPHRASE, put_mark, whole_store, wipe
-from tests.core._builders import tx
+from tests.core._builders import account, owner, tx
 
 AT = datetime(2030, 1, 10, 5, 0, tzinfo=UTC)
 ALIVE = timedelta(minutes=5)
@@ -43,9 +43,9 @@ def raw(conn) -> dict | None:
     return conn.db.build_state.find_one({"_id": "bank_load"})
 
 
-def assert_taken(conn, found, by: str) -> None:
+def assert_taken(conn, found, by: str, run: str = "r-new") -> None:
     assert found is not None
-    assert (found.run, found.state, found.by) == ("r-new", "going", by)
+    assert (found.run, found.state, found.by) == (run, "going", by)
     assert (found.started_at, found.alive_until) == (AT, AT + ALIVE)
     assert store.load_bank_load(conn) == found
 
@@ -79,10 +79,11 @@ def test_take_a_run_whose_alive_until_is_now(store_conn):
     assert_taken(store_conn, store.take_bank_load(store_conn, run="r-new", now=AT), "schedule")
 
 
-@pytest.mark.parametrize(("alive_for", "by"), [(3, "button"), (-1, "schedule")], ids=["alive", "dead"])
-def test_take_a_starting_run_keeps_its_by_while_it_is_alive(store_conn, alive_for, by):
+@pytest.mark.parametrize(
+    ("alive_for", "by", "run"), [(3, "button", "r-old"), (-1, "schedule", "r-new")], ids=["alive", "dead"])
+def test_take_a_starting_run_keeps_its_by_and_run_while_it_is_alive(store_conn, alive_for, by, run):
     plant(store_conn, state="starting", alive_until=naive(AT + timedelta(minutes=alive_for)))
-    assert_taken(store_conn, store.take_bank_load(store_conn, run="r-new", now=AT), by)
+    assert_taken(store_conn, store.take_bank_load(store_conn, run="r-new", now=AT), by, run)
 
 
 def test_take_on_a_marked_store_is_refused(store_conn):
@@ -189,3 +190,156 @@ def test_a_step_of_a_load_leaves_the_version_of_the_ledger(store_conn):
     store.take_bank_load(store_conn, run="r-1", now=AT)
     store.step_bank_load(store_conn, "r-1", {"step": 1})
     assert store.load_version(store_conn) == 7
+
+
+# ---------------------------------------------------------------- the button's start (MF-54/T3)
+
+STARTED = timedelta(minutes=3)
+PERSON = "anna@example.com"
+CLEARED = (*RESULT, "doing", "step", "steps", "share", "left")
+
+
+def start(store_url, run: str = "r-new"):
+    with store.connect(store_url, who=PERSON) as conn:
+        return store.start_bank_load(conn, run=run, now=AT)
+
+
+def records(conn) -> list[tuple]:
+    return [(r["who"], r["action"], r["target"], r["old"], r["new"]) for r in conn.db.changes.find()]
+
+
+def assert_started(conn, found) -> None:
+    assert found is not None
+    assert (found.run, found.state, found.by, found.grew) == ("r-new", "starting", "button", False)
+    assert (found.started_at, found.alive_until) == (AT, AT + STARTED)
+    assert [getattr(found, name) for name in CLEARED] == [None] * len(CLEARED)
+    assert store.load_bank_load(conn) == found
+    assert records(conn) == [(PERSON, "bank.load", "r-new", None, None)]
+
+
+def test_start_with_no_document_makes_it_and_one_record(store_conn, store_url):
+    found = start(store_url)
+    assert_started(store_conn, found)
+    assert (found.marks, found.held, found.last_ok_at) == ({}, (), None)
+
+
+@pytest.mark.parametrize("state", ["done", "failed"])
+def test_start_after_an_ended_run_clears_its_result_and_keeps_the_rest(store_conn, store_url, state):
+    plant(store_conn, state=state, ended_at=naive(AT), error="bank_down", error_token="TOKEN_X", added=3, changed=1,
+          balances_ok=False, differences=0, doing="save", step=4, share=0.5, left=2)
+    found = start(store_url)
+    assert_started(store_conn, found)
+    assert (found.marks, found.held, found.last_ok_at) == (MARKS, HELD, AT - timedelta(days=1))
+
+
+@pytest.mark.parametrize("state", ["starting", "going"])
+def test_start_while_a_run_is_alive_gives_none_and_writes_nothing(store_conn, store_url, state):
+    plant(store_conn, state=state)
+    before = whole_store(store_conn)
+    assert start(store_url) is None
+    assert whole_store(store_conn) == before
+
+
+@pytest.mark.parametrize("state", ["starting", "going"])
+@pytest.mark.parametrize("over", [timedelta(minutes=1), timedelta()], ids=["dead", "the-lease-ends-now"])
+def test_start_takes_a_run_that_is_not_alive(store_conn, store_url, state, over):
+    plant(store_conn, state=state, alive_until=naive(AT - over), left=2)
+    found = start(store_url)
+    assert_started(store_conn, found)
+    assert (found.marks, found.held, found.last_ok_at) == (MARKS, HELD, AT - timedelta(days=1))
+
+
+def test_start_on_a_marked_store_is_refused(store_conn, store_url):
+    put_mark(store_conn)
+    before = whole_store(store_conn)
+    with pytest.raises(store.NotLive):
+        start(store_url)
+    assert whole_store(store_conn) == before
+
+
+def test_two_starts_at_once_give_one_winner_and_one_record(store_conn, store_url):
+    def press(run: str, barrier: threading.Barrier):
+        with store.connect(store_url, who=PERSON) as conn:
+            barrier.wait(timeout=10)
+            return store.start_bank_load(conn, run=run, now=AT)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for attempt in range(20):
+            store_conn.db.build_state.delete_many({})
+            store_conn.db.changes.delete_many({})
+            if attempt % 2:
+                plant(store_conn, state="done")
+            barrier = threading.Barrier(2)
+            runs = [f"r-{attempt}-a", f"r-{attempt}-b"]
+            found = [one.result() for one in [pool.submit(press, run, barrier) for run in runs]]
+            winners = [run for run, one in zip(runs, found, strict=True) if one is not None]
+            assert len(winners) == 1, f"attempt {attempt}: {len(winners)} winners"
+            assert raw(store_conn)["run"] == winners[0]
+            assert [r[2] for r in records(store_conn)] == winners
+
+
+def test_refuse_writes_not_started_on_a_starting_run(store_conn):
+    plant(store_conn, state="starting")
+    before = raw(store_conn)
+    store.refuse_bank_start(store_conn, "r-old", now=AT)
+    assert raw(store_conn) == {**before, "state": "failed", "error": "not_started", "ended_at": naive(AT)}
+
+
+@pytest.mark.parametrize(("state", "run"), [
+    ("starting", "r-other"), ("going", "r-old"), ("done", "r-old"), ("failed", "r-old"),
+], ids=["another-run", "going", "done", "failed"])
+def test_refuse_leaves_any_other_document(store_conn, state, run):
+    plant(store_conn, state=state)
+    before = raw(store_conn)
+    store.refuse_bank_start(store_conn, run, now=AT)
+    assert raw(store_conn) == before
+
+
+def test_refuse_with_no_document_makes_none(store_conn):
+    store.refuse_bank_start(store_conn, "r-old", now=AT)
+    assert raw(store_conn) is None
+
+
+def test_the_job_after_a_start_keeps_its_run_and_by(store_conn, store_url):
+    start(store_url)
+    found = store.take_bank_load(store_conn, run="r-job", now=AT + timedelta(minutes=1))
+    assert found is not None
+    assert (found.run, found.state, found.by) == ("r-new", "going", "button")
+    assert [r[2] for r in records(store_conn)] == ["r-new"]
+
+
+def test_the_job_after_a_dead_start_uses_its_own_run(store_conn):
+    plant(store_conn, state="starting", alive_until=naive(AT))
+    found = store.take_bank_load(store_conn, run="r-job", now=AT)
+    assert (found.run, found.state, found.by) == ("r-job", "going", "schedule")
+
+
+def test_left_comes_back_and_a_new_run_clears_it(store_conn):
+    store.take_bank_load(store_conn, run="r-1", now=AT)
+    store.step_bank_load(store_conn, "r-1", {"left": 3, "state": "done"})
+    assert store.load_bank_load(store_conn).left == 3
+    assert store.take_bank_load(store_conn, run="r-2", now=AT).left is None
+
+
+@pytest.mark.parametrize(("token_env", "person"), [("TOKEN_ANNA", "Anna"), ("TOKEN_BOB", "Bob")])
+def test_the_person_of_a_token_is_the_owner_of_its_account(store_conn, token_env, person):
+    seed_two_people(store_conn)
+    assert store.load_token_person(store_conn, token_env) == person
+
+
+def test_a_token_of_no_account_has_no_person(store_conn):
+    seed_two_people(store_conn)
+    assert store.load_token_person(store_conn, "TOKEN_NOBODY") is None
+
+
+def seed_two_people(conn) -> None:
+    store.replace_imported(
+        conn,
+        owners=(
+            dataclasses.replace(owner(), display="Anna"), dataclasses.replace(owner("p", budget=False), display="Bob"),
+        ),
+        accounts=(
+            dataclasses.replace(account("acc-a"), token_env="TOKEN_ANNA"),
+            dataclasses.replace(account("acc-b"), owner="p", token_env="TOKEN_BOB"),
+        ),
+        transactions=(), rules=(), rulings=(), categories=(), fx_rates=(), category_colours={})
