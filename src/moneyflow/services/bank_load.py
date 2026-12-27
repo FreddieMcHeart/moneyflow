@@ -63,6 +63,11 @@ def _pairs(held: tuple[Held, ...]) -> tuple[tuple[Transaction, str], ...]:
     return tuple((one.row, one.reason) for one in held)
 
 
+def _refused_ids(refusal: BuildRefused) -> list[str]:
+    """The rows a person has to answer for: ids only, the log holds nothing else of a row."""
+    return sorted({i for i in (refusal.transaction_id, *refusal.group) if i})
+
+
 def _code(error: Exception) -> str:
     if isinstance(error, monobank.BankError):  # of a statement, one of the balances stops nothing
         return error.code
@@ -106,7 +111,8 @@ class _Run:
     def fail(self, error: Exception) -> str:
         """Write the failure down, as far as the database lets it; the code."""
         code = _code(error)
-        self.say(severity="ERROR", code=code, error=type(error).__name__)
+        ids = {"ids": _refused_ids(error)} if isinstance(error, BuildRefused) else {}
+        self.say(severity="ERROR", code=code, error=type(error).__name__, **ids)
         refused = self.token_env if code == "token_refused" else None
         try:
             self._write(state="failed", error=code, error_token=refused, ended_at=self.clock.now())

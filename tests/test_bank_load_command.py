@@ -191,10 +191,10 @@ def secret_rows(bank) -> None:
              item("transfer-row", ago(days=5), -77731, "to partner"))
 
 
-def said(capsys) -> list[dict]:
-    """The log lines, after checking that nothing printed holds data."""
+def said(capsys, *, but: tuple[str, ...] = ()) -> list[dict]:
+    """The log lines, after checking that nothing printed holds data, `but` aside."""
     out, err = capsys.readouterr()
-    for secret in SECRETS:
+    for secret in set(SECRETS) - set(but):
         assert secret not in out + err, secret
     return [json.loads(line) for line in out.splitlines()]
 
@@ -228,9 +228,11 @@ def test_the_log_of_a_failed_run_has_no_data(conn, bank, load, capsys, how):
 
 
 def test_the_log_of_a_refused_save_has_no_data(conn, bank, load, capsys):
-    """The refusal of the build names a row and an amount; the log has only the code."""
+    """The refusal of the build names a row and an amount; the log has the code and the id of the row, once."""
     secret_rows(bank)
     assert load("--white-card=coffee-row=food") == 1
-    assert any("row_refused" in line.values() for line in said(capsys))
+    lines = said(capsys, but=("coffee-row",))
+    (refused,) = [line for line in lines if "coffee-row" in str(line)]
+    assert refused == {"severity": "ERROR", "code": "row_refused", "error": "BuildRefused", "ids": ["coffee-row"]}
     assert (document(conn).state, document(conn).error) == ("failed", "row_refused")
     assert stored(conn, "salary-row") is None
