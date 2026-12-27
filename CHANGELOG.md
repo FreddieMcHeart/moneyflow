@@ -1,3 +1,9 @@
+## [0.68.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.67.0...v0.68.0) (2026-12-27)
+
+### Features
+
+* **MF-54/T4:** start a bank load from the page and watch it ([#192](https://github.com/FreddieMcHeart/moneyflow/issues/192)) ([5603d7f](https://github.com/FreddieMcHeart/moneyflow/commit/5603d7fefafdd7478227c9fa7837f09e03f22a17))
+
 ## [0.67.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.66.0...v0.67.0) (2026-12-27)
 
 ### Features
