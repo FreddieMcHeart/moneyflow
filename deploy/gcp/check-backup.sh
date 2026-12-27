@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails when billing is off or the newest ready backup is too old. Google Cloud reports neither.
+# Fails when billing is off or the newest ready backup is too old. GCP reports neither.
 # Usage: [MAX_AGE_HOURS=48] deploy/gcp/check-backup.sh PROJECT DATABASE
 set -euo pipefail
 

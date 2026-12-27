@@ -206,7 +206,7 @@ Then [take the new database in](#take-the-new-database-in).
 
 The file and its passphrase are all it needs, see
 [the main README](../../README.md). It also loads into a database on your own computer, with
-no Google Cloud at all.
+no cloud at all.
 
 1. Add `NEW_NAME` to `databases` and apply. This makes an empty database. In a new project,
    apply the module without `demo_data` and use its database: a file loads only into an empty one
@@ -273,7 +273,7 @@ Terraform never deletes a protected database, so do it by hand. It can't be the 
 
 ## Watch the backups
 
-Google sends nothing when a scheduled backup is missed, so the check runs outside the project.
+GCP sends nothing when a scheduled backup is missed, so the check runs outside the project.
 [check-backup.sh](check-backup.sh) takes the project and the live database. It needs `gcloud` and
 `jq`. From the top of the repository:
 
@@ -305,7 +305,7 @@ already made stay, and are billed, until they expire. With `database_protected =
 database and its data stay in the project, and Terraform forgets them: a later apply stops
 because the database exists. To delete them too, set `database_protected = false`, apply, then
 destroy. The APIs stay on, and the project, the consent screen and the OAuth clients stay too.
-Google keeps the name of a deleted sign-in pool or custom role reserved for some weeks, so the
+GCP keeps the name of a deleted sign-in pool or custom role reserved for some weeks, so the
 checker can't be made again right away. Deleting the project in the console removes everything
 in it.
 
