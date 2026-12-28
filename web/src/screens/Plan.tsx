@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, useCallb
 import { useSearchParams } from 'react-router-dom';
 import { getCategories, getPlan, putPlanAmount, putPlanDueDay, type IncomeCell, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
-import { approx, dayMonth, isNegative, isZero, money, MONTHS, plain, planText, signed, toKopecks, type View } from '../format';
+import { approx, dayMonth, isNegative, isZero, money, MONTHS, plain, planText, signed, toKopecks, typedAmount, type View } from '../format';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { Select } from '../components/Select';
@@ -91,7 +91,7 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
     const refetch = () => void makeStale(queryClient);
     let written = 0;
     try {
-      for (const line of forwardLines(cell, target, row, months, draft.trim().replace(',', '.'), scope).lines) {
+      for (const line of forwardLines(cell, target, row, months, typedAmount(draft), scope).lines) {
         await putPlanAmount(line);
         written += 1;
       }
@@ -533,7 +533,7 @@ type Draft = { category: string; subcategory: string; month: string; amount: str
 type Opt = [value: string, label: string];
 
 function planLines(d: Draft, months: string[]): PlanLine[] {
-  const amount = d.amount.trim().replace(',', '.');
+  const amount = typedAmount(d.amount);
   const from = d.scope === 'every' ? months.filter((m) => m >= d.month) : [d.month];
   return from.map((month) => ({ month, category: d.category, subcategory: d.subcategory, currency: 'UAH', amount }));
 }

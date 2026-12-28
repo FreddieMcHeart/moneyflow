@@ -6,7 +6,7 @@ import type { AccountRow, CashEdit, CashEditKind } from '../api';
 import { ChevronDown, PencilIcon } from '../components/Icons';
 import { Select } from '../components/Select';
 import { Toast } from '../components/Toast';
-import { balance, dayMonth, fromKopecks, isNegative, plain, toKopecks, uahExact } from '../format';
+import { balance, dayMonth, fromKopecks, isNegative, plain, toKopecks, typedAmount, uahExact } from '../format';
 import { SectionHead, Segmented, UndoDialog, errorText, useRefresh } from './accountParts';
 import { makeStale } from '../makeStale';
 
@@ -20,7 +20,7 @@ const NOTE: Record<CashEditKind, string> = {
 
 // null when the text is not an amount the server takes
 function readAmount(text: string): number | null {
-  const s = text.replace(/\s/g, '').replace(',', '.');
+  const s = typedAmount(text);
   return /^\d{1,12}(\.\d{0,2})?$/.test(s) ? toKopecks(s) : null;
 }
 

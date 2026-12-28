@@ -211,6 +211,19 @@ describe('Accounts page: record a transfer', () => {
     expect(p.body).toEqual({ date: today(), from_account: 'cash-1', to_account: 'p-alex', amount: '300.00', note: 'for rent' });
   });
 
+  it.each([
+    ['a normal space', ' '],
+    ['U+00A0', String.fromCodePoint(0xa0)],
+    ['U+202F', String.fromCodePoint(0x202f)],
+  ])('posts an amount typed with %s inside as a plain number', async (_name, space) => {
+    const calls = stubApi();
+    renderScreen();
+    await fill('Alex', '1' + space + '234,5');
+    await userEvent.click(screen.getByRole('button', { name: 'Record transfer' }));
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    expect(posts(calls)[0].body).toMatchObject({ amount: '1234.5' });
+  });
+
   it('"Paid back in cash" posts from the person id to the cash id', async () => {
     const calls = stubApi();
     renderScreen();

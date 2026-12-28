@@ -54,6 +54,9 @@ export function toKopecks(value: string): number {
   return value.startsWith('-') ? -k : k
 }
 
+// An amount as typed or pasted, for the server: no spaces (the app itself prints a narrow one), a dot for the decimals.
+export const typedAmount = (text: string): string => text.replace(/\s/g, '').replace(',', '.')
+
 export function fromKopecks(k: number): string {
   const a = Math.abs(k)
   return (k < 0 ? '-' : '') + Math.floor(a / 100) + '.' + String(a % 100).padStart(2, '0')
