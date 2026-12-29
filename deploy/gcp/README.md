@@ -260,7 +260,8 @@ with the live database, remove `bank_database` and apply.
 One JSON line for each step: its number, its kind (`statement`, `balances` or `save`), the HTTP
 code and the milliseconds. At the end, the counts. No id, name, amount, description or address.
 A failed run ends with the reason instead: `token_refused` when the bank refuses a token,
-`bank_down` when it doesn't answer. A second run at the same time stops with `load_going`.
+`bank_down` when it doesn't answer. Both lines have `status`, the HTTP code of the bank's last
+answer, or null when none came. A second run at the same time stops with `load_going`.
 One exception: a run that failed with `row_refused` also logs the ids of the refused
 transactions, so that you know which rows to answer.
 
