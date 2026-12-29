@@ -46,6 +46,24 @@ describe('C5, C23, V4: one global focus ring, no bare outline none/0', () => {
   });
 });
 
+describe('one focus sign on a bordered field box', () => {
+  it.each([
+    ['.tx-toolbar .field-box', ':focus-visible'],
+    ['.tx-editor .field-box', '.select-trigger:focus-visible'],
+  ])('%s: the box border turns accent and the control inside draws no ring', (box, control) => {
+    expect(decl(box + ':focus-within', 'border-color')).toBe('var(--accent)');
+    expect(decl(box + ' ' + control, 'outline-color')).toBe('transparent');
+  });
+
+  it('the reason field keeps its own ring: its box has no border to show the focus', () => {
+    expect(decl('.tx-editor .tx-mark label', 'border')).toBe('0');
+    expect(rules.filter((r) => /outline-color:\s*transparent/.test(r.body)).flatMap((r) => r.selectors)).toEqual([
+      '.tx-toolbar .field-box :focus-visible',
+      '.tx-editor .field-box .select-trigger:focus-visible',
+    ]);
+  });
+});
+
 const OLD_INPUTS = [
   '.tx-toolbar input',
   '.add-category-panel input[type="text"]',

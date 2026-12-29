@@ -411,7 +411,9 @@ a { color: inherit; text-decoration: none; }
 .tx-history p { margin: 0; white-space: pre; }
 .tx-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .tx-toolbar .field-box { flex-direction: row; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: var(--r-row); padding: 0 10px; background: var(--bg); color: var(--ink-2); height: 34px; }
-.tx-toolbar .field-box:focus-within { border-color: var(--sky-b); }
+/* one focus sign: the box shows it, the control inside doesn't (transparent, not none: forced colours still draw it) */
+.tx-toolbar .field-box:focus-within, .tx-editor .field-box:focus-within { border-color: var(--accent); }
+.tx-toolbar .field-box :focus-visible, .tx-editor .field-box .select-trigger:focus-visible { outline-color: transparent; }
 .tx-toolbar .field-box label { display: flex; align-items: center; gap: var(--s3); }
 .tx-toolbar select { border: 0; background: transparent; font: inherit; color: var(--ink); font-weight: 500; min-width: 0; font-size: calc(var(--fs-small) * var(--fs-scale)); }
 .tx-toolbar input { border: 0; background: transparent; font: inherit; color: var(--ink); font-weight: 400; min-width: 0; }
@@ -882,7 +884,6 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .card-rows .data-table tr:has(+ tr.row-detail) td:last-child { border-right-color: var(--row-editing-border); }
 .tx-editor { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 8px; }
 .tx-editor .field-box { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: var(--r-row); padding: 0 var(--s3); background: var(--bg); color: var(--ink-2); height: 34px; min-width: 0; }
-.tx-editor .field-box:focus-within { border-color: var(--sky-b); }
 .tx-editor select { border: 0; background: transparent; font: inherit; color: var(--ink); font-weight: 500; min-width: 0; font-size: calc(var(--fs-small) * var(--fs-scale)); height: auto; padding: 0; }
 .tx-editor .btn { height: 34px; padding: 0 14px; border-radius: var(--r-row); }
 .tx-editor .field-box { max-width: 100%; }
