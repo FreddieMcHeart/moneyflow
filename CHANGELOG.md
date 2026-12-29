@@ -1,3 +1,9 @@
+## [0.73.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.72.0...v0.73.0) (2026-12-29)
+
+### Features
+
+* **MF-50/T2:** a CSV file from any bank loads ([#204](https://github.com/FreddieMcHeart/moneyflow/issues/204)) ([1497bc3](https://github.com/FreddieMcHeart/moneyflow/commit/1497bc3f735007399425ccc946b62610d28d3cf4))
+
 ## [0.72.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.71.2...v0.72.0) (2026-12-29)
 
 ### Features
