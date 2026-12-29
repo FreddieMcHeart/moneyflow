@@ -1,3 +1,9 @@
+## [0.72.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.71.2...v0.72.0) (2026-12-29)
+
+### Features
+
+* **MF-50/T1:** investment accounts in entries, one-time tools removed ([#203](https://github.com/FreddieMcHeart/moneyflow/issues/203)) ([ae0a79e](https://github.com/FreddieMcHeart/moneyflow/commit/ae0a79e9e9862613e10787b1fe6cc17844c7fe7d))
+
 ## [0.71.2](https://github.com/FreddieMcHeart/moneyflow/compare/v0.71.1...v0.71.2) (2026-12-29)
 
 ### Bug Fixes
