@@ -1,0 +1,13 @@
+date,amount,direction,description,mcc,comment
+2026-03-02,42000.00,income,Salary from Acme Studio,,
+2026-03-02,12500.00,expense,Rent for March,,
+2026-03-03,684.20,expense,Green Basket market,5411,
+2026-03-04,75.00,expense,City tram,4111,
+2026-03-04,75.00,expense,City tram,4111,
+2026-03-06,320.50,expense,Corner Cafe,5814,lunch with Sam
+2026-03-09,1250.00,expense,"Books, pens and paper",5942,
+2026-03-11,199.00,expense,Music subscription,4899,
+2026-03-14,540.75,expense,North Pharmacy,5912,
+2026-03-15,320.50,income,Refund from Corner Cafe,5814,
+2026-03-20,860.00,expense,Green Basket market,5411,
+2026-03-27,400.00,expense,Phone plan,4814,

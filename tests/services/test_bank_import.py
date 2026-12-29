@@ -352,6 +352,65 @@ def test_a_broken_row_is_refused(conn, files, broken):
     refused(conn, files(acc1=[row("n0"), broken]))
 
 
+# ---------------------------------------------------------------- a CSV file of any bank
+
+
+def csv_file(directory, name, header, *rows):
+    directory.mkdir(exist_ok=True)
+    (directory / name).write_text("\n".join([header, *rows]) + "\n")
+    return directory
+
+
+MINIMAL = "date,amount,direction,description"
+SPAN = "acc1_2026-01-01_2026-02-20.csv"
+
+
+def test_a_file_with_no_id_and_no_time_loads_once_whatever_its_name(conn, tmp_path):
+    rows = ["2026-01-10,15.00,expense,cafe two", "2026-01-10,15.00,expense,cafe two"]
+    directory = csv_file(tmp_path / "files", SPAN, MINIMAL, *rows)
+    try:
+        result = run(conn, directory)
+    except EntryRefused as refusal:
+        pytest.fail(f"the file was refused: {refusal}")
+    assert len(result.added) == 2 and all(i.startswith("csv-") for i in result.added)
+    stored = [document(conn, "transactions", i) for i in result.added]
+    assert [d["time"].replace(tzinfo=None) for d in stored] == [datetime(2026, 1, 10)] * 2
+    assert_results_are_a_fresh_build(conn)
+    before = everything(conn)
+    csv_file(directory, "acc1.csv", MINIMAL, *rows)
+    try:
+        again = run(conn, directory)
+    except EntryRefused as refusal:
+        pytest.fail(f"the same rows under the account's name were refused: {refusal}")
+    assert again.added == ()
+    assert everything(conn) == before
+
+
+def test_a_bad_cell_is_said_by_file_line_and_column_and_nothing_is_stored(conn, tmp_path):
+    directory = csv_file(tmp_path / "files", SPAN, COLUMNS, row("n1"), row("n2", amount="-77.31"))
+    said = refused(conn, directory)
+    assert said == f"{SPAN}, line 3: amount must be a number like 123.45, without a sign"
+
+
+def test_a_missing_column_is_said_and_nothing_is_stored(conn, tmp_path):
+    directory = csv_file(tmp_path / "files", SPAN, "date;amount;direction;description", "2026-01-10;1.00;expense;shop")
+    said = refused(conn, directory)
+    assert said.startswith(f"{SPAN}: no column ")
+    assert said.endswith(", columns are separated by commas")
+
+
+def test_a_file_that_is_not_utf8_is_said(conn, tmp_path):
+    directory = csv_file(tmp_path / "files", SPAN, MINIMAL)
+    (directory / SPAN).write_bytes(f"{MINIMAL}\n2026-01-10,1.00,expense,Кава\n".encode("cp1251"))
+    assert refused(conn, directory) == f"{SPAN} can't be read as a UTF-8 CSV file"
+
+
+def test_a_file_of_no_account_is_refused_by_its_name_next_to_a_good_one(conn, tmp_path):
+    directory = csv_file(tmp_path / "files", "acc1.csv", COLUMNS, row("n1"))
+    csv_file(directory, "nobody.csv", COLUMNS, row("n2"))
+    refused(conn, directory, "nobody.csv")
+
+
 def test_a_bank_row_with_the_id_of_a_manual_transaction_is_refused(conn, files):
     refused(conn, files(acc1=[row("m1")]), "m1")
 

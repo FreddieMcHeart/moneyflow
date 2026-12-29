@@ -1,15 +1,30 @@
 """The files a bank pull writes: one CSV per account and span, and balances.json."""
 
 import csv
+import hashlib
 import json
 import re
-from datetime import UTC, date, datetime
+from collections import Counter
+from collections.abc import Callable, Collection, Sequence
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from pathlib import Path
 
 from moneyflow.core.model import Account, BalanceRate, BankBalance, Transaction
 
 _DIRECTIONS = ("income", "expense")
+_NEEDED = ("date", "amount", "direction", "description")
+_OPTIONAL = ("id", "time", "mcc", "comment", "currency")
+
+
+class BadFile(ValueError):
+    pass
+
+
+def account_of(name: str, ids: Collection[str]) -> str:
+    """The account a CSV file is of: its name without `.csv` when that is an id, else the name before a date span."""
+    stem = name.removesuffix(".csv")
+    return stem if stem in ids else name.rsplit("_", 2)[0]
 
 
 def _utc(value: str) -> datetime:
@@ -19,30 +34,95 @@ def _utc(value: str) -> datetime:
     return parsed.astimezone(UTC).replace(tzinfo=None)
 
 
-def _transaction(row: dict, account: Account) -> Transaction:
-    tid = row["id"]
-    amount = Decimal(row["amount_uah"] if "amount_uah" in row else row["amount"])
-    if amount < 0:
-        raise ValueError(f"negative amount (transaction {tid})")
-    if row["direction"] not in _DIRECTIONS:
-        raise ValueError(f"direction {row['direction']!r} is not income or expense (transaction {tid})")
-    declared = (row.get("currency") or "").strip()
-    if declared and declared != account.currency:
-        raise ValueError(f"currency {declared!r} differs from account {account.id} ({account.currency}) (transaction {tid})")
+def _matching(pattern: str, value: str) -> str:
+    if not re.fullmatch(pattern, value):
+        raise ValueError
+    return value
+
+
+def _cell(row: dict, column: str, parse: Callable[[str], object], right: str):
+    """The cell of `column` through `parse`; a refusal says what is right there, never what the cell holds."""
+    try:
+        return parse(row.get(column) or "")
+    except (ValueError, OverflowError):
+        raise BadFile(f"{column} {right}") from None
+
+
+def _made_id(account_id: str, day: date, amount: Decimal, direction: str, description: str, n: int) -> str:
+    """The id of a row that has none. A change here would save the stored rows a second time."""
+    key = [account_id, day.isoformat(), f"{amount:.2f}", direction, description, n]
+    text = json.dumps(key, ensure_ascii=False, separators=(",", ":"))
+    return "csv-" + hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
+def _transaction(row: dict, account: Account, seen: Counter) -> Transaction:
+    """One row; `seen` counts the equal rows of the file so far."""
+    if any(row.get(None, ())):
+        raise BadFile("more cells than columns, a text with a comma goes in double quotes")
+    day = _cell(row, "date", date.fromisoformat, "must be a day like 2026-01-31")
+    amount = _cell(
+        row, "amount_uah" if "amount_uah" in row else "amount",
+        lambda v: Decimal(_matching(r"[0-9]{1,12}(\.[0-9]{1,2})?", v)), "must be a number like 123.45, without a sign",
+    )
+    direction = _cell(row, "direction", lambda v: _matching("|".join(_DIRECTIONS), v), "must be income or expense")
+    description = row["description"]
+    if description is None:
+        raise BadFile("description is missing, the row needs one cell for it, which may be empty")
+    if None in row.values():
+        raise BadFile("fewer cells than columns")
+    moment = _cell(
+        row, "time", lambda v: _utc(v) if v else datetime.combine(day, time.min),
+        "must be a date and time like 2026-01-31T14:05:00, or empty",
+    )
+    mcc = _cell(row, "mcc", lambda v: int(_matching("[0-9]+", v)) if v else None, "must be a whole number, or empty")
+    _cell(
+        row, "currency", lambda v: _matching(f"|{account.currency}", v.strip()),
+        f"must be {account.currency}, the currency of account {account.id}, or empty",
+    )
+    seen[day, amount, direction, description] += 1
+    n = seen[day, amount, direction, description]
     return Transaction(
-        id=tid, account_id=account.id, date=date.fromisoformat(row["date"]), time=_utc(row["time"]),
-        amount=amount, currency=account.currency, direction=row["direction"],
-        mcc=int(row["mcc"]) if row["mcc"] else None,
-        description=row["description"], comment=row["comment"], source="bank",
+        id=row.get("id") or _made_id(account.id, day, amount, direction, description, n),
+        account_id=account.id, date=day, time=moment, amount=amount, currency=account.currency,
+        direction=direction, mcc=mcc, description=description, comment=row.get("comment") or "", source="bank",
     )
 
 
+def _refuse_columns(name: str, columns: Sequence[str] | None) -> None:
+    """A file without a needed column, or with one twice; a file with no line at all has no rows."""
+    if columns is None:
+        return
+    have = Counter("amount" if column == "amount_uah" else column for column in columns)
+    for column in _NEEDED:
+        if not have[column]:
+            raise BadFile(f"{name}: no column {column}, columns are separated by commas")
+    for column in (*_NEEDED, *_OPTIONAL):
+        if have[column] > 1:
+            raise BadFile(f"{name}: two columns {column}")
+
+
+def _rows(name: str, reader: csv.DictReader, account: Account) -> list[Transaction]:
+    _refuse_columns(name, reader.fieldnames)
+    seen: Counter = Counter()
+    found = []
+    for row in reader:
+        try:
+            found.append(_transaction(row, account, seen))
+        except BadFile as bad:
+            line = reader.line_num - sum(cell.count("\n") for cell in row.values() if isinstance(cell, str))
+            raise BadFile(f"{name}, line {line}: {bad}") from None
+    return found
+
+
 def _file_rows(path: Path, accounts: dict[str, Account]) -> list[Transaction]:
-    account_id = path.name.rsplit("_", 2)[0]
+    account_id = account_of(path.name, accounts)
     if account_id not in accounts:
         raise ValueError(f"raw file {path.name} belongs to unknown account {account_id!r}")
-    with open(path, encoding="utf-8", newline="") as handle:
-        return [_transaction(row, accounts[account_id]) for row in csv.DictReader(handle)]
+    try:
+        with open(path, encoding="utf-8-sig", newline="") as handle:
+            return _rows(path.name, csv.DictReader(handle, strict=True), accounts[account_id])
+    except (UnicodeDecodeError, csv.Error):
+        raise BadFile(f"{path.name} can't be read as a UTF-8 CSV file") from None
 
 
 def read_raw(directory: Path, accounts: tuple[Account, ...]) -> tuple[Transaction, ...]:

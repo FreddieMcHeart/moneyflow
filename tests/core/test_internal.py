@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 from moneyflow.core.build import build
 from moneyflow.core.internal import internal_pairs
@@ -57,7 +58,43 @@ def test_same_direction_does_not_pair():
     assert pairs(leg("x", "a1", "expense"), leg("y", "a2", "expense")) == frozenset()
 
 
-def test_amount_and_currency_are_not_consulted():
+def money(id: str, account_id: str, direction: str, amount: str, at: datetime = T0, currency: str = "UAH"):
+    return replace(leg(id, account_id, direction), amount=Decimal(amount), time=at, currency=currency)
+
+
+MIDNIGHT = datetime(2026, 1, 1)
+TWO_CURRENCIES = (acc("a1"), replace(acc("a2"), currency="USD"))
+
+
+def test_one_currency_at_midnight_pairs_only_equal_amounts():
+    unequal = pairs(money("out", "a1", "expense", "320.50", MIDNIGHT), money("in", "a2", "income", "75.00", MIDNIGHT))
+    equal = pairs(money("out", "a1", "expense", "320.50", MIDNIGHT), money("in", "a2", "income", "320.50", MIDNIGHT))
+    assert (unequal, equal) == (frozenset(), {"out", "in"})
+
+
+def test_one_currency_one_second_apart_other_amounts_do_not_pair():
+    second = T0 + timedelta(seconds=1)
+    assert pairs(money("out", "a1", "expense", "320.50"), money("in", "a2", "income", "320.49", second)) == frozenset()
+
+
+def test_two_currencies_do_not_pair_when_both_are_at_midnight_and_do_when_one_is_not():
+    out = money("out", "a1", "expense", "4000.00", MIDNIGHT)
+    at_midnight = money("in", "a2", "income", "100.00", MIDNIGHT, "USD")
+    a_second_later = replace(at_midnight, time=MIDNIGHT + timedelta(seconds=1))
+    both = pairs(out, at_midnight, accounts=TWO_CURRENCIES)
+    one = pairs(out, a_second_later, accounts=TWO_CURRENCIES)
+    assert (both, one) == (frozenset(), {"out", "in"})
+
+
+def test_a_leg_with_a_wrong_amount_neighbour_still_pairs_with_the_right_one():
+    got = pairs(
+        money("wrong", "a2", "income", "75.00"), money("out", "a1", "expense", "320.50"),
+        money("in", "a2", "income", "320.50"),
+    )
+    assert got == {"out", "in"}
+
+
+def test_two_currencies_pair_whatever_the_amounts():
     usd = replace(acc("a2"), currency="USD")
     inc = replace(leg("in", "a2", "income", 1), amount=tx().amount * 40, currency="USD")
     assert pairs(leg("out", "a1", "expense"), inc, accounts=(acc("a1"), usd)) == {"out", "in"}
