@@ -1,3 +1,9 @@
+## [0.71.2](https://github.com/FreddieMcHeart/moneyflow/compare/v0.71.1...v0.71.2) (2026-12-29)
+
+### Bug Fixes
+
+* **MF-54/T7:** log the bank's HTTP code when a load fails ([#202](https://github.com/FreddieMcHeart/moneyflow/issues/202)) ([587e48e](https://github.com/FreddieMcHeart/moneyflow/commit/587e48ed608e8fd7d2b24ac5a9c6d61cf9004bcb))
+
 ## [0.71.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.71.0...v0.71.1) (2026-12-29)
 
 ### Bug Fixes
