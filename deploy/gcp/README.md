@@ -238,9 +238,9 @@ bank_schedule = "0 7 * * *"
 - To replace a token, add a new version to its secret. The next run takes it, with no apply
 - Never switch a bad version off. The job takes the newest version even when it is switched
   off, so add the right token as a new version
-- To add a name while `bank_load` is `true`: the apply makes the secret and may fail on the
-  job, because the secret is still empty. Put the token in and apply again. Don't do it in the
-  same apply as a new `app_version`, or the app waits too
+- To add a name while `bank_load` is `true`: the apply makes the secret and fails on the job,
+  because the secret is still empty. Put the token in and apply again: only the job is made
+  again. Don't do it in the same apply as a new `app_version`, or the app waits too
 - Taking a name out of `bank_tokens` deletes its secret, **with the token in it**
 - Who read a token is in the audit log of Secret Manager, with the account and the secret's
   name. Look in **Logging > Logs Explorer**, at the data access logs. The Owner of the project
@@ -259,6 +259,8 @@ with the live database, remove `bank_database` and apply.
 
 One JSON line for each step: its number, its kind (`statement`, `balances` or `save`), the HTTP
 code and the milliseconds. At the end, the counts. No id, name, amount, description or address.
+A failed run ends with the reason instead: `token_refused` when the bank refuses a token,
+`bank_down` when it doesn't answer. A second run at the same time stops with `load_going`.
 One exception: a run that failed with `row_refused` also logs the ids of the refused
 transactions, so that you know which rows to answer.
 
@@ -429,11 +431,7 @@ in it.
 
 ## Not proven yet
 
-- The history, the backup schedule, the log filter and the checker have not been applied to a
-  real project
-- The bank job, its schedule, the checker's right to list runs and the start from the app have
-  not been applied to a real project
-- The secrets and the audit log of reads have not been applied to a real project
-- What an apply does with an empty secret has not been tried
+- The bank job has run in a real project with a made-up token only. A load with a real token, its
+  schedule and the start from the app have not been tried there
 - Loading a clone has not been tried
 - A restore and a clone of this database have not been tried
