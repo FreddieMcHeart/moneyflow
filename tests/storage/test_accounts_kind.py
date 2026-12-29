@@ -130,7 +130,7 @@ def test_t1_note_round_trips_on_a_debt_account(store_conn):
     assert got == {"acc1": None, "alice": "a note"}
 
 
-def test_t1_load_inputs_refuses_an_account_without_a_kind_and_names_the_move(store_conn):
+def test_t1_load_inputs_refuses_an_account_without_a_kind_and_names_it(store_conn):
     from moneyflow.core.model import BuildRefused
     from tests.store_rows import insert_row
 
@@ -141,4 +141,4 @@ def test_t1_load_inputs_refuses_an_account_without_a_kind_and_names_the_move(sto
     })
     with pytest.raises(BuildRefused) as refusal:
         store.load_inputs(store_conn, today=TODAY)
-    assert "old1" in refusal.value.reason and "tools.accounts_kind" in refusal.value.reason
+    assert refusal.value.reason == "accounts without a kind: old1"

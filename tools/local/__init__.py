@@ -199,7 +199,7 @@ def status(root: Path, runner: Runner, *, which: Which = shutil.which, environ: 
     return 0
 
 
-WEB_PORT = "8765"  # web/vite.config.ts proxies /api to this port
+WEB_PORT = "8765"  # the default; web/vite.config.ts proxies /api to it
 
 
 def _npm(*args: str) -> list[str]:
@@ -220,7 +220,7 @@ def web(root: Path, runner: Runner, *, mock: bool = False, environ: dict[str, st
     if mock:
         steps.append(lambda: runner(_npm("run", "dev"), env={"VITE_MOCK": "1"}))
     else:
-        serve = _py("moneyflow", "serve", "--host", "127.0.0.1", "--port", WEB_PORT)
+        serve = _py("moneyflow", "serve", "--host", "127.0.0.1", "--port", env.get("MF_WEB_PORT") or WEB_PORT)
         steps += [lambda: runner(_npm("run", "build")),
                   lambda: runner(serve, env={"MONEYFLOW_DATABASE_URL": mongo_url(env), "MONEYFLOW_AUTH": "local"})]
     for step in steps:

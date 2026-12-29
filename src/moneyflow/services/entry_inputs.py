@@ -4,15 +4,16 @@ import re
 from datetime import date, datetime
 from decimal import Decimal
 
-from moneyflow.core.kinds import debt
+from moneyflow.core.kinds import debt, investment
 from moneyflow.core.model import Inputs, StoredDocument
+from moneyflow.core.names import BadName, clean_name
 from moneyflow.services.entry_checks import (
     Documents, EntryRefused, Kind, bad, day, fields, money, names, stored_amount,
 )
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import ACCOUNTS_PULL_CHECK, CURRENCY_PATTERN, RULES_KIND_CHECK
 
-_USER_ACCOUNTS = ("bank", "cash")  # debt accounts are persons, investment accounts keep tools/investment_account
+_USER_ACCOUNTS = ("bank", "cash")  # debt accounts are persons, investment accounts have their own kind
 _CASH_FIELDS = ("cash_from", "cash_opening")
 _MATCH_TYPES = {
     "description_contains": str, "description_prefix": str, "description_equals": str, "mcc": int,
@@ -182,6 +183,60 @@ def _accounts(documents: Documents) -> dict[str, dict]:
     }
 
 
+def _new_subcategory(conn: store.Connection, name: str, now: datetime) -> Documents:
+    """The subcategory of a new investment account, when nothing has it yet."""
+    key = f"{investment.CATEGORY}|{name}"
+    pair = {"category": investment.CATEGORY, "subcategory": name}
+    if _stored(conn, "subcategories", {"_id": key}) or _stored(conn, "ledger_entries", pair):
+        return ()
+    row = {"_id": key, "category": investment.CATEGORY, "name": name, "created_at": now}
+    return (StoredDocument("subcategories", row),)
+
+
+def _check_budget_owner(inputs: Inputs) -> None:
+    budget = sum(o.budget for o in inputs.owners)
+    if budget != 1:
+        raise EntryRefused(f"expected exactly one budget owner, found {budget}")
+
+
+def _investment(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
+    entry = fields(raw, {"id": (str, True), "name": (str, True), "opening": (str, True), "note": (str, False)})
+    key, note = entry["id"], entry["note"]
+    try:
+        name = clean_name(entry["name"])
+    except BadName as refusal:
+        raise EntryRefused(f"{bad('name')}, {refusal}") from refusal
+    row = {
+        "id": key, "name": name, "currency": "UAH",
+        "owner": next((o.id for o in inputs.owners if o.budget), None), "role": "investment", "include": False,
+        "cash_from": None, "fx_income_floor_step": Decimal("1"), "cash_opening": None, "kind": "investment",
+        "opening_balance": Decimal(money(entry["opening"], "opening", zero=True)),
+        "note": note, "pull": "never", "token_env": None,
+    }
+    kept = ("currency", "owner", "role", "include", "fx_income_floor_step", "pull", "token_env")
+    account = _account_document(conn, row, ("investment",), "id", kept + (("note",) if note is None else ()))
+    stored = next((a for a in inputs.accounts if a.id == key), None)
+    if stored is None:
+        _check_budget_owner(inputs)
+        return key, (account, *_new_subcategory(conn, name, now))
+    if stored.name != name:
+        raise EntryRefused(f"the stored account {key} is named {stored.name}")
+    return key, (account,)
+
+
+def _investments_wanted(key: str | None) -> list[tuple[str, dict]]:
+    return [("accounts", ({} if key is None else {"_id": key}) | {"kind": "investment"})]
+
+
+def _investments(documents: Documents) -> dict[str, dict]:
+    return {
+        a["_id"]: {
+            "id": a["_id"], "name": a["name"], "opening": stored_amount(a["opening_balance"]), "note": a.get("note"),
+        }
+        for a in (d.document for d in documents)
+    }
+
+
 def _guard_named(before: Documents, after: Documents, inputs: Inputs, conn: store.Connection) -> None:
     """A person or an account that a rule names stays, inactive rules included."""
     for gone in {d.document["_id"] for d in before} - {d.document["_id"] for d in after}:
@@ -202,6 +257,14 @@ def _guard_account(before: Documents, after: Documents, inputs: Inputs, conn: st
             if new[name] != old[name]:
                 raise EntryRefused(f"the {name} of an account with transactions can't change")
     _guard_named(before, after, inputs, conn)
+
+
+def _guard_investment(before: Documents, after: Documents, inputs: Inputs, conn: store.Connection) -> None:
+    """As an account; also no two investment accounts with one name, whichever change brings it back."""
+    _guard_account(before, after, inputs, conn)
+    for new in (d.document for d in after if d.collection == "accounts"):
+        if any(a.kind == "investment" and a.name == new["name"] and a.id != new["_id"] for a in inputs.accounts):
+            raise EntryRefused(f"another investment account is named {new['name']}")
 
 
 def _owner(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
@@ -227,4 +290,5 @@ INPUT_KINDS = {
     "person": Kind(_person, _persons_wanted, _persons, _guard_named),
     "account": Kind(_account, _accounts_wanted, _accounts, _guard_account),
     "owner": Kind(_owner, _owners_wanted, _owners),
+    "investment": Kind(_investment, _investments_wanted, _investments, _guard_investment),
 }

@@ -5,7 +5,8 @@ unruled card expense.
 """
 
 import dataclasses
-from datetime import date, datetime
+import time
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -83,6 +84,36 @@ def bank_job(monkeypatch):
 def client(mongo_db_url, mongo_conn):
     _seed(mongo_conn)
     return _client(mongo_db_url)
+
+
+@pytest.fixture
+def far_time_zone(monkeypatch):
+    """The process in UTC+14, half a day from Kyiv."""
+    monkeypatch.setenv("TZ", "Pacific/Kiritimati")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def _assert_stored_now(document):
+    """The clock of the stored `time` and `created_at` is the clock of the process zone, within 2 minutes."""
+    now = datetime.now()
+    assert abs(document["created_at"] - now) < timedelta(minutes=2), (document["created_at"], now)
+    clock = datetime.combine(now.date(), document["time"].time())
+    assert abs(clock - now) < timedelta(minutes=2), (document["time"], now)
+
+
+def test_the_time_of_a_transfer_is_the_process_time_zone(client, mongo_conn, far_time_zone):
+    made = _ok(client.post("/api/transfers", json=TRANSFER)).json()
+
+    _assert_stored_now(mongo_conn.db.transfers.find_one({"_id": made["id"]}))
+
+
+def test_the_time_of_a_cash_edit_is_the_process_time_zone(client, mongo_conn, far_time_zone):
+    made = _ok(client.post("/api/cash-edits", json=CASH_EDIT)).json()
+
+    _assert_stored_now(mongo_conn.db.cash_edits.find_one({"_id": made["id"]}))
 
 
 def _ok(response):

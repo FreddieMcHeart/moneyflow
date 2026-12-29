@@ -135,7 +135,6 @@ def migrate(url: str) -> None:
             store.db[collection].create_index([("seq", ASCENDING)], name=f"{collection}_seq", unique=True, sparse=True)
 
 
-
 class Counts(NamedTuple):
     """What one import did to one collection; `unchanged` is the incoming rows that needed no write."""
 
@@ -403,50 +402,6 @@ def _write_input[T](store: MongoStore, body: Callable[[ClientSession], T]) -> T:
 
     with store.client.start_session() as session:
         return session.with_transaction(versioned)
-
-
-def _people_move(db: Database, session: ClientSession) -> tuple[list[tuple[str, str]], list[dict]]:
-    """(account id, kind) to set, and the debt account documents to insert; refuses before anything is written."""
-    accounts = list(db.accounts.find(session=session, batch_size=_ONE_PAGE))
-    people = list(db.people.find(session=session, batch_size=_ONE_PAGE))
-    clash = sorted({p["_id"] for p in people} & {a["_id"] for a in accounts})
-    if clash:
-        raise AccountRefused(f"a person id is an account id: {', '.join(clash)}")
-    if sum(1 for a in accounts if a.get("cash_from") is not None) > 1:
-        raise AccountRefused("more than one account has cash_from")
-    budget = [o["_id"] for o in db.owners.find({"budget": True}, session=session, batch_size=_ONE_PAGE)]
-    if len(budget) != 1:
-        raise AccountRefused(f"expected exactly one budget owner, found {len(budget)}")
-    kinds = [(a["_id"], "cash" if a.get("cash_from") is not None else "bank") for a in accounts if a.get("kind") is None]
-    debts = [
-        {
-            "_id": p["_id"], "id": p["_id"], "name": p["display"], "currency": "UAH", "owner": budget[0], "role": "debt",
-            "include": False, "cash_from": None, "fx_income_floor_step": Decimal128("1.00"), "cash_opening": None,
-            "kind": "debt", "opening_balance": p["opening_balance"], "note": p.get("note"),
-        }
-        for p in people
-    ]
-    return kinds, debts
-
-
-def move_people_to_accounts(store: MongoStore) -> dict[str, int]:
-    """The one-off move from people to debt accounts, in one transaction; the count per step.
-
-    It reads raw documents: the store is as it was before accounts had a kind. Raises AccountRefused or StoreRefused.
-    """
-    db = store.db
-
-    def body(session: ClientSession) -> dict[str, int]:
-        kinds, debts = _people_move(db, session)
-        for account_id, kind in kinds:
-            db.accounts.update_one({"_id": account_id}, {"$set": {"kind": kind, "opening_balance": None}}, session=session)
-        if debts:
-            db.accounts.insert_many(debts, session=session)
-        removed = db.people.delete_many({}, session=session).deleted_count
-        check_stored_inputs(store, session)
-        return {"kinds set": len(kinds), "debt accounts inserted": len(debts), "people deleted": removed}
-
-    return _write_input(store, body)
 
 
 def _entry(d: dict) -> LedgerEntry:
@@ -742,7 +697,7 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
     unmoved = sorted(r["id"] for r in rows["accounts"] if r["kind"] is None)
     if unmoved:
         raise BuildRefused(
-            f"accounts without a kind: {', '.join(unmoved)}; run python -m tools.accounts_kind --db URL", None
+            f"accounts without a kind: {', '.join(unmoved)}", None
         )
     return Inputs(
         **{c: _loaded(c, rows[c]) for c in _LOADERS},
@@ -760,7 +715,7 @@ def with_documents(
     """The inputs as `load_inputs` would give them after `before` is deleted and `after` inserted."""
     before, after = tuple(before), tuple(after)
     changed = {}
-    for collection in {d.collection for d in (*before, *after)}:
+    for collection in {d.collection for d in (*before, *after)} & _LOADERS.keys():  # subcategories are no input object
         gone = {d.document["_id"] for d in before if d.collection == collection}
         added = [_from_document(collection, d.document) for d in after if d.collection == collection]
         kept = [o for o in getattr(inputs, collection) if o.id not in gone]
@@ -1159,60 +1114,6 @@ def set_category_colour(store: MongoStore, name: str, colour: str) -> None:
     _in_transaction(store, body)
 
 
-class AccountRefused(ValueError):
-    """An account write the store refuses; the message is the reason."""
-
-
-def _insert_investment_account(
-    db: Database, session: ClientSession, accounts: Iterable[Account], id: str, name: str, opening: Decimal,
-    note: str | None,
-) -> Account:
-    """A new investment account of the budget owner, and its subcategory when nothing has it yet."""
-    if any(a.kind == "investment" and a.name == name for a in accounts):
-        raise AccountRefused(f"another investment account is named {name}")
-    budget = [o["_id"] for o in db.owners.find({"budget": True}, session=session, batch_size=_ONE_PAGE)]
-    if len(budget) != 1:
-        raise AccountRefused(f"expected exactly one budget owner, found {len(budget)}")
-    account = Account(id, name, "UAH", budget[0], "investment", False, None, Decimal(1), None, "investment", opening, note)
-    db.accounts.insert_one(_to_document("accounts", asdict(account)), session=session)
-    key = f"{investment.CATEGORY}|{name}"
-    pair = {"category": investment.CATEGORY, "subcategory": name}
-    if not (_count(db, session, "subcategories", {"_id": key}) or _count(db, session, "ledger_entries", pair)):
-        db.subcategories.insert_one(
-            {"_id": key, "category": investment.CATEGORY, "name": name, "created_at": _now()}, session=session
-        )
-    return account
-
-
-def set_investment_account(
-    store: MongoStore, *, id: str, name: str, opening: Decimal, note: str | None,
-) -> tuple[Account | None, Account]:
-    """Create the investment account and its subcategory, or set a stored one's opening balance and note.
-
-    (before, after), in one transaction; `note` None keeps the stored note. Raises AccountRefused or StoreRefused.
-    """
-    db = store.db
-
-    def body(session: ClientSession) -> tuple[Account | None, Account]:
-        accounts = {a.id: a for a in _accounts(store, session)}
-        before = accounts.get(id)
-        if before is None:
-            after = _insert_investment_account(db, session, accounts.values(), id, name, opening, note)
-        else:
-            if before.kind != "investment":
-                raise AccountRefused(f"{id} is a stored {before.kind} account")
-            if before.name != name:
-                raise AccountRefused(f"the stored account {id} is named {before.name}")
-            after = replace(before, opening_balance=opening, note=before.note if note is None else note)
-            db.accounts.update_one(
-                {"_id": id}, {"$set": {"opening_balance": _money(opening), "note": after.note}}, session=session
-            )
-        check_stored_inputs(store, session)
-        return before, after
-
-    return _write_input(store, body)
-
-
 _DEBT_PEOPLE = "a debt subcategory is a debt account: add people with python -m moneyflow entries set person FILE"
 
 
@@ -1220,11 +1121,11 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-def _count(db: Database, session: ClientSession, collection: str, query: dict) -> int:
+def _count(db: Database, session: ClientSession | None, collection: str, query: dict) -> int:
     return db[collection].count_documents(query, session=session)
 
 
-def _uses(db: Database, session: ClientSession, category: str, subcategory: str | None = None) -> dict[str, int]:
+def _uses(db: Database, session: ClientSession | None, category: str, subcategory: str | None = None) -> dict[str, int]:
     """R5: what still names a category (or a pair); a category also counts its declared subcategories."""
     if subcategory is None:
         counts = {
@@ -1249,6 +1150,11 @@ def _uses(db: Database, session: ClientSession, category: str, subcategory: str 
 def _refuse_if_used(counts: dict[str, int]) -> None:
     if any(counts.values()):
         raise InUse(counts)
+
+
+def refuse_used_subcategory(store: MongoStore, category: str, name: str) -> None:
+    """`InUse` when something still names the pair."""
+    _refuse_if_used(_uses(store.db, None, category, name))
 
 
 def _need_category(db: Database, session: ClientSession, name: str) -> dict:
@@ -1483,11 +1389,6 @@ def _check_stored(store: MongoStore, collections: Iterable[str], session: Client
     })
 
 
-def ledger_entry_docs(store: MongoStore) -> list[dict]:
-    """Every ledger_entries document without _id, money values as str(Decimal)."""
-    return [_plain(d) for d in store.db.ledger_entries.find({})]
-
-
 def stored_accounts(store: MongoStore) -> tuple[Account, ...]:
     """The stored accounts, sorted by id, read in one transaction."""
     with store.client.start_session() as session, session.start_transaction():
@@ -1497,10 +1398,6 @@ def stored_accounts(store: MongoStore) -> tuple[Account, ...]:
 def _accounts(store: MongoStore, session: ClientSession) -> tuple[Account, ...]:
     rows = _read_rows(store, "accounts", session)
     return tuple(_account(r) for r in _sorted_by(rows, "id"))
-
-
-def month_summary_docs(store: MongoStore) -> list[dict]:
-    return [_plain(d) for d in store.db.month_summaries.find({})]
 
 
 def _refuse_unknown_transaction(db: Database, session: ClientSession, transaction_id: str) -> None:

@@ -9,7 +9,6 @@ from decimal import Decimal
 from functools import partial
 from pathlib import Path
 from typing import Literal
-from zoneinfo import ZoneInfo
 
 import pymongo.errors
 from fastapi import FastAPI, HTTPException, Request
@@ -383,7 +382,7 @@ def _transfer_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
         with _editing(url, request) as conn:
             try:
                 made = transfers.record(
-                    conn, **args, today=today(), now=datetime.now(ZoneInfo("Europe/Kyiv")).replace(tzinfo=None))
+                    conn, **args, today=today(), now=datetime.now())
             except transfers.BadRequest as exc:
                 return _refusal(str(exc))
             return _transfer_row(conn, made.id, today())
@@ -442,7 +441,7 @@ def _cash_edit_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None
         with _editing(url, request) as conn:
             try:
                 made = cash_edits.record(
-                    conn, **args, today=today(), now=datetime.now(ZoneInfo("Europe/Kyiv")).replace(tzinfo=None))
+                    conn, **args, today=today(), now=datetime.now())
             except cash_edits.BadRequest as exc:
                 return _refusal(str(exc))
             except cash_edits.Stale as exc:

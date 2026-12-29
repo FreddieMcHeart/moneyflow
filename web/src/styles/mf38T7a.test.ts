@@ -95,7 +95,7 @@ describe('MF-38/T7a V12: amounts and dates never wrap', () => {
     expect({ missingBase, wrapOverride }).toEqual({ missingBase: [], wrapOverride: [] });
   });
 
-  it('V12 clipping: the Transactions amount column is not a fixed px width that cuts "−2 180.22 ₴" (table-layout: fixed + nowrap)', () => {
+  it('V12 clipping: the Transactions amount column is not a fixed px width that cuts "−1 234.56 ₴" (table-layout: fixed + nowrap)', () => {
     // Cause: [aria-labelledby="tx-review"] .data-table th.num { width: 109px } (111px for tx-group-) under table-layout: fixed;
     // the nowrap cell (edit button + amount) is wider, so the text runs out of the cell and is cut by .data-table-wrap { overflow-x: auto }.
     const cols = rules.filter((r) => r.media === null && sels(r).some((s) => TX(s) && /th\.num/.test(s)) && decl(r, 'width') !== undefined);

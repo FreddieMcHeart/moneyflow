@@ -11,6 +11,7 @@ from datetime import datetime
 from moneyflow.adapters import rates
 from moneyflow.core.kinds import debt
 from moneyflow.core.model import EntryChange, FxRate, Inputs, StoredDocument
+from moneyflow.core.names import InUse
 from moneyflow.services.change import Proposed, no_check
 from moneyflow.services.entry_checks import (
     Documents, EntryRefused, Kind, bad, day, fields, money, month, names, no_rate, operator_ruling,
@@ -335,6 +336,15 @@ def _check_names(documents: Documents, conn: store.Connection) -> None:
             names(conn, held["category"], held.get("subcategory"))
 
 
+def _refuse_used_subcategories(conn: store.Connection, made: Documents) -> None:
+    """An undo takes away the subcategory its change made only when nothing names it."""
+    for pair in (d.document for d in made if d.collection == "subcategories"):
+        try:
+            store.refuse_used_subcategory(conn, pair["category"], pair["name"])
+        except InUse as used:
+            raise EntryRefused(f"the subcategory {pair['category']} / {pair['name']} is {used.detail}") from used
+
+
 def to_undo(conn: store.Connection, number: int) -> _Propose:
     """A change that puts back what was there before the change with this number."""
 
@@ -343,13 +353,16 @@ def to_undo(conn: store.Connection, number: int) -> _Propose:
         done = next((c for c in changes if c.seq == number), None)
         if done is None:
             raise EntryRefused(f"no change number {number}")
-        before = store.stored_documents(conn, _kind(done.kind).wanted(done.key))
+        ids = [(d.collection, {"_id": d.document["_id"]}) for d in (*done.after, *done.before)]  # `wanted` misses some
+        before = store.stored_documents(conn, [*_kind(done.kind).wanted(done.key), *ids])
         if before != done.after:
             later = [c.seq for c in changes if (c.kind, c.key) == (done.kind, done.key) and c.seq > number]
             if later:
                 raise EntryRefused(f"{done.kind} {done.key} changed later by {later[0]}, undo that first")
-            raise EntryRefused(f"{done.kind} {done.key} was changed outside this command")
+            other = "".join(f", {d.collection} {d.document['_id']}" for d in before if d not in done.after)
+            raise EntryRefused(f"{done.kind} {done.key} was changed outside this command{other}")
         _check_names(done.before, conn)
+        _refuse_used_subcategories(conn, done.after)
         return _guarded(conn, done.kind, done.key, before, done.before, inputs)
 
     return _replacing(conn, decide)

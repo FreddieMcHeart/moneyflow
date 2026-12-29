@@ -17,8 +17,6 @@ from tests.core._builders import account, owner, tx
 from tests.storage.test_mongo_ledger import declare, seed_names
 from tests.storage.test_transfers import make, seed
 from tests.store_rows import insert_row
-from tests.tools.test_accounts_kind import _unmoved
-from tests.tools.test_investment_account import _plant
 
 
 def _set_version(conn, version: int) -> None:
@@ -42,18 +40,6 @@ def _import(conn) -> None:
         conn, owners=(owner(),), accounts=(account(),), transactions=(tx("t1"), tx("t2"), tx("t3")), rules=(),
         rulings=(), categories=("Groceries", "Fun", "Alpha", "Credit", "Debts"), fx_rates=(), category_colours={},
     )
-
-
-def _invest(opening: str):
-    def act(conn) -> None:
-        store.set_investment_account(conn, id="fund", name="Fund", opening=Decimal(opening), note=None)
-
-    return act
-
-
-def _opening(conn) -> Decimal | None:
-    doc = conn.db.accounts.find_one({"_id": "fund"})
-    return doc and doc["opening_balance"].to_decimal()
 
 
 # writer -> (what to plant, the write, did it land)
@@ -83,14 +69,6 @@ _WRITERS = {
     "adopt_imported_overrides": (
         lambda c: (seed_names(c), _override(c)), store.adopt_imported_overrides,
         lambda c: c.db.rulings.find_one({"_id": "override:t2"})["created_by"] == "operator",
-    ),
-    "set_investment_account creates": (seed_names, _invest("12.50"), lambda c: _opening(c) == Decimal("12.50")),
-    "set_investment_account changes": (
-        lambda c: (seed_names(c), _plant(c)), _invest("200.00"), lambda c: _opening(c) == Decimal("200.00"),
-    ),
-    "move_people_to_accounts": (
-        _unmoved, store.move_people_to_accounts,
-        lambda c: {"alice", "bob"} <= _names(c, "accounts") and not _names(c, "people"),
     ),
 }
 
@@ -169,13 +147,13 @@ _WRITES = frozenset({
 })
 MOVES_THE_VERSION = {
     "replace_imported", "add_category", "rename_category", "remove_category", "add_subcategory", "rename_subcategory",
-    "remove_subcategory", "adopt_imported_overrides", "set_investment_account", "move_people_to_accounts",
+    "remove_subcategory", "adopt_imported_overrides",
 }
 INSIDE_A_CALLERS_TRANSACTION = {
     "set_category_ruling", "clear_category_ruling", "insert_transfer", "delete_transfer", "insert_cash_edit",
     "delete_cash_edit", "_insert_input", "_append_ruling_change", "_append_change", "_move_name_rows",
     "_move_name_cells",
-    "_insert_investment_account", "_write_outcome",
+    "_write_outcome",
     "replace_documents", "append_entry_change", "_record", "_delete_input", "set_not_counted", "clear_not_counted",
     "set_salary_month", "clear_salary_month",
 }

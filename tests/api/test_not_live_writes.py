@@ -13,7 +13,6 @@ from tests.copy_helpers import MARKS, REFUSAL, put_mark, whole_store
 from tests.services.test_bank_import import Pages, pull, row, seed as seed_bank
 from tests.services.test_change import TODAY
 from tests.services.test_entry_inputs import a_rule
-from tests.tools.test_accounts_kind import _person
 
 # ---------------------------------------------------------------- routes
 
@@ -116,24 +115,6 @@ def _bank_load(conn, tmp_path, url):
     return ["bank-load", "--held-only"]
 
 
-def _accounts_kind(conn, tmp_path, url):
-    _seeded(conn)
-    _person(conn, "alice", "Alice", "37.50")
-    return []
-
-
-def _investment_account(conn, tmp_path, url):
-    _seeded(conn)
-    return ["--id", "fund", "--name", "Fund", "--opening", "10.00"]
-
-
-def _recolour(conn, tmp_path, url):
-    _seeded(conn)
-    path = tmp_path / "colours.json"
-    path.write_text(json.dumps({d["_id"]: "#123456" for d in conn.db.categories.find()}))
-    return ["apply", str(path)]
-
-
 # name: (the module of main(), what must be there first and the arguments)
 COMMANDS = {
     "rebuild": ("cli", _rebuild),
@@ -143,9 +124,6 @@ COMMANDS = {
     "entries undo": ("cli", _entries_undo),
     "bank-import": ("cli", _bank_import),
     "bank-load --held-only": ("cli", _bank_load),
-    "tools.accounts_kind": ("accounts_kind", _accounts_kind),
-    "tools.investment_account": ("investment_account", _investment_account),
-    "tools.recolour apply": ("recolour", _recolour),
 }
 
 
@@ -193,5 +171,5 @@ def test_every_tool_is_classified():
 
     tools = Path(__file__).resolve().parents[2] / "tools"
     found = {p.parent.name for p in tools.glob("*/__main__.py")}
-    no_write = {"local", "month_totals", "penpot_tokens"}  # "local" writes through the commands above
+    no_write = {"local", "penpot_tokens"}  # "local" writes through the commands above
     assert found <= no_write | {module for module, _ in COMMANDS.values()}
