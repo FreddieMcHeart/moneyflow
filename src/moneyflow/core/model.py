@@ -161,6 +161,22 @@ class BalanceRate:
 
 
 @dataclass(frozen=True)
+class Settings:
+    base_currency: str
+    months: Literal["salary", "calendar"]
+    first_month: str | None  # YYYY-MM, set if and only if months is "calendar"
+    usd_floor_step: Decimal  # for USD rows that aren't income
+
+    @property
+    def currencies(self) -> tuple[str, ...]:
+        """What can be counted."""
+        return ("UAH", "USD")  # stub
+
+
+NO_SETTINGS = Settings("UAH", "salary", None, Decimal(5))  # a database without the document
+
+
+@dataclass(frozen=True)
 class Inputs:
     owners: tuple[Owner, ...]
     accounts: tuple[Account, ...]
@@ -172,6 +188,7 @@ class Inputs:
     today: date  # filled by services from the clock; core never reads one
     transfers: tuple[Transfer, ...]
     cash_edits: tuple[CashEdit, ...]
+    settings: Settings
 
 
 @dataclass(frozen=True)

@@ -85,7 +85,7 @@ def _total(rows: Sequence[AccountRow], rates: Mapping[str, BalanceRate]) -> Tota
 
 def overview(
     accounts: Sequence[Account], *, owner_names: Mapping[str, str], bank: Mapping[str, BankBalance],
-    computed: Mapping[str, Decimal], rates: Mapping[str, BalanceRate],
+    computed: Mapping[str, Decimal], rates: Mapping[str, BalanceRate], base_currency: str,
 ) -> tuple[Total, tuple[AccountRow, ...]]:
     """Every listed account and the total in UAH. A row is stale when an included bank account was read later.
 

@@ -203,6 +203,7 @@ def accounts(conn: store.Connection, *, today: dt.date) -> dict:
     bank, rates = store.load_balances(conn)
     total, rows = core_balances.overview(
         listed, owner_names=store.load_owner_names(conn), bank=bank, computed=computed, rates=rates,
+        base_currency=store.load_settings(conn).base_currency,
     )
     return {
         "total": dataclasses.asdict(total) | {"by_kind": [{"kind": k, "amount": v} for k, v in total.by_kind]},

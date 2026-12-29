@@ -102,3 +102,13 @@ def test_the_ledger_foreign_key_accepts_a_transfer_id(seeded):
     row = entry("transfer:t1", account_id="cash", category="Debts", subcategory="Alice", amount="200.00", direction="reimbursement")
     seed_ledger(seeded, (row,), summaries=())
     assert store.load_ledger(seeded) == (row,)
+
+
+# ---------------------------------------------------------------- settings (MF-50/T3)
+
+def test_a_transfer_in_another_currency_is_stored(seeded):
+    try:
+        in_transaction(seeded, store.insert_transfer, make(currency="EUR"))
+    except StoreRefused as refusal:
+        pytest.fail(f"the store refused a EUR transfer: {refusal}")
+    assert [t.currency for t in _loaded(seeded)] == ["EUR"]

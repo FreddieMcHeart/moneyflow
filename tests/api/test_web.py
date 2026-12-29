@@ -24,6 +24,7 @@ from tests.core._builders import TODAY as BUILD_TODAY
 from tests.core._builders import account, attribute_ruling, debt_account, fx_rate, owner, tx
 from tests.services import test_salary
 from tests.services.not_counted_seed import plant_ruling
+from tests.settings_helpers import by_calendar, in_currency, put_settings
 from tests.storage.test_category_rulings import seed_rebuildable
 from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _p, _plan, _rates, seed, seed_days, unconvert
 
@@ -84,13 +85,14 @@ def test_meta(client):
     assert _get(client, "/api/meta") == {
         "months": ["2026-02", "2026-01"], "open_month": "2026-02", "categories": list(CATEGORIES),
         "category_colours": {}, "to_review_count": 3, "today": "2026-02-10", "waiting_salaries": [],
-        "not_live": None}
+        "not_live": None, "base_currency": "UAH", "currencies": ["UAH", "USD"], "months_by": "salary"}
 
 
 def test_meta_of_an_empty_store(empty_client):
     assert _get(empty_client, "/api/meta") == {
         "months": [], "open_month": None, "categories": [], "category_colours": {}, "to_review_count": 0,
-        "today": "2026-02-10", "waiting_salaries": [], "not_live": None}
+        "today": "2026-02-10", "waiting_salaries": [], "not_live": None, "base_currency": "UAH",
+        "currencies": ["UAH", "USD"], "months_by": "salary"}
 
 
 def test_meta_carries_the_colour_map(mongo_db_url, mongo_conn):
@@ -2098,3 +2100,29 @@ def test_salary_is_true_only_on_counted_income_of_an_income_account(salaries, mo
         got |= {r["transaction_id"]: r.get("salary") for r in rows}
     assert {"jan", "s", "gift", "fee", "e1", "e2"} <= set(got)
     assert got == {i: i in ("jan", "s") for i in got}
+
+
+# ---------------------------------------------------------------- settings (MF-50/T3)
+
+def test_meta_carries_the_currency_and_the_way_months_are_counted(plan_writer, mongo_conn):
+    put_settings(mongo_conn, by_calendar("2026-01", "EUR"))
+    body = _get(plan_writer, "/api/meta")
+    assert (body["base_currency"], body["currencies"], body["months_by"]) == ("EUR", ["EUR"], "calendar")
+
+
+def test_plan_put_in_the_base_currency_is_saved(plan_writer, mongo_conn):
+    put_settings(mongo_conn, in_currency("EUR"))
+    response = _plan_put(plan_writer, _with(currency="EUR"))
+    assert response.status_code == 200, response.text
+    assert response.json()["currency"] == "EUR"
+
+
+def test_plan_put_in_uah_is_400_with_a_base_of_eur(plan_writer, mongo_conn):
+    put_settings(mongo_conn, in_currency("EUR"))
+    response = _plan_put(plan_writer)
+    assert response.status_code == 400, response.text
+
+
+def test_plan_put_in_eur_is_400_with_a_base_of_uah(plan_writer):
+    response = _plan_put(plan_writer, _with(currency="EUR"))
+    assert (response.status_code, response.json()) == (400, {"detail": BAD_CURRENCY})

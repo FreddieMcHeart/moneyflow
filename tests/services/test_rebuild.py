@@ -16,6 +16,7 @@ from tests.conftest import after_an_index_drop, wait_for_indexes
 from tests.core._builders import TODAY, account, attribute_ruling, owner, rule, tx
 from tests.seed_ledger import seed_ledger
 from tests.services.test_change import dump, move_the_version, seed
+from tests.settings_helpers import in_currency, put_settings
 from tests.store_rows import insert_row
 
 _BAD_RULING = {
@@ -339,3 +340,14 @@ def test_cli_check_of_a_version_that_always_moves_is_busy(mongo_conn, mongo_db_u
     except Busy:
         result = "Busy escaped"
     assert result == (1, "", "another change is being saved, try again\n")
+
+
+# ---------------------------------------------------------------- settings (MF-50/T3)
+
+def test_rebuild_leaves_the_settings_document_as_it_was(store_conn):
+    seed(store_conn)
+    put_settings(store_conn, in_currency("UAH", step="0.01"))
+    before = store_conn.db.build_state.find_one({"_id": "settings"})
+    assert before is not None
+    rebuild(store_conn, today=TODAY)
+    assert store_conn.db.build_state.find_one({"_id": "settings"}) == before

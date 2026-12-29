@@ -37,9 +37,9 @@ def _rate(e: LedgerEntry, fx_rates: tuple[FxRate, ...]) -> tuple[Decimal, str] |
     return official_rate_for(e.date, fx_rates) if e.direction == "income" else rate_for(e.date, fx_rates)
 
 
-def lacks_rate(e: LedgerEntry, fx_rates: tuple[FxRate, ...]) -> bool:
+def lacks_rate(e: LedgerEntry, inputs: Inputs) -> bool:
     """A USD entry to be converted that has no rate it can convert at."""
-    return e.status in _CONVERTED and e.currency == "USD" and _rate(e, fx_rates) is None
+    return e.status in _CONVERTED and e.currency == "USD" and _rate(e, inputs.fx_rates) is None
 
 
 def _rates(entries: list[LedgerEntry], inputs: Inputs) -> list[tuple[Decimal, str] | None]:
@@ -53,7 +53,7 @@ def _rates(entries: list[LedgerEntry], inputs: Inputs) -> list[tuple[Decimal, st
             continue
         if e.currency != "USD":
             raise BuildRefused(f"currency {e.currency} has no conversion rule", e.transaction_id)
-        if lacks_rate(e, inputs.fx_rates):
+        if lacks_rate(e, inputs):
             (missing_income if e.direction == "income" else missing).append(e.transaction_id)
         found.append(_rate(e, inputs.fx_rates))
     if missing_income:

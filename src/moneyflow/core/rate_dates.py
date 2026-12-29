@@ -9,4 +9,4 @@ from moneyflow.core.stages.arithmetic import arithmetic, lacks_rate
 
 def needed_dates(inputs: Inputs) -> tuple[date, ...]:
     """The days, sorted, with a USD row the arithmetic stage would refuse for want of a rate."""
-    return tuple(sorted({e.date for e in entries_before(arithmetic, inputs) if lacks_rate(e, inputs.fx_rates)}))
+    return tuple(sorted({e.date for e in entries_before(arithmetic, inputs) if lacks_rate(e, inputs)}))

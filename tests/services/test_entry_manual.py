@@ -24,7 +24,9 @@ from moneyflow.storage.mongo_checks import StoreRefused
 from tests.core._builders import account, attribute_ruling, debt_account, owner, ruling, tx
 from tests.services.test_change import TODAY, assert_results_are_a_fresh_build, dump
 from tests.services.test_entries import ledger_effect
+from tests.settings_helpers import CALENDAR_MESSAGE, by_calendar, in_currency, put_settings
 from tests.store_rows import insert_row
+import re
 
 COLLECTIONS = (*mongo.COLLECTIONS, "entry_changes")
 OLD = datetime(2020, 1, 2, 3, 4, 5, 6000)
@@ -622,3 +624,33 @@ def test_a_refusal_never_shows_an_amount_or_a_description(conn, field):
     raw = entry(description="SECRETTEXT", note="SECRETTEXT", amount="987654.32") | {field: "987654.321"}
     said = assert_nothing_happens(conn, raw, Fetch(), entries.EntryRefused)
     assert "SECRETTEXT" not in said and "987654" not in said
+
+
+# ---------------------------------------------------------------- settings (MF-50/T3)
+
+def test_with_calendar_months_entries_set_month_is_refused(conn):
+    put_settings(conn, by_calendar("2026-01"))
+    before = everything(conn)
+    with pytest.raises(entries.EntryRefused, match=re.escape(CALENDAR_MESSAGE)):
+        change(conn, entries.to_set(conn, "month", {"transaction": "pay2", "budget_month": "2026-02"}), today=TODAY)
+    assert everything(conn) == before
+
+
+def test_with_calendar_months_a_manual_income_is_not_given_a_month(conn):
+    put_settings(conn, by_calendar("2026-01"))
+    before = everything(conn)
+    raw = entry(account="inc", direction="income", category="Income", subcategory=None, budget_month="2026-02")
+    with pytest.raises(entries.EntryRefused, match=re.escape(CALENDAR_MESSAGE)):
+        do_set(conn, raw)
+    assert everything(conn) == before
+
+
+def test_with_a_base_of_usd_a_manual_entry_asks_for_no_rate(store_conn):
+    store.replace_imported(
+        store_conn, owners=(owner(),), accounts=(account("usd", currency="USD"),), transactions=(), rules=(),
+        rulings=(), categories=("food",), fx_rates=(), category_colours={})
+    put_settings(store_conn, in_currency("USD"))
+    fetch = Fetch()
+    do_set(store_conn, usd(subcategory=None), fetch)
+    assert fetch.asked == []
+    assert store_conn.db.transactions.count_documents({"_id": "m1"}) == 1

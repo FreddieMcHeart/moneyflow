@@ -33,10 +33,10 @@ def rate(currency, value):
     return BalanceRate(currency, D(value), date(2026, 12, 19))
 
 
-def view(accounts, *, bank=None, computed=None, rates=()):
+def view(accounts, *, bank=None, computed=None, rates=(), base="UAH"):
     return overview(
         accounts, owner_names={"o": "Sam"}, bank=bank or {},
-        computed={k: D(v) for k, v in (computed or {}).items()}, rates={r.currency: r for r in rates})
+        computed={k: D(v) for k, v in (computed or {}).items()}, rates={r.currency: r for r in rates}, base_currency=base)
 
 
 def row(rows, id):
@@ -262,3 +262,20 @@ def test_a_limit_does_not_change_the_balance_or_its_uah_value():
 def test_available_is_none_for_cash_investment_and_debt_rows(id, other_account):
     _, rows = view((other_account,), computed={id: "5.00"})
     assert row(rows, id).available is None
+
+
+# ---------------------------------------------------------------- the base currency (MF-50/T3)
+
+def test_the_total_is_in_the_base_currency_and_needs_no_rate():
+    accounts = (bank_account("one", currency="EUR"), bank_account("two", currency="EUR"))
+    total, rows = view(accounts, bank=balances(("one", "10.25", "EUR"), ("two", "4.00", "EUR")), base="EUR")
+    assert (total.amount, total.currency, total.rates, total.left_out) == (D("14.25"), "EUR", (), ())
+    assert row(rows, "one").balance_uah == D("10.25")
+
+
+def test_an_account_in_another_currency_than_the_base_has_no_value_and_is_left_out():
+    accounts = (bank_account("eur", currency="EUR"), bank_account("uah"))
+    total, rows = view(
+        accounts, bank=balances(("eur", "10.00", "EUR"), ("uah", "99.00", "UAH")),
+        rates=(rate("EUR", "45.0000"),), base="EUR")
+    assert (row(rows, "uah").balance_uah, total.left_out, total.amount) == (None, ("uah",), D("10.00"))

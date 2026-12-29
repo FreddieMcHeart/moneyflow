@@ -5,8 +5,9 @@ from moneyflow.core.build import build
 import pytest
 
 from moneyflow.core.model import BuildRefused, LedgerEntry
-from moneyflow.core.stages.arithmetic import arithmetic
+from moneyflow.core.stages.arithmetic import arithmetic, lacks_rate
 from tests.core._builders import account, fx_rate, inputs, tx
+from tests.settings_helpers import in_currency
 
 
 def test_expense_is_negative_income_positive():
@@ -154,3 +155,53 @@ def test_usd_income_with_only_sell_refuses():
         arithmetic([_fx_entry(id="i", direction="income", amount="10.00")], _inp(fx_rate(5, "41.6000", "sell")))
     assert "no official USD rate for 1 income row(s)" in refused.value.reason
     assert refused.value.transaction_id == "i"
+
+
+# ---------------------------------------------------------------- the base currency (MF-50/T3)
+
+def _based(base: str, currency: str, *rates, step: str = "5"):
+    return inputs(
+        accounts=(account("acc1", currency), account("fop", "USD", income_floor_step="100")),
+        fx_rates=tuple(rates), settings=in_currency(base, step=step))
+
+
+def _converted(entry: LedgerEntry, inp):
+    try:
+        (out,) = arithmetic([entry], inp)
+    except BuildRefused as refusal:
+        pytest.fail(f"refused: {refusal.reason}")
+    return out
+
+
+def test_a_row_in_the_base_currency_is_not_converted_and_not_floored():
+    out = _converted(_fx_entry(currency="EUR", amount="77.31"), _based("EUR", "EUR"))
+    assert (out.amount, out.amount_uah, out.rate, out.rate_kind) == (Decimal("-77.31"), Decimal("-77.31"), None, None)
+
+
+@pytest.mark.parametrize("currency", ["USD", "UAH"])
+def test_another_currency_is_refused_with_a_base_of_eur(currency):
+    with pytest.raises(BuildRefused, match=f"currency {currency} has no conversion rule"):
+        arithmetic([_fx_entry(currency=currency)], _based("EUR", currency, RATE_5))
+
+
+def test_with_a_base_of_usd_a_usd_row_lacks_no_rate_and_is_not_converted():
+    row, inp = _fx_entry(), _based("USD", "USD")
+    assert lacks_rate(row, inp) is False
+    out = _converted(row, inp)
+    assert (out.amount_uah, out.rate, out.rate_kind) == (Decimal("-1009.00"), None, None)
+
+
+def test_a_step_of_one_cent_keeps_the_cents():
+    out = _converted(_fx_entry(amount="3.25"), _based("UAH", "USD", RATE_5, step="0.01"))
+    assert out.amount_uah == Decimal("-134.71")  # 3.25 x 41.45 = 134.7125
+
+
+def test_a_step_of_five_floors_as_before():
+    out = _converted(_fx_entry(amount="3.25"), _based("UAH", "USD", RATE_5, step="5"))
+    assert out.amount_uah == Decimal("-130.00")
+
+
+def test_the_income_step_still_comes_from_the_account():
+    row = _fx_entry(direction="income", amount="6000.00", account_id="fop", day=6)
+    out = _converted(row, _based("UAH", "USD", RATE_6_OFFICIAL, step="0.01"))
+    assert out.amount_uah == Decimal("248700.00")

@@ -46,6 +46,9 @@ class Meta(BaseModel):
     today: date
     not_live: NotLiveMark | None
     waiting_salaries: list[WaitingSalary]
+    base_currency: str
+    currencies: list[str]
+    months_by: str
 
 
 class SalaryOut(WaitingSalary):

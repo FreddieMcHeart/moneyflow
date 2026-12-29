@@ -12,7 +12,7 @@ from decimal import Decimal as D
 import pytest
 
 from moneyflow.core import screens
-from moneyflow.core.model import BuildRefused, FxRate, Ledger, LedgerEntry, PlanLine, Transaction
+from moneyflow.core.model import NO_SETTINGS, BuildRefused, FxRate, Ledger, LedgerEntry, PlanLine, Transaction
 from moneyflow.core.reports import MonthSummary
 from moneyflow.core.screens import (
     NoSuchMonth,
@@ -28,6 +28,7 @@ from moneyflow.core.screens import (
 )
 from moneyflow.core.totals import month_totals
 from tests.core._builders import fx_rate, tx
+from tests.settings_helpers import by_calendar
 
 _SAME = object()
 
@@ -110,7 +111,7 @@ def make_data(ledger=(), plan=(), fx=(), summaries=(), categories=(), transactio
 
 
 def _budget(data: Data) -> screens.Budget:
-    return screens.Budget(summaries=data.summaries, plan_lines=data.plan_lines, fx_rates=data.fx_rates, today=data.today)
+    return screens.Budget(summaries=data.summaries, plan_lines=data.plan_lines, fx_rates=data.fx_rates, today=data.today, base_currency="UAH")
 
 
 def _rows(data: Data, month: str, statuses: tuple[str, ...]) -> list[screens.StoredRow]:
@@ -133,7 +134,7 @@ def meta(data: Data) -> screens.Meta:
     return screens.meta(
         data.summaries, categories=data.categories, category_colours=data.category_colours,
         to_review_count=sum(1 for e in data.ledger if e.status == "unresolved"), today=data.today,
-        waiting_salaries=())
+        waiting_salaries=(), settings=NO_SETTINGS)
 
 
 def cycle_screen(data: Data, month: str, view: str) -> screens.CycleScreen:
@@ -207,10 +208,10 @@ def test_value_all_view_without_amount_uah_raises_naming_the_transaction():
 def test_plan_value_uah_and_usd_views_take_only_their_currency():
     uah, dollar = pl("a", "2026-01", "Food", "Groceries", "120.50"), pl("b", "2026-01", "Travel", "Trains", "33.33", "USD")
     day = date(2026, 1, 5)
-    assert plan_value(uah, "UAH", day, ()) == D("120.50")
-    assert plan_value(dollar, "UAH", day, ()) is None
-    assert plan_value(dollar, "USD", day, ()) == D("33.33")
-    assert plan_value(uah, "USD", day, ()) is None
+    assert plan_value(uah, "UAH", day, (), base_currency="UAH") == D("120.50")
+    assert plan_value(dollar, "UAH", day, (), base_currency="UAH") is None
+    assert plan_value(dollar, "USD", day, (), base_currency="UAH") == D("33.33")
+    assert plan_value(uah, "USD", day, (), base_currency="UAH") is None
 
 
 def test_plan_value_all_converts_a_usd_line_floored_to_a_cent_at_the_official_rate():
@@ -218,18 +219,18 @@ def test_plan_value_all_converts_a_usd_line_floored_to_a_cent_at_the_official_ra
     uah = pl("a", "2026-01", "Food", "Groceries", "120.50")
     day = date(2026, 1, 5)
     rates = (fx_rate(5, "99", "sell"), fx_rate(5, "41.2345", "official"), fx_rate(4, "50", "official"))
-    assert plan_value(dollar, "ALL", day, rates) == D("1374.34")  # 33.33 * 41.2345 = 1374.345885, floored
-    assert plan_value(uah, "ALL", day, rates) == D("120.50")
+    assert plan_value(dollar, "ALL", day, rates, base_currency="UAH") == D("1374.34")  # 33.33 * 41.2345 = 1374.345885, floored
+    assert plan_value(uah, "ALL", day, rates, base_currency="UAH") == D("120.50")
 
 
 def test_plan_value_all_without_an_official_rate_on_that_day_raises():
     dollar = pl("b", "2026-01", "Travel", "Trains", "33.33", "USD")
     uah = pl("a", "2026-01", "Food", "Groceries", "120.50")
     day = date(2026, 1, 5)
-    assert plan_value(uah, "ALL", day, ()) == D("120.50")
+    assert plan_value(uah, "ALL", day, (), base_currency="UAH") == D("120.50")
     for rates in ((), (fx_rate(5, "41", "sell"),), (fx_rate(4, "41", "official"),)):
         with pytest.raises(BuildRefused) as caught:
-            plan_value(dollar, "ALL", day, rates)
+            plan_value(dollar, "ALL", day, rates, base_currency="UAH")
         assert str(caught.value).startswith("no official rate")
 
 
@@ -242,8 +243,8 @@ def test_plan_cells_sum_per_category_and_subcategory_of_the_month_in_view():
         pl("e", "2026-01", "Travel", "Trains", "33.33", "USD"),
     )
     day = date(2026, 1, 5)
-    assert plan_cells(lines, "2026-01", "UAH", day, ()) == {("Food", "Groceries"): D("200.00"), ("Rent", "Flat"): D("500.00")}
-    assert plan_cells(lines, "2026-01", "USD", day, ()) == {("Travel", "Trains"): D("33.33")}
+    assert plan_cells(lines, "2026-01", "UAH", day, (), base_currency="UAH") == {("Food", "Groceries"): D("200.00"), ("Rent", "Flat"): D("500.00")}
+    assert plan_cells(lines, "2026-01", "USD", day, (), base_currency="UAH") == {("Travel", "Trains"): D("33.33")}
 
 
 def test_plan_cells_all_floors_each_usd_line_before_adding():
@@ -252,7 +253,7 @@ def test_plan_cells_all_floors_each_usd_line_before_adding():
         pl("b", "2026-01", "Travel", "Trains", "33.33", "USD"),
         pl("c", "2026-01", "Travel", "Trains", "33.33", "USD"),
     )
-    cells = plan_cells(lines, "2026-01", "ALL", date(2026, 1, 5), (fx_rate(5, "41.2345", "official"),))
+    cells = plan_cells(lines, "2026-01", "ALL", date(2026, 1, 5), (fx_rate(5, "41.2345", "official"),), base_currency="UAH")
     # two floored lines: 1374.34 + 1374.34; flooring the sum would give 2748.69
     assert cells == {("Food", "Groceries"): D("120.50"), ("Travel", "Trains"): D("2748.68")}
 
@@ -265,16 +266,16 @@ def test_plan_total_sums_the_month_in_view_and_converts_at_the_cycle_start():
     )
     rates = (fx_rate(1, "70", "official"), fx_rate(5, "41.2345", "official"))
     start = date(2026, 1, 5)
-    assert plan_total(lines, "2026-01", "UAH", start, rates) == D("100.00")
-    assert plan_total(lines, "2026-01", "USD", start, rates) == D("33.33")
-    assert plan_total(lines, "2026-01", "ALL", start, rates) == D("1474.34")
+    assert plan_total(lines, "2026-01", "UAH", start, rates, base_currency="UAH") == D("100.00")
+    assert plan_total(lines, "2026-01", "USD", start, rates, base_currency="UAH") == D("33.33")
+    assert plan_total(lines, "2026-01", "ALL", start, rates, base_currency="UAH") == D("1474.34")
 
 
 def test_plan_total_all_without_a_rate_raises():
     lines = (pl("a", "2026-01", "Food", "Groceries", "100.00"), pl("b", "2026-01", "Travel", "Trains", "5", "USD"))
-    assert plan_total(lines, "2026-01", "UAH", date(2026, 1, 5), ()) == D("100.00")
+    assert plan_total(lines, "2026-01", "UAH", date(2026, 1, 5), (), base_currency="UAH") == D("100.00")
     with pytest.raises(BuildRefused):
-        plan_total(lines, "2026-01", "ALL", date(2026, 1, 5), ())
+        plan_total(lines, "2026-01", "ALL", date(2026, 1, 5), (), base_currency="UAH")
 
 
 # ---------------------------------------------------------------- state, percent, per_day_left
@@ -1921,7 +1922,7 @@ def test_known_subcategories_maps_an_empty_plan_subcategory_to_none():
 
 def test_plan_cells_keys_an_empty_subcategory_as_none():
     lines = (pl("a", "2026-01", "Home", "", "100.00"),)
-    cells = plan_cells(lines, "2026-01", "UAH", date(2026, 1, 5), ())
+    cells = plan_cells(lines, "2026-01", "UAH", date(2026, 1, 5), (), base_currency="UAH")
     assert cells == {("Home", None): D("100.00")}
     assert ("Home", "") not in cells
 
@@ -2276,3 +2277,49 @@ def test_a_started_cycle_without_a_rate_on_its_first_day_uses_the_latest_one_bef
     data = not_started_data((fx_rate(2, "40"), fx_rate(6, "50")), start=date(2026, 1, 5))
     assert cycle_screen(data, "2026-01", "ALL").stats.plan == D("400.00")
     assert {row.month: row.plan for row in months_screen(data, "ALL").overview}["2026-01"] == D("400.00")
+
+
+# ---------------------------------------------------------------- the base currency (MF-50/T3)
+
+def _eur_budget(data: Data) -> screens.Budget:
+    return dataclasses.replace(_budget(data), base_currency="EUR")
+
+
+def _eur_screen(lines, fx=()):
+    try:
+        return screens.plan_screen(_eur_budget(editable_data(lines, fx=fx)), "ALL")
+    except BuildRefused as refusal:
+        pytest.fail(f"refused: {refusal.reason}")
+
+
+def test_a_plan_line_in_the_base_currency_has_its_own_amount_and_no_rate_is_looked_for():
+    screen = _eur_screen((pl("a", "2026-02", "Food", "Cafe", "33.33", "EUR"),))
+    assert {c.month: c.amount for c in screen.total} == {"2026-02": D("33.33")}
+    assert screen.rate is None
+
+
+def test_an_empty_plan_cell_has_the_base_currency():
+    lines = (pl("a", "2026-02", "Food", "Cafe", "2.00", "EUR"), pl("b", "2026-03", "Food", "Bar", "3.00", "EUR"))
+    screen = _eur_screen(lines, fx=(fx_rate(1, "40.00", month=2), fx_rate(5, "41.50", month=2)))
+    assert sub_cells(screen, "Food", "Cafe")["2026-03"] == ("EUR", None)
+
+
+def test_with_a_base_of_usd_the_plan_shows_no_rate():
+    data = future_data((fx_rate(5, "41.50", month=12),))
+    screen = screens.plan_screen(dataclasses.replace(_budget(data), base_currency="USD"), "ALL")
+    assert screen.rate is None
+
+
+def _meta_with(settings):
+    found = screens.meta(
+        (), categories=(), category_colours={}, to_review_count=0, today=date(2026, 1, 21), waiting_salaries=(),
+        settings=settings)
+    return found.base_currency, found.currencies, found.months_by
+
+
+def test_meta_without_a_settings_document_says_uah_and_salary():
+    assert _meta_with(NO_SETTINGS) == ("UAH", ("UAH", "USD"), "salary")
+
+
+def test_meta_carries_the_settings():
+    assert _meta_with(by_calendar("2026-01", "EUR")) == ("EUR", ("EUR",), "calendar")

@@ -18,7 +18,7 @@ from pymongo.uri_parser import parse_uri
 
 from moneyflow.core.model import (
     Account, BalanceRate, BankBalance, BuildRefused, CashEdit, EntryChange, FxRate, Inputs, Ledger, LedgerEntry, Owner,
-    PlanLine, Rule, Ruling, RulingChange, StoredDocument, Transaction, Transfer,
+    PlanLine, Rule, Ruling, RulingChange, Settings, StoredDocument, Transaction, Transfer, NO_SETTINGS,
 )
 from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.cycles import Cycle, parse_day
@@ -688,6 +688,14 @@ def _cash_edits(rows: Iterable[dict]) -> tuple[CashEdit, ...]:
     )
 
 
+def settings_document(settings: Settings) -> dict:
+    return {"_id": "settings"}  # stub
+
+
+def load_settings(store: MongoStore) -> Settings:
+    return NO_SETTINGS  # stub
+
+
 def load_inputs(store: MongoStore, *, today: date) -> Inputs:
     """Everything the core needs, read without a transaction; only active rules, sorted by binary order.
 
@@ -706,6 +714,7 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
         today=today,
         transfers=_transfers(rows["transfers"]),
         cash_edits=_cash_edits(rows["cash_edits"]),
+        settings=NO_SETTINGS,
     )
 
 

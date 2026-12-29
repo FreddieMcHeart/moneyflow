@@ -10,6 +10,7 @@ from moneyflow.core.build import build
 from moneyflow.core.kinds.investment import Position, position, position_of, same_movement
 from moneyflow.core.model import BuildRefused, LedgerEntry
 from tests.core._builders import account, inputs, investment_account, ruling, tx
+from tests.settings_helpers import in_currency
 
 FUND = investment_account("fund", "Fund", "0")
 
@@ -143,3 +144,18 @@ def test_t2_a_bank_row_is_found_past_a_transfers_own_row():
 ], ids=["held", "all taken out", "one cent over"])
 def test_position_of_never_goes_below_zero_and_says_by_how_much(parts, expected):
     assert position_of(*(Decimal(p) for p in parts)) == expected
+
+
+# ---------------------------------------------------------------- the base currency (MF-50/T3)
+
+def test_an_investment_in_the_base_currency_works():
+    ruled = ruling("g1", "t1", "Investments", "Fund")
+    ins = inputs(
+        transactions=(tx(currency="EUR", amount="50.00"),), rulings=(ruled,), categories=frozenset({"Investments"}),
+        accounts=(account(currency="EUR"), replace(investment_account("fund", "Fund"), currency="EUR")),
+        settings=in_currency("EUR"))
+    try:
+        (got,) = build(ins)
+    except BuildRefused as refusal:
+        pytest.fail(f"refused: {refusal.reason}")
+    assert (got.status, got.category, got.subcategory, got.amount_uah) == ("kept", "Investments", "Fund", Decimal("-50.00"))

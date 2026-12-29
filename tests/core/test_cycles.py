@@ -18,8 +18,10 @@ from moneyflow.core.cycles import (
     suggested_start,
 )
 from moneyflow.core.model import BuildRefused
+from moneyflow.core.reports import month_summaries
 from moneyflow.core.stages.cycles import cycles as cycles_stage
 from moneyflow.core.stages.ingest import ingest
+from moneyflow.core.totals import month_totals
 from tests.core._builders import (
     account,
     attribute_ruling,
@@ -33,6 +35,8 @@ from tests.core._builders import (
     split_ruling,
     tx,
 )
+from tests.settings_helpers import by_calendar
+from dataclasses import replace
 
 ACCOUNTS = (account("acc1"), account("inc", role="income"))
 
@@ -518,3 +522,81 @@ def test_the_start_without_a_salary_is_the_earliest_of_the_others_of_that_month(
     assert start_without(entries, inp, "2026-02", "first") == date(2026, 2, 5)
     assert start_without(entries, inp, "2026-02", "third") == date(2026, 2, 3)
     assert start_without(entries, inp, "2026-01", "other") is None
+
+
+# ---------------------------------------------------------------- months by the calendar (MF-50/T3)
+
+def _calendar(first: str, today: date, transactions=(), rulings=()):
+    base = inputs(
+        transactions=tuple(transactions), rulings=tuple(rulings), accounts=ACCOUNTS, settings=by_calendar(first))
+    return replace(base, today=today)
+
+
+def _months_of(inp):
+    return build_cycles(ingest([], inp), inp)
+
+
+def test_calendar_months_run_from_the_first_month_to_the_month_of_today():
+    assert _months_of(_calendar("2026-01", date(2026, 3, 10))) == (
+        Cycle("2026-01", date(2026, 1, 1), date(2026, 1, 31)),
+        Cycle("2026-02", date(2026, 2, 1), date(2026, 2, 28)),
+        Cycle("2026-03", date(2026, 3, 1), None))
+
+
+def test_a_first_month_equal_to_the_month_of_today_gives_that_month_only():
+    assert _months_of(_calendar("2026-03", date(2026, 3, 10))) == (Cycle("2026-03", date(2026, 3, 1), None),)
+
+
+def test_a_first_month_later_than_today_gives_no_month():
+    inp = _calendar("2026-04", date(2026, 3, 10), [_salary("s", 3, 1)], [attribute_ruling("s", "2026-03")])
+    assert _months_of(inp) == ()
+
+
+def test_calendar_months_go_from_december_to_january():
+    assert _months_of(_calendar("2025-12", date(2026, 1, 15))) == (
+        Cycle("2025-12", date(2025, 12, 1), date(2025, 12, 31)),
+        Cycle("2026-01", date(2026, 1, 1), None))
+
+
+def test_a_leap_february_ends_on_the_29th():
+    assert _months_of(_calendar("2028-02", date(2028, 3, 5))) == (
+        Cycle("2028-02", date(2028, 2, 1), date(2028, 2, 29)),
+        Cycle("2028-03", date(2028, 3, 1), None))
+
+
+def test_a_row_on_the_first_or_last_day_of_a_month_is_in_that_month():
+    txs = [tx("first", day=1, month=2), tx("last", day=28, month=2), tx("next", day=1, month=3)]
+    got = _by_id(build(_calendar("2026-01", date(2026, 3, 10), txs)))
+    assert {i: e.budget_month for i, e in got.items()} == {"first": "2026-02", "last": "2026-02", "next": "2026-03"}
+
+
+def test_a_row_before_the_first_calendar_month_is_outside():
+    got = _by_id(build(_calendar("2026-02", date(2026, 3, 10), [tx("early", day=31, month=1)])))
+    assert (got["early"].status, got["early"].budget_month) == ("outside_cycle", None)
+
+
+def test_with_calendar_months_an_income_row_has_the_month_of_its_day_and_nothing_waits():
+    inp = _calendar("2026-01", date(2026, 3, 10), [_salary("s", 2, 12)])
+    got = _by_id(build(inp))["s"]
+    assert (got.budget_month, got.status != "waiting") == ("2026-02", True)
+    assert salaries_without_month(ingest([], inp), inp) == ()
+
+
+def test_counted_on_still_moves_a_row_between_calendar_months():
+    inp = _calendar("2026-01", date(2026, 3, 10), [tx("e", day=31, month=1)], [counted_on_ruling("e", "2026-02-01")])
+    assert _by_id(build(inp))["e"].budget_month == "2026-02"
+
+
+def test_salaries_on_the_1st_give_the_same_summaries_and_totals_counted_either_way():
+    txs = [_salary("s1", 1, 1), _salary("s2", 2, 1), tx("e1", day=15, amount="12.00"), tx("e2", day=10, month=2)]
+    rulings = [attribute_ruling("s1", "2026-01"), attribute_ruling("s2", "2026-02")]
+    by_salary = replace(_inputs(txs, rulings), today=date(2026, 2, 20))
+    calendar = _calendar("2026-01", date(2026, 2, 20), txs)
+
+    def counted(inp):
+        ledger = build(inp)
+        return month_summaries(ledger, build_cycles(list(ledger), inp), inp), month_totals(ledger)
+
+    wanted_summaries, wanted_totals = counted(by_salary)
+    assert len(wanted_summaries) == 2
+    assert counted(calendar) == (wanted_summaries, wanted_totals)

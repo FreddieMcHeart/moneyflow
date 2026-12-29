@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from moneyflow.core.model import Account, FxRate, Inputs, Owner, Rule, Ruling, Transaction
+from moneyflow.core.model import NO_SETTINGS, Account, FxRate, Inputs, Owner, Rule, Ruling, Settings, Transaction
 
 TODAY = date(2026, 1, 31)
 
@@ -159,6 +159,7 @@ def inputs(
     categories: frozenset[str] = frozenset({"food", "misc"}),
     owners: tuple[Owner, ...] = (),
     fx_rates: tuple[FxRate, ...] = (),
+    settings: Settings = NO_SETTINGS,
 ) -> Inputs:
     return Inputs(
         owners=owners or (owner(),),
@@ -171,4 +172,5 @@ def inputs(
         today=TODAY,
         transfers=(),
         cash_edits=(),
+        settings=settings,
     )

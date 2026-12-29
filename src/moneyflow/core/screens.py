@@ -13,7 +13,7 @@ from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.cycles import is_salary
 from moneyflow.core.due import due_date, payout_date
 from moneyflow.core.fx import latest_official_day, official_rate_for, to_uah
-from moneyflow.core.model import BuildRefused, FxRate, LedgerEntry, PlanLine
+from moneyflow.core.model import BuildRefused, FxRate, LedgerEntry, PlanLine, Settings
 from moneyflow.core.reports import CycleDays
 from moneyflow.core.totals import TotalCell, counts_as_spent
 
@@ -36,6 +36,7 @@ class Budget:
     plan_lines: tuple[PlanLine, ...]
     fx_rates: tuple[FxRate, ...]
     today: date
+    base_currency: str
 
 
 @dataclass(frozen=True)
@@ -281,6 +282,9 @@ class Meta:
     to_review_count: int
     today: date
     waiting_salaries: tuple["WaitingSalary", ...]
+    base_currency: str
+    currencies: tuple[str, ...]
+    months_by: str
 
 
 def value(entry: LedgerEntry, view: View) -> Decimal | None:
@@ -291,7 +295,9 @@ def value(entry: LedgerEntry, view: View) -> Decimal | None:
     return entry.amount if entry.currency == view else None
 
 
-def plan_value(line: PlanLine, view: View, rate_day: date, fx_rates: tuple[FxRate, ...]) -> Decimal | None:
+def plan_value(
+    line: PlanLine, view: View, rate_day: date, fx_rates: tuple[FxRate, ...], *, base_currency: str
+) -> Decimal | None:
     if view != "ALL":
         return line.amount if line.currency == view else None
     if line.currency == "UAH":
@@ -303,11 +309,12 @@ def plan_value(line: PlanLine, view: View, rate_day: date, fx_rates: tuple[FxRat
 
 
 def plan_cells(
-    lines: Iterable[PlanLine], month: str, view: View, rate_day: date, fx_rates: tuple[FxRate, ...]
+    lines: Iterable[PlanLine], month: str, view: View, rate_day: date, fx_rates: tuple[FxRate, ...], *,
+    base_currency: str,
 ) -> dict[Key, Decimal]:
     cells: dict[Key, Decimal] = {}
     for line in lines:
-        amount = plan_value(line, view, rate_day, fx_rates) if line.budget_month == month else None
+        amount = plan_value(line, view, rate_day, fx_rates, base_currency=base_currency) if line.budget_month == month else None
         if amount is not None:
             key = (line.category, line.subcategory or None)
             cells[key] = cells.get(key, ZERO) + amount
@@ -315,9 +322,10 @@ def plan_cells(
 
 
 def plan_total(
-    lines: Iterable[PlanLine], month: str, view: View, cycle_start: date, fx_rates: tuple[FxRate, ...]
+    lines: Iterable[PlanLine], month: str, view: View, cycle_start: date, fx_rates: tuple[FxRate, ...], *,
+    base_currency: str,
 ) -> Decimal:
-    return sum(plan_cells(lines, month, view, cycle_start, fx_rates).values(), ZERO)
+    return sum(plan_cells(lines, month, view, cycle_start, fx_rates, base_currency=base_currency).values(), ZERO)
 
 
 def state(plan: Decimal, spent: Decimal) -> State:
@@ -416,7 +424,8 @@ def _spending_lines(budget: Budget) -> tuple[PlanLine, ...]:
 
 
 def _plan_of(budget: Budget, s: CycleDays, view: View) -> dict[Key, Decimal]:
-    return plan_cells(_spending_lines(budget), s.budget_month, view, _rate_day(budget, s.budget_month), budget.fx_rates)
+    return plan_cells(_spending_lines(budget), s.budget_month, view, _rate_day(budget, s.budget_month), budget.fx_rates,
+                      base_currency=budget.base_currency)
 
 
 def _income(cells: Cells, view: View) -> tuple[Decimal, int]:
@@ -479,7 +488,7 @@ def waiting_salaries(rows: Iterable[StoredRow]) -> tuple[WaitingSalary, ...]:
 
 def meta(
     summaries: tuple[CycleDays, ...], *, categories: Iterable[str], category_colours: Mapping[str, str],
-    to_review_count: int, today: date, waiting_salaries: tuple[WaitingSalary, ...],
+    to_review_count: int, today: date, waiting_salaries: tuple[WaitingSalary, ...], settings: Settings,
 ) -> Meta:
     return Meta(
         months=tuple(sorted((s.budget_month for s in summaries), reverse=True)),
@@ -489,6 +498,9 @@ def meta(
         to_review_count=to_review_count,
         today=today,
         waiting_salaries=waiting_salaries,
+        base_currency="UAH",  # stub
+        currencies=("UAH", "USD"),
+        months_by="salary",
     )
 
 
@@ -781,10 +793,14 @@ def _with_change(keys: list[Key], cells: tuple[PlanCell, ...], was: dict[str, di
 
 def plan_screen(budget: Budget, view: View) -> PlanScreen:
     months = _plan_months(budget)
-    per_month = {m: plan_cells(budget.plan_lines, m, view, _rate_day(budget, m), budget.fx_rates) for m in months}
+    per_month = {
+        m: plan_cells(budget.plan_lines, m, view, _rate_day(budget, m), budget.fx_rates, base_currency=budget.base_currency)
+        for m in months
+    }
     keys = sorted({k for cells in per_month.values() for k in cells}, key=lambda k: (k[0], _name_key(k[1])))
     was = {
-        month: plan_cells(budget.plan_lines, before, view, _rate_day(budget, month), budget.fx_rates)
+        month: plan_cells(
+            budget.plan_lines, before, view, _rate_day(budget, month), budget.fx_rates, base_currency=budget.base_currency)
         for before, month in zip(months, months[1:])
     }
 

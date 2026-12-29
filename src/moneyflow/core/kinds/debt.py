@@ -35,7 +35,7 @@ def parse(ruling: Ruling, accounts: dict[str, Account]) -> tuple[Account, str]:
     return accounts[person_id], kind
 
 
-def check_row(tx: Transaction, kind: str) -> None:
+def check_row(tx: Transaction, kind: str, base_currency: str) -> None:
     if tx.currency != "UAH":
         raise BuildRefused(f"debt on a {tx.currency} transaction, debts are UAH only", tx.id)
     if tx.direction != WANTED_DIRECTION[kind]:

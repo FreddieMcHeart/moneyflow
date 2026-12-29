@@ -9,7 +9,7 @@ from pymongo.client_session import ClientSession
 from moneyflow.core.cycles import Cycle
 from moneyflow.core.model import (
     Account, BalanceRate, BankBalance, CashEdit, EntryChange, FxRate, Inputs, Ledger, PlanLine, RulingChange,
-    StoredDocument, Transaction, Transfer,
+    Settings, StoredDocument, Transaction, Transfer,
 )
 from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
@@ -99,6 +99,14 @@ def load_balances(conn) -> tuple[dict[str, BankBalance], dict[str, BalanceRate]]
 def counts(conn) -> dict[str, int]:
     """Row counts per collection."""
     return mongo.counts(conn)
+
+
+def settings_document(settings: Settings) -> dict:
+    return mongo.settings_document(settings)
+
+
+def load_settings(conn) -> Settings:
+    return mongo.load_settings(conn)
 
 
 def load_inputs(conn, *, today: date) -> Inputs:
