@@ -1,3 +1,9 @@
+## [0.71.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.71.0...v0.71.1) (2026-12-29)
+
+### Bug Fixes
+
+* accept spaces in amounts, one focus sign on Transactions ([#199](https://github.com/FreddieMcHeart/moneyflow/issues/199)) ([586f664](https://github.com/FreddieMcHeart/moneyflow/commit/586f66426ddb044f2324ff5e5408fb56bcf20f36))
+
 ## [0.71.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.70.1...v0.71.0) (2026-12-27)
 
 ### Features

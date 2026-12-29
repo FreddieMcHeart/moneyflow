@@ -729,7 +729,7 @@ wheels = [
 
 [[package]]
 name = "moneyflow"
-version = "0.71.0"
+version = "0.71.1"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
