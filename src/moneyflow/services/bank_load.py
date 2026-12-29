@@ -112,7 +112,8 @@ class _Run:
         """Write the failure down, as far as the database lets it; the code."""
         code = _code(error)
         ids = {"ids": _refused_ids(error)} if isinstance(error, BuildRefused) else {}
-        self.say(severity="ERROR", code=code, error=type(error).__name__, **ids)
+        status = {"status": self.status} if isinstance(error, monobank.BankError) else {}
+        self.say(severity="ERROR", code=code, error=type(error).__name__, **ids, **status)
         refused = self.token_env if code == "token_refused" else None
         try:
             self._write(state="failed", error=code, error_token=refused, ended_at=self.clock.now())
@@ -202,6 +203,7 @@ class _Run:
 
     def _ask(self, path: str, token: str, timeout: float) -> monobank.Answer:
         self._alive()
+        self.status = None  # a try with no answer leaves no code of an earlier one
         answer = self.ask(path, token, timeout)
         self.status = answer.status
         return answer

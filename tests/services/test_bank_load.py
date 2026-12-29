@@ -262,6 +262,40 @@ def test_a_refused_save_logs_the_ids_of_the_refusal_and_nothing_else_of_the_rows
         "severity": "ERROR", "code": "row_refused", "error": "BuildRefused", "ids": ["transfer-1", "transfer-2"]}
 
 
+def failure_line(conn, bank) -> dict:
+    """The one ERROR line of a run that fails."""
+    said = []
+    with pytest.raises(service.LoadFailed):
+        run_load(conn, bank, said=said)
+    (line,) = [line for line in said if line.get("severity") == "ERROR"]
+    return line
+
+
+@pytest.mark.parametrize("answer", [
+    status(401),
+    status(403, b'{"errorDescription": "made-up"}'),
+], ids=["401", "403-with-an-object"])
+def test_a_refused_token_logs_the_bank_s_status(conn, bank, answer):
+    bank.hook = lambda request: answer
+    assert failure_line(conn, bank) == {
+        "severity": "ERROR", "code": "token_refused", "error": "TokenRefused", "status": answer.status}
+
+
+def test_a_bank_that_is_down_logs_the_status_of_its_last_answer(conn, bank):
+    bank.hook = lambda request: status(503)
+    assert failure_line(conn, bank) == {"severity": "ERROR", "code": "bank_down", "error": "BankDown", "status": 503}
+
+
+def test_no_answer_on_the_last_try_logs_no_status_of_an_earlier_one(conn, bank):
+    def answers_once(request):
+        if len(bank.requests) == 1:
+            return status(503)
+        raise TimeoutError
+
+    bank.hook = answers_once
+    assert failure_line(conn, bank) == {"severity": "ERROR", "code": "bank_down", "error": "BankDown", "status": None}
+
+
 @pytest.mark.parametrize(("error", "code"), [
     (PyMongoError("secret made-up words"), "database"),
     (RuntimeError("secret made-up words"), "other"),
