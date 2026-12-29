@@ -1,0 +1,25 @@
+name: ios
+
+on:
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  kit:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ios/MoneyFlowKit
+    steps:
+      - uses: actions/checkout@v7
+      - run: xcodebuild -version
+      - run: swift test
+      - name: The test-only launch arguments do nothing in a release build
+        run: swift test -c release -Xswiftc -enable-testing --filter AppSettings

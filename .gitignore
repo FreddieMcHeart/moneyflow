@@ -20,3 +20,7 @@ deploy/gcp/**/.terraform.lock.hcl
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+ios/Config/Local.xcconfig
+xcuserdata/
+DerivedData/
+.build/
