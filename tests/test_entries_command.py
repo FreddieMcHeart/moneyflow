@@ -154,8 +154,9 @@ ENTRIES = {
     "exclude": {"transaction": "e2", "reason": "internal-transfer", "note": "own money"},
     "manual": {"key": "m1", "date": "2026-02-10", "account": "acc1", "amount": "12.30", "direction": "expense",
                "category": "food", "subcategory": "cafe", "description": "Кава ☕", "note": "n1"},
+    "investment": {"id": "bonds", "name": "Bonds", "opening": "12.50"},
 }
-KEY_FIELD = {"rule": "id", "person": "name", "account": "id", "owner": "id", "manual": "key"}
+KEY_FIELD = {"rule": "id", "person": "name", "account": "id", "owner": "id", "manual": "key", "investment": "id"}
 # bad input of each kind and the field the refusal names
 BAD = {
     "rule": ("priority", "high"),
@@ -170,6 +171,7 @@ BAD = {
     "counted-on": ("date", "2026-02-30"),
     "exclude": ("reason", "operator"),
     "manual": ("amount", "987654.321"),
+    "investment": ("opening", "987654.321"),
 }
 
 

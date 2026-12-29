@@ -1,6 +1,6 @@
 # Local environment: MongoDB. The data dir is the main checkout's .local/mongo (gitignored), passed in by ./local.sh as MF_MONGO_DATA.
 # Pinned tag: mongo 8.0.38 (the tag CI runs, ci.yml:49), checked 2026-11-29.
-name: moneyflow-local
+name: ${MF_COMPOSE_PROJECT:-moneyflow-local}
 
 services:
   mongo:

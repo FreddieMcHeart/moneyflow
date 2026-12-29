@@ -14,10 +14,10 @@ def _compose() -> dict:
     return yaml.safe_load(COMPOSE.read_text())
 
 
-def test_only_mongo_exists_and_project_name_is_fixed():
+def test_only_mongo_exists_and_project_name_has_a_default():
     compose = _compose()
     assert set(compose["services"]) == {"mongo"}
-    assert compose["name"] == "moneyflow-local"
+    assert compose["name"] == "${MF_COMPOSE_PROJECT:-moneyflow-local}"
     assert "volumes" not in compose, "no named volumes"
 
 
@@ -43,6 +43,12 @@ def test_env_example_lists_every_variable():
     text = ENV_EXAMPLE.read_text()
     for name in ("MF_MONGO_PORT",):
         assert re.search(rf"^{name}=", text, re.M), name
+
+
+def test_env_example_names_the_optional_variables():
+    text = ENV_EXAMPLE.read_text()
+    for name in ("MF_COMPOSE_PROJECT", "MF_WEB_PORT"):
+        assert re.search(rf"^#?\s*{name}=", text, re.M), name
 
 
 def test_published_ports_are_bound_to_loopback_only():

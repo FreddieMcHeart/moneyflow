@@ -401,6 +401,21 @@ def test_up_ends_with_the_ui_build_and_the_serve_on_the_mongo_url(tmp_path):
     assert serve_env == _serve_env(root)
 
 
+def _served_port(root):
+    r = Runner()
+    assert local.web(root, r, out=lambda s: None) == 0
+    command = next(cmd for cmd, _ in r.calls if "serve" in cmd)
+    return command[command.index("--port") + 1]
+
+
+def test_web_serves_on_mf_web_port_and_on_8765_without_it(tmp_path):
+    root = _built_root(tmp_path)
+    (root / ".env").write_text("MF_MONGO_PORT=27018\n")
+    assert _served_port(root) == "8765"
+    (root / ".env").write_text("MF_MONGO_PORT=27018\nMF_WEB_PORT=8899\n")
+    assert _served_port(root) == "8899"
+
+
 # ---------------------------------------------------------------- red tests for the T5 review findings
 
 

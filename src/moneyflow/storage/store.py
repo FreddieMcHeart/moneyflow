@@ -18,12 +18,12 @@ from moneyflow.core.totals import AccountTotal
 from moneyflow.storage import marks, mongo, result_docs
 from moneyflow.storage.marks import NotLive
 from moneyflow.storage.mongo import (
-    AccountRefused, BankLoad, BankLoadGoing, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling,
+    BankLoad, BankLoadGoing, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling,
     LoadLost, NoRuling, NoSuchTransaction, NotCategorizable, NotHeld, Results, SignInFailed, VersionMoved, is_cloud,
 )
 
 __all__ = [
-    "AccountRefused", "CannotLeaveOut", "Connection", "Counted", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
+    "CannotLeaveOut", "Connection", "Counted", "Counts", "ImportCollision", "ImportedRuling", "NoRuling", "NoSuchTransaction", "NotCategorizable",
     "LOAD_LEASE", "START_LEASE", "BankLoad", "BankLoadGoing", "LoadLost", "NotHeld", "NotLive", "Results",
     "SignInFailed", "VersionMoved",
     "is_cloud",
@@ -231,6 +231,10 @@ def rename_subcategory(conn, category: str, old: str, new: str) -> None:
     return mongo.rename_subcategory(conn, category, old, new)
 
 
+def refuse_used_subcategory(conn, category: str, name: str) -> None:
+    mongo.refuse_used_subcategory(conn, category, name)
+
+
 def remove_subcategory(conn, category: str, name: str) -> None:
     return mongo.remove_subcategory(conn, category, name)
 
@@ -249,31 +253,9 @@ def adopt_imported_overrides(conn) -> int:
     return mongo.adopt_imported_overrides(conn)
 
 
-def ledger_entry_docs(conn) -> list[dict]:
-    """Every ledger_entries document without _id, money values as str(Decimal)."""
-    return mongo.ledger_entry_docs(conn)
-
-
 def stored_accounts(conn) -> tuple[Account, ...]:
     """The stored accounts, sorted by id."""
     return mongo.stored_accounts(conn)
-
-
-def set_investment_account(
-    conn, *, id: str, name: str, opening: Decimal, note: str | None,
-) -> tuple[Account | None, Account]:
-    """(before, after); see `mongo.set_investment_account`."""
-    return mongo.set_investment_account(conn, id=id, name=name, opening=opening, note=note)
-
-
-def move_people_to_accounts(conn) -> dict[str, int]:
-    """See `mongo.move_people_to_accounts`."""
-    return mongo.move_people_to_accounts(conn)
-
-
-def month_summary_docs(conn) -> list[dict]:
-    """Every month_summaries document without _id, money values as str(Decimal)."""
-    return mongo.month_summary_docs(conn)
 
 
 def set_category_ruling(
