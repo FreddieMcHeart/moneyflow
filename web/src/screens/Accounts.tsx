@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { getAccounts, getTransfers, recordTransfer, undoTransfer } from '../api';
 import type { AccountRow, AccountsTotal, TransferRow } from '../api';
-import { MONTHS, approx, balance, isNegative, isZero, plain, uahExact } from '../format';
+import { MONTHS, approx, balance, isNegative, isZero, plain, typedAmount, uahExact } from '../format';
 import { BankLoad } from '../components/BankLoad';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
@@ -211,7 +211,7 @@ function TransferForm({ cash, debts, investments }: { cash: AccountRow | null; d
     mutationFn: () => {
       const cashId = cash?.id ?? '';
       const [from, to] = direction === 'out' ? [cashId, account] : [account, cashId];
-      return recordTransfer({ date, from_account: from, to_account: to, amount: amount.trim().replace(',', '.'), note: note.trim() === '' ? null : note.trim() });
+      return recordTransfer({ date, from_account: from, to_account: to, amount: typedAmount(amount), note: note.trim() === '' ? null : note.trim() });
     },
     onSuccess: async () => {
       setAmount('');

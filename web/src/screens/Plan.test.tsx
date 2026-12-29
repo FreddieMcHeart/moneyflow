@@ -545,6 +545,23 @@ describe('PlanScreen editable cells (MF-19/T2)', () => {
     expect(puts[0].body.amount).toBe('1234.5');
   });
 
+  it.each([
+    ['a normal space', ' '],
+    ['U+00A0', String.fromCodePoint(0xa0)],
+    ['U+202F', String.fromCodePoint(0x202f)],
+  ])('drops %s inside the number before sending', async (_name, space) => {
+    const { puts } = renderEdit();
+    const g = await grid();
+    await expandFood(g);
+    const td = await openEditor(g, 'Groceries', '2099-03');
+    const input = within(td).getByRole('textbox');
+    await userEvent.clear(input);
+    await userEvent.type(input, '1' + space + '234,5');
+    await userEvent.click(within(td).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body.amount).toBe('1234.5');
+  });
+
   it('sends subcategory "" for a null subcategory', async () => {
     const { puts } = renderEdit();
     const g = await grid();
@@ -798,6 +815,21 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
     await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].body).toEqual({ month: '2099-02', category: 'Food', subcategory: 'Groceries', currency: 'UAH', amount: '500' });
+  });
+
+  it.each([
+    ['a normal space', ' '],
+    ['U+00A0', String.fromCodePoint(0xa0)],
+    ['U+202F', String.fromCodePoint(0x202f)],
+  ])('sends an amount typed with %s inside as a plain number', async (_name, space) => {
+    const { puts } = renderAdd();
+    const g = await openAdd();
+    await pickCategory(g, 'Food');
+    await userEvent.type(within(g).getByLabelText('Amount'), '1' + space + '234,5');
+    await userEvent.click(within(g).getByRole('button', { name: 'Only this month' }));
+    await userEvent.click(within(g).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body.amount).toBe('1234.5');
   });
 
   it('"No subcategory" sends subcategory as an empty string', async () => {
