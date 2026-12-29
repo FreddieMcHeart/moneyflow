@@ -1,6 +1,5 @@
 """New bank rows, the rates they need and the entries they can't be built without, saved in one change."""
 
-import csv
 import re
 import sys
 from collections.abc import Callable, Iterator, Mapping
@@ -90,13 +89,15 @@ def _read_files(directory: Path, accounts: tuple[Account, ...]) -> tuple[Transac
     bank = tuple(a for a in accounts if a.kind == "bank")
     known = {a.id for a in bank}
     for path in sorted(directory.glob("*.csv")):
-        account_id = path.name.rsplit("_", 2)[0]
+        account_id = bank_files.account_of(path.name, known)
         if account_id not in known:
             raise EntryRefused(f"{path.name}: no bank account {account_id}")
     try:
         return bank_files.read_raw(directory, bank)
-    except (ValueError, ArithmeticError, TypeError, KeyError, AttributeError, OSError, csv.Error) as error:
-        raise EntryRefused(f"a row of a CSV file in {directory} can't be read") from error
+    except bank_files.BadFile as bad:
+        raise EntryRefused(str(bad)) from bad
+    except OSError as error:
+        raise EntryRefused(f"{Path(error.filename or directory).name}: the file can't be read") from error
 
 
 def _row_changes(conn: store.Connection, rows: tuple[Transaction, ...]) -> tuple[Documents, Documents]:

@@ -126,7 +126,7 @@ With Podman, set `DOCKER=podman` for the script.
 
 ## Loading bank rows
 
-`pull-list` prints the accounts for the download script as JSON, `bank-import` loads what it wrote: one CSV per account and `balances.json`. The rows go to bank accounts the database already holds: on an empty database add the owners and accounts first, with `python -m moneyflow entries set owner FILE` and `entries set account FILE` (`--db` as below). The files look like this, exactly one owner has `"budget": true`, and `token_env` is the name of the variable with the bank token:
+`pull-list` prints the accounts for the download script as JSON, `bank-import` loads what it wrote: one CSV per account and `balances.json`. To load an export from your own bank, see [the CSV format](docs/csv.md). The rows go to bank accounts the database already holds: on an empty database add the owners and accounts first, with `python -m moneyflow entries set owner FILE` and `entries set account FILE` (`--db` as below). The files look like this, exactly one owner has `"budget": true`, and `token_env` is the name of the variable with the bank token:
 
 ```json
 {"id": "me", "display": "Me", "counterparty_strings": [], "budget": true}
