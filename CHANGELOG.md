@@ -1,3 +1,9 @@
+## [0.75.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.74.0...v0.75.0) (2026-12-30)
+
+### Features
+
+* **MF-50/T4:** fill an empty database with one command ([#206](https://github.com/FreddieMcHeart/moneyflow/issues/206)) ([565f570](https://github.com/FreddieMcHeart/moneyflow/commit/565f570a942bee6efb13ff3a9be65d1ff52c0c1f))
+
 ## [0.74.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.73.0...v0.74.0) (2026-12-30)
 
 ### Features
