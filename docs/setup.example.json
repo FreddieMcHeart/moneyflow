@@ -1,0 +1,11 @@
+{
+  "currency": "EUR",
+  "months": "calendar",
+  "first_month": "2026-03",
+  "people": [{"name": "Kim"}, {"name": "Lee", "names_in_bank": ["Lee Doe"]}],
+  "accounts": [
+    {"name": "Main card", "person": "Kim", "kind": "bank", "salary": true},
+    {"name": "Wallet", "person": "Kim", "kind": "cash", "from": "2026-03-01", "amount": "120.00"}
+  ],
+  "categories": {"Food": ["Groceries", "Delivery"], "Transport": []}
+}
