@@ -105,6 +105,10 @@ def settings_document(settings: Settings) -> dict:
     return mongo.settings_document(settings)
 
 
+def put_settings(conn, settings: Settings, *, session: ClientSession) -> None:
+    mongo.put_settings(conn, settings, session=session)
+
+
 def load_settings(conn) -> Settings:
     return mongo.load_settings(conn)
 

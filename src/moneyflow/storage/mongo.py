@@ -692,6 +692,11 @@ def settings_document(settings: Settings) -> dict:
     return {"_id": "settings", **asdict(settings), "usd_floor_step": Decimal128(settings.usd_floor_step)}
 
 
+def put_settings(store: MongoStore, settings: Settings, *, session: ClientSession) -> None:
+    """Store the settings in the caller's transaction."""
+    store.db.build_state.replace_one({"_id": "settings"}, settings_document(settings), upsert=True, session=session)
+
+
 def load_settings(store: MongoStore) -> Settings:
     """The settings of the database, NO_SETTINGS when it has no document of them."""
     doc = store.db.build_state.find_one({"_id": "settings"})

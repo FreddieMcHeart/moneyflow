@@ -115,6 +115,15 @@ def _bank_load(conn, tmp_path, url):
     return ["bank-load", "--held-only"]
 
 
+def _setup(conn, tmp_path, url):
+    path = tmp_path / "setup.json"
+    path.write_text(json.dumps({
+        "currency": "EUR", "first_month": "2026-01", "people": [{"name": "Kim"}],
+        "accounts": [{"name": "Main card", "kind": "bank"}],
+    }))
+    return ["setup", str(path)]
+
+
 # name: (the module of main(), what must be there first and the arguments)
 COMMANDS = {
     "rebuild": ("cli", _rebuild),
@@ -124,6 +133,7 @@ COMMANDS = {
     "entries undo": ("cli", _entries_undo),
     "bank-import": ("cli", _bank_import),
     "bank-load --held-only": ("cli", _bank_load),
+    "setup": ("cli", _setup),
 }
 
 
@@ -160,7 +170,7 @@ def test_the_same_command_succeeds_on_a_store_without_a_mark(store_conn, store_u
 
 def test_every_command_of_the_program_is_classified():
     commands = next(a for a in cli._parser()._actions if a.dest == "command").choices
-    reads = {"check", "mcp", "serve", "pull-list", "to-review", "save-copy"}
+    reads = {"check", "mcp", "serve", "pull-list", "to-review", "save-copy", "bank-accounts"}
     on_a_marked_store = {"load-copy", "not-live"}  # they work there; "migrate" without --demo does too
     writes = {name.split()[0] for name, (module, _) in COMMANDS.items() if module == "cli"}
     assert set(commands) <= reads | on_a_marked_store | writes

@@ -36,6 +36,15 @@ class BankDown(BankError):
 
 
 @dataclass(frozen=True)
+class BankAccount:
+    """One account of a token."""
+
+    id: str
+    type: str
+    currency: str  # the ISO number as text when the code isn't known here
+
+
+@dataclass(frozen=True)
 class Answer:
     """What one request brought."""
 
@@ -188,15 +197,43 @@ def read_statement(
     return rows
 
 
+def _client_accounts(
+    token: str, sleep: Callable[[float], None], timeout: float, ask: Callable[[str, str, float], Answer],
+) -> list[dict]:
+    """The accounts as the bank lists them for the token."""
+    answer = _parsed(_get("/personal/client-info", token, sleep, timeout, ask))
+    listed = answer.get("accounts") if isinstance(answer, dict) else None
+    if not isinstance(listed, list) or not all(isinstance(item, dict) for item in listed):
+        raise BankDown
+    return listed
+
+
+def _described(item: dict) -> bool:
+    texts = (item.get("id"), item.get("type"))
+    return all(isinstance(text, str) and text for text in texts) and _whole(item.get("currencyCode"))
+
+
+def read_accounts(
+    token: str, *, sleep: Callable[[float], None], timeout: float = 30,
+    ask: Callable[[str, str, float], Answer] = ask_bank,
+) -> tuple[BankAccount, ...]:
+    """The accounts of the token."""
+    listed = _client_accounts(token, sleep, timeout, ask)
+    if not all(_described(item) for item in listed):
+        raise BankDown
+    codes = {number: code for code, number in _CURRENCY_NUMBERS.items()}
+    return tuple(
+        BankAccount(item["id"], item["type"], codes.get(item["currencyCode"], str(item["currencyCode"])))
+        for item in listed
+    )
+
+
 def read_balances(
     accounts: Sequence[Account], token: str, read_at: datetime, *, sleep: Callable[[float], None], timeout: float = 30,
     ask: Callable[[str, str, float], Answer] = ask_bank,
 ) -> tuple[tuple[BankBalance, ...], tuple[str, ...]]:
     """The balances that were read, and the ids that were not."""
-    answer = _parsed(_get("/personal/client-info", token, sleep, timeout, ask))
-    listed = answer.get("accounts") if isinstance(answer, dict) else None
-    if not isinstance(listed, list) or not all(isinstance(item, dict) for item in listed):
-        raise BankDown
+    listed = _client_accounts(token, sleep, timeout, ask)
     by_id = {item["id"]: item for item in listed if isinstance(item.get("id"), str)}
     found = {a.id: _balance(by_id.get(a.id, {}), a, read_at) for a in accounts}
     return tuple(b for b in found.values() if b), tuple(id for id, b in found.items() if not b)
