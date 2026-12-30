@@ -28,6 +28,7 @@ from tests.services.test_change import (
     dump,
     move_the_version,
 )
+from tests.settings_helpers import CALENDAR_MESSAGE, by_calendar, in_currency, put_settings
 from tests.store_rows import insert_row
 
 COLUMNS = "id,date,time,amount,direction,mcc,description,comment"
@@ -694,3 +695,25 @@ def test_a_repayment_that_grew_over_the_debt_is_refused_with_no_amount(conn, fil
     said = refused(conn, files(acc1=[row("back", day="2026-01-08", amount="77.31", direction="income")]),
                    "back", "owed", error=BuildRefused)
     assert "77.31" not in said and "60.00" not in said
+
+
+# ---------------------------------------------------------------- settings (MF-50/T3)
+
+def test_with_calendar_months_bank_import_gives_no_row_a_month(conn, files):
+    put_settings(conn, by_calendar("2026-01"))
+    directory = files(inc=[row("n1", day="2026-02-02", direction="income", amount="900.00")])
+    refused(conn, directory, CALENDAR_MESSAGE, months={"n1": "2026-02"})
+
+
+def test_with_a_base_of_eur_an_import_asks_no_rate_address_and_saves(store_conn, files):
+    store.replace_imported(
+        store_conn, owners=(owner(),), accounts=(account("eur", currency="EUR"),), transactions=(), rules=(),
+        rulings=(), categories=("food",), fx_rates=(), category_colours={})
+    put_settings(store_conn, in_currency("EUR"))
+    pages = Pages()
+    try:
+        run(store_conn, files(eur=[row("n1", amount="7.31")]), pages)
+    except BuildRefused:
+        pass  # the asserts below say what was wrong
+    assert pages.urls == []
+    assert store_conn.db.transactions.count_documents({"_id": "n1"}) == 1

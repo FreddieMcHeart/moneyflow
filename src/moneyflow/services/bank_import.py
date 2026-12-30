@@ -191,7 +191,12 @@ def _rated(inputs: Inputs, found: tuple[FxRate, ...]) -> tuple[Inputs, Documents
 
 
 def _fetch_rates(inputs: Inputs, fetch: Callable[[str], bytes]) -> tuple[tuple[FxRate, ...], bool]:
-    """Today's sell rate and the official rates the rows need; True when Monobank gave none."""
+    """Today's sell rate and the official rates the rows need; True when Monobank gave none.
+
+    With a base other than UAH nothing is converted and nothing is asked.
+    """
+    if inputs.settings.base_currency != "UAH":
+        return (), False
     found: tuple[FxRate, ...] = ()
     no_sell = False
     if not any(r.kind == "sell" and r.date == inputs.today for r in inputs.fx_rates):

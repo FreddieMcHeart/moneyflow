@@ -73,9 +73,11 @@ class OnlyMonth(Exception):
 
 
 def _salary_row(conn: store.Connection, transaction_id: str) -> StoredRow:
-    """Refuses: no such transaction, not a salary, split."""
+    """Refuses: no such transaction, not a salary, split. With calendar months no row is a salary."""
     if not store.transaction_exists(conn, transaction_id):
         raise store.NoSuchTransaction(transaction_id)
+    if store.load_settings(conn).months == "calendar":
+        raise NotASalary(transaction_id)
     income = store.load_income_account_ids(conn)
     rows = [r for r in store.load_transaction_rows(conn, transaction_id) if is_salary(r.entry, income)]
     if not rows:

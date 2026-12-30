@@ -17,6 +17,7 @@ from moneyflow.services.salary import Effect, Previous
 from moneyflow.storage import store
 from tests.core._builders import account, attribute_ruling, owner, tx
 from tests.services.not_counted_seed import plant_ruling
+from tests.settings_helpers import by_calendar, put_settings
 
 TODAY = date(2026, 3, 31)
 OWNER = "owner@example.com"
@@ -371,3 +372,18 @@ UNKNOWN = {
 @pytest.mark.parametrize("call", UNKNOWN)
 def test_an_unknown_transaction_is_refused(seeded, call):
     _refused(seeded, store.NoSuchTransaction, None, lambda: UNKNOWN[call](seeded))
+
+
+# ---------------------------------------------------------------- calendar months (MF-50/T3)
+
+@pytest.mark.parametrize("call", [
+    lambda conn: salary.read(conn, "s"),
+    lambda conn: salary.preview(conn, "s", FEB, date(2026, 2, 1), today=TODAY),
+    lambda conn: salary.save(conn, "s", FEB, date(2026, 2, 1), today=TODAY),
+    lambda conn: salary.remove(conn, "s", today=TODAY),
+], ids=["read", "preview", "set", "remove"])
+def test_with_calendar_months_no_row_is_a_salary(seeded, call):
+    _save(seeded)
+    put_settings(seeded, by_calendar("2026-01"))
+    with pytest.raises(salary.NotASalary):
+        call(seeded)

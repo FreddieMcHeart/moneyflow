@@ -24,6 +24,7 @@ from tests.core._builders import TODAY as BUILD_TODAY
 from tests.core._builders import account, attribute_ruling, debt_account, fx_rate, owner, tx
 from tests.services import test_salary
 from tests.services.not_counted_seed import plant_ruling
+from tests.settings_helpers import by_calendar, in_currency, put_settings
 from tests.storage.test_category_rulings import seed_rebuildable
 from tests.services.test_screens import CATEGORIES, TODAY, _e, _ledger, _p, _plan, _rates, seed, seed_days, unconvert
 
@@ -84,13 +85,14 @@ def test_meta(client):
     assert _get(client, "/api/meta") == {
         "months": ["2026-02", "2026-01"], "open_month": "2026-02", "categories": list(CATEGORIES),
         "category_colours": {}, "to_review_count": 3, "today": "2026-02-10", "waiting_salaries": [],
-        "not_live": None}
+        "not_live": None, "base_currency": "UAH", "currencies": ["UAH", "USD"], "months_by": "salary"}
 
 
 def test_meta_of_an_empty_store(empty_client):
     assert _get(empty_client, "/api/meta") == {
         "months": [], "open_month": None, "categories": [], "category_colours": {}, "to_review_count": 0,
-        "today": "2026-02-10", "waiting_salaries": [], "not_live": None}
+        "today": "2026-02-10", "waiting_salaries": [], "not_live": None, "base_currency": "UAH",
+        "currencies": ["UAH", "USD"], "months_by": "salary"}
 
 
 def test_meta_carries_the_colour_map(mongo_db_url, mongo_conn):
@@ -2098,3 +2100,85 @@ def test_salary_is_true_only_on_counted_income_of_an_income_account(salaries, mo
         got |= {r["transaction_id"]: r.get("salary") for r in rows}
     assert {"jan", "s", "gift", "fee", "e1", "e2"} <= set(got)
     assert got == {i: i in ("jan", "s") for i in got}
+
+
+# ---------------------------------------------------------------- settings (MF-50/T3)
+
+def test_meta_carries_the_currency_and_the_way_months_are_counted(plan_writer, mongo_conn):
+    put_settings(mongo_conn, by_calendar("2026-01", "EUR"))
+    body = _get(plan_writer, "/api/meta")
+    assert (body["base_currency"], body["currencies"], body["months_by"]) == ("EUR", ["EUR"], "calendar")
+
+
+def test_plan_put_in_the_base_currency_is_saved(plan_writer, mongo_conn):
+    put_settings(mongo_conn, in_currency("EUR"))
+    response = _plan_put(plan_writer, _with(currency="EUR"))
+    assert response.status_code == 200, response.text
+    assert response.json()["currency"] == "EUR"
+
+
+def test_plan_put_in_uah_is_400_with_a_base_of_eur(plan_writer, mongo_conn):
+    put_settings(mongo_conn, in_currency("EUR"))
+    response = _plan_put(plan_writer)
+    assert response.status_code == 400, response.text
+
+
+def test_plan_put_in_eur_is_400_with_a_base_of_uah(plan_writer):
+    response = _plan_put(plan_writer, _with(currency="EUR"))
+    assert (response.status_code, response.json()) == (400, {"detail": BAD_CURRENCY})
+
+
+# ---------------------------------------------------------------- calendar months on the pages (MF-50/T3)
+
+IN_MARCH = date(2026, 3, 10)
+
+
+def _by_the_calendar(conn, url, *rows):
+    """A store counted by the calendar from January, built and read on 10 March."""
+    cash = dataclasses.replace(account("cash", kind="cash", cash_from=date(2026, 1, 1)), cash_opening=Decimal("1000.00"))
+    store.replace_imported(
+        conn, owners=(owner(),), accounts=(account("acc1"), account("inc", role="income"), cash), transactions=rows,
+        rules=(), rulings=(), categories=("food",), fx_rates=(), category_colours={})
+    put_settings(conn, by_calendar("2026-01"))
+    rebuild(conn, today=IN_MARCH)
+    return TestClient(create_app(url, today=lambda: IN_MARCH, gate=Local()), base_url="http://127.0.0.1")
+
+
+def _january_rows():
+    withdrawal = dataclasses.replace(tx("atm", day=14, month=2, amount="300.00"), mcc=6011)
+    return tx("e", day=5), withdrawal
+
+
+def test_a_calendar_month_with_no_rows_is_on_the_pages(mongo_db_url, mongo_conn):
+    client = _by_the_calendar(mongo_conn, mongo_db_url, *_january_rows())
+    meta = _get(client, "/api/meta")
+    assert (meta["months"], meta["open_month"]) == (["2026-03", "2026-02", "2026-01"], "2026-03")
+
+
+def test_a_plan_line_is_saved_for_the_current_calendar_month_and_not_an_earlier_one(mongo_db_url, mongo_conn):
+    client = _by_the_calendar(mongo_conn, mongo_db_url, *_january_rows())
+    line = {"category": "food", "subcategory": "", "currency": "UAH", "amount": "10.00"}
+    assert client.put(PUT_PLAN, json={**line, "month": "2026-03"}).status_code == 200
+    early = client.put(PUT_PLAN, json={**line, "month": "2026-01"})
+    assert (early.status_code, early.json()) == (400, {"detail": TOO_EARLY})
+
+
+def test_cash_counts_a_withdrawal_of_a_calendar_month_with_no_counted_rows(mongo_db_url, mongo_conn):
+    client = _by_the_calendar(mongo_conn, mongo_db_url, *_january_rows())
+    cash = next(a for a in _get(client, "/api/accounts")["accounts"] if a["id"] == "cash")
+    assert Decimal(cash["balance"]) == Decimal("1300.00")
+
+
+def test_a_store_with_no_rows_has_the_current_calendar_month_open(mongo_db_url, mongo_conn):
+    meta = _get(_by_the_calendar(mongo_conn, mongo_db_url), "/api/meta")
+    assert (meta["months"], meta["open_month"]) == (["2026-03", "2026-02", "2026-01"], "2026-03")
+
+
+def test_with_calendar_months_no_row_says_it_is_a_salary(mongo_db_url, mongo_conn):
+    income = tx("s", account_id="inc", direction="income", amount="900.00", day=2, month=3)
+    client = _by_the_calendar(mongo_conn, mongo_db_url, income)
+    listed = _get(client, "/api/transactions")
+    rows = listed["to_review"] + [r for g in listed["groups"] for r in g["rows"]]
+    this_cycle = _get(client, "/api/cycle")["to_review"]
+    assert {r["salary"] for r in rows} == {False}
+    assert [r["salary"] for r in this_cycle] == [False]

@@ -41,7 +41,7 @@ def mixed_ledger():
 
 
 def budget(today: date = TODAY, plan=()) -> screens.Budget:
-    return screens.Budget(summaries=SUMMARIES, plan_lines=tuple(plan), fx_rates=(), today=today)
+    return screens.Budget(summaries=SUMMARIES, plan_lines=tuple(plan), fx_rates=(), today=today, base_currency="UAH")
 
 
 def expected_spent(ledger, month: str, view: str) -> dict[tuple[str, str | None], tuple[D, int]]:

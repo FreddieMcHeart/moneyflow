@@ -13,12 +13,14 @@ from pymongo.collection import Collection
 
 from moneyflow.api.gate import Local
 from moneyflow.api.web import create_app
+from moneyflow.core.model import NO_SETTINGS
 from moneyflow.services import store_copy
 from moneyflow.storage import marks, mongo, store, whole
 from tests.conftest import after_an_index_drop
 from tests.copy_helpers import (
     NOW, PASSPHRASE, lines_of, mark_of, put_demo, put_mark, seal, unseal, whole_store, wipe,
 )
+from tests.settings_helpers import by_calendar, put_settings
 
 TODAY = date(2026, 2, 10)
 PAGES = ("/api/meta", "/api/cycle", "/api/months", "/api/transactions", "/api/plan", "/api/categories")
@@ -368,3 +370,23 @@ def test_check_counts_missing_extra_and_different_and_writes_nothing(store_conn,
     assert {name: n for name, n in found.items() if any(n)} == {
         "owners": (1, 0, 0), "categories": (0, 1, 0), "accounts": (0, 0, 1), "build_state": (0, 0, 1)}
     assert whole_store(store_conn) == before
+
+
+# ---------------------------------------------------------------- settings (MF-50/T3)
+
+def test_a_copy_keeps_the_settings(store_conn, path):
+    settings = by_calendar("2026-03", "EUR")
+    put_demo(store_conn)
+    put_settings(store_conn, settings)
+    _save(store_conn, path)
+    wipe(store_conn)
+    _load(store_conn, path)
+    assert store.load_settings(store_conn) == settings
+
+
+def test_a_copy_made_without_settings_loads_with_no_settings(store_conn, path):
+    put_demo(store_conn)
+    _save(store_conn, path)
+    wipe(store_conn)
+    _load(store_conn, path)
+    assert store.load_settings(store_conn) == NO_SETTINGS

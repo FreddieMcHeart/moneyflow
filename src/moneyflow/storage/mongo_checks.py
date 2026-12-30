@@ -55,7 +55,6 @@ RULES_KIND_CHECK = frozenset(
 )
 RULINGS_KIND_CHECK = frozenset({"category", "exclude", "white_card", "split", "reimbursement", "debt", "attribute", "counted_on"})
 FX_RATES_KIND_CHECK = frozenset({"sell", "official", "effective", "midpoint"})
-TRANSFERS_CURRENCY_CHECK = frozenset({"UAH"})  # debts are UAH only (A19)
 TRANSFERS_CREATED_BY_CHECK = frozenset({"operator"})
 CASH_EDITS_KIND_CHECK = frozenset({"spending", "income", "correction"})
 CASH_EDITS_CREATED_BY_CHECK = TRANSFERS_CREATED_BY_CHECK
@@ -86,7 +85,6 @@ CHECK_VALUES = {
     "rulings_kind_check": RULINGS_KIND_CHECK,
     "categories_created_by_check": CATEGORIES_CREATED_BY_CHECK,
     "fx_rates_kind_check": FX_RATES_KIND_CHECK,
-    "transfers_currency_check": TRANSFERS_CURRENCY_CHECK,
     "transfers_created_by_check": TRANSFERS_CREATED_BY_CHECK,
     "cash_edits_kind_check": CASH_EDITS_KIND_CHECK,
     "cash_edits_created_by_check": CASH_EDITS_CREATED_BY_CHECK,
@@ -98,6 +96,7 @@ CHECK_PATTERNS = {
     "month_summaries_currency_check": CURRENCY_PATTERN,
     "month_summaries_budget_month_check": BUDGET_MONTH_PATTERN,
     "plan_lines_currency_check": CURRENCY_PATTERN,
+    "transfers_currency_check": CURRENCY_PATTERN,  # the base currency is checked by the build
     "plan_lines_budget_month_check": BUDGET_MONTH_PATTERN,
 }
 
@@ -238,7 +237,7 @@ _INPUT_RULES = {
     ),
     "transfers": (
         ("transfers_amount_check", _field("amount", _positive)),
-        ("transfers_currency_check", _field("currency", _one_of(TRANSFERS_CURRENCY_CHECK))),
+        ("transfers_currency_check", _field("currency", _matches(CURRENCY_PATTERN))),
         ("transfers_created_by_check", _field("created_by", _one_of(TRANSFERS_CREATED_BY_CHECK))),
     ),
     "cash_edits": (

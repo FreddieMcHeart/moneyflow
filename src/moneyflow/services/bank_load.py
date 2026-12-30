@@ -248,10 +248,12 @@ class _Run:
         """What was read is saved, also when there is no rate for it."""
         if not self.read:
             return
-        try:
-            rate = (rates.balance_rate(self._today(), self.fetch),)
-        except rates.NoRate:
-            rate, self.balances_ok = (), False
+        rate = ()
+        if store.load_settings(self.conn).base_currency == "UAH":  # another base converts nothing
+            try:
+                rate = (rates.balance_rate(self._today(), self.fetch),)
+            except rates.NoRate:
+                self.balances_ok = False
         self._alive()  # the rate took time, and a run that lost its lock saves nothing
         if store.save_balances(self.conn, self.read, rate):
             self.balances_ok = False

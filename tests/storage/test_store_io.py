@@ -4,11 +4,13 @@ from decimal import Decimal
 
 import pytest
 
-from moneyflow.core.model import FxRate, LedgerEntry, Ruling
+from moneyflow.core.model import FxRate, LedgerEntry, NO_SETTINGS, Ruling, Settings
 from moneyflow.storage import store
 from tests.core._builders import TODAY, account, owner, rule, ruling, tx
 from tests.seed_ledger import seed_ledger
+from tests.settings_helpers import put_settings
 from tests.store_rows import insert_row, read_rows
+from bson.decimal128 import Decimal128
 
 
 def _entry(tid: str, category: str, amount: str = "-10.00") -> LedgerEntry:
@@ -345,3 +347,30 @@ def test_counted_on_ruling_is_stored_and_read_back(store_conn):
     )
     _write(store_conn, rulings=rulings, transactions=(tx("t1"), tx("t2")))
     assert sorted(store.load_inputs(store_conn, today=TODAY).rulings, key=lambda r: r.id) == list(rulings)
+
+
+# ---------------------------------------------------------------- settings (MF-50/T3)
+
+EUR_SETTINGS = Settings("EUR", "calendar", "2026-03", Decimal("0.01"))
+
+
+def test_settings_are_stored_as_the_settings_document_of_build_state():
+    assert store.settings_document(EUR_SETTINGS) == {
+        "_id": "settings", "base_currency": "EUR", "months": "calendar", "first_month": "2026-03",
+        "usd_floor_step": Decimal128("0.01"),
+    }
+
+
+def test_a_stored_settings_document_comes_back_equal(store_conn):
+    put_settings(store_conn, EUR_SETTINGS)
+    assert store.load_settings(store_conn) == EUR_SETTINGS
+
+
+def test_a_database_without_the_settings_document_has_no_settings(store_conn):
+    assert store.load_settings(store_conn) == NO_SETTINGS
+    assert store.load_inputs(store_conn, today=TODAY).settings == NO_SETTINGS
+
+
+def test_load_inputs_carries_the_settings(store_conn):
+    put_settings(store_conn, EUR_SETTINGS)
+    assert store.load_inputs(store_conn, today=TODAY).settings == EUR_SETTINGS

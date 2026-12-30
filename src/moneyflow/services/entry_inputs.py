@@ -106,7 +106,7 @@ def _person(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) 
     entry = fields(raw, {"name": (str, True), "opening_balance": (str, True), "note": (str, False)})
     name = entry["name"]
     row = {
-        "id": name, "name": name, "currency": "UAH",
+        "id": name, "name": name, "currency": inputs.settings.base_currency,
         "owner": next((o.id for o in inputs.owners if o.budget), None), "role": "debt", "include": False,
         "cash_from": None, "fx_income_floor_step": Decimal("1"), "cash_opening": None, "kind": "debt",
         "opening_balance": Decimal(money(entry["opening_balance"], "opening_balance", zero=True)),
@@ -155,6 +155,10 @@ def _account(raw: object, now: datetime, inputs: Inputs, conn: store.Connection)
         raise bad("pull")
     if not re.fullmatch(CURRENCY_PATTERN, entry["currency"]):
         raise bad("currency")
+    counted = inputs.settings.currencies
+    if entry["include"] and entry["currency"] not in counted:
+        raise EntryRefused(
+            f"{bad('currency')}, {entry['currency']} can't be counted here, only {' and '.join(counted)}")
     if all(o.id != entry["owner"] for o in inputs.owners):
         raise EntryRefused("unknown owner")
     cash_from, cash_opening = _cash(entry)
@@ -207,7 +211,7 @@ def _investment(raw: object, now: datetime, inputs: Inputs, conn: store.Connecti
     except BadName as refusal:
         raise EntryRefused(f"{bad('name')}, {refusal}") from refusal
     row = {
-        "id": key, "name": name, "currency": "UAH",
+        "id": key, "name": name, "currency": inputs.settings.base_currency,
         "owner": next((o.id for o in inputs.owners if o.budget), None), "role": "investment", "include": False,
         "cash_from": None, "fx_income_floor_step": Decimal("1"), "cash_opening": None, "kind": "investment",
         "opening_balance": Decimal(money(entry["opening"], "opening", zero=True)),

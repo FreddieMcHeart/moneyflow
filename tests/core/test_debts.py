@@ -8,6 +8,8 @@ from decimal import Decimal
 
 from moneyflow.core.kinds import debt
 from tests.core._builders import account, debt_account, debt_ruling, inputs, ruling, tx
+from tests.settings_helpers import in_currency
+from dataclasses import replace
 
 CATS = frozenset({"Debts", "Fuel"})
 ALICE = debt_account("alice", "Alice", "0")
@@ -191,3 +193,38 @@ def test_a_refusal_with_no_code_has_none_and_no_group():
     with pytest.raises(BuildRefused) as refusal:
         build(_ins((tx(amount="50.00"),), (debt_ruling("t1", "nobody", "lent", id="d1"),), (ALICE,)))
     assert (refusal.value.code, refusal.value.group) == (None, ())
+
+
+# ---------------------------------------------------------------- the base currency (MF-50/T3)
+
+EUR = in_currency("EUR")
+ALICE_EUR = replace(ALICE, currency="EUR")
+
+
+def _eur_build(txs, rulings, accounts):
+    ins = inputs(transactions=txs, rulings=rulings, categories=CATS, accounts=accounts, settings=EUR)
+    try:
+        return {e.transaction_id: e for e in build(ins)}
+    except BuildRefused as refusal:
+        pytest.fail(f"refused: {refusal.reason}")
+
+
+def test_a_debt_in_the_base_currency_works():
+    got = _eur_build(
+        (tx(currency="EUR", amount="50.00"),), (debt_ruling("t1", "alice", "lent", id="d1"),),
+        (account(currency="EUR"), ALICE_EUR))["t1"]
+    assert (got.category, got.subcategory, got.amount_uah) == ("Debts", "Alice", Decimal("-50.00"))
+
+
+def test_a_debt_in_uah_is_refused_with_a_base_of_eur():
+    ins = inputs(
+        transactions=(tx(),), rulings=(debt_ruling("t1", "alice", "lent", id="d1"),), categories=CATS,
+        accounts=(account(), ALICE_EUR), settings=EUR)
+    with pytest.raises(BuildRefused, match="debts are EUR only"):
+        build(ins)
+
+
+def test_with_a_base_of_uah_the_refusal_of_a_debt_reads_as_before():
+    with pytest.raises(BuildRefused) as caught:
+        _build((tx(currency="USD"),), (debt_ruling("t1", "alice", "lent", id="d1"),), accounts=(account(currency="USD"),))
+    assert caught.value.reason == "debt on a USD transaction, debts are UAH only"

@@ -107,7 +107,7 @@ def _debts(entries: list[LedgerEntry], inputs: Inputs) -> list[LedgerEntry]:
     def change(entry: LedgerEntry, ruling: Ruling) -> LedgerEntry:
         person, kind = debt.parse(ruling, accounts)
         tx = txs[entry.transaction_id]
-        debt.check_row(tx, kind)
+        debt.check_row(tx, kind, inputs.settings.base_currency)
         booked.append((person, kind, tx))
         return _booked(entry, ruling, debt.CATEGORY, person.name, "reimbursement" if kind == "repaid" else entry.direction, inputs)
 

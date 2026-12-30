@@ -13,6 +13,7 @@ from moneyflow.core.transfers import expand
 from tests.core._builders import (
     account, attribute_ruling, debt_account, inputs, investment_account, owner, reimbursement_ruling, tx,
 )
+from tests.settings_helpers import in_currency
 
 CATS = frozenset({"Debts", "Food"})
 CASH_FROM = date(2026, 1, 1)
@@ -246,3 +247,35 @@ def test_t2_a_pair_with_an_investment_and_no_cash_is_refused_with_the_new_text(f
 
 def test_t2_an_investment_transfer_is_uah_only():
     assert "UAH only (USD)" in refused(make_inv(transfer("t1", "cash", "fund", currency="USD")))
+
+
+# ---------------------------------------------------------------- the base currency (MF-50/T3)
+
+def _eur_accounts():
+    plain = (
+        account("acc1"), account("inc", role="income"), account("inv", kind="investment"),
+        debt_account("alice", "Alice", "500.00"))
+    return (*(dataclasses.replace(a, currency="EUR") for a in plain), cash("EUR"))
+
+
+def test_a_cash_transfer_in_the_base_currency_is_counted():
+    ins = dataclasses.replace(
+        make(transfer("t1", currency="EUR"), accounts=_eur_accounts()), settings=in_currency("EUR"))
+    ins = dataclasses.replace(
+        ins, transactions=tuple(dataclasses.replace(t, currency="EUR") for t in ins.transactions))
+    try:
+        got = {e.transaction_id: e for e in build(ins)}["transfer:t1"]
+    except BuildRefused as refusal:
+        pytest.fail(f"refused: {refusal.reason}")
+    assert (got.category, got.subcategory, got.currency, got.amount_uah) == ("Debts", "Alice", "EUR", Decimal("200.00"))
+
+
+def test_a_cash_transfer_in_uah_is_refused_with_a_base_of_eur():
+    ins = dataclasses.replace(make(transfer("t1")), settings=in_currency("EUR"))
+    with pytest.raises(BuildRefused, match="EUR only"):
+        expand(ins)
+
+
+def test_with_a_base_of_uah_the_refusal_of_a_transfer_reads_as_before():
+    said = refused(make(transfer("t1", currency="USD")))
+    assert said == "transfer t1: debts are UAH only (USD)"

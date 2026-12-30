@@ -4,14 +4,20 @@ from datetime import UTC, date
 
 from moneyflow.core import screens
 from moneyflow.core.reports import CycleDays, cycle_days
+from moneyflow.services.months import cycles as page_cycles
 from moneyflow.storage import store
 
 NoSuchMonth = screens.NoSuchMonth
 
 
 def _summaries(conn: store.Connection, today: date) -> tuple[CycleDays, ...]:
-    """The stored cycles as of today. Every page starts here: old results are refused before anything else is read."""
-    return cycle_days(store.load_cycles(conn), today)
+    """The cycles as of today. Every page starts here: old results are refused before anything else is read."""
+    return cycle_days(page_cycles(conn, today), today)
+
+
+def _income_accounts(conn: store.Connection) -> frozenset[str]:
+    """None with calendar months: no row is a salary there."""
+    return frozenset() if store.load_settings(conn).months == "calendar" else store.load_income_account_ids(conn)
 
 
 def _budget(
@@ -20,7 +26,8 @@ def _budget(
     """The money inputs with the plan lines of the months from `first` to `last`; None is no limit on that side."""
     return screens.Budget(
         summaries=summaries, plan_lines=store.load_plan_lines(conn, first=first, last=last),
-        fx_rates=store.load_official_rates(conn), today=today)
+        fx_rates=store.load_official_rates(conn), today=today,
+        base_currency=store.load_settings(conn).base_currency)
 
 
 def _subcategories(conn: store.Connection) -> tuple[tuple[str, str, date], ...]:
@@ -33,7 +40,7 @@ def meta(conn: store.Connection, *, today: date) -> screens.Meta:
     return screens.meta(
         summaries, categories=tuple(sorted(store.load_category_names(conn))),
         category_colours=store.load_category_colours(conn), to_review_count=store.count_unresolved(conn), today=today,
-        waiting_salaries=screens.waiting_salaries(store.load_waiting_rows(conn)))
+        waiting_salaries=screens.waiting_salaries(store.load_waiting_rows(conn)), settings=store.load_settings(conn))
 
 
 def cycle(conn: store.Connection, *, today: date, month: str | None, view: screens.View) -> screens.CycleScreen:
@@ -42,7 +49,7 @@ def cycle(conn: store.Connection, *, today: date, month: str | None, view: scree
     return screens.cycle_screen(
         _budget(conn, summaries, today, first=month, last=month), store.load_month_cells(conn, month), month, view,
         unresolved=store.load_rows(conn, month, ("unresolved",)),
-        account_names=store.load_account_names(conn), income_accounts=store.load_income_account_ids(conn),
+        account_names=store.load_account_names(conn), income_accounts=_income_accounts(conn),
         bank_to=store.latest_bank_day(conn))
 
 
@@ -67,7 +74,7 @@ def transactions(
     return screens.transactions_screen(
         store.load_rows(conn, month, ("kept", "unresolved")), month, view, category, text,
         account_names=account_names, not_counted=not_counted,
-        income_accounts=store.load_income_account_ids(conn))
+        income_accounts=_income_accounts(conn))
 
 
 def plan(conn: store.Connection, *, today: date, view: screens.View) -> screens.PlanScreen:
@@ -85,7 +92,8 @@ def known_subcategories(conn: store.Connection) -> dict[str, set[str | None]]:
 def categories(conn: store.Connection, *, today: date) -> screens.CategoriesScreen:
     # no amount of the plan is converted here, so no rates are read
     budget = screens.Budget(
-        summaries=_summaries(conn, today), plan_lines=store.load_plan_lines(conn), fx_rates=(), today=today)
+        summaries=_summaries(conn, today), plan_lines=store.load_plan_lines(conn), fx_rates=(), today=today,
+        base_currency=store.load_settings(conn).base_currency)
     return screens.categories_screen(
         budget, store.load_all_cells(conn), categories=store.load_category_names(conn),
         subcategories=_subcategories(conn))

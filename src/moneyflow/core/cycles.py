@@ -1,7 +1,8 @@
 """Budget cycles (A23, A24): income attributed to a month by hand decides where each cycle starts.
 
 A cycle starts on the earliest anchor of its attributed month and ends the day before the next cycle starts;
-the last cycle has no end. A row, or one split part, goes by its counted day: the `counted_on` ruling's date,
+the last cycle has no end. With calendar months a cycle is a calendar month, from the first month of the settings
+to the month of today, each to its last day, and no attribute ruling is read. A row, or one split part, goes by its counted day: the `counted_on` ruling's date,
 else its own. Months start in month order. Derived from the entries on every call, never stored.
 """
 
@@ -92,7 +93,12 @@ def _attribution(inputs: Inputs) -> dict[str, str]:
 
 
 def salaries_without_month(entries: list[LedgerEntry], inputs: Inputs) -> tuple[str, ...]:
-    """The ids, sorted, of the counted income rows on an income account that no attribute ruling gives a month."""
+    """The ids, sorted, of the counted income rows on an income account that no attribute ruling gives a month.
+
+    With calendar months there are none: a row has the month of its day.
+    """
+    if inputs.settings.months == "calendar":
+        return ()
     return tuple(sorted(_anchor_dates(entries, inputs).keys() - _attribution(inputs).keys()))
 
 
@@ -110,7 +116,20 @@ def _anchors(entries: list[LedgerEntry], inputs: Inputs) -> dict[str, date]:
     return starts
 
 
+def calendar_cycles(first_month: str, today: date) -> tuple[Cycle, ...]:
+    """One cycle per calendar month from `first_month` to the month of `today`, each to its last day."""
+    found, month = [], first_month
+    while month <= f"{today:%Y-%m}":
+        following = _shift(month, 1)
+        end = date.fromisoformat(f"{following}-01") - timedelta(days=1)
+        found.append(Cycle(month, date.fromisoformat(f"{month}-01"), end))
+        month = following
+    return tuple(found)
+
+
 def build_cycles(entries: list[LedgerEntry], inputs: Inputs) -> tuple[Cycle, ...]:
+    if inputs.settings.months == "calendar":
+        return calendar_cycles(inputs.settings.first_month, inputs.today)
     ordered = sorted(_anchors(entries, inputs).items())
     for (before, first), (month, start) in zip(ordered, ordered[1:]):
         if start <= first:
@@ -169,4 +188,6 @@ def describe(cycle: Cycle) -> str:
 
 
 def outside_text(entry: LedgerEntry, cycles: tuple[Cycle, ...]) -> str:
-    return f"{entry.date}, first cycle starts {cycles[0].start}"
+    last = cycles[-1].end  # only a calendar month's last cycle has an end
+    ends = "" if last is None else f", last cycle ends {last}"
+    return f"{entry.date}, first cycle starts {cycles[0].start}{ends}"

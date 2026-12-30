@@ -7,7 +7,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from moneyflow.core.cycles import parse_day
-from moneyflow.core.model import FxRate, Inputs, StoredDocument
+from moneyflow.core.model import FxRate, Inputs, Settings, StoredDocument
 from moneyflow.core.names import NoSuchName
 from moneyflow.storage import store
 
@@ -83,7 +83,10 @@ def day(value: str, field: str) -> str:
     return value
 
 
-def month(value: str, field: str) -> str:
+def month(value: str, field: str, settings: Settings) -> str:
+    """The month a row is given; refused when months follow the calendar."""
+    if settings.months == "calendar":
+        raise EntryRefused("months follow the calendar here, a row can't be given a month")
     if not _MONTH.fullmatch(value):
         raise bad(field)
     return value

@@ -25,11 +25,11 @@ def _sides(t: Transfer, accounts: dict[str, Account]) -> tuple[Account, Account]
     return (source, target) if source.kind == "cash" else (target, source)
 
 
-def _mint(t: Transfer, accounts: dict[str, Account]) -> tuple[Transaction, Ruling]:
+def _mint(t: Transfer, accounts: dict[str, Account], base_currency: str) -> tuple[Transaction, Ruling]:
     cash, other = _sides(t, accounts)
     for currency in (t.currency, cash.currency, other.currency):
-        if currency != "UAH":
-            raise BuildRefused(f"transfer {t.id}: {other.kind}s are UAH only ({currency})", None)
+        if currency != base_currency:
+            raise BuildRefused(f"transfer {t.id}: {other.kind}s are {base_currency} only ({currency})", None)
     if cash.cash_from is not None and t.date < cash.cash_from:
         raise BuildRefused(f"transfer {t.id} is before the cash account starts ({cash.cash_from.isoformat()})", None)
     incoming = t.from_account == other.id
@@ -58,5 +58,6 @@ def _ruling(t: Transfer, minted_id: str, other: Account, incoming: bool) -> Ruli
 def expand(inputs: Inputs) -> Inputs:
     """The inputs with one manual transaction and one ruling added per stored transfer and per cash edit."""
     accounts = {a.id: a for a in inputs.accounts}
-    with_transfers = add_minted(inputs, inputs.transfers, "transfer", "transfer", lambda t: _mint(t, accounts))
+    base = inputs.settings.base_currency
+    with_transfers = add_minted(inputs, inputs.transfers, "transfer", "transfer", lambda t: _mint(t, accounts, base))
     return cash_edits.expand(with_transfers)

@@ -129,7 +129,7 @@ _BAD = {
     "plan_lines_closed_check": ("plan_lines", {"closed": 1}),
     "plan_lines_due_prev_month_check": ("plan_lines", {"due_prev_month": 1}),
     "transfers_amount_check": ("transfers", {"amount": Decimal("0.00")}),
-    "transfers_currency_check": ("transfers", {"currency": "USD"}),
+    "transfers_currency_check": ("transfers", {"currency": "usd"}),
     "transfers_created_by_check": ("transfers", {"created_by": "robot"}),
     "cash_edits_kind_check": ("cash_edits", {"kind": "gift"}),
     "cash_edits_difference_check": ("cash_edits", {"difference": Decimal("0.00")}),

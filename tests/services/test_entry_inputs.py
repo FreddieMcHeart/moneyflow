@@ -26,6 +26,7 @@ from tests.core._builders import (
 )
 from tests.services.test_change import TODAY, assert_results_are_a_fresh_build, dump
 from tests.services.test_entries import ledger_effect
+from tests.settings_helpers import in_currency, put_settings
 from tests.store_rows import insert_row
 
 COLLECTIONS = (*mongo.COLLECTIONS, "entry_changes")
@@ -825,3 +826,54 @@ def test_counted_on_parts_are_listed_in_the_order_of_their_numbers(conn):
     for part in (10, 2):
         do_set(conn, "counted-on", {"transaction": "e1", "part": part, "date": "2026-02-09"})
     assert [e["part"] for e in entries.listing(conn, "counted-on")] == [2, 10]
+
+
+# ---------------------------------------------------------------- the base currency (MF-50/T3)
+
+def _store_in(conn, base: str):
+    """An empty store counted in `base`, with its owner and no rows."""
+    store.replace_imported(
+        conn, owners=(owner(),), accounts=(), transactions=(), rules=(), rulings=(),
+        categories=("Debts", "Income", "Investments", "food"), fx_rates=(), category_colours={})
+    put_settings(conn, in_currency(base))
+
+
+@pytest.fixture
+def empty(store_conn):
+    store_conn.db.entry_changes.delete_many({})
+    yield store_conn
+    store_conn.db.entry_changes.delete_many({})
+
+
+@pytest.mark.parametrize("base, currency, said", [
+    ("UAH", "EUR", "EUR can't be counted here, only UAH and USD"),
+    ("EUR", "UAH", "UAH can't be counted here, only EUR"),
+])
+def test_an_included_account_in_a_currency_that_cannot_be_counted_is_refused(empty, base, currency, said):
+    _store_in(empty, base)
+    with pytest.raises(entries.EntryRefused, match=re.escape(f"bad value of field: currency, {said}")):
+        set_(empty, "account", an_account("new1", currency=currency))
+    assert empty.db.accounts.count_documents({}) == 0
+
+
+def test_an_included_account_in_the_base_currency_is_accepted(empty):
+    _store_in(empty, "EUR")
+    set_(empty, "account", an_account("new1", currency="EUR"))
+    assert empty.db.accounts.find_one({"_id": "new1"})["currency"] == "EUR"
+
+
+@pytest.mark.parametrize("base", ["UAH", "EUR"])
+def test_an_account_that_is_not_included_is_accepted_in_any_currency(empty, base):
+    _store_in(empty, base)
+    set_(empty, "account", an_account("new1", currency="GBP", include=False))
+    assert empty.db.accounts.find_one({"_id": "new1"})["currency"] == "GBP"
+
+
+@pytest.mark.parametrize("kind, raw, key", [
+    ("person", {"name": "Bob", "opening_balance": "5.00", "note": None}, "Bob"),
+    ("investment", {"id": "fund", "name": "Fund", "opening": "5.00", "note": None}, "fund"),
+])
+def test_a_person_and_an_investment_get_the_base_currency(empty, kind, raw, key):
+    _store_in(empty, "EUR")
+    change(empty, entries.to_set(empty, kind, raw), today=TODAY)
+    assert empty.db.accounts.find_one({"_id": key})["currency"] == "EUR"

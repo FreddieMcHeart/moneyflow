@@ -141,13 +141,13 @@ def test_meta_lists_months_newest_first_and_counts_every_unresolved_row(store_co
     seed(store_conn)
     assert screens.meta(store_conn, today=TODAY) == core.Meta(
         months=("2026-02", "2026-01"), open_month="2026-02", categories=CATEGORIES, category_colours={}, to_review_count=3,
-        today=TODAY, waiting_salaries=())
+        today=TODAY, waiting_salaries=(), base_currency="UAH", currencies=("UAH", "USD"), months_by="salary")
 
 
 def test_meta_of_an_empty_store(store_conn):
     assert screens.meta(store_conn, today=TODAY) == core.Meta(
         months=(), open_month=None, categories=(), category_colours={}, to_review_count=0, today=TODAY,
-        waiting_salaries=())
+        waiting_salaries=(), base_currency="UAH", currencies=("UAH", "USD"), months_by="salary")
 
 
 _COLOURS = {"Food": "#e8a87c", "Rent": "#8fb8de"}

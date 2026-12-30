@@ -18,9 +18,11 @@ from tests.bank_load_fakes import (
     ANNA_TOKEN, BOB, BOB_TOKEN, CARD, FOP, FOP_DESCRIPTION, SECOND, START, TOKENS, FakeBank, FakeClock,
     beside_the_load, item, run_load, seed, status, status_of, stored,
 )
-from tests.core._builders import account, tx
+from tests.bank_load_fakes import ok
+from tests.core._builders import account, owner, tx
 from tests.services.test_bank_import import Pages
 from tests.services.test_change import TODAY, assert_results_are_a_fresh_build
+from tests.settings_helpers import in_currency, put_settings
 from tests.store_rows import insert_row
 
 FIVE_MINUTES = timedelta(minutes=5)
@@ -761,3 +763,21 @@ def test_the_second_side_after_spending_is_held_as_late(conn, clock, bank):
     run_load(conn, bank)
     assert status_of(conn, "transfer-1") == "kept"
     assert held_reasons(conn) == [("arrived-1", "second_side_late")]
+
+
+# ---------------------------------------------------------------- settings (MF-50/T3)
+
+def test_with_a_base_of_eur_a_bank_load_asks_no_rate_address_and_saves(store_conn, clock, bank):
+    store.replace_imported(
+        store_conn, owners=(owner(),),
+        accounts=(dataclasses.replace(account(CARD, currency="EUR"), pull="always", token_env="TOKEN_ANNA"),),
+        transactions=(), rules=(), rulings=(), categories=("food",), fx_rates=(), category_colours={})
+    put_settings(store_conn, in_currency("EUR"))
+    bank.add(CARD, item("card-1", ago(days=2)))
+    listed = {"accounts": [{"id": CARD, "currencyCode": 978, "balance": 123400, "creditLimit": 0}]}
+    bank.hook = lambda request: ok(listed) if request.kind == "balances" else None
+    pages = Pages()
+    run_load(store_conn, bank, fetch=pages)
+    assert pages.urls == []
+    assert stored(store_conn, "card-1") is not None
+    assert store.load_balances(store_conn)[0][CARD].amount == Decimal("1234.00")

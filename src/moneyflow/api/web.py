@@ -84,7 +84,7 @@ def _refusal(detail: str, status: int = 400) -> JSONResponse:
     return JSONResponse({"detail": detail}, status_code=status)
 
 
-def _plan_body_refusal(body: object) -> str | None:
+def _plan_body_refusal(body: object, currencies: tuple[str, ...]) -> str | None:
     """The first 400 detail for a plan write body that is malformed, or None; the open-month check comes later."""
     if not isinstance(body, dict) or not all(isinstance(body.get(f), str) for f in _PLAN_FIELDS):
         return "body must have month, category, subcategory, currency and amount as strings"
@@ -92,8 +92,8 @@ def _plan_body_refusal(body: object) -> str | None:
         return "month must be YYYY-MM"
     if not body["category"].strip():
         return "category must not be empty"
-    if body["currency"] not in ("UAH", "USD"):
-        return "currency must be UAH or USD"
+    if body["currency"] not in currencies:
+        return f"currency must be {' or '.join(currencies)}"
     if not _PLAN_AMOUNT.fullmatch(body["amount"]):
         return "amount must be a number of 0 or more with at most 2 decimals"
     return None
@@ -110,11 +110,11 @@ async def _set_plan_amount(url: str, request: Request, today: Callable[[], date]
         body = await request.json()
     except ValueError:
         body = None
-    detail = _plan_body_refusal(body)
-    if detail:
-        return _refusal(detail)
     # ponytail: synchronous store calls inside an async route, as in _set_colour.
     with _editing(url, request) as conn:
+        detail = _plan_body_refusal(body, store.load_settings(conn).currencies)
+        if detail:
+            return _refusal(detail)
         open_month = screens.meta(conn, today=today()).open_month
         if open_month is None:
             return _refusal("no open month", 409)
