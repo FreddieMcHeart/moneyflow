@@ -1,3 +1,9 @@
+## [0.74.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.73.0...v0.74.0) (2026-12-30)
+
+### Features
+
+* **MF-50/T3:** the currency and the way months are counted are settings ([#205](https://github.com/FreddieMcHeart/moneyflow/issues/205)) ([c2a517e](https://github.com/FreddieMcHeart/moneyflow/commit/c2a517e22fba670603603077b46be0229b6b5f72))
+
 ## [0.73.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.72.0...v0.73.0) (2026-12-29)
 
 ### Features
