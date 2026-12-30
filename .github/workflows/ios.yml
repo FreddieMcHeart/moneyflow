@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   kit:
-    runs-on: macos-latest
+    runs-on: macos-26-intel # macos-latest is arm64, and GitHub had no free arm64 Mac in 3 tries over 2 days
     timeout-minutes: 15
     defaults:
       run:
