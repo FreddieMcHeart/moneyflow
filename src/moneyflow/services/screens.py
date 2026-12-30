@@ -4,14 +4,20 @@ from datetime import UTC, date
 
 from moneyflow.core import screens
 from moneyflow.core.reports import CycleDays, cycle_days
+from moneyflow.services.months import cycles as page_cycles
 from moneyflow.storage import store
 
 NoSuchMonth = screens.NoSuchMonth
 
 
 def _summaries(conn: store.Connection, today: date) -> tuple[CycleDays, ...]:
-    """The stored cycles as of today. Every page starts here: old results are refused before anything else is read."""
-    return cycle_days(store.load_cycles(conn), today)
+    """The cycles as of today. Every page starts here: old results are refused before anything else is read."""
+    return cycle_days(page_cycles(conn, today), today)
+
+
+def _income_accounts(conn: store.Connection) -> frozenset[str]:
+    """None with calendar months: no row is a salary there."""
+    return frozenset() if store.load_settings(conn).months == "calendar" else store.load_income_account_ids(conn)
 
 
 def _budget(
@@ -43,7 +49,7 @@ def cycle(conn: store.Connection, *, today: date, month: str | None, view: scree
     return screens.cycle_screen(
         _budget(conn, summaries, today, first=month, last=month), store.load_month_cells(conn, month), month, view,
         unresolved=store.load_rows(conn, month, ("unresolved",)),
-        account_names=store.load_account_names(conn), income_accounts=store.load_income_account_ids(conn),
+        account_names=store.load_account_names(conn), income_accounts=_income_accounts(conn),
         bank_to=store.latest_bank_day(conn))
 
 
@@ -68,7 +74,7 @@ def transactions(
     return screens.transactions_screen(
         store.load_rows(conn, month, ("kept", "unresolved")), month, view, category, text,
         account_names=account_names, not_counted=not_counted,
-        income_accounts=store.load_income_account_ids(conn))
+        income_accounts=_income_accounts(conn))
 
 
 def plan(conn: store.Connection, *, today: date, view: screens.View) -> screens.PlanScreen:

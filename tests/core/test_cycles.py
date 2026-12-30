@@ -37,6 +37,7 @@ from tests.core._builders import (
 )
 from tests.settings_helpers import by_calendar
 from dataclasses import replace
+from moneyflow.core.reports import cycle_days
 
 ACCOUNTS = (account("acc1"), account("inc", role="income"))
 
@@ -540,11 +541,11 @@ def test_calendar_months_run_from_the_first_month_to_the_month_of_today():
     assert _months_of(_calendar("2026-01", date(2026, 3, 10))) == (
         Cycle("2026-01", date(2026, 1, 1), date(2026, 1, 31)),
         Cycle("2026-02", date(2026, 2, 1), date(2026, 2, 28)),
-        Cycle("2026-03", date(2026, 3, 1), None))
+        Cycle("2026-03", date(2026, 3, 1), date(2026, 3, 31)))
 
 
 def test_a_first_month_equal_to_the_month_of_today_gives_that_month_only():
-    assert _months_of(_calendar("2026-03", date(2026, 3, 10))) == (Cycle("2026-03", date(2026, 3, 1), None),)
+    assert _months_of(_calendar("2026-03", date(2026, 3, 10))) == (Cycle("2026-03", date(2026, 3, 1), date(2026, 3, 31)),)
 
 
 def test_a_first_month_later_than_today_gives_no_month():
@@ -555,13 +556,13 @@ def test_a_first_month_later_than_today_gives_no_month():
 def test_calendar_months_go_from_december_to_january():
     assert _months_of(_calendar("2025-12", date(2026, 1, 15))) == (
         Cycle("2025-12", date(2025, 12, 1), date(2025, 12, 31)),
-        Cycle("2026-01", date(2026, 1, 1), None))
+        Cycle("2026-01", date(2026, 1, 1), date(2026, 1, 31)))
 
 
 def test_a_leap_february_ends_on_the_29th():
     assert _months_of(_calendar("2028-02", date(2028, 3, 5))) == (
         Cycle("2028-02", date(2028, 2, 1), date(2028, 2, 29)),
-        Cycle("2028-03", date(2028, 3, 1), None))
+        Cycle("2028-03", date(2028, 3, 1), date(2028, 3, 31)))
 
 
 def test_a_row_on_the_first_or_last_day_of_a_month_is_in_that_month():
@@ -598,5 +599,23 @@ def test_salaries_on_the_1st_give_the_same_summaries_and_totals_counted_either_w
         return month_summaries(ledger, build_cycles(list(ledger), inp), inp), month_totals(ledger)
 
     wanted_summaries, wanted_totals = counted(by_salary)
+    summaries, totals = counted(calendar)
     assert len(wanted_summaries) == 2
-    assert counted(calendar) == (wanted_summaries, wanted_totals)
+    assert totals == wanted_totals
+    assert summaries[:-1] == wanted_summaries[:-1]
+    last, wanted_last = summaries[-1], wanted_summaries[-1]
+    # the end of the last month, and the two day counts that follow from it, are all that differs
+    assert replace(last, cycle_end=None, days_total=31, days_left=11) == wanted_last
+    assert (last.cycle_end, last.days_total, last.days_left) == (date(2026, 2, 28), 28, 8)
+
+
+def test_the_current_calendar_month_has_its_own_length():
+    inp = _calendar("2026-01", date(2026, 3, 10))
+    days = cycle_days(_months_of(inp), inp.today)
+    assert (days[-1].cycle_open, days[-1].days_total, days[-1].days_left) == (True, 31, 21)
+
+
+def test_the_first_calendar_month_has_a_length_too():
+    inp = _calendar("2026-03", date(2026, 3, 10))
+    days = cycle_days(_months_of(inp), inp.today)
+    assert (days[0].days_total, days[0].days_left) == (31, 21)

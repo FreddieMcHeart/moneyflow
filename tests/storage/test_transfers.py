@@ -68,8 +68,8 @@ def test_amount_must_be_positive(seeded, amount):
     _refused(seeded, "transfers_amount_check", make(amount=Decimal(amount)))
 
 
-def test_currency_must_be_uah(seeded):
-    _refused(seeded, "transfers_currency_check", make(currency="USD"))
+def test_currency_must_be_three_capitals(seeded):
+    _refused(seeded, "transfers_currency_check", make(currency="usd"))
 
 
 def test_from_account_must_exist(seeded):

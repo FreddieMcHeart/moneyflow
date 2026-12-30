@@ -15,6 +15,8 @@ from moneyflow.services.change import Busy
 from moneyflow.services.check import Difference, check
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
+from tests.core._builders import account, owner, tx
+from tests.settings_helpers import by_calendar, put_settings
 from tests.services.test_change import TODAY, dump, move_the_version, seed, watched
 from tests.store_rows import insert_row
 
@@ -114,3 +116,14 @@ def test_a_version_that_always_moves_is_busy_after_5_tries(seeded, monkeypatch):
     with pytest.raises(Busy):
         check(seeded, today=TODAY)
     assert len(calls) == 5
+
+
+# ---------------------------------------------------------------- calendar months (MF-50/T3)
+
+def test_calendar_months_give_no_difference_after_the_month_turns(store_conn):
+    store.replace_imported(
+        store_conn, owners=(owner(),), accounts=(account("acc1"),), transactions=(tx("e", day=5, month=3),), rules=(),
+        rulings=(), categories=("food",), fx_rates=(), category_colours={})
+    put_settings(store_conn, by_calendar("2026-01"))
+    rebuild(store_conn, today=date(2026, 3, 10))
+    assert check(store_conn, today=date(2026, 4, 10)) == _CLEAN

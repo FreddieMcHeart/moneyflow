@@ -66,7 +66,7 @@ def _uah(e: LedgerEntry) -> Decimal:
 
 
 def _sum(rows: list[LedgerEntry]) -> tuple[Decimal, Decimal, int]:
-    """(original currency, UAH, row count)."""
+    """(original currency, base currency, row count)."""
     return sum((e.amount for e in rows), ZERO), sum((_uah(e) for e in rows), ZERO), len(rows)
 
 

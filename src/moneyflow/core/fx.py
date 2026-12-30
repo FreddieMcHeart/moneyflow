@@ -5,8 +5,6 @@ from decimal import ROUND_FLOOR, Decimal
 
 from moneyflow.core.model import FxRate
 
-# The floor step for every row except a USD income row (N5); an income row's step is data on its account.
-NON_INCOME_STEP = Decimal(5)
 
 _CENTS = Decimal("0.01")
 

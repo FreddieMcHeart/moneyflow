@@ -161,7 +161,7 @@ def _reimbursement(raw: object, now: datetime, inputs: Inputs, conn: store.Conne
 def _month(raw: object, now: datetime, inputs: Inputs, conn: store.Connection) -> tuple[str, Documents]:
     entry = fields(raw, {"transaction": (str, True), "budget_month": (str, True)})
     key = _transaction(entry, inputs)
-    payload = {"budget_month": month(entry["budget_month"], "budget_month")}
+    payload = {"budget_month": month(entry["budget_month"], "budget_month", inputs.settings)}
     return key, (operator_ruling(f"attribute:{key}", key, "attribute", payload, now),)
 
 

@@ -1,6 +1,6 @@
 """The debt ruling kind (A19): money lent to or repaid by a person, booked under `Debts`.
 
-Ported from the old `apply_debts` and `check_debts`, the checks one build can see: UAH only, kind
+Ported from the old `apply_debts` and `check_debts`, the checks one build can see: base currency only, kind
 matches the bank direction, known person, running balance never below zero. Not ported: "no Debts
 row without an entry" (a Debts category can now only come from a debt ruling or a categorize rule,
 and a categorize rule on a kept entry is not a debt check).
@@ -36,8 +36,8 @@ def parse(ruling: Ruling, accounts: dict[str, Account]) -> tuple[Account, str]:
 
 
 def check_row(tx: Transaction, kind: str, base_currency: str) -> None:
-    if tx.currency != "UAH":
-        raise BuildRefused(f"debt on a {tx.currency} transaction, debts are UAH only", tx.id)
+    if tx.currency != base_currency:
+        raise BuildRefused(f"debt on a {tx.currency} transaction, debts are {base_currency} only", tx.id)
     if tx.direction != WANTED_DIRECTION[kind]:
         raise BuildRefused(f"debt kind {kind} needs a {WANTED_DIRECTION[kind]} transaction, this one is {tx.direction}", tx.id)
 

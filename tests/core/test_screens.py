@@ -2323,3 +2323,10 @@ def test_meta_without_a_settings_document_says_uah_and_salary():
 
 def test_meta_carries_the_settings():
     assert _meta_with(by_calendar("2026-01", "EUR")) == ("EUR", ("EUR",), "calendar")
+
+
+def test_a_plan_line_in_another_currency_is_not_multiplied_by_a_uah_rate_with_another_base():
+    lines = (pl("a", "2026-02", "Food", "Cafe", "10.00", "UAH"),)
+    data = editable_data(lines, fx=(fx_rate(1, "40.00", month=2),))
+    with pytest.raises(BuildRefused):
+        screens.plan_screen(dataclasses.replace(_budget(data), base_currency="USD"), "ALL")

@@ -111,7 +111,7 @@ class LedgerEntry:
     direction: Literal["income", "expense", "reimbursement"]  # set by ingest, changed only by reclassify
     via: str | None  # the reclassify rule or ruling that changed the row: rule:<id> / ruling:<id>
     budget_month: str | None  # "YYYY-MM" of the cycle the row falls in
-    amount_uah: Decimal | None  # signed UAH value; None until converted
+    amount_uah: Decimal | None  # signed value in the base currency; None until converted
     rate: Decimal | None  # UAH per unit for a converted foreign-currency row
     rate_kind: str | None
 
@@ -170,7 +170,7 @@ class Settings:
     @property
     def currencies(self) -> tuple[str, ...]:
         """What can be counted."""
-        return ("UAH", "USD")  # stub
+        return ("UAH", "USD") if self.base_currency == "UAH" else (self.base_currency,)
 
 
 NO_SETTINGS = Settings("UAH", "salary", None, Decimal(5))  # a database without the document

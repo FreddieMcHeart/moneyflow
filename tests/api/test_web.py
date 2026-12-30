@@ -2126,3 +2126,59 @@ def test_plan_put_in_uah_is_400_with_a_base_of_eur(plan_writer, mongo_conn):
 def test_plan_put_in_eur_is_400_with_a_base_of_uah(plan_writer):
     response = _plan_put(plan_writer, _with(currency="EUR"))
     assert (response.status_code, response.json()) == (400, {"detail": BAD_CURRENCY})
+
+
+# ---------------------------------------------------------------- calendar months on the pages (MF-50/T3)
+
+IN_MARCH = date(2026, 3, 10)
+
+
+def _by_the_calendar(conn, url, *rows):
+    """A store counted by the calendar from January, built and read on 10 March."""
+    cash = dataclasses.replace(account("cash", kind="cash", cash_from=date(2026, 1, 1)), cash_opening=Decimal("1000.00"))
+    store.replace_imported(
+        conn, owners=(owner(),), accounts=(account("acc1"), account("inc", role="income"), cash), transactions=rows,
+        rules=(), rulings=(), categories=("food",), fx_rates=(), category_colours={})
+    put_settings(conn, by_calendar("2026-01"))
+    rebuild(conn, today=IN_MARCH)
+    return TestClient(create_app(url, today=lambda: IN_MARCH, gate=Local()), base_url="http://127.0.0.1")
+
+
+def _january_rows():
+    withdrawal = dataclasses.replace(tx("atm", day=14, month=2, amount="300.00"), mcc=6011)
+    return tx("e", day=5), withdrawal
+
+
+def test_a_calendar_month_with_no_rows_is_on_the_pages(mongo_db_url, mongo_conn):
+    client = _by_the_calendar(mongo_conn, mongo_db_url, *_january_rows())
+    meta = _get(client, "/api/meta")
+    assert (meta["months"], meta["open_month"]) == (["2026-03", "2026-02", "2026-01"], "2026-03")
+
+
+def test_a_plan_line_is_saved_for_the_current_calendar_month_and_not_an_earlier_one(mongo_db_url, mongo_conn):
+    client = _by_the_calendar(mongo_conn, mongo_db_url, *_january_rows())
+    line = {"category": "food", "subcategory": "", "currency": "UAH", "amount": "10.00"}
+    assert client.put(PUT_PLAN, json={**line, "month": "2026-03"}).status_code == 200
+    early = client.put(PUT_PLAN, json={**line, "month": "2026-01"})
+    assert (early.status_code, early.json()) == (400, {"detail": TOO_EARLY})
+
+
+def test_cash_counts_a_withdrawal_of_a_calendar_month_with_no_counted_rows(mongo_db_url, mongo_conn):
+    client = _by_the_calendar(mongo_conn, mongo_db_url, *_january_rows())
+    cash = next(a for a in _get(client, "/api/accounts")["accounts"] if a["id"] == "cash")
+    assert Decimal(cash["balance"]) == Decimal("1300.00")
+
+
+def test_a_store_with_no_rows_has_the_current_calendar_month_open(mongo_db_url, mongo_conn):
+    meta = _get(_by_the_calendar(mongo_conn, mongo_db_url), "/api/meta")
+    assert (meta["months"], meta["open_month"]) == (["2026-03", "2026-02", "2026-01"], "2026-03")
+
+
+def test_with_calendar_months_no_row_says_it_is_a_salary(mongo_db_url, mongo_conn):
+    income = tx("s", account_id="inc", direction="income", amount="900.00", day=2, month=3)
+    client = _by_the_calendar(mongo_conn, mongo_db_url, income)
+    listed = _get(client, "/api/transactions")
+    rows = listed["to_review"] + [r for g in listed["groups"] for r in g["rows"]]
+    this_cycle = _get(client, "/api/cycle")["to_review"]
+    assert {r["salary"] for r in rows} == {False}
+    assert [r["salary"] for r in this_cycle] == [False]

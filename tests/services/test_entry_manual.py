@@ -654,3 +654,10 @@ def test_with_a_base_of_usd_a_manual_entry_asks_for_no_rate(store_conn):
     do_set(store_conn, usd(subcategory=None), fetch)
     assert fetch.asked == []
     assert store_conn.db.transactions.count_documents({"_id": "m1"}) == 1
+
+
+def test_with_calendar_months_a_manual_income_needs_no_month(conn):
+    put_settings(conn, by_calendar("2026-01"))
+    do_set(conn, entry(account="inc", direction="income", category="Income", subcategory=None))
+    assert conn.db.rulings.count_documents({"_id": "attribute:m1"}) == 0
+    assert conn.db.ledger_entries.find_one({"transaction_id": "m1"})["status"] == "kept"

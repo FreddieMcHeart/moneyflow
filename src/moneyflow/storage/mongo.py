@@ -689,11 +689,15 @@ def _cash_edits(rows: Iterable[dict]) -> tuple[CashEdit, ...]:
 
 
 def settings_document(settings: Settings) -> dict:
-    return {"_id": "settings"}  # stub
+    return {"_id": "settings", **asdict(settings), "usd_floor_step": Decimal128(settings.usd_floor_step)}
 
 
 def load_settings(store: MongoStore) -> Settings:
-    return NO_SETTINGS  # stub
+    """The settings of the database, NO_SETTINGS when it has no document of them."""
+    doc = store.db.build_state.find_one({"_id": "settings"})
+    if doc is None:
+        return NO_SETTINGS
+    return Settings(doc["base_currency"], doc["months"], doc["first_month"], _decimal(doc["usd_floor_step"]))
 
 
 def load_inputs(store: MongoStore, *, today: date) -> Inputs:
@@ -714,7 +718,7 @@ def load_inputs(store: MongoStore, *, today: date) -> Inputs:
         today=today,
         transfers=_transfers(rows["transfers"]),
         cash_edits=_cash_edits(rows["cash_edits"]),
-        settings=NO_SETTINGS,
+        settings=load_settings(store),
     )
 
 

@@ -1,3 +1,5 @@
+from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -5,6 +7,7 @@ import pytest
 from moneyflow.core.build import build
 from moneyflow.core.model import BuildRefused
 from tests.core._builders import exclude_ruling, inputs, ruling, tx
+from tests.settings_helpers import by_calendar
 
 
 def test_manual_expense_with_category_ruling_is_kept():
@@ -62,3 +65,11 @@ def test_manual_transaction_outside_cycle_refuses():
     rulings = (attribute_ruling("a", "2026-01"), ruling("manual:manual-5", "manual-5", "food"))
     with pytest.raises(BuildRefused, match=r"manual-5 is outside every budget cycle \(2026-01-02, first cycle starts 2026-01-10\)"):
         build(inputs(transactions=(salary, manual), rulings=rulings, accounts=accounts))
+
+
+def test_manual_transaction_after_the_last_calendar_month_refuses():
+    manual = tx("manual-7", source="manual", day=2, month=4)
+    given = inputs(
+        transactions=(manual,), rulings=(ruling("manual:manual-7", "manual-7", "food"),), settings=by_calendar("2026-01"))
+    with pytest.raises(BuildRefused, match=r"manual-7 is outside every budget cycle \(2026-04-02, first cycle starts 2026-01-01, last cycle ends 2026-03-31\)"):
+        build(replace(given, today=date(2026, 3, 10)))

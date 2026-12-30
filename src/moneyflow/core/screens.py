@@ -300,9 +300,10 @@ def plan_value(
 ) -> Decimal | None:
     if view != "ALL":
         return line.amount if line.currency == view else None
-    if line.currency == "UAH":
+    if line.currency == base_currency:
         return line.amount
-    found = official_rate_for(rate_day, fx_rates)
+    # the rates are to UAH: with another base no line of another currency has one
+    found = official_rate_for(rate_day, fx_rates) if base_currency == "UAH" else None
     if found is None:
         raise BuildRefused(f"no official rate on or before {rate_day}", None)
     return to_uah(line.amount, found[0], _CENTS)
@@ -314,7 +315,9 @@ def plan_cells(
 ) -> dict[Key, Decimal]:
     cells: dict[Key, Decimal] = {}
     for line in lines:
-        amount = plan_value(line, view, rate_day, fx_rates, base_currency=base_currency) if line.budget_month == month else None
+        if line.budget_month != month:
+            continue
+        amount = plan_value(line, view, rate_day, fx_rates, base_currency=base_currency)
         if amount is not None:
             key = (line.category, line.subcategory or None)
             cells[key] = cells.get(key, ZERO) + amount
@@ -392,7 +395,7 @@ def _name_key(name: str | None) -> tuple[bool, str]:
 
 
 def _in_view(cells: Cells, view: View) -> list[tuple[TotalCell, Decimal, Decimal]]:
-    """(cell, spent, income) as the view reads them: every cell in UAH for ALL, else the cells of that currency."""
+    """(cell, spent, income) as the view reads them: every cell in the base currency for ALL, else the cells of that currency."""
     if view == "ALL":
         return [(c, c.spent_uah, c.income_uah) for c in cells]
     return [(c, c.spent, c.income) for c in cells if c.currency == view]
@@ -498,9 +501,9 @@ def meta(
         to_review_count=to_review_count,
         today=today,
         waiting_salaries=waiting_salaries,
-        base_currency="UAH",  # stub
-        currencies=("UAH", "USD"),
-        months_by="salary",
+        base_currency=settings.base_currency,
+        currencies=settings.currencies,
+        months_by=settings.months,
     )
 
 
@@ -766,14 +769,15 @@ def _plan_sub_cells(
         if len(lines) == 1:
             cell = replace(cell, currency=lines[0].currency, native=lines[0].amount)
         elif not lines:
-            cell = replace(cell, currency="UAH")
+            cell = replace(cell, currency=budget.base_currency)
         cells.append(cell)
     return tuple(cells)
 
 
 def _plan_rate(budget: Budget, view: View, months: tuple[str, ...]) -> PlanRate | None:
-    """The rate behind estimated months: only in All, only when a shown month's day was moved and a USD line sits in one."""
-    if view != "ALL":
+    """The rate behind estimated months: only in All with base UAH,
+    only when a shown month's day was moved and a USD line sits in one."""
+    if view != "ALL" or budget.base_currency != "UAH":
         return None
     moved = [m for m in months if _rate_day(budget, m) != _unmoved_day(budget, m)]
     if not moved or not any(l.currency == "USD" and l.budget_month in months for l in budget.plan_lines):

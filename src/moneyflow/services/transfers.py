@@ -20,6 +20,7 @@ from moneyflow.core.model import Account, BuildRefused, Inputs, Ledger, Transfer
 from moneyflow.core.reports import cash_at, only_cash, open_cycle
 from moneyflow.core.totals import AccountTotal
 from moneyflow.services.change import Proposed, change, no_check
+from moneyflow.services.months import cycles as month_cycles
 from moneyflow.storage import store
 
 
@@ -170,7 +171,7 @@ def _cash(account: Account, cycle: Cycle, totals: dict[str, AccountTotal], today
 
 def cash_in_hand(conn: store.Connection, *, today: dt.date) -> Decimal | None:
     """The cash balance of the accounts page; None with no cash account or before its start."""
-    cycle = open_cycle(store.load_cycles(conn), today)
+    cycle = open_cycle(month_cycles(conn, today), today)
     account = only_cash(store.stored_accounts(conn))
     if account is None:
         return None
@@ -196,8 +197,8 @@ def _balances(
 
 
 def accounts(conn: store.Connection, *, today: dt.date) -> dict:
-    """Every account with its balance and the total in UAH; for the page."""
-    cycles = store.load_cycles(conn)  # first: it refuses old results
+    """Every account with its balance and the total in the base currency; for the page."""
+    cycles = month_cycles(conn, today)  # first: it refuses old results
     listed = store.stored_accounts(conn)
     computed, positions = _balances(listed, cycles, store.load_account_totals(conn), today)
     bank, rates = store.load_balances(conn)
