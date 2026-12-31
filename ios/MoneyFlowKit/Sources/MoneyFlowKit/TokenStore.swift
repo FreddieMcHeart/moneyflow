@@ -14,7 +14,7 @@ public protocol TokenStore: Sendable {
     func delete() throws
 }
 
-struct KeychainError: Error, Equatable {
+public struct KeychainError: Error, Equatable {
     let status: OSStatus
 }
 

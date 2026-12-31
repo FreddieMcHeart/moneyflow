@@ -24,27 +24,59 @@ final class PageModel: NSObject {
     private var pageColor: UIColor?
     private(set) var hasLoaded = false
 
-    @ObservationIgnored let webView: WKWebView
+    static let signOutShortcut = "signOut"
+    private static let home = URL(string: "moneyflow://app/")!
+
+    /// A new one after a sign out, so nothing of the old page stays.
+    private(set) var webView: WKWebView
     @ObservationIgnored private let settings: AppSettings
-    @ObservationIgnored private let handler: SchemeHandler
+    @ObservationIgnored private let session: TokenSession
+    @ObservationIgnored private let proxy: PageProxy
+    @ObservationIgnored private var handler: SchemeHandler
+    @ObservationIgnored private var signingIn: Task<Bool, Never>?
+    // Kept here: the system holds its anchor provider weakly.
+    @ObservationIgnored private let signInWindow = SignInWindow()
     @ObservationIgnored private var firstPage = FirstPage()
+    /// Set at the first unlock. Until then nothing loads and the token isn't read.
+    @ObservationIgnored private var mayLoad = false
     @ObservationIgnored private var loading = false
     @ObservationIgnored private var clock: Task<Void, Never>?
-    @ObservationIgnored private var target = URL(string: "moneyflow://app/")!
+    @ObservationIgnored private var target = PageModel.home
     /// The window the page opens to sign in again. Never shown.
     @ObservationIgnored private var hiddenWindow: WKWebView?
     @ObservationIgnored private var colorWatch: NSKeyValueObservation?
     @ObservationIgnored private let network = NWPathMonitor()
 
-    init(settings: AppSettings) {
+    init(settings: AppSettings, signOutFirst: Bool) {
         self.settings = settings
         let google = GoogleTokens(clientID: settings.clientID, send: makeTransport())
         let store = KeychainTokenStore(service: Bundle.main.bundleIdentifier ?? "moneyflow")
-        let session = TokenSession(google: google, store: store, stubToken: settings.stubToken, now: { Date() })
-        let proxy = PageProxy(settings: settings, session: session, send: makeTransport())
-
-        let configuration = WKWebViewConfiguration()
+        session = TokenSession(google: google, store: store, stubToken: settings.stubToken, now: { Date() })
+        proxy = PageProxy(settings: settings, session: session, send: makeTransport())
         handler = SchemeHandler(proxy: proxy)
+        webView = Self.makeWebView(handler)
+        super.init()
+
+        follow(webView)
+        network.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in self?.tryNow() }
+        }
+        network.start(queue: .global())
+        // The sign out needs no unlock.
+        if signOutFirst { Task { await signOut() } }
+    }
+
+    func unlocked() {
+        guard !mayLoad else { return }
+        mayLoad = true
+        // Signed out from the icon before this: the Sign in card waits for a tap.
+        if screen != .signIn { load() }
+        Task { await updateShortcut() }
+    }
+
+    private static func makeWebView(_ handler: SchemeHandler) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(handler, forURLScheme: "moneyflow")
         // The default store keeps localStorage, where the page has its theme.
         configuration.websiteDataStore = .default()
@@ -53,9 +85,10 @@ final class PageModel: NSObject {
             const viewport = document.querySelector('meta[name=viewport]');
             if (viewport) viewport.content += ', maximum-scale=1';
             """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-        webView = WKWebView(frame: .zero, configuration: configuration)
-        super.init()
+        return WKWebView(frame: .zero, configuration: configuration)
+    }
 
+    private func follow(_ webView: WKWebView) {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -66,12 +99,6 @@ final class PageModel: NSObject {
         colorWatch = webView.observe(\.underPageBackgroundColor) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.readPageColor() }
         }
-        network.pathUpdateHandler = { [weak self] path in
-            guard path.status == .satisfied else { return }
-            Task { @MainActor in self?.tryNow() }
-        }
-        network.start(queue: .global())
-        load()
     }
 
     /// The page's background, once there is a page to take it from.
@@ -88,11 +115,115 @@ final class PageModel: NSObject {
         if firstPage.canTryNow { load() }
     }
 
-    func signIn() async -> Bool { settings.stubToken != nil } // BRIDGE T2-B1
+    /// True when there is a token. Calls that come at the same time share one window and one answer.
+    func signIn() async -> Bool {
+        if settings.stubToken != nil { return true }
+        if let signingIn { return await signingIn.value }
+        let task = Task { await askGoogle() }
+        signingIn = task
+        let signedIn = await task.value
+        // A sign out may have cleared it, and another sign-in may be running by now.
+        if signingIn == task { signingIn = nil }
+        return signedIn
+    }
 
-    func anotherAccount() {} // BRIDGE T2-B2
+    func signInAndLoad() async {
+        if await signIn() { load() }
+    }
+
+    func signOut() async {
+        signingIn?.cancel()
+        signingIn = nil
+        dropPage()
+        UIApplication.shared.shortcutItems = []
+        await session.signOut()
+        // Cookies and local storage. The theme and layout go with them.
+        await WKWebsiteDataStore.default().removeData(
+            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        // Again, in case a sign-in that was ending put the item back.
+        await updateShortcut()
+    }
+
+    func anotherAccount() {
+        Task {
+            await signOut()
+            await signInAndLoad()
+        }
+    }
+
+    private func askGoogle() async -> Bool {
+        let request = SignInRequest(clientID: settings.clientID)
+        do {
+            guard let callback = try await signInWindow.open(request) else { return false }
+            let code = try request.code(from: callback)
+            // Signed out while the window was open.
+            try Task.checkCancellation()
+            try await session.finishSignIn(code: code, request: request)
+            await updateShortcut()
+            return !Task.isCancelled
+        } catch SignInError.cancelled("access_denied") {
+            return false
+        } catch {
+            // A sign out ends a sign-in with errors that nobody needs to see.
+            if !Task.isCancelled { showSignInFailure(error) }
+            return false
+        }
+    }
+
+    private func showSignInFailure(_ error: any Error) {
+        // The names of these errors, never a token.
+        let message = switch error {
+        case is URLError: "There's no internet connection. Try again when you're online."
+        case is KeychainError: "The sign-in couldn't be saved on this device."
+        case is SignInError, is GoogleError: "Google's answer wasn't what the app expected (\(error)). Try again."
+        default: "The sign-in window didn't open. Try again."
+        }
+        let alert = UIAlertController(
+            title: "Sign-in didn't work",
+            message: message,
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        var top = SignInWindow.appWindow?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        // The sign-in window may still be on its way out, and nothing can be presented until it is gone.
+        if let leaving = top?.presentedViewController?.transitionCoordinator {
+            leaving.animate(alongsideTransition: nil) { [top] _ in top?.present(alert, animated: true) }
+        } else {
+            top?.present(alert, animated: true)
+        }
+    }
+
+    /// The icon's "Sign out", there only when signed in. Before the first unlock the token isn't read.
+    func updateShortcut() async {
+        guard mayLoad else { return }
+        let date = await session.signedInAt
+        UIApplication.shared.shortcutItems = date.map {
+            [UIApplicationShortcutItem(
+                type: Self.signOutShortcut, localizedTitle: "Sign out",
+                localizedSubtitle: signedInText($0, timeZone: .current), icon: nil)]
+        } ?? []
+    }
+
+    /// The part of a sign out that shows at once.
+    private func dropPage() {
+        hiddenWindow?.stopLoading()
+        hiddenWindow = nil
+        handler.close()
+        webView.stopLoading()
+        handler = SchemeHandler(proxy: proxy)
+        webView = Self.makeWebView(handler)
+        follow(webView)
+
+        target = Self.home
+        loading = false
+        hasLoaded = false
+        pageColor = nil
+        firstPage.signedOut()
+        refresh()
+    }
 
     private func load() {
+        guard mayLoad else { return }
         webView.load(URLRequest(url: target))
     }
 
@@ -181,9 +312,11 @@ extension PageModel: WKNavigationDelegate {
 
     /// A finished load isn't painted yet, and until it is the web view is white, also in the dark theme.
     private func revealWhenPainted() async {
-        _ = try? await webView.callAsyncJavaScript(
+        let view = webView
+        _ = try? await view.callAsyncJavaScript(
             "await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))",
             contentWorld: .defaultClient)
+        guard view === webView else { return }
         hasLoaded = true
         readPageColor()
     }

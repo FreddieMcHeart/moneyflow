@@ -188,7 +188,7 @@ private func startBearers(
         let store = signedIn(journal: journal)
         let session = makeSession(google, store)
 
-        await session.signOut()
+        await session.signOut().value
 
         #expect(journal.all == ["delete", "revoke"])
         #expect(google.requests.last.map { form($0.body)["token"] } == "refresh-1")
@@ -204,13 +204,32 @@ private func startBearers(
         let session = makeSession(google, store)
         _ = try? await session.bearer()
 
-        await session.signOut()
+        await session.signOut().value
 
         #expect(google.requests.map { $0.request.url?.path() } == [tokenPath, revokePath])
         #expect(store.stored == nil)
         let date = await session.signedInAt
         #expect(date == nil)
         await #expect(throws: SessionError.signInNeeded) { try await session.bearer() }
+    }
+
+    @Test func signOutDoesNotWaitForGoogle() async {
+        let gate = Gate(), journal = Journal()
+        let google = Recorder { _, _ in
+            await gate.pass()
+            return reply(200)
+        }
+        let session = makeSession(google, signedIn(journal: journal))
+
+        let signOut = Task {
+            await session.signOut()
+            journal.add("signed out")
+        }
+        _ = await gate.waitForArrival()
+        for _ in 0..<1000 where !journal.all.contains("signed out") { await Task.yield() }
+        #expect(journal.all == ["delete", "signed out"])
+        await gate.open()
+        await signOut.value
     }
 
     @Test func renewalRunningDuringSignOutSavesNothing() async {
@@ -232,7 +251,7 @@ private func startBearers(
         let arrived = await gate.waitForArrival()
         #expect(arrived)
         // Not awaited before the gate opens: sign out may wait for the renewal to end.
-        let signOut = Task { await session.signOut() }
+        let signOut = Task { await session.signOut().value }
         while arrived && !Task.isCancelled && !store.journal.all.contains("delete") { await Task.yield() }
         await gate.open()
         await signOut.value

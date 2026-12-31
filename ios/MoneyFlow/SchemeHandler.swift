@@ -6,11 +6,19 @@ import WebKit
 final class SchemeHandler: NSObject, WKURLSchemeHandler {
     private let proxy: PageProxy
     private var live: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private var closed = false
     // WebKit gives the navigation delegate no status for a custom scheme, so it is kept here.
     private var document: (url: URL?, status: Int)?
 
     init(proxy: PageProxy) {
         self.proxy = proxy
+    }
+
+    /// The page is dropped: nothing more is sent or answered for it.
+    func close() {
+        closed = true
+        live.values.forEach { $0.cancel() }
+        live = [:]
     }
 
     /// The status of the answer to the last main document.
@@ -19,6 +27,7 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        guard !closed else { return }
         let id = ObjectIdentifier(task)
         let request = task.request
         live[id] = Task {
