@@ -52,7 +52,8 @@ const desktopOnly = (r: R) => /min-width:\s*640px/.test(r.media);
 const phoneRowIsGrid = (section: string) =>
   all.some(
     (r) =>
-      phone(r) &&
+      // the Transactions cards reach 899px: beside the sidebar there is no room for a table
+      /max-width:\s*899px/.test(r.media) &&
       declOf(r, 'display') === 'grid' &&
       r.sel.includes(section) &&
       !r.sel.includes('thead') &&

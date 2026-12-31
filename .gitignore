@@ -13,6 +13,8 @@ web/node_modules/
 web/dist/
 web/.vitest/
 web/*.tsbuildinfo
+web/test-results/
+web/playwright-report/
 .terraform/
 # The module and its example pin no lock file; each user makes their own.
 deploy/gcp/**/.terraform.lock.hcl

@@ -142,7 +142,8 @@ function parse(src: string, media = ''): Rule[] {
   return out;
 }
 
-const phoneRules = parse(css).filter((r) => /max-width:\s*639px/.test(r.media));
+// MF-43 cards: up to 899px, since beside the sidebar there is no room for a table
+const phoneRules = parse(css).filter((r) => /max-width:\s*899px/.test(r.media));
 
 // the element a selector styles: its last compound, without the arguments of :not() and :has()
 function subject(sel: string): string {
@@ -186,7 +187,7 @@ describe('MF-43 phone rows', () => {
     expect(within(await rowEl('tx-1')).getByText('Main card').closest('td')).toHaveClass('col-account');
   });
 
-  describe.each(SECTIONS)('app.css at max-width 639px, %s', (section) => {
+  describe.each(SECTIONS)('app.css at max-width 899px, %s', (section) => {
     it('the body row is a grid', () => {
       const bodyRow = (s: string) => /^tr(?![\w-])/.test(subject(s)) && !subject(s).includes('.row-detail') && !s.includes('thead');
       expect(last(section, bodyRow, 'display'), 'display of the body row').toBe('grid');
