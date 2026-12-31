@@ -174,10 +174,18 @@ extension PageModel: WKNavigationDelegate {
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
         guard view === webView else { return }
         loading = false
-        hasLoaded = true
-        readPageColor()
         firstPage.loaded()
         refresh()
+        Task { await revealWhenPainted() }
+    }
+
+    /// A finished load isn't painted yet, and until it is the web view is white, also in the dark theme.
+    private func revealWhenPainted() async {
+        _ = try? await webView.callAsyncJavaScript(
+            "await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))",
+            contentWorld: .defaultClient)
+        hasLoaded = true
+        readPageColor()
     }
 
     func webView(_ view: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
@@ -197,7 +205,11 @@ extension PageModel: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ view: WKWebView) {
-        if view === webView { load() }
+        guard view === webView else { return }
+        // The pages change the address without a load, so the last load isn't where the person is.
+        target = view.url ?? target
+        hasLoaded = false
+        load()
     }
 }
 
