@@ -1,3 +1,9 @@
+## [0.77.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.77.0...v0.77.1) (2026-12-31)
+
+### Bug Fixes
+
+* **web:** stop text running over text ([#210](https://github.com/FreddieMcHeart/moneyflow/issues/210)) ([5ebc748](https://github.com/FreddieMcHeart/moneyflow/commit/5ebc7486fe157c412f957860213552d97a250e41))
+
 ## [0.77.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.76.0...v0.77.0) (2026-12-31)
 
 ### Features
