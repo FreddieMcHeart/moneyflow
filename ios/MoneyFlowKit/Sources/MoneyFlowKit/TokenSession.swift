@@ -61,13 +61,17 @@ public actor TokenSession {
         return try await bearer()
     }
 
-    public func signOut() async {
+    /// Done here when it returns. The task is Google's cancel: nobody has to wait for it, and its failure changes nothing.
+    @discardableResult
+    public func signOut() -> Task<Void, Never> {
         let signIn = try? store.load()
         generation += 1
         token = nil
         renewal = nil
         try? store.delete()
-        if let signIn { await google.revoke(refreshToken: signIn.refreshToken) }
+        return Task { [google] in
+            if let signIn { await google.revoke(refreshToken: signIn.refreshToken) }
+        }
     }
 
     private func renew(_ refreshToken: String, generation started: Int) async throws -> IDToken {

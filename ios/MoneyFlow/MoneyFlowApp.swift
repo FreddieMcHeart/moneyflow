@@ -21,19 +21,31 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = HostingController(rootView: RootView(app: Self.start()))
+        let signOut = options.shortcutItem?.type == PageModel.signOutShortcut
+        window.rootViewController = HostingController(rootView: RootView(app: Self.start(signOutFirst: signOut)))
         window.makeKeyAndVisible()
         self.window = window
     }
 
-    private static func start() -> Result<PageModel, SettingsError> {
+    func windowScene(
+        _ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        guard shortcutItem.type == PageModel.signOutShortcut,
+              let page = try? (window?.rootViewController as? HostingController)?.rootView.app.get()
+        else { return completionHandler(false) }
+        Task { await page.signOut() }
+        completionHandler(true)
+    }
+
+    private static func start(signOutFirst: Bool) -> Result<PageModel, SettingsError> {
         let names = ["MF_HOST", "MF_GOOGLE_CLIENT_ID"]
         let info = Dictionary(uniqueKeysWithValues: names.map {
             ($0, Bundle.main.object(forInfoDictionaryKey: $0) as? String ?? "")
         })
         do {
             let settings = try AppSettings(info: info, arguments: ProcessInfo.processInfo.arguments)
-            return .success(PageModel(settings: settings))
+            return .success(PageModel(settings: settings, signOutFirst: signOutFirst))
         } catch let error as SettingsError {
             return .failure(error)
         } catch {

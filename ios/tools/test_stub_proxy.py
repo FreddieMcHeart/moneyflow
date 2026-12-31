@@ -94,6 +94,17 @@ class StubProxyTest(unittest.TestCase):
         for value in ("Bearer probe-token", "stub-token", "Bearer stub-token2"):
             self.assertEqual(self.status(headers={"Authorization": value}), 401, value)
 
+    def test_any_token(self):
+        self.start("--any-token")
+        self.assertEqual(self.status(headers={"Authorization": "Bearer made-up-secret"}), 200)
+        for value in ("made-up-secret", "Bearer ", "Bearer", "Basic made-up"):
+            self.assertEqual(self.status(headers={"Authorization": value}), 401, value)
+        self.assertEqual(self.status(headers={}), 401)
+        with open(self.log) as f:
+            text = f.read()
+        self.assertNotIn("made-up-secret", text)
+        self.assertIs(json.loads(text.splitlines()[0])["token"], True)
+
     def test_passes_request_and_answer(self):
         self.start()
         for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):

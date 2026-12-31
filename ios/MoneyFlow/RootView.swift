@@ -23,6 +23,7 @@ private struct PageScreen: View {
             (page.stripColor.map(Color.init(uiColor:)) ?? Color("Page")).ignoresSafeArea()
             // The web view makes room for the keyboard by itself.
             PageView(page: page, covered: page.screen != .page)
+                .id(ObjectIdentifier(page.webView)) // a new web view needs a new SwiftUI view
                 .ignoresSafeArea(.keyboard)
             switch page.screen {
             case .page: EmptyView()
@@ -30,7 +31,7 @@ private struct PageScreen: View {
             case .waking: OpeningScreen(waking: true)
             case .offline: OfflineScreen { page.tryNow() }
             case .noAccess: NoAccessScreen { page.anotherAccount() }
-            case .signIn: SignInScreen { Task { _ = await page.signIn() } }
+            case .signIn: SignInScreen { Task { await page.signInAndLoad() } }
             }
         }
     }

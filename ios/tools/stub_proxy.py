@@ -86,7 +86,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         if url.path == "/__stub":
             return self.control(url.query)
-        token = self.headers.get("Authorization") == TOKEN
+        header = self.headers.get("Authorization", "")
+        scheme, _, value = header.partition(" ")
+        token = header == TOKEN or (self.server.any_token and scheme == "Bearer" and bool(value.strip()))
         status = self.forced(url.path) or (0 if token else 401)
         if status:
             result = status, b'{"detail":"stub"}'
@@ -109,6 +111,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 class Server(http.server.ThreadingHTTPServer):
+    any_token = False
+
     def server_bind(self):
         # HTTPServer also looks up the host's name, which can take over 30 s on GitHub's Macs.
         socketserver.TCPServer.server_bind(self)
@@ -124,6 +128,7 @@ def main():
     args.add_argument("--once", action="store_true")
     args.add_argument("--path", default="")
     args.add_argument("--log")
+    args.add_argument("--any-token", action="store_true", help="accept any token, for one real sign-in by hand")
     opts = args.parse_args()
     try:
         for name, value in (("delay", opts.delay), ("fail", opts.fail), ("path", opts.path)):
@@ -132,7 +137,7 @@ def main():
         args.error(f"bad --{e}")
     state["once"] = opts.once
     server = Server(("127.0.0.1", opts.port), Handler)
-    server.to, server.log = opts.to, opts.log
+    server.to, server.log, server.any_token = opts.to, opts.log, opts.any_token
     print(f"listening on 127.0.0.1:{server.server_port}", flush=True)
     try:
         server.serve_forever()
