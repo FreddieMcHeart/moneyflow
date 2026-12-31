@@ -83,6 +83,21 @@ final class LockTests: XCTestCase {
     }
 
     @MainActor
+    func testQuestionComesAgainAfterTheSwitcher() async throws {
+        try XCTSkipIf(Biometrics.isTouch, "The switcher doesn't open while the Touch ID sheet is up")
+        let app = try await launch(locked: true)
+        guard app.question.waitForExistence(timeout: 10) else { return XCTFail("no question at start") }
+
+        openSwitcher(app)
+        XCTAssertTrue(app.question.waitForNonExistence(timeout: 5), "the switcher didn't close the question")
+        app.activate()
+
+        XCTAssertTrue(app.question.waitForExistence(timeout: 10), "not asked again")
+        app.unlock()
+        XCTAssertTrue(app.firstPageText.waitForExistence(timeout: 30))
+    }
+
+    @MainActor
     func testSwitcherShowsNoPage() async throws {
         let app = try await launch()
         XCTAssertTrue(app.firstPageText.waitForExistence(timeout: 30))
@@ -113,13 +128,17 @@ final class LockTests: XCTestCase {
         return search
     }
 
-    /// Swipes to the app switcher, checks that the app's card is one colour, and comes back.
     @MainActor
-    private func checkSwitcher(_ app: XCUIApplication, name: String) throws {
+    private func openSwitcher(_ app: XCUIApplication) {
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.999))
         let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
         from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.5)
+    }
 
+    /// Checks that the app's card in the switcher is one colour, and comes back.
+    @MainActor
+    private func checkSwitcher(_ app: XCUIApplication, name: String) throws {
+        openSwitcher(app)
         let springboard = XCUIApplication.springboard
         let card = springboard.otherElements
             .matching(NSPredicate(format: "identifier BEGINSWITH 'card:' AND label == 'MoneyFlow'")).firstMatch

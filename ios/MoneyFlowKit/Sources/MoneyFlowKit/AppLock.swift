@@ -2,7 +2,7 @@
 public enum LockScreen: Equatable, Sendable { case open, cover, locked, noPasscode }
 
 /// What the system said to the question.
-public enum UnlockAnswer: Equatable, Sendable { case unlocked, refused, noPasscode }
+public enum UnlockAnswer: Equatable, Sendable { case unlocked, refused, noPasscode, interrupted }
 
 public struct AppLock: Sendable {
     private enum State: Equatable {
@@ -54,6 +54,8 @@ public struct AppLock: Sendable {
             state = .unlocked
             mayLoad = true
         case .refused: state = .refused
+        // Closed by the app switcher: asked again on the return. While active it waits for the button, so it can't loop.
+        case .interrupted: state = isActive ? .refused : .waiting
         case .noPasscode: state = .noPasscode
         }
     }

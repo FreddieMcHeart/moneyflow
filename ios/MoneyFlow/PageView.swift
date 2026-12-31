@@ -165,17 +165,22 @@ final class PageModel: NSObject {
             return false
         } catch {
             // A sign out ends a sign-in with errors that nobody needs to see.
-            if !Task.isCancelled { showSignInFailure(offline: error is URLError) }
+            if !Task.isCancelled { showSignInFailure(error) }
             return false
         }
     }
 
-    private func showSignInFailure(offline: Bool) {
+    private func showSignInFailure(_ error: any Error) {
+        // The names of these errors, never a token.
+        let message = switch error {
+        case is URLError: "There's no internet connection. Try again when you're online."
+        case is KeychainError: "The sign-in couldn't be saved on this device."
+        case is SignInError, is GoogleError: "Google's answer wasn't what the app expected (\(error)). Try again."
+        default: "The sign-in window didn't open. Try again."
+        }
         let alert = UIAlertController(
             title: "Sign-in didn't work",
-            message: offline
-                ? "There's no internet connection. Try again when you're online."
-                : "Google's answer wasn't what the app expected. Try again.",
+            message: message,
             preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         var top = SignInWindow.appWindow?.rootViewController
@@ -188,8 +193,9 @@ final class PageModel: NSObject {
         }
     }
 
-    /// The icon's "Sign out", there only when signed in.
-    private func updateShortcut() async {
+    /// The icon's "Sign out", there only when signed in. Before the first unlock the token isn't read.
+    func updateShortcut() async {
+        guard mayLoad else { return }
         let date = await session.signedInAt
         UIApplication.shared.shortcutItems = date.map {
             [UIApplicationShortcutItem(

@@ -18,6 +18,7 @@ final class MoneyFlowApp: UIResponder, UIApplicationDelegate {
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private var lock: LockWindow?
+    private var page: PageModel?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
@@ -27,7 +28,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = HostingController(rootView: RootView(app: app))
         window.makeKeyAndVisible()
         self.window = window
-        lock = LockWindow(over: window, scene: scene) { (try? app.get())?.unlocked() }
+        page = try? app.get()
+        lock = LockWindow(over: window, scene: scene) { [weak page] in page?.unlocked() }
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
@@ -36,6 +38,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillResignActive(_ scene: UIScene) {
         lock?.resignedActive()
+        // Google may have ended the sign-in while the app was open.
+        Task { [page] in await page?.updateShortcut() }
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {

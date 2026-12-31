@@ -273,6 +273,25 @@ private func back(after away: Double) -> AppLock {
     }
 
     // Review focus 2: no loop of questions after a refusal.
+    @Test func aQuestionTheAppSwitcherClosedIsAskedAgainOnReturn() {
+        var lock = asking()
+        lock.resignedActive()
+        lock.answered(.interrupted)
+        #expect(lock.screen == .locked)
+        #expect(!lock.shouldAsk)
+        lock.becameActive(at: instant(2))
+        #expect(lock.shouldAsk)
+    }
+
+    @Test func aQuestionClosedWhileActiveWaitsForTheButton() {
+        var lock = asking()
+        lock.becameActive(at: instant(1))
+        lock.answered(.interrupted)
+        #expect(lock.screen == .locked)
+        #expect(!lock.shouldAsk)
+        #expect(lock.canAsk)
+    }
+
     @Test func theSheetClosingAfterARefusalAsksNothing() {
         var lock = asking()
         lock.resignedActive()

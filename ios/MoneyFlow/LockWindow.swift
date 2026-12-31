@@ -12,7 +12,6 @@ final class LockWindow {
     private let app: UIWindow
     private let mayLoad: () -> Void
     private var context: LAContext?
-    private var questions = 0
 
     init(over app: UIWindow, scene: UIWindowScene, mayLoad: @escaping () -> Void) {
         self.app = app
@@ -61,20 +60,21 @@ final class LockWindow {
         guard lock.canAsk else { return }
         lock.askStarted()
         show()
-        questions += 1
-        let asked = questions
         // A used context answers again without asking.
         let context = LAContext()
         self.context = context
         context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Open MoneyFlow.") { @Sendable [weak self] passed, error in
-            let answer: UnlockAnswer = passed ? .unlocked
-                : (error as? LAError)?.code == .passcodeNotSet ? .noPasscode : .refused
-            Task { @MainActor [weak self] in self?.answered(answer, to: asked) }
+            let answer: UnlockAnswer = switch (error as? LAError)?.code {
+            case _ where passed: .unlocked
+            case .passcodeNotSet: .noPasscode
+            case .systemCancel: .interrupted
+            default: .refused
+            }
+            Task { @MainActor [weak self] in self?.answered(answer) }
         }
     }
 
-    private func answered(_ answer: UnlockAnswer, to question: Int) {
-        guard question == questions else { return }
+    private func answered(_ answer: UnlockAnswer) {
         lock.answered(answer)
         if lock.mayLoad { mayLoad() }
         update()

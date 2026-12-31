@@ -71,10 +71,9 @@ extension XCUIApplication {
     var lockedCard: XCUIElement { staticTexts["MoneyFlow is locked"] }
     var cover: XCUIElement { descendants(matching: .any)["cover"] }
 
-    /// Answers the question with a match. Does nothing when the app isn't locked.
+    /// Answers the question with a match.
     func unlock() {
-        if !question.waitForExistence(timeout: 2) && !lockedCard.exists { return }
-        XCTAssertTrue(question.waitForExistence(timeout: 10), "locked, but no question")
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "no question")
         Biometrics.match()
         XCTAssertTrue(question.waitForNonExistence(timeout: 10), "the question stayed after a match")
     }
