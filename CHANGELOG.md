@@ -1,3 +1,9 @@
+## [0.76.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.75.0...v0.76.0) (2026-12-31)
+
+### Features
+
+* choose the big number of the sidebar ([#207](https://github.com/FreddieMcHeart/moneyflow/issues/207)) ([3256f82](https://github.com/FreddieMcHeart/moneyflow/commit/3256f82cc89bb15cf79f4e7efcdea92d2f2ec626))
+
 ## [0.75.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.74.0...v0.75.0) (2026-12-30)
 
 ### Features
