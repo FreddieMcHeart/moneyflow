@@ -55,6 +55,14 @@ type="$(curl -sS --max-time 5 -o /dev/null -w '%{content_type}' "http://$address
 [[ "$type" == *javascript* ]] || fail "$script came as '$type'"
 echo "ok: / gives the page and its script"
 
+for want in "icon image/svg+xml" "apple-touch-icon image/png"; do
+  icon="$(sed -n 's/.*<link rel="'"${want% *}"'"[^>]*href="\([^"]*\)".*/\1/p' <<<"$page")"
+  [ -n "$icon" ] || fail "the page names no ${want% *}"
+  type="$(curl -sS --max-time 5 -o /dev/null -w '%{content_type}' "http://$address$icon")"
+  [[ "$type" == "${want#* }"* ]] || fail "$icon came as '$type'"
+done
+echo "ok: the icons come as pictures"
+
 status="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "http://$address/api/months")"
 [ "$status" = 401 ] || fail "/api/months answered $status, not 401"
 echo "ok: /api/months answers 401"

@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MoneyFlow</title>
+    <!-- Under src so that the build puts them in /assets: the server gives this page for any other path -->
+    <link rel="icon" type="image/svg+xml" href="/src/icons/tab.svg" />
+    <link rel="apple-touch-icon" href="/src/icons/phone.png" />
     <script>
       // First paint: set data-theme before the bundle loads so a saved dark page never flashes light.
       // Same logic as initialTheme in src/theme.ts; keep the two in step.
