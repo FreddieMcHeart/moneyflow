@@ -31,4 +31,5 @@ jobs:
           CODE_SIGNING_ALLOWED=NO
       - name: The stub proxy for the UI tests
         working-directory: ios/tools
-        run: python3 -m unittest test_stub_proxy
+        timeout-minutes: 3
+        run: python3 -m unittest -v test_stub_proxy

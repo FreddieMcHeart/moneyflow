@@ -5,6 +5,7 @@ import http.client
 import http.server
 import json
 import math
+import socketserver
 import threading
 import time
 import urllib.parse
@@ -107,6 +108,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = do_OPTIONS = handle_any
 
 
+class Server(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer also looks up the host's name, which can take over 30 s on GitHub's Macs.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
 def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("--port", type=int, default=8872)
@@ -123,7 +131,7 @@ def main():
     except ValueError as e:
         args.error(f"bad --{e}")
     state["once"] = opts.once
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", opts.port), Handler)
+    server = Server(("127.0.0.1", opts.port), Handler)
     server.to, server.log = opts.to, opts.log
     print(f"listening on 127.0.0.1:{server.server_port}", flush=True)
     try:

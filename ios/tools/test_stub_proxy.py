@@ -10,6 +10,8 @@ import threading
 import time
 import unittest
 
+from stub_proxy import Server
+
 PROXY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stub_proxy.py")
 AUTH = {"Authorization": "Bearer stub-token"}
 
@@ -51,7 +53,7 @@ def request(port, method, path, headers=None, body=None):
 class StubProxyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.echo = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Echo)
+        cls.echo = Server(("127.0.0.1", 0), Echo)
         threading.Thread(target=cls.echo.serve_forever, args=(0.05,), daemon=True).start()
 
     @classmethod
