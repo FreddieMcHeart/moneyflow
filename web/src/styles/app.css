@@ -82,8 +82,15 @@ a { color: inherit; text-decoration: none; }
 .side-bal-link { display: flex; flex-direction: column; min-height: 0; border-radius: var(--r-sm); }
 .side-bal-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s2); color: var(--ink-3); font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); line-height: 14px; white-space: nowrap; }
 .side-bal-label { font-weight: 600; text-transform: uppercase; }
-.side-bal-total { margin-bottom: var(--s2); line-height: 20px; font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 600; color: var(--ink); white-space: nowrap; }
+.side-bal-total { margin-bottom: var(--s2); line-height: 20px; font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .side-bal-lines { min-height: 0; overflow-y: auto; }
+/* Under 560px (a phone on its side) fewer than three lines would be left, so the whole sidebar scrolls instead. */
+@media (max-height: 559px) {
+  .sidebar { height: 100dvh; overflow: hidden auto; scrollbar-width: thin; }
+  .side-bal { flex: none; }
+  .side-bal-lines { overflow: visible; }
+  .sidebar-resize { display: none; }
+}
 .side-bal-line { display: flex; align-items: center; gap: var(--s1); height: 22px; white-space: nowrap; }
 .side-bal-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
 .side-bal-line .chip { flex: none; line-height: 14px; }
@@ -1107,7 +1114,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 /* so that the bar doesn't cover an element that gets the focus, and the pinned months row of Plan stops under it (its view timeline uses scroll-padding) */
 html:has(.copy-bar) { scroll-padding-top: 36px; }
 .copy-bar + .app { min-height: calc(100vh - 36px); }
-.copy-bar + .app .sidebar { top: 36px; height: calc(100vh - 36px); }
+.copy-bar + .app .sidebar { top: 36px; height: calc(100dvh - 36px); }
 @media (max-width: 639px) {
   .copy-bar { padding: 0 16px; }
   .copy-bar-note { display: none; }
