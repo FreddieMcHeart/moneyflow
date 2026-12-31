@@ -8,7 +8,7 @@ declare const process: { env: Record<string, string | undefined> };
 // [width, height]: phones upright and on their side, tablets, desktops
 const SIZES: [number, number][] = [
   [320, 568], [360, 740], [375, 667], [390, 844], [430, 932], [568, 320], [639, 360], [640, 360], [667, 375], [740, 360], [768, 1024],
-  [834, 1194], [844, 390], [932, 430], [980, 1366], [1024, 768], [1099, 800], [1100, 800], [1180, 820], [1280, 800],
+  [834, 1194], [844, 390], [899, 700], [900, 700], [932, 430], [980, 1366], [1024, 768], [1099, 800], [1100, 800], [1180, 820], [1280, 800],
   [1366, 768], [1440, 900],
 ];
 
@@ -114,6 +114,8 @@ for (const { name, path } of PAGES) {
     const unanswered = await fakeApi(page, baseURL!);
     const seen: Seen[] = [];
     await open(page, path);
+    // an empty page has no overlap either: the made-up names must be there
+    await expect(page.locator('main').getByText(/Imaginary|Household|Вигадан/).filter({ visible: true }).first()).toBeVisible();
     for (const [width, height] of SIZES) await measure(page, width, height, '', seen);
     // the sidebar collapsed, on two widths
     await page.setViewportSize({ width: 768, height: 1024 });
