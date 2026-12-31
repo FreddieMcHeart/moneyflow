@@ -1143,7 +1143,7 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
   "absent": []
  },
  {
-  "name": "Transactions table: fixed layout, Date 88/92px, Account 30.6/32.4%, MCC 54px, Amount 14em (12em until large amounts stuck out of the cell; Date td 97/101px)",
+  "name": "Transactions table: fixed layout, Date 88/92px, Account 30.6/32.4%, MCC 54px, Amount 14em (12em until large amounts stuck out of the cell; Date td 105/109px, 97/101px until Linux digits stuck out)",
   "checks": [
    [
     "[aria-labelledby=\"tx-review\"] .data-table",
@@ -1158,12 +1158,12 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    [
     "[aria-labelledby=\"tx-review\"] .data-table .col-date",
     "width",
-    "97px"
+    "105px"
    ],
    [
     "[aria-labelledby^=\"tx-group-\"] .data-table .col-date",
     "width",
-    "101px"
+    "109px"
    ],
    [
     "[aria-labelledby=\"tx-review\"] .data-table .col-mcc",
@@ -1761,12 +1761,12 @@ describe('MF-29/T6 sizes pass 3: geometry (donut ring, cards, headers, Months, T
    [
     "[aria-labelledby=\"tx-review\"] .data-table th:nth-child(1)",
     "width",
-    "97px"
+    "105px"
    ],
    [
     "[aria-labelledby^=\"tx-group-\"] .data-table th:nth-child(1)",
     "width",
-    "101px"
+    "109px"
    ],
    [
     "[aria-labelledby=\"tx-review\"] .data-table th:nth-child(4)",
