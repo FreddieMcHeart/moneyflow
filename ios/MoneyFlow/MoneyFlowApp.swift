@@ -17,14 +17,29 @@ final class MoneyFlowApp: UIResponder, UIApplicationDelegate {
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private var lock: LockWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         let signOut = options.shortcutItem?.type == PageModel.signOutShortcut
-        window.rootViewController = HostingController(rootView: RootView(app: Self.start(signOutFirst: signOut)))
+        let app = Self.start(signOutFirst: signOut)
+        window.rootViewController = HostingController(rootView: RootView(app: app))
         window.makeKeyAndVisible()
         self.window = window
+        lock = LockWindow(over: window, scene: scene) { (try? app.get())?.unlocked() }
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        lock?.becameActive()
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        lock?.resignedActive()
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        lock?.enteredBackground()
     }
 
     func windowScene(

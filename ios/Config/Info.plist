@@ -6,6 +6,8 @@
 	<string>$(MF_HOST)</string>
 	<key>MF_GOOGLE_CLIENT_ID</key>
 	<string>$(MF_GOOGLE_CLIENT_ID)</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>MoneyFlow uses Face ID to open.</string>
 	<key>CFBundleDisplayName</key>
 	<string>MoneyFlow</string>
 	<!-- Besides https, local addresses only: a test build talks to a server on the Mac (-localServer). -->

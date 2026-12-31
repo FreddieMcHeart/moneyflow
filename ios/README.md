@@ -7,7 +7,11 @@ The app opens the pages of your own MoneyFlow server in a web view and signs in 
 - `MoneyFlowUITests`: tests of the app in a simulator
 - `tools/stub_proxy.py`: plays Google's proxy in front of a local demo server, for the UI tests
 
-The sign-in window isn't built yet, so for now the app opens pages only in a simulator, against a local server.
+## Lock and sign-in
+
+The app opens only after Face ID, Touch ID or the device's passcode, and loads nothing before that. It asks again after more than a minute in the background. A device with no passcode can't open it. In the app switcher a cover with the logo hides the pages.
+
+On the first run the app shows a "Sign in with Google" button, which opens the system's sign-in window. The token is kept in the Keychain. A long press on the icon has "Sign out".
 
 ## Settings
 
@@ -63,6 +67,8 @@ xcodebuild test -project MoneyFlow.xcodeproj -scheme MoneyFlow \
 
 The empty `MF_HOST=` and `MF_GOOGLE_CLIENT_ID=` matter: one test checks the card for a missing setting.
 
-To look at the app by hand against the same server, add the launch arguments `-localServer 8872 -stubToken stub-token` to the scheme in Xcode. They work only in a debug build.
+To look at the app by hand against the same server, add the launch arguments `-localServer 8872 -stubToken stub-token` to the scheme in Xcode. They work only in a debug build. The lock stays on: in the simulator choose Features → Face ID → Enrolled, then Matching Face when the app asks.
+
+The UI tests do the same by themselves: they enrol Face ID (Touch ID on an iPad) and send the match through the simulator's `com.apple.BiometricKit` notifications.
 
 GitHub runs the package's and the stub's tests, and only builds the app and its UI tests.

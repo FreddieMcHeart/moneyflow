@@ -37,6 +37,8 @@ final class PageModel: NSObject {
     // Kept here: the system holds its anchor provider weakly.
     @ObservationIgnored private let signInWindow = SignInWindow()
     @ObservationIgnored private var firstPage = FirstPage()
+    /// Set at the first unlock. Until then nothing loads and the token isn't read.
+    @ObservationIgnored private var mayLoad = false
     @ObservationIgnored private var loading = false
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private var target = PageModel.home
@@ -61,14 +63,16 @@ final class PageModel: NSObject {
             Task { @MainActor in self?.tryNow() }
         }
         network.start(queue: .global())
-        // The lock takes this over in step 4
-        if signOutFirst {
-            // Nothing is loaded: the page belongs to the sign-in that is ending.
-            Task { await signOut() }
-        } else {
-            load()
-            Task { await updateShortcut() }
-        }
+        // The sign out needs no unlock.
+        if signOutFirst { Task { await signOut() } }
+    }
+
+    func unlocked() {
+        guard !mayLoad else { return }
+        mayLoad = true
+        // Signed out from the icon before this: the Sign in card waits for a tap.
+        if screen != .signIn { load() }
+        Task { await updateShortcut() }
     }
 
     private static func makeWebView(_ handler: SchemeHandler) -> WKWebView {
@@ -213,6 +217,7 @@ final class PageModel: NSObject {
     }
 
     private func load() {
+        guard mayLoad else { return }
         webView.load(URLRequest(url: target))
     }
 

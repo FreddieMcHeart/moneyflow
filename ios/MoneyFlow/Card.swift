@@ -31,7 +31,7 @@ private extension Font {
     static let cardButton = Font.custom("Inter-SemiBold", size: 12.5, relativeTo: .body)
 }
 
-private struct Logo: View {
+struct Logo: View {
     var body: some View {
         Text("MF")
             .font(.custom("Inter-Bold", fixedSize: 25))
@@ -42,7 +42,7 @@ private struct Logo: View {
     }
 }
 
-private struct Icon: View {
+struct Icon: View {
     let name: String
 
     var body: some View {
@@ -56,7 +56,7 @@ private struct Icon: View {
     }
 }
 
-private struct Texts: View {
+struct Texts: View {
     let title: String
     var lines: [String] = []
 
@@ -78,8 +78,10 @@ private struct Texts: View {
     }
 }
 
-private struct CardButton: View {
+struct CardButton: View {
     let title: String
+    var minWidth: CGFloat = 120
+    var sidePadding: CGFloat = 33
     let action: () -> Void
 
     var body: some View {
@@ -87,9 +89,9 @@ private struct CardButton: View {
             Text(title)
                 .font(.cardButton)
                 .foregroundStyle(Color("OnFillStrong"))
-                .padding(.horizontal, 33)
+                .padding(.horizontal, sidePadding)
                 .padding(.vertical, 10)
-                .frame(minWidth: 120, minHeight: 44)
+                .frame(minWidth: minWidth, minHeight: 44)
                 .background(Color("FillStrong"), in: RoundedRectangle(cornerRadius: 9))
         }
         .padding(.top, 30)

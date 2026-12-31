@@ -45,6 +45,7 @@ final class PageTests: XCTestCase {
 
         app.terminate()
         app.launch()
+        app.unlock()
         XCTAssertTrue(light.waitForExistence(timeout: 30))
         light.tap()
         XCTAssertTrue(dark.waitForExistence(timeout: 5))
