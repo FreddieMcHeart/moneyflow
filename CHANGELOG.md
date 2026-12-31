@@ -1,3 +1,9 @@
+## [0.77.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.76.0...v0.77.0) (2026-12-31)
+
+### Features
+
+* **web:** show MoneyFlow's own icon in the browser tab ([#208](https://github.com/FreddieMcHeart/moneyflow/issues/208)) ([d1fad80](https://github.com/FreddieMcHeart/moneyflow/commit/d1fad802f252df49072402560b1dae4f1154430b))
+
 ## [0.76.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.75.0...v0.76.0) (2026-12-31)
 
 ### Features
