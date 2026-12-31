@@ -216,6 +216,50 @@ private func offline() -> FirstPage {
         #expect(first.shouldTry(at: time(10)))
     }
 
+    @Test(arguments: [200, 403, 500])
+    func signedOutIsSignIn(status: Int) {
+        var first = loading()
+        first.answered(status: status)
+        first.signedOut()
+        #expect(first.screen(at: time(2)) == .signIn)
+        #expect(!first.canTryNow)
+    }
+
+    @Test(arguments: [200, 403, 500])
+    func lateAnswerAfterSignedOutChangesNothing(status: Int) {
+        var first = loading()
+        first.signedOut()
+        first.answered(status: status)
+        #expect(first.screen(at: time(2)) == .signIn)
+    }
+
+    @Test func lateLoadedAfterSignedOutDoesNotBringThePageBack() {
+        var first = loading()
+        first.signedOut()
+        first.loaded()
+        #expect(first.screen(at: time(2)) == .signIn)
+    }
+
+    @Test func lateFailedAfterSignedOutChangesNothing() {
+        var first = loading()
+        first.signedOut()
+        first.failed()
+        #expect(first.screen(at: time(2)) == .signIn)
+        #expect(!first.canTryNow)
+    }
+
+    @Test func startedAfterSignedOutBeginsANewLoad() {
+        var first = offline()
+        first.signedOut()
+        #expect(first.screen(at: time(2)) == .signIn)
+        first.started(at: time(20))
+        #expect(first.screen(at: time(20.99)) == .page)
+        #expect(first.screen(at: time(21)) == .opening)
+        #expect(first.screen(at: time(25)) == .waking)
+        first.loaded()
+        #expect(first.screen(at: time(25)) == .page)
+    }
+
     @Test func tenSecondsCountFromTheLastStarted() {
         var first = offline()
         first.started(at: time(20))

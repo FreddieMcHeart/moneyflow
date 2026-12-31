@@ -15,6 +15,10 @@ public struct FirstPage: Sendable {
 
     public init() {}
 
+    public mutating func signedOut() {
+        state = .signIn
+    }
+
     public mutating func started(at now: Date) {
         startedAt = now
         // A retry keeps the offline card until the page is there.
