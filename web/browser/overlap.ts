@@ -16,8 +16,6 @@ export function findLayoutFaults(): Finding[] {
   const style = (el: Element) => getComputedStyle(el);
 
   const hidden = (el: Element): boolean => {
-    // Left out: the sidebar balance card is squeezed on short screens. A known separate bug, fixed on its own.
-    if (el.closest('.sidebar .side-bal')) return true;
     if (style(el).visibility !== 'visible') return true;
     for (let e: Element | null = el; e; e = e.parentElement) {
       const s = style(e);
@@ -142,8 +140,7 @@ export function findLayoutFaults(): Finding[] {
     const kept = clip(el, r, (o) => o === 'hidden' || o === 'clip');
     let cut = Math.max(kept.left - r.left, r.right - kept.right, kept.top - r.top, r.bottom - kept.bottom);
     if (style(el).overflowX !== 'visible') cut = Math.max(cut, el.scrollWidth - el.clientWidth);
-    // the sidebar's "Collapse" button is cut on the same short screens, by the same known bug
-    if (cut > 1 && !el.matches('.sidebar .sidebar-toggle')) found.push({ rule: 'cut', a: name, b: 'what cuts it', px: cut });
+    if (cut > 1) found.push({ rule: 'cut', a: name, b: 'what cuts it', px: cut });
 
     // Category names that are buttons wrap on purpose in a narrow column:
     // button.plan-toggle (Plan) and button.row-open (This cycle on a phone). Nothing is covered.
