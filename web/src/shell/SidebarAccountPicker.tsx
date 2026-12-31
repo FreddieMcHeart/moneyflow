@@ -1,13 +1,17 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { KIND_NAMES } from '../accountKinds';
 import type { AccountRow } from '../api';
 import { AnchoredPopover } from '../components/AnchoredPopover';
-import { isShown, type AccountChoice } from '../sidebarAccounts';
+import { Select } from '../components/Select';
+import { isShown, parseNumber, type AccountChoice, type BigNumber } from '../sidebarAccounts';
 
 export type SidebarAccountPickerProps = {
   accounts: AccountRow[];
   choice: AccountChoice;
   onChange: (id: string, shown: boolean) => void;
   anchor: RefObject<HTMLElement | null>;
+  number: BigNumber;
+  onNumber: (n: BigNumber) => void;
 };
 
 // the order of the Accounts page
@@ -18,9 +22,12 @@ const GROUPS: [AccountRow['kind'], string][] = [
   ['debt', 'People who owe me'],
 ];
 
-const boxes = (root: HTMLElement | null) => [...(root?.querySelectorAll('input') ?? [])];
+const NUMBERS = [{ value: 'total', label: 'Total' }, ...KIND_NAMES.map(([value, label]) => ({ value, label }))];
 
-export function SidebarAccountPicker({ accounts, choice, onChange, anchor }: SidebarAccountPickerProps) {
+const boxes = (root: HTMLElement | null) => [...(root?.querySelectorAll('input') ?? [])];
+const select = (root: HTMLElement | null) => root?.querySelector<HTMLElement>('[role="combobox"]');
+
+export function SidebarAccountPicker({ accounts, choice, onChange, anchor, number, onNumber }: SidebarAccountPickerProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -31,14 +38,13 @@ export function SidebarAccountPicker({ accounts, choice, onChange, anchor }: Sid
   };
 
   useLayoutEffect(() => {
-    if (open) boxes(body.current)[0]?.focus({ preventScroll: true });
+    if (open) select(body.current)?.focus({ preventScroll: true });
   }, [open]);
 
   // the panel sits at the end of the body, so Tab past its ends would leave the page's order
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Tab') return;
-    const all = boxes(body.current);
-    if (e.target !== all[e.shiftKey ? 0 : all.length - 1]) return;
+    if (e.target !== (e.shiftKey ? select(body.current) : boxes(body.current).at(-1))) return;
     e.preventDefault();
     close();
   };
@@ -60,6 +66,10 @@ export function SidebarAccountPicker({ accounts, choice, onChange, anchor }: Sid
         <AnchoredPopover anchor={anchor} side="right" label="Shown in the sidebar" onDismiss={(by) => (by === 'key' ? close() : setOpen(false))}>
           <div ref={body} className="side-pick" onKeyDown={onKeyDown}>
             <div className="side-pick-title">Shown in the sidebar</div>
+            <div className="side-pick-number">
+              <div className="side-pick-group-title">Big number</div>
+              <Select label="Big number" value={number} options={NUMBERS} onChange={(v) => onNumber(parseNumber(v))} />
+            </div>
             {GROUPS.map(([kind, title]) => {
               const rows = accounts.filter((a) => a.kind === kind);
               return rows.length ? (
@@ -76,7 +86,7 @@ export function SidebarAccountPicker({ accounts, choice, onChange, anchor }: Sid
                 </div>
               ) : null;
             })}
-            <div className="side-pick-note">The total always counts every account</div>
+            <div className="side-pick-note">Ticks don't change the big number</div>
           </div>
         </AnchoredPopover>
       ) : null}

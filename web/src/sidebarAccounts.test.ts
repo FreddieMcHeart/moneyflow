@@ -136,3 +136,66 @@ describe('useWithLimit next to useSidebarAccounts', () => {
     expect(result.current.limit[0]).toEqual({ 'b-every': true });
   });
 });
+
+// Row 99 (red): which number the card shows big.
+const NUMBER_KEY = 'moneyflow-sidebar-number';
+
+describe('parseNumber', () => {
+  it('the key is moneyflow-sidebar-number', async () => {
+    const { SIDEBAR_NUMBER_KEY } = await fresh();
+    expect(SIDEBAR_NUMBER_KEY).toBe(NUMBER_KEY);
+  });
+
+  it.each(['total', 'bank', 'cash', 'investment', 'debt'])('the raw string %s is the value', async (raw) => {
+    const { parseNumber } = await fresh();
+    expect(parseNumber(raw)).toBe(raw);
+  });
+
+  const odd: [string, string | null][] = [
+    ['null (nothing stored)', null],
+    ['an empty string', ''],
+    ['an unknown word', 'crypto'],
+    ['another case', 'Bank'],
+    ['toString', 'toString'],
+    ['__proto__', '__proto__'],
+    ['a JSON string', '"bank"'],
+  ];
+  it.each(odd)('%s reads as total', async (_name, raw) => {
+    const { parseNumber } = await fresh();
+    expect(parseNumber(raw)).toBe('total');
+  });
+});
+
+describe('useSidebarNumber', () => {
+  it('takes the stored value on the first read', async () => {
+    localStorage.setItem(NUMBER_KEY, 'cash');
+    const { useSidebarNumber } = await fresh();
+    expect(renderHook(() => useSidebarNumber()).result.current[0]).toBe('cash');
+  });
+
+  it('set writes the raw string at once and every user of the hook follows', async () => {
+    const { useSidebarNumber } = await fresh();
+    const a = renderHook(() => useSidebarNumber());
+    const b = renderHook(() => useSidebarNumber());
+    act(() => a.result.current[1]('debt'));
+    expect(localStorage.getItem(NUMBER_KEY)).toBe('debt');
+    expect(a.result.current[0]).toBe('debt');
+    expect(b.result.current[0]).toBe('debt');
+  });
+
+  it('a read that throws reads as total', async () => {
+    vi.stubGlobal('localStorage', { getItem: boom, setItem: boom, removeItem: boom, clear: boom });
+    const { useSidebarNumber } = await fresh();
+    expect(renderHook(() => useSidebarNumber()).result.current[0]).toBe('total');
+  });
+
+  it('a write that throws keeps the number until the page is reloaded', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: boom, removeItem: boom, clear: () => undefined });
+    const first = await fresh();
+    const { result } = renderHook(() => first.useSidebarNumber());
+    act(() => result.current[1]('investment'));
+    expect(result.current[0]).toBe('investment');
+    const reloaded = await fresh();
+    expect(renderHook(() => reloaded.useSidebarNumber()).result.current[0]).toBe('total');
+  });
+});

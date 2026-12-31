@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { KIND_NAMES, kindSum } from '../accountKinds';
 import { getAccounts, getTransfers, recordTransfer, undoTransfer } from '../api';
 import type { AccountRow, AccountsTotal, TransferRow } from '../api';
 import { MONTHS, approx, balance, isNegative, isZero, plain, typedAmount, uahExact } from '../format';
@@ -36,9 +37,6 @@ const readAt = (iso: string): string => {
   return `${day(d.getMonth(), d.getDate())}, ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-const kindSum = (total: AccountsTotal, kind: AccountRow['kind']): string =>
-  balance(total.by_kind.find((k) => k.kind === kind)?.amount ?? '0', total.currency);
-
 function TotalCard({ total, accounts }: { total: AccountsTotal; accounts: AccountRow[] }) {
   const names = new Map(accounts.map((a) => [a.id, a.name]));
   const note = [
@@ -46,12 +44,6 @@ function TotalCard({ total, accounts }: { total: AccountsTotal; accounts: Accoun
     'Budget accounts only. Investments are counted at money put in, not at market value.',
     ...(total.left_out.length ? [`Not counted: ${total.left_out.map((id) => names.get(id) ?? id).join(', ')}.`] : []),
   ].join(' ');
-  const tiles = [
-    ['Bank accounts', 'bank'],
-    ['Cash', 'cash'],
-    ['Investments', 'investment'],
-    ['Owed to me', 'debt'],
-  ] as const;
   return (
     <section className="panel panel-plain acct-total" aria-labelledby="acct-total">
       <div>
@@ -59,7 +51,7 @@ function TotalCard({ total, accounts }: { total: AccountsTotal; accounts: Accoun
         <p className="num acct-big">{balance(total.amount, total.currency)}</p>
       </div>
       <div className="acct-tiles">
-        {tiles.map(([label, kind]) => (
+        {KIND_NAMES.map(([kind, label]) => (
           <div key={kind} className="acct-tile" data-testid="total-tile">
             <span className="stat-note">{label}</span>
             <span className="num acct-sum">{kindSum(total, kind)}</span>

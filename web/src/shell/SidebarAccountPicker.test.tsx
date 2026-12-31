@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountRow } from '../api';
 import { AnchoredPopover } from '../components/AnchoredPopover';
-import type { AccountChoice } from '../sidebarAccounts';
+import type { AccountChoice, BigNumber } from '../sidebarAccounts';
 import { SidebarAccountPicker } from './SidebarAccountPicker';
 
 const row = (id: string, name: string, kind: AccountRow['kind']): AccountRow => ({
@@ -29,7 +29,15 @@ const BOND = row('i-1', 'Savings bond', 'investment');
 const EVERYDAY = row('b-every', 'Everyday card', 'bank');
 const ALL = [BELLA, CASH, MAIN, BOND, EVERYDAY];
 
-function Harness({ accounts, onChange }: { accounts: AccountRow[]; onChange: (id: string, shown: boolean) => void }) {
+type HarnessProps = {
+  accounts: AccountRow[];
+  onChange: (id: string, shown: boolean) => void;
+  initial?: BigNumber;
+  onNumber?: (n: BigNumber) => void;
+};
+
+function Harness({ accounts, onChange, initial = 'total', onNumber }: HarnessProps) {
+  const [number, setNumber] = useState<BigNumber>(initial);
   const card = useRef<HTMLDivElement>(null);
   const [choice, setChoice] = useState<AccountChoice>({ 'b-every': false });
   return (
@@ -40,6 +48,11 @@ function Harness({ accounts, onChange }: { accounts: AccountRow[]; onChange: (id
           accounts={accounts}
           choice={choice}
           anchor={card}
+          number={number}
+          onNumber={(n) => {
+            onNumber?.(n);
+            setNumber(n);
+          }}
           onChange={(id, shown) => {
             onChange(id, shown);
             setChoice((c) => ({ ...c, [id]: shown }));
@@ -53,9 +66,9 @@ function Harness({ accounts, onChange }: { accounts: AccountRow[]; onChange: (id
 
 const NAME = 'Choose accounts for the sidebar';
 
-function mount(accounts: AccountRow[] = ALL) {
+function mount(accounts: AccountRow[] = ALL, more: Pick<HarnessProps, 'initial' | 'onNumber'> = {}) {
   const onChange = vi.fn();
-  render(<Harness accounts={accounts} onChange={onChange} />);
+  render(<Harness accounts={accounts} onChange={onChange} {...more} />);
   return onChange;
 }
 
@@ -65,14 +78,20 @@ function chooseButton(): HTMLElement {
   return b as HTMLElement;
 }
 
-async function open(accounts: AccountRow[] = ALL) {
-  const onChange = mount(accounts);
+async function open(accounts: AccountRow[] = ALL, more: Pick<HarnessProps, 'initial' | 'onNumber'> = {}) {
+  const onChange = mount(accounts, more);
   const button = chooseButton();
   await userEvent.click(button);
   const dialog = screen.queryByRole('dialog', { name: 'Shown in the sidebar' });
   expect(dialog, 'the panel').not.toBeNull();
   const panel = dialog as HTMLElement;
   return { onChange, button, panel, boxes: within(panel).getAllByRole('checkbox') };
+}
+
+function bigSelect(panel: HTMLElement): HTMLElement {
+  const s = within(panel).queryByRole('combobox', { name: 'Big number' });
+  expect(s, 'the "Big number" select').not.toBeNull();
+  return s as HTMLElement;
 }
 
 const closed = () => expect(screen.queryByRole('dialog'), 'the panel').toBeNull();
@@ -98,7 +117,7 @@ describe('SidebarAccountPicker: the panel', () => {
   it('shows the title as text and the total line last', async () => {
     const { panel } = await open();
     const title = within(panel).getByText('Shown in the sidebar');
-    const note = within(panel).getByText('The total always counts every account');
+    const note = within(panel).getByText("Ticks don't change the big number");
     expect(title).toBeVisible();
     expect(panel.textContent?.startsWith('Shown in the sidebar')).toBe(true);
     expect(panel.textContent?.endsWith(note.textContent as string)).toBe(true);
@@ -159,10 +178,9 @@ describe('SidebarAccountPicker: the panel', () => {
 });
 
 describe('SidebarAccountPicker: focus and closing', () => {
-  it('puts the focus on the first checkbox when it opens', async () => {
-    const { boxes } = await open();
-    expect(boxes[0]).toHaveAccessibleName('Main card');
-    expect(boxes[0]).toHaveFocus();
+  it('puts the focus on the select when it opens', async () => {
+    const { panel } = await open();
+    expect(bigSelect(panel)).toHaveFocus();
   });
 
   it('Escape closes it and puts the focus on "Choose"', async () => {
@@ -175,6 +193,7 @@ describe('SidebarAccountPicker: focus and closing', () => {
 
   it('Tab in the middle moves to the next checkbox and leaves it open', async () => {
     const { boxes } = await open();
+    act(() => boxes[0].focus());
     await userEvent.tab();
     expect(boxes[1]).toHaveFocus();
     expect(screen.queryByRole('dialog')).not.toBeNull();
@@ -188,9 +207,17 @@ describe('SidebarAccountPicker: focus and closing', () => {
     expect(button).toHaveFocus();
   });
 
-  it('Shift+Tab on the first checkbox closes it and puts the focus on "Choose"', async () => {
-    const { button, boxes } = await open();
+  it('Shift+Tab on the first checkbox goes to the select', async () => {
+    const { panel, boxes } = await open();
     act(() => boxes[0].focus());
+    await userEvent.tab({ shift: true });
+    expect(screen.queryByRole('dialog'), 'the panel').not.toBeNull();
+    expect(bigSelect(panel)).toHaveFocus();
+  });
+
+  it('Shift+Tab on the select closes it and puts the focus on "Choose"', async () => {
+    const { button, panel } = await open();
+    act(() => bigSelect(panel).focus());
     await userEvent.tab({ shift: true });
     closed();
     expect(button).toHaveFocus();
@@ -224,6 +251,80 @@ describe('SidebarAccountPicker: focus and closing', () => {
     await open();
     await userEvent.click(screen.getByRole('link', { name: 'Card link' }));
     expect(screen.queryByRole('dialog')).not.toBeNull();
+  });
+});
+
+const OPTIONS = ['Total', 'Bank accounts', 'Cash', 'Investments', 'Owed to me'];
+const option = (name: string) => screen.getByRole('option', { name });
+
+describe('SidebarAccountPicker: the big number', () => {
+  it('has a visible heading "Big number" between the title and the groups, outside any group', async () => {
+    const { panel } = await open();
+    const heading = within(panel).queryByText('Big number', { selector: '.side-pick-group-title' });
+    expect(heading, 'the heading').not.toBeNull();
+    const h = heading as HTMLElement;
+    expect(h).toBeVisible();
+    expect(h.closest('[role="group"]')).toBeNull();
+    expect(bigSelect(panel).closest('[role="group"]')).toBeNull();
+    const title = within(panel).getByText('Shown in the sidebar');
+    const firstGroup = within(panel).getAllByRole('group')[0];
+    const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(title, h)).toBe(true);
+    expect(follows(h, bigSelect(panel))).toBe(true);
+    expect(follows(bigSelect(panel), firstGroup)).toBe(true);
+  });
+
+  it('offers all five numbers in order, also with only a bank account', async () => {
+    const { panel } = await open([MAIN]);
+    await userEvent.click(bigSelect(panel));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(OPTIONS);
+  });
+
+  it('shows the number it is given', async () => {
+    const { panel } = await open(ALL, { initial: 'debt' });
+    expect(bigSelect(panel)).toHaveTextContent('Owed to me');
+  });
+
+  it('a pick by mouse calls onNumber and keeps the panel open', async () => {
+    const onNumber = vi.fn();
+    const { panel, onChange } = await open(ALL, { onNumber });
+    await userEvent.click(bigSelect(panel));
+    await userEvent.click(option('Investments'));
+    expect(onNumber.mock.calls).toEqual([['investment']]);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.queryByRole('dialog'), 'the panel').not.toBeNull();
+    expect(bigSelect(panel)).toHaveTextContent('Investments');
+  });
+
+  it('a mousedown on the list itself does not close the panel', async () => {
+    const { panel } = await open();
+    await userEvent.click(bigSelect(panel));
+    fireEvent.mouseDown(screen.getByRole('listbox'));
+    expect(screen.queryByRole('dialog'), 'the panel').not.toBeNull();
+  });
+
+  it('a pick by keys calls onNumber and keeps the panel open', async () => {
+    const onNumber = vi.fn();
+    const { panel } = await open(ALL, { onNumber });
+    act(() => bigSelect(panel).focus());
+    await userEvent.keyboard('{Enter}{ArrowDown}{Enter}');
+    expect(onNumber.mock.calls).toEqual([['bank']]);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.queryByRole('dialog'), 'the panel').not.toBeNull();
+    expect(bigSelect(panel)).toHaveFocus();
+  });
+
+  it('Escape closes only the list, the next Escape closes the panel', async () => {
+    const { panel, button } = await open();
+    await userEvent.click(bigSelect(panel));
+    expect(screen.queryByRole('listbox')).not.toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.queryByRole('dialog'), 'the panel').not.toBeNull();
+    await userEvent.keyboard('{Escape}');
+    closed();
+    expect(button).toHaveFocus();
   });
 });
 
