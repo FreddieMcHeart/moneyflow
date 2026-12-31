@@ -23,3 +23,13 @@ jobs:
       - run: swift test
       - name: The test-only launch arguments do nothing in a release build
         run: swift test -c release -Xswiftc -enable-testing --filter AppSettings
+      - name: The app and its UI tests build (the UI tests need a demo server, so they don't run here)
+        working-directory: ios
+        run: >-
+          xcodebuild build-for-testing -project MoneyFlow.xcodeproj -scheme MoneyFlow
+          -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/app"
+          CODE_SIGNING_ALLOWED=NO
+      - name: The stub proxy for the UI tests
+        working-directory: ios/tools
+        timeout-minutes: 3
+        run: python3 -m unittest -v test_stub_proxy

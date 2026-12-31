@@ -1,0 +1,10 @@
+// Copy to Local.xcconfig and put your own values. These are made up.
+
+// The host of your MoneyFlow, with no "https://" ("//" starts a comment in this file).
+MF_HOST = moneyflow.example.com
+// The OAuth client of type iOS that the app signs in with.
+MF_GOOGLE_CLIENT_ID = 000000000000-example.apps.googleusercontent.com
+// The app's bundle id. Empty means com.example.moneyflow.
+MF_BUNDLE_ID = com.example.yourname.moneyflow
+// The Apple team that signs the app for a device. A simulator needs none.
+MF_TEAM = ABCDE12345

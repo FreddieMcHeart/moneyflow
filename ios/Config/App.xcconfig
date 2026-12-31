@@ -1,0 +1,10 @@
+// Settings of the app. Your own values go in Local.xcconfig, which git ignores:
+// copy Local.xcconfig.example.
+MF_HOST =
+MF_GOOGLE_CLIENT_ID =
+MF_BUNDLE_ID =
+MF_TEAM =
+
+#include? "Local.xcconfig"
+
+DEVELOPMENT_TEAM = $(MF_TEAM)
