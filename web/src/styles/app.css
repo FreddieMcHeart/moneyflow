@@ -193,21 +193,25 @@ a { color: inherit; text-decoration: none; }
     bottom: 0;
     background: var(--tabbar-bg);
     border-top: 1px solid var(--line);
-    padding: var(--s2) var(--s2);
+    padding: var(--s2) var(--s1);
   }
+  /* six labels on one line; smaller text on narrow phones, below */
   .tabbar .nav-link {
-    flex: 1;
+    flex: 1 0 auto;
+    white-space: nowrap;
     flex-direction: column;
     justify-content: center;
     gap: 3px;
     text-align: center;
     font-size: calc(var(--fs-small) * var(--fs-scale));
-    padding: var(--s2) var(--s1);
+    padding: var(--s2) 0;
     color: var(--ink-3);
     position: relative;
     border-radius: 0;
   }
   .tabbar .nav-link.active { background: transparent; color: var(--accent-ink); font-weight: 600; }
+  @media (max-width: 399px) { .tabbar .nav-link { font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); } }
+  @media (max-width: 359px) { .tabbar { --fs-scale: 1; } }
   .tab-dot { position: absolute; top: -2px; right: 22%; background: var(--fill-strong); color: var(--on-fill-strong); border-radius: var(--r-pill); font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); padding: 0 5px; }
 }
 

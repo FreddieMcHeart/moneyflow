@@ -7,7 +7,7 @@ declare const process: { env: Record<string, string | undefined> };
 
 // [width, height]: phones upright and on their side, tablets, desktops
 const SIZES: [number, number][] = [
-  [320, 568], [360, 740], [390, 844], [430, 932], [568, 320], [639, 360], [640, 360], [667, 375], [740, 360], [768, 1024],
+  [320, 568], [360, 740], [375, 667], [390, 844], [430, 932], [568, 320], [639, 360], [640, 360], [667, 375], [740, 360], [768, 1024],
   [834, 1194], [844, 390], [932, 430], [980, 1366], [1024, 768], [1099, 800], [1100, 800], [1180, 820], [1280, 800],
   [1366, 768], [1440, 900],
 ];
@@ -87,9 +87,9 @@ async function measure(page: Page, width: number, height: number, sidebar: strin
   await openRows(page);
   await settle(page);
   for (const f of await page.evaluate(findLayoutFaults)) {
-    // The approved phone card keeps the amount centred beside both lines. At 390 an account name of 30+ letters next to a
+    // The approved phone card keeps the amount centred beside both lines. At 375 to 390 an account name of 30+ letters next to a
     // 7-digit amount and an MCC gets a narrow column: many lines, but nothing covered.
-    if (f.rule === 'squeezed' && width === 390 && f.a.includes('col-account')) continue;
+    if (f.rule === 'squeezed' && width >= 375 && width <= 390 && f.a.includes('col-account')) continue;
     into.push({ ...f, width: width + sidebar });
   }
 }

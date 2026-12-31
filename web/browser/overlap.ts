@@ -119,7 +119,11 @@ export function findLayoutFaults(): Finding[] {
     const name = nameOf(el, el.textContent ?? '');
     const rects = textRects(node);
     if (squeezed(node, el, rects)) found.push({ rule: 'squeezed', a: name, b: 'a narrow box', px: rects.length });
+    if (el.matches('.tabbar .nav-link') && rects.length > 1) found.push({ rule: 'two-lines', a: name, b: 'one line', px: rects.length });
     for (const r of rects) {
+      // a fixed bar does not scroll: what is past the edge of the screen can't be reached
+      const past = Math.max(-r.left, r.right - document.documentElement.clientWidth);
+      if (layer && past > 1) found.push({ rule: 'cut', a: name, b: 'the edge of the screen', px: past });
       cellCheck(el, r, name);
       const box = clip(el, r);
       if (size(box)) items.push({ el, box, name, layer });
