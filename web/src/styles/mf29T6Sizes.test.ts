@@ -1143,7 +1143,7 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
   "absent": []
  },
  {
-  "name": "Transactions table: fixed layout, Date 88/92px, Account 30.6/32.4%, MCC 54px, Amount 86/88px (pass 3: td = text x minus 11px pad, so Date td 97/101px, Amount td 109/111px)",
+  "name": "Transactions table: fixed layout, Date 88/92px, Account 30.6/32.4%, MCC 54px, Amount 14em (12em until large amounts stuck out of the cell; Date td 97/101px)",
   "checks": [
    [
     "[aria-labelledby=\"tx-review\"] .data-table",
@@ -1183,12 +1183,12 @@ describe('MF-29/T6 sizes pass 2: Transactions columns and panels, donut, Plan vs
    [
     "[aria-labelledby=\"tx-review\"] .data-table th.num",
     "width",
-    "12em"
+    "14em"
    ],
    [
     "[aria-labelledby^=\"tx-group-\"] .data-table th.num",
     "width",
-    "12em"
+    "14em"
    ]
   ],
   "absent": []

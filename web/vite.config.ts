@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 // no node types in this project
 declare const process: { env: Record<string, string | undefined> };
@@ -14,5 +14,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
     globals: true,
+    // browser/ is Playwright's (npm run test:browser)
+    exclude: [...configDefaults.exclude, 'browser/**'],
   },
 });
