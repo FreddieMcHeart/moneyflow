@@ -581,3 +581,116 @@ describe('SidebarBalances: card with a credit limit', () => {
     expect(within(root).queryByRole('radiogroup')).toBeNull();
   });
 });
+
+// Row 99 (red): the big number on the card.
+describe('SidebarBalances: the big number', () => {
+  const NUMBER_KEY = 'moneyflow-sidebar-number';
+  const BY_KIND = [
+    { kind: 'bank', amount: '53625.00' },
+    { kind: 'cash', amount: '1250.00' },
+    { kind: 'investment', amount: '5000.00' },
+    { kind: 'debt', amount: '2400.00' },
+  ];
+  const ACCOUNTS = [...SHOWN, DEBT, INVESTMENT];
+  const resp = (total: Partial<AccountsData['total']> = {}) => data(ACCOUNTS, { by_kind: BY_KIND, ...total });
+  const pickStored = (n: string) => localStorage.setItem(NUMBER_KEY, n);
+  const card = (root: HTMLElement) => ({
+    label: text(root, '.side-bal-label'),
+    number: text(root, '.side-bal-total'),
+    out: text(root, '.side-bal-out'),
+  });
+  const linkName = (root: HTMLElement) => within(root).getByRole('link').getAttribute('aria-label');
+
+  async function pick(root: HTMLElement, name: string) {
+    if (!screen.queryByRole('dialog')) await userEvent.click(chooseButton(root));
+    const select = screen.queryByRole('combobox', { name: 'Big number' });
+    expect(select, 'the "Big number" select').not.toBeNull();
+    await userEvent.click(select as HTMLElement);
+    await userEvent.click(screen.getByRole('option', { name }));
+  }
+
+  it.each([
+    ['bank', 'Bank accounts', '53625.00'],
+    ['cash', 'Cash', '1250.00'],
+    ['investment', 'Investments', '5000.00'],
+    ['debt', 'Owed to me', '2400.00'],
+  ])('stored %s: the label, the number and the aria-label are its own', async (kind, name, value) => {
+    pickStored(kind);
+    const { root } = await show(data(ACCOUNTS, { by_kind: BY_KIND, currency: 'USD' }));
+    const sum = balance(value, 'USD');
+    expect(card(root)).toEqual({ label: name, number: sum, out: null });
+    expect(linkName(root)).toBe('Accounts, ' + name.toLowerCase() + ' ' + sum);
+  });
+
+  it('going back to Total shows total.amount and the aria-label of today', async () => {
+    pickStored('cash');
+    const { root } = await show(resp({ left_out: ['p-bella'] }));
+    await pick(root, 'Total');
+    const sum = balance('57275.00', 'UAH');
+    expect(card(root)).toEqual({ label: 'Total', number: sum, out: '1 not counted' });
+    expect(linkName(root)).toBe('Accounts, total ' + sum + ', 1 not counted');
+  });
+
+  it('a kind missing in by_kind shows 0.00', async () => {
+    pickStored('investment');
+    const { root } = await show(resp({ by_kind: [{ kind: 'bank', amount: '53625.00' }] }));
+    expect(card(root)).toEqual({ label: 'Investments', number: balance('0', 'UAH'), out: null });
+  });
+
+  it.each([
+    ['bank', 'Bank accounts', '53625.00', 2],
+    ['cash', 'Cash', '1250.00', 1],
+    ['investment', 'Investments', '5000.00', 1],
+    ['debt', 'Owed to me', '2400.00', 1],
+  ])('%s counts only the left_out accounts of its kind', async (kind, name, value, n) => {
+    pickStored(kind);
+    const { root } = await show(resp({ left_out: ['b-main', 'b-usd', 'cash-1', 'i-1', 'p-bella'] }));
+    expect(card(root).out).toBe(n + ' not counted');
+    expect(linkName(root)).toBe('Accounts, ' + name.toLowerCase() + ' ' + balance(value, 'UAH') + ', ' + n + ' not counted');
+  });
+
+  it('a kind with nothing left out says nothing, though the total has some', async () => {
+    pickStored('bank');
+    const { root } = await show(resp({ left_out: ['p-bella', 'i-1'] }));
+    expect(card(root).out).toBeNull();
+    expect(linkName(root)).toBe('Accounts, bank accounts ' + balance('53625.00', 'UAH'));
+  });
+
+  it('the lines and "+N more" do not depend on the number', async () => {
+    const total = await show(resp());
+    const before = { names: names(total.root), more: text(total.root, '.side-bal-more') };
+    total.unmount();
+    pickStored('investment');
+    const { root } = await show(resp());
+    expect(card(root).label).toBe('Investments');
+    expect({ names: names(root), more: text(root, '.side-bal-more') }).toEqual(before);
+  });
+
+  it('ticks do not move the number, and picking a number does not move the ticks', async () => {
+    pickStored('bank');
+    const { root } = await show(resp());
+    await userEvent.click(chooseButton(root));
+    const sum = balance('53625.00', 'UAH');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Main card' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Bella' }));
+    expect(card(root)).toEqual({ label: 'Bank accounts', number: sum, out: null });
+    const shown = names(root);
+    const ticks = () => screen.getAllByRole('checkbox').map((b) => (b as HTMLInputElement).checked);
+    const ticked = ticks();
+    await pick(root, 'Cash');
+    expect(card(root).number).toBe(balance('1250.00', 'UAH'));
+    expect(names(root)).toEqual(shown);
+    expect(ticks()).toEqual(ticked);
+  });
+
+  it('a pick changes the card at once, keeps the panel open and stays after a remount', async () => {
+    const first = await show(resp());
+    await pick(first.root, 'Owed to me');
+    const want = { label: 'Owed to me', number: balance('2400.00', 'UAH'), out: null };
+    expect(card(first.root)).toEqual(want);
+    expect(screen.queryByRole('dialog'), 'the panel').not.toBeNull();
+    first.unmount();
+    const second = await show(resp());
+    expect(card(second.root)).toEqual(want);
+  });
+});

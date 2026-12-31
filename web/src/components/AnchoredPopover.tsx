@@ -54,6 +54,8 @@ export function AnchoredPopover({ anchor, label, side, onDismiss, children }: { 
     const onDown = (e: MouseEvent) => {
       const n = e.target as Node;
       if (panel.current?.contains(n) || anchor.current?.contains(n)) return;
+      // a Select inside the panel puts its list in the body, outside the panel
+      if (n instanceof Element && n.closest('.select-list')) return;
       dismiss.current?.('pointer');
     };
     document.addEventListener('keydown', onKey);
