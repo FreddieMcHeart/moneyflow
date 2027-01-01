@@ -35,7 +35,7 @@ Tests never use `moneyflow_dev`. If the container exists but is stopped: `docker
 
 - `src/moneyflow/`: the package (`core`, `storage`, `services`, `api`).
 - `tools/`: scripts that are not part of the package. `tools/local` runs the local environment (`./local.sh`). `tools/penpot_tokens` writes Penpot's exported design tokens into `web/src/styles/tokens.css`.
-- `deploy/`: `compose.yml`, the local MongoDB service.
+- `deploy/`: `compose.yml` (the local MongoDB service), `gcp/` (the Terraform module) and `check-image.sh` (checks a built Docker image).
 
 ## Quality gates
 

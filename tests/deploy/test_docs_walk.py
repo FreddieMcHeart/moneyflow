@@ -7,7 +7,9 @@ person does it, in the app; money that came back against a spending category has
 
 import csv
 import json
+import re
 import shutil
+import textwrap
 import urllib.request
 from datetime import date
 from decimal import Decimal
@@ -55,6 +57,15 @@ def table(heading: str) -> list[list[str]]:
     return rows[2:]
 
 
+def printed(command: str) -> str:
+    """The block the page shows after the block that holds the command."""
+    blocks = [textwrap.dedent(b).strip() for b in re.findall(
+        r"^[ \t]*```\n(.*?)^[ \t]*```", page_text(), re.MULTILINE | re.DOTALL)]
+    command = f"uv run python -m moneyflow {command}"
+    assert command in blocks[:-1], f"docs/your-computer.md does not show: {command}"
+    return blocks[blocks.index(command) + 1]
+
+
 def example() -> list[dict]:
     with (DOCS / "example.csv").open(encoding="utf-8", newline="") as handle:
         return list(csv.DictReader(handle))
@@ -91,13 +102,19 @@ def ok(answer):
 
 
 def add_names(client: TestClient, wanted: dict[str, tuple[str, str | None]]) -> None:
-    """The categories of the table that the setup file doesn't have, added as on the Categories page."""
+    """The categories of the table that the setup file doesn't have, added as on the Categories page.
+
+    The page must have a step for each of them, and it has no step for a subcategory.
+    """
+    added = set()
     for category, sub in sorted(set(wanted.values()), key=str):
         have = {c["category"]: c["subcategories"] for c in ok(client.get("/api/categories"))["categories"]}
         if category not in have:
+            added.add(category)
             ok(client.post("/api/categories", json={"name": category}))
-        if sub and sub not in have.get(category, []):
-            ok(client.post(f"/api/categories/{category}/subcategories", json={"name": sub}))
+        assert not sub or sub in have.get(category, []), f"the setup file lacks the subcategory {category}/{sub}"
+    told = set(re.findall(r"\*\*Add category\*\*, type `([^`]+)`", page_text()))
+    assert added == told, f"the page says to add {sorted(told)}, the walk needs {sorted(added)}"
 
 
 def test_the_page_says_how_money_comes_back() -> None:
@@ -113,8 +130,13 @@ def test_the_walk_of_the_page_gives_its_numbers(store_conn, store_url, tmp_path,
     files.mkdir()
     shutil.copy(DOCS / "example.csv", files / "main-card.csv")
     assert run("migrate", "--db", store_url) == 0
+    capsys.readouterr()
+    assert run("setup", str(setup_file), "--dry-run", "--db", store_url) == 0
+    assert capsys.readouterr().out.strip() == printed("setup docs/setup.example.json --dry-run")
     assert run("setup", str(setup_file), "--db", store_url) == 0
+    capsys.readouterr()
     assert run("bank-import", "--db", store_url, "--files", str(files)) == 0
+    assert capsys.readouterr().out.strip() == printed("bank-import --files ~/moneyflow-files")
 
     capsys.readouterr()
     assert run("to-review", "--db", store_url) == 0
@@ -129,7 +151,11 @@ def test_the_walk_of_the_page_gives_its_numbers(store_conn, store_url, tmp_path,
             assert sub is None, f"money back takes a category only: {row['description']}"
             entry = tmp_path / "back.json"
             entry.write_text(json.dumps({"transaction": row["transaction_id"], "category": category}), encoding="utf-8")
+            ids = set(re.findall(r"csv-[0-9a-f]{32}", page_text()))
+            assert ids == {row["transaction_id"]}, f"the page shows {sorted(ids)}, the row is {row['transaction_id']}"
+            capsys.readouterr()
             assert run("entries", "set", "reimbursement", str(entry), "--db", store_url) == 0
+            assert capsys.readouterr().out.strip() == printed("entries set reimbursement ~/moneyflow-files/refund.json")
         else:
             ok(client.put(f"/api/transactions/{row['transaction_id']}/category",
                           json={"category": category, "subcategory": sub}))
@@ -137,7 +163,9 @@ def test_the_walk_of_the_page_gives_its_numbers(store_conn, store_url, tmp_path,
     capsys.readouterr()
     assert run("to-review", "--db", store_url) == 0
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["rows"] == []
+    capsys.readouterr()
     assert run("check", "--db", store_url) == 0
+    assert capsys.readouterr().out.strip() == printed("check")
 
     month = next(o for o in ok(client.get("/api/months"))["overview"] if o["month"] == MONTH)
     spent = {c["category"]: c["spent"] for c in ok(client.get("/api/cycle", params={"month": MONTH}))["categories"]}

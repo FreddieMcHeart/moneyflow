@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from moneyflow import __main__ as cli
-from moneyflow.services import setup
+from moneyflow.services import entries, setup
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -232,3 +232,9 @@ def test_env_example_has_the_variable_local_sh_reads(name: str) -> None:
 def test_an_outside_person_is_not_asked_for_a_task_id(page: str) -> None:
     found = re.findall(r"\bMF-(?:n\b|\d+)", _read(page))
     assert not found, f"{page} asks for a task id: {found}"
+
+
+def test_living_with_it_lists_the_kinds_of_entries() -> None:
+    listed = re.search(r"The kinds are (.*?)\.", _read("docs/living-with-it.md"), re.DOTALL)
+    assert listed, "docs/living-with-it.md has no sentence 'The kinds are ...'"
+    assert sorted(re.findall(r"`([a-z-]+)`", listed[1])) == sorted(entries.KINDS)

@@ -7,6 +7,8 @@ uv run python -m moneyflow setup my-setup.json --dry-run --db "$MONEYFLOW_DATABA
 uv run python -m moneyflow setup my-setup.json --db "$MONEYFLOW_DATABASE_URL"
 ```
 
+`MONEYFLOW_DATABASE_URL` holds the database address; [Living with it](living-with-it.md) shows how to set it.
+
 The first command prints what would be written and writes nothing. The second one writes it.
 
 - **It runs once.** A database that already has a person, an account, a row or a plan line is refused. Get the file right with `--dry-run` first. To start over on your own computer, [empty the database](your-computer.md#empty-the-database).

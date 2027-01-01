@@ -154,7 +154,7 @@ The example has two made-up people, Kim and Lee, two accounts and one month of r
 | Refund from Corner Cafe | Food | |
 | Phone plan | Subscriptions | |
 
-"Green Basket market" and "City tram" are in the file twice. Rule both rows of each. When you finish, only **Refund from Corner Cafe** is left under **To review**.
+"Green Basket market" and "City tram" are in the file twice. Give both rows of each a category. When you finish, only **Refund from Corner Cafe** is left under **To review**.
 
 ## The refund
 
@@ -303,3 +303,4 @@ Settings are in the file `.env`. `./local.sh up` creates it from [.env.example](
 - **Podman memory.** On macOS the Podman virtual machine needs 4 GB: `podman machine set --memory 4096`, with the machine stopped.
 - **Out of memory.** To check on Podman, run `podman machine ssh`, then `dmesg | grep -i 'killed process'`. A line there means the machine killed a process to free memory.
 - **Podman without a socket file.** If compose finds no Podman socket on your computer, forward the machine's `/run/podman/podman.sock` to a local socket with `ssh -L`, and point `DOCKER_HOST` at that local socket.
+- **Cannot connect to the Docker daemon.** If `./local.sh up` says `Cannot connect to the Docker daemon at unix:///...`, check that Docker or Podman is running, then run `unset DOCKER_HOST` and try again.

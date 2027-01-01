@@ -40,7 +40,11 @@ uv run python -m moneyflow bank-import --files ~/moneyflow-files
 
 Loading the same file again adds nothing if the rows keep their text, see [rows without an id](csv.md#rows-without-an-id). New and changed rows are saved together, or nothing is.
 
-If you set `MF_BANK_FILES` in `.env` to that folder, `./local.sh refresh` does the same.
+If you set `MF_BANK_FILES` in `.env` to that folder, `./local.sh refresh` does the same. Write the full path, with no `~` and no quotes:
+
+```
+MF_BANK_FILES=/Users/kim/moneyflow-files
+```
 
 These options help when a row can't be placed. Write them with `=`, and repeat them as needed. `ID` is the id of the row.
 
@@ -66,8 +70,8 @@ The bank allows one request a minute for each token, so it can take a while. It 
 | Option | What it does |
 |---|---|
 | `--from=ID=YYYY-MM-DD` | asks one account from this day |
-| `--held-only` | asks the bank nothing and only loads the rows held aside |
-| `--exclude`, `--white-card`, `--counted-on` | as above |
+| `--held-only` | asks the bank nothing and only loads the rows held aside. It needs no token |
+| `--exclude`, `--white-card`, `--counted-on` | as above. With `--held-only`, an `--exclude` or `--white-card` answer for a row replaces the other one you gave before |
 | `--answer-within=SECONDS` | how long one answer of the bank may take, 30 by default |
 
 It ends with code 0 when saved, 1 when the load failed or another run took over, 2 for a wrong option or a missing setting, and 3 when another load is running.
@@ -80,14 +84,17 @@ Nothing is stored when `bank-import` refuses. Look for the message:
 
 | Message | What to do |
 |---|---|
-| `raw file ... belongs to unknown account` | name the file after an account id |
+| `card.csv: no bank account card.csv` | no bank account has the id the file is named after. Rename the file, or [add the account](#add-a-person-or-an-account) |
 | `card.csv: no column ...` or `card.csv, line 3: ...` | fix that column or line, see [csv.md](csv.md#when-a-file-is-refused) |
 | `refused: ...`, `transaction ...` | one row can't be placed. The message names the row and the options that help |
 | `--db or MONEYFLOW_DATABASE_URL is required` | set the database address, see the top of this page |
 
 ## Fix things the app has no button for
 
-`entries` changes what has no screen. `entries set KIND FILE` reads one JSON object from a file. The kinds are `owner`, `account`, `rule`, `settings`, `investment`, `manual`, `white-card`, `split`, `debt`, `reimbursement`, `month`, `counted-on` and `exclude`. A few words:
+`entries` changes what has no screen. `entries set KIND FILE` reads one JSON object from a file. The kinds are `rule`, `person`, `account`, `owner`, `investment`, `manual`, `white-card`, `split`, `debt`, `reimbursement`, `month`, `counted-on` and `exclude`. A few words:
+
+- `owner`: someone of your household who has accounts
+- `person`: someone you lend money to or borrow from
 
 - `reimbursement`: money that came back against a spending category, as in [the refund](your-computer.md#the-refund)
 - `investment`: an account for savings you track by hand. The file has `id`, `name` and `opening`, for example `{"id": "broker", "name": "Broker", "opening": "1000.00"}`
@@ -101,6 +108,33 @@ uv run python -m moneyflow entries undo NUMBER
 ```
 
 `--dry-run` shows what would change and writes nothing. `entries log` lists the changes with their numbers, and `entries undo` takes one back. `entries remove KIND KEY` deletes one entry.
+
+### Add a person or an account
+
+`setup` works only once. Later you add people and accounts with `entries`. Save each object in its own file. Here Sam joins and has a card.
+
+`sam.json`:
+
+```json
+{"id": "sam", "display": "Sam", "counterparty_strings": [], "budget": false}
+```
+
+`sam-card.json`:
+
+```json
+{"id": "sam-card", "name": "Sam card", "currency": "EUR", "owner": "sam", "role": "spending", "kind": "bank", "include": true, "pull": "never", "fx_income_floor_step": "1"}
+```
+
+```
+uv run python -m moneyflow entries set owner sam.json
+uv run python -m moneyflow entries set account sam-card.json
+```
+
+- Exactly one owner has `"budget": true`, and `setup` already made that one
+- `counterparty_strings` is how the bank writes the name in transfer descriptions
+- `role` is `income` for the account a salary comes to, otherwise `spending`
+- `include` says that the rows of this account are counted
+- For a Monobank account, write `"pull": "always"`, add `"token_env"` with the name of the setting that holds the token, and use the id from `bank-accounts`
 
 ## Check the numbers
 
@@ -119,9 +153,11 @@ export MONEYFLOW_COPY_PASSPHRASE="a long passphrase"
 uv run python -m moneyflow save-copy ~/moneyflow.copy
 ```
 
-To restore, you need a database that is prepared and empty. On your computer, [empty the database](your-computer.md#empty-the-database). `./local.sh up` prepares it. Then:
+To restore, you need a database that is prepared and empty. On your computer, [empty the database](your-computer.md#empty-the-database). `./local.sh up` prepares it and keeps running. Open a second terminal in the code folder. Set the database address and the passphrase there, then load:
 
 ```
+export MONEYFLOW_DATABASE_URL="mongodb://127.0.0.1:27018/moneyflow_dev?directConnection=true"
+export MONEYFLOW_COPY_PASSPHRASE="a long passphrase"
 uv run python -m moneyflow load-copy ~/moneyflow.copy --live
 ```
 
@@ -163,7 +199,7 @@ The app prints one line for each request, without addresses, search text, names 
 
 ## Docker image
 
-Each release publishes an image as `ghcr.io/freddiemcheart/moneyflow:<version>`. It is made to run behind Identity-Aware Proxy, so it needs the `iap` settings. To try the app on your computer, use `./local.sh`.
+Each release publishes an image as `ghcr.io/freddiemcheart/moneyflow:<version>`. The image is for `linux/amd64`. It is made to run behind Identity-Aware Proxy, so it needs the `iap` settings. It has no database: you need your own MongoDB 8 server with a replica set (MongoDB's setup with one or more copies of the data, which transactions need). To try the app on your computer, use `./local.sh`.
 
 ```
 docker run -p 127.0.0.1:8080:8080 \

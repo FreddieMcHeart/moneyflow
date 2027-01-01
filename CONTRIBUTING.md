@@ -32,6 +32,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - `feat!:` or a `BREAKING CHANGE:` footer makes a major release
 - `docs:`, `chore:`, `test:`, `refactor:`, `ci:` make no release
 - Changes only under `ios/` use `chore(ios): ...`, because the app isn't part of a server release
+
 semantic-release reads these on `main`. It bumps the version and writes `CHANGELOG.md`, so don't edit either by hand.
 
 ## Design rules
