@@ -262,7 +262,7 @@ const META: Meta = {
   categories: ['Food', 'Rent', 'Transport'],
   to_review_count: 0,
   today: '2099-01-10',
-  category_colours: { Food: '#e8a87c', Rent: '#8fb8de' }, waiting_salaries: [],
+  category_colours: { Food: '#e8a87c', Rent: '#8fb8de' }, waiting_salaries: [], months_by: 'salary',
 };
 
 // Stands in for App: an enabled ['meta'] observer, so invalidateQueries refetches it.

@@ -31,7 +31,7 @@ describe('App routes', () => {
     );
     vi.stubGlobal('fetch', fetchFn);
     at('/');
-    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+    expect(await screen.findByText('Load your bank rows')).toBeInTheDocument();
     expect(fetchFn.mock.calls.filter(([u]) => String(u).includes('/api/cycle'))).toHaveLength(1);
   });
 

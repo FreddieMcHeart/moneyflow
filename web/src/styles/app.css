@@ -706,6 +706,14 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .empty-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-pill); background: var(--chip-bg); color: var(--ink-2); }
 .empty-title { margin: 0; font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 500; }
 .empty-line { margin: 0; color: var(--ink-3); font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.empty-page { display: flex; flex-direction: column; align-items: center; gap: var(--s3); padding: var(--s6) var(--s4); text-align: center; background: var(--bg); border-color: var(--line); }
+.empty-page .empty-icon { width: 56px; height: 56px; }
+.empty-page .empty-icon svg { width: 24px; height: 24px; }
+.empty-page .empty-title { margin: 0; font-weight: 600; }
+.empty-page > .btn, .empty-page .al-buttons .btn { min-width: 130px; text-decoration: none; }
+/* the add form inside the card */
+.empty-page .al-wrap { align-self: stretch; margin: var(--s1) 0 0; text-align: left; }
+.empty-page .al-buttons { justify-content: center; }
 [aria-labelledby="tx-review"] .data-table td.num, [aria-labelledby^="tx-group-"] .data-table td.num { white-space: nowrap; }
 
 /* MF-38/T7c: kit leftovers. One icon-button hover, the kit gaps (accent count, suffix field, modal, toast, selected row). */

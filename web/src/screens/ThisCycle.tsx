@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ApiError, getCycle, type CycleScreen } from '../api';
+import { ApiError, getCycle, getMeta, type CycleScreen, type Meta } from '../api';
 import { BankCard, useHeldWindow } from '../components/BankLoad';
+import { EmptyPage } from '../components/EmptyPage';
 import { parseView, type View } from '../format';
 import { QueryState } from '../QueryState';
 import { useIsPhone } from '../useIsPhone';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
+import { NavIcon } from '../shell/icons';
 import {
   CategoriesPanel,
   ComingUpPanel,
@@ -45,6 +47,24 @@ export function ThisCycle({ data, view, toolbar, cards }: ThisCycleProps) {
   );
 }
 
+// What to do next when no cycle is open; without meta the bank rows are the first step.
+function NoCycleHint({ meta }: { meta: Meta | undefined }) {
+  const icon = <NavIcon name="cycle" />;
+  if (meta?.waiting_salaries?.length) {
+    return <EmptyPage icon={icon} title="Give your salary a month" lines={['No month is open yet. It opens when you choose the month of the salary above.']} />;
+  }
+  if (meta?.months_by === 'calendar') {
+    return <EmptyPage icon={icon} title="Your first month has not started" lines={['This page fills in when it does. You can load bank rows and sort them now.']} />;
+  }
+  return (
+    <EmptyPage
+      icon={icon}
+      title="Load your bank rows"
+      lines={['No month is open yet. The first salary on an income account opens one.', 'The README says how to load a CSV file from your bank.']}
+    />
+  );
+}
+
 // Data wrapper: reads ?currency=, fetches /api/cycle through react-query, renders QueryState,
 // picks the mobile layout when (max-width: 639px) matches.
 export function ThisCycleScreen() {
@@ -67,32 +87,51 @@ export function ThisCycleScreen() {
   );
   // No open cycle yet (404 without ?month=) is an empty state, not an error; an explicit month 404 stays an error.
   const noOpenCycle = !month && query.error instanceof ApiError && query.error.status === 404;
+  const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta, refetchOnMount: false, retryOnMount: false });
+  // one failed try is enough: the hint must not wait for the retries
+  const metaKnown = meta.data !== undefined || meta.failureCount > 0 || meta.errorUpdateCount > 0;
+  // the last open month can go away and leave its old answer in the cache
+  const missing = noOpenCycle || (!query.data && query.error instanceof ApiError && query.error.status === 404);
   return (
     <CloseLineProvider>
-      {query.data ? null : (
+      {noOpenCycle ? (
+        <header className="headline page-head">
+          <div>
+            <h1>This cycle</h1>
+          </div>
+          <CurrencyToggle />
+        </header>
+      ) : query.data ? null : (
         <div className="cycle-toolbar">
           <CurrencyToggle />
         </div>
       )}
       {/* no cycle to show (none open, or no such month): the cards still ask */}
-      {!query.data && query.error instanceof ApiError && query.error.status === 404 ? cards : null}
-      <QueryState
-        isPending={query.isPending}
-        isError={query.isError && !noOpenCycle}
-        error={query.error}
-        data={query.data}
-        refetch={query.refetch}
-        // a cycle with no rows still has a title and stats; each panel shows its own empty state
-        isEmpty={() => false}
-      >
-        {(d) =>
-          mobile ? (
-            <ThisCycleMobile data={d} view={view} toolbar={<CurrencyToggle />} cards={cards} />
-          ) : (
-            <ThisCycle data={d} view={view} toolbar={<CurrencyToggle />} cards={cards} />
-          )
-        }
-      </QueryState>
+      {missing ? (
+        <div className={noOpenCycle ? 'cycle' : undefined}>
+          {cards}
+          {noOpenCycle && metaKnown ? <NoCycleHint meta={meta.data} /> : null}
+        </div>
+      ) : null}
+      {noOpenCycle && metaKnown ? null : (
+        <QueryState
+          isPending={query.isPending || noOpenCycle}
+          isError={query.isError}
+          error={query.error}
+          data={query.data}
+          refetch={query.refetch}
+          // a cycle with no rows still has a title and stats; each panel shows its own empty state
+          isEmpty={() => false}
+        >
+          {(d) =>
+            mobile ? (
+              <ThisCycleMobile data={d} view={view} toolbar={<CurrencyToggle />} cards={cards} />
+            ) : (
+              <ThisCycle data={d} view={view} toolbar={<CurrencyToggle />} cards={cards} />
+            )
+          }
+        </QueryState>
+      )}
       {held.window}
       <SalaryAnswer id={salaryId} onClose={() => setSalaryId(null)} />
     </CloseLineProvider>

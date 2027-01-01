@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useId, useRef, useState, useCallback, type KeyboardEvent, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { getCategories, getPlan, putPlanAmount, putPlanDueDay, type IncomeCell, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { dayMonth, isNegative, isZero, money, MONTHS, plain, planText, signed, toKopecks, typedAmount, type View, parseView, baseCurrency, estimated } from '../format';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
+import { EmptyHead, EmptyPage } from '../components/EmptyPage';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
@@ -753,9 +754,26 @@ function MonthCard({ month, left, view }: { month: string; left: string | undefi
   );
 }
 
-function Grid({ data, view }: { data: PlanData; view: View }) {
+// One card with and without lines: the add form keeps its state and focus when the first line comes in.
+function PlanCard({ data, view }: { data: PlanData; view: View }) {
+  const empty = data.categories.length === 0 && data.income.length === 0;
+  if (empty && !data.open_month) return <NoMonth />;
   return (
-    <section className="panel panel-cream panel-plan card-rows" aria-labelledby="plan-ahead">
+    <section className={empty ? 'panel empty-page' : 'panel panel-cream panel-plan card-rows'} aria-labelledby="plan-ahead">
+      {empty ? (
+        <EmptyHead id="plan-ahead" icon={<CalendarIcon size={24} />} title="No plan lines yet" lines={['Add what you expect to spend or get in a month.']} />
+      ) : (
+        <GridHead data={data} />
+      )}
+      {data.open_month ? <AddPlanLine months={data.months} openMonth={data.open_month} sources={data.income.map((x) => x.subcategory)} /> : null}
+      {empty ? null : <Grid data={data} view={view} />}
+    </section>
+  );
+}
+
+function GridHead({ data }: { data: PlanData }) {
+  return (
+    <>
       <div className="panel-head">
         <h2 id="plan-ahead">Plan ahead</h2>
         <span className="chip chip-count">{data.categories.length}</span>
@@ -765,54 +783,58 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
           USD lines are converted at the NBU rate of {data.rate.day}: {data.rate.rate} UAH. Amounts for months ahead are estimates.
         </p>
       ) : null}
-      {data.open_month ? <AddPlanLine months={data.months} openMonth={data.open_month} sources={data.income.map((x) => x.subcategory)} /> : null}
-      <div className="data-table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Category</th>
-              {data.months.map((m) => (
-                <th key={m} className="num" data-open-month={m === data.open_month ? '' : undefined}>
-                  <MonthCard month={m} left={data.left.find((c) => c.month === m)?.amount} view={view} />
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            <SectionRow label="Expected income" months={data.months} />
-            {data.income.map((x, i) => (
-              <LineRow key={x.subcategory ?? 'none-' + i} className="plan-source" category={INCOME} line={x} months={data.months} view={view} openMonth={data.open_month} />
-            ))}
-            {data.income.length || data.left.length ? (
-              <tr className="plan-total">
-                <td>Expected income</td>
-                <Cells months={data.months} cells={data.income_total} view={view} total />
-              </tr>
-            ) : null}
-            <SectionRow label="Planned spending" months={data.months} />
-            {data.categories.map((c) => (
-              <CategoryRows key={c.category} cat={c} months={data.months} view={view} openMonth={data.open_month} />
-            ))}
-            <tr className="plan-total">
-              <td>Total planned</td>
-              <Cells months={data.months} cells={data.total} view={view} total />
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+    </>
   );
 }
 
-// The kit empty state: icon circle, title, one line.
-function PlanEmpty() {
+function Grid({ data, view }: { data: PlanData; view: View }) {
   return (
-    <div className="empty-state" role="status">
-      <span className="empty-icon" aria-hidden="true">
-        <CalendarIcon />
-      </span>
-      <h2 className="empty-title">Nothing here yet</h2>
-      <p className="empty-line">Plan lines you add show up here.</p>
+    <div className="data-table-wrap">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Category</th>
+            {data.months.map((m) => (
+              <th key={m} className="num" data-open-month={m === data.open_month ? '' : undefined}>
+                <MonthCard month={m} left={data.left.find((c) => c.month === m)?.amount} view={view} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <SectionRow label="Expected income" months={data.months} />
+          {data.income.map((x, i) => (
+            <LineRow key={x.subcategory ?? 'none-' + i} className="plan-source" category={INCOME} line={x} months={data.months} view={view} openMonth={data.open_month} />
+          ))}
+          {data.income.length || data.left.length ? (
+            <tr className="plan-total">
+              <td>Expected income</td>
+              <Cells months={data.months} cells={data.income_total} view={view} total />
+            </tr>
+          ) : null}
+          <SectionRow label="Planned spending" months={data.months} />
+          {data.categories.map((c) => (
+            <CategoryRows key={c.category} cat={c} months={data.months} view={view} openMonth={data.open_month} />
+          ))}
+          <tr className="plan-total">
+            <td>Total planned</td>
+            <Cells months={data.months} cells={data.total} view={view} total />
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// A line needs a month, so without an open one there is nothing to add.
+function NoMonth() {
+  return (
+    <div role="status">
+      <EmptyPage icon={<CalendarIcon size={24} />} title="A month comes first" lines={['Plan lines belong to a month, and no month is open yet. This cycle shows what to do next.']}>
+        <Link className="btn btn-secondary" to="/">
+          Open This cycle
+        </Link>
+      </EmptyPage>
     </div>
   );
 }
@@ -841,7 +863,9 @@ export function PlanScreen() {
         isEmpty={() => false}
       >
         {(d) => (
-          <div className="cycle">{d.categories.length === 0 && d.income.length === 0 ? <PlanEmpty /> : <Grid data={d} view={view} />}</div>
+          <div className="cycle">
+            <PlanCard data={d} view={view} />
+          </div>
         )}
       </QueryState>
     </>
