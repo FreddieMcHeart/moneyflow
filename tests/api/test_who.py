@@ -25,6 +25,8 @@ SECOND = "second@example.com"
 
 
 class Person:
+    people = (OWNER, SECOND)
+
     def __init__(self, email):
         self.email = email
 
@@ -61,6 +63,9 @@ def _seed(conn):
     insert_row(conn, "plan_lines", {
         "id": "2026-01|Food|Cafe|UAH", "budget_month": "2026-01", "category": "Food", "subcategory": "Cafe",
         "currency": "UAH", "amount": Decimal("100.00"), "source": "app", "handed_over": False})
+    # stored here, with no record, so a write leaves only its own
+    conn.db.build_state.insert_one(
+        {"_id": "access", "people": [{"email": OWNER, "role": "owner"}, {"email": SECOND, "role": "editor"}]})
     rebuild(conn, today=TODAY)
     _hold(conn, tx("held-1", account_id="acc1", amount="250.00", day=15, description="to partner"))
 
@@ -180,6 +185,9 @@ def _id_made(made, response):
 
 # (method, route): (what must be there first, the request, the action, the target)
 WRITES = {
+    ("PUT", "/api/people/{email}"): (
+        _nothing, lambda c, i: c.put(f"/api/people/{SECOND}", json={"role": "closed"}),
+        "access.role", _fixed(SECOND)),
     ("PUT", "/api/salaries/{transaction_id}/month"): (
         _nothing, lambda c, i: c.put(SALARY, json=SALARY_MONTH),
         "transaction.month", _fixed("later")),

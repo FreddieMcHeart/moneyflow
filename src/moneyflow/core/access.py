@@ -15,6 +15,11 @@ class AccessRefused(Exception):
     """A refused change; the text is the refusal."""
 
 
+class NotAnOwner(Exception):
+    def __init__(self) -> None:
+        super().__init__("only an owner can do this")
+
+
 def address(text: str) -> str:
     found = text.strip().lower()
     parts = found.split("@")

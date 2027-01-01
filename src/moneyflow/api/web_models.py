@@ -37,6 +37,19 @@ class WaitingSalary(BaseModel):
     description: str
 
 
+class PersonOut(BaseModel):
+    email: str
+    role: str
+    listed: bool
+    you: bool
+
+
+class MeOut(BaseModel):
+    email: str
+    role: str
+    people: bool
+
+
 class Meta(BaseModel):
     months: list[str]
     open_month: str | None
@@ -49,6 +62,7 @@ class Meta(BaseModel):
     base_currency: str
     currencies: list[str]
     months_by: str
+    me: MeOut
 
 
 class SalaryOut(WaitingSalary):

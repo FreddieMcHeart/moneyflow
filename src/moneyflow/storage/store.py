@@ -315,9 +315,9 @@ def load_access(conn) -> dict[str, str]:
     return access.load_access(conn)
 
 
-def set_access(conn, email: str, role: str, *, listed: Sequence[str] | None) -> str | None:
+def set_access(conn, email: str, role: str, *, listed: Sequence[str] | None, actor: str | None) -> str | None:
     """See `access.set_access`."""
-    return access.set_access(conn, email, role, listed=listed)
+    return access.set_access(conn, email, role, listed=listed, actor=actor)
 
 
 def load_bank_load(conn) -> BankLoad | None:

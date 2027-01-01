@@ -1,4 +1,4 @@
-"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day` (an Income line takes `previous_month` too), `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`), the start of a bank load (`POST /api/bank-load`) and the two answers for a held row (`POST /api/bank-load/held/{id}/spending` and `.../not-counted`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day` (an Income line takes `previous_month` too), `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`), the start of a bank load (`POST /api/bank-load`) and the two answers for a held row (`POST /api/bank-load/held/{id}/spending` and `.../not-counted`) and the role of a person (`PUT /api/people/{email}`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app, and `access.checker` checks the role on every route under `/api/`."""
 
 import dataclasses
 import os
@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal
 
 import pymongo.errors
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -19,9 +19,11 @@ from starlette.concurrency import run_in_threadpool
 from moneyflow import log
 from moneyflow.adapters import cloud_run, rates
 from moneyflow.api import web_models as m
+from moneyflow.api.access import NoAccess, checker
 from moneyflow.api.gate import Gate, GateMiddleware
 from moneyflow.api.log import RequestLog
 from moneyflow.core import names
+from moneyflow.core.access import OWNER, ROLES, AccessRefused, BadAddress, NotAnOwner, role_of
 from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.cycles import parse_day
 from moneyflow.core.model import BuildRefused
@@ -639,14 +641,68 @@ def _held_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None:
         return await _answer_held(url, request, save, today)
 
 
+def _person(email: str, listed: tuple[str, ...], stored: Mapping[str, str], you: str) -> m.PersonOut:
+    on_list = email in listed
+    role = role_of(email, listed, stored) if on_list else stored[email]
+    return m.PersonOut(email=email, role=role, listed=on_list, you=email == you)
+
+
+def _listed(gate: Gate) -> tuple[str, ...]:
+    if gate.people is None:
+        raise HTTPException(404, "no people here")
+    return gate.people
+
+
+async def _set_role(url: str, email: str, request: Request, listed: tuple[str, ...]):
+    body = await _json_body(request)
+    role = body.get("role") if isinstance(body, dict) else None
+    if role not in ROLES:
+        return _refusal(f"role must be {' or '.join(ROLES)}")
+    email = email.strip().lower()
+    # ponytail: synchronous store calls inside an async route, as in _set_colour.
+    with _editing(url, request) as conn:
+        if email not in listed and email not in store.load_access(conn):
+            return _refusal("no such person", 404)
+        try:
+            store.set_access(conn, email, role, listed=listed, actor=request.state.who)
+        except BadAddress as refused:
+            return _refusal(str(refused))
+        except NotAnOwner as refused:
+            return _refusal(str(refused), 403)
+        except AccessRefused as refused:
+            return _refusal(str(refused), 409)
+        return _person(email, listed, store.load_access(conn), request.state.who)
+
+
+def _people_routes(app: FastAPI, url: str, gate: Gate) -> None:
+    @app.get("/api/people", response_model=list[m.PersonOut])
+    def people(request: Request):
+        listed = _listed(gate)
+        with store.connect(url) as conn:
+            stored = store.load_access(conn)
+        off_list = [email for email in stored if email not in listed]
+        return [_person(email, listed, stored, request.state.who) for email in (*listed, *off_list)]
+
+    @app.put("/api/people/{email}", response_model=m.PersonOut)
+    async def set_role(email: str, request: Request):
+        return await _set_role(url, email, request, _listed(gate))
+
+
 def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> FastAPI:
     url = db_url or os.environ.get("MONEYFLOW_DATABASE_URL")
     if not url:
         raise RuntimeError("MONEYFLOW_DATABASE_URL is not set")
-    app = FastAPI(title="MoneyFlow", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="MoneyFlow", docs_url=None, redoc_url=None, openapi_url=None,
+        dependencies=[Depends(checker(url, gate))],
+    )
     app.add_middleware(GateMiddleware, gate=gate)
     # added last, so it is outside the gate
     app.add_middleware(RequestLog)
+
+    @app.exception_handler(NoAccess)
+    def _no_access(request: Request, exc: NoAccess) -> JSONResponse:
+        return JSONResponse(exc.body, status_code=403)
 
     @app.exception_handler(screens.NoSuchMonth)
     def _no_month(request: Request, exc: screens.NoSuchMonth) -> JSONResponse:
@@ -670,10 +726,12 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
         return JSONResponse({"detail": "store unavailable"}, status_code=503)
 
     @app.get("/api/meta", response_model=m.Meta)
-    def meta():
+    def meta(request: Request):
+        role = request.state.role
+        me = m.MeOut(email=request.state.who, role=role, people=gate.people is not None and role == OWNER)
         with store.connect(url) as conn:
             found = dataclasses.asdict(screens.meta(conn, today=today()))
-            return found | {"not_live": store.load_not_live(conn)}
+            return found | {"not_live": store.load_not_live(conn), "me": me}
 
     @app.get("/api/cycle", response_model=m.CycleScreen)
     def cycle(month: str | None = None, currency: Currency = "ALL"):
@@ -773,6 +831,7 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
     _bank_load_routes(app, url, today)
     _transfer_routes(app, url, today)
     _cash_edit_routes(app, url, today)
+    _people_routes(app, url, gate)
 
     _mount_ui(app)
     return app

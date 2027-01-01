@@ -77,7 +77,7 @@ class Google:
 
 
 def _gate(google):
-    return Iap(AUDIENCE, frozenset({PERSON}), Keys(google.load, google.now))
+    return Iap(AUDIENCE, (PERSON,), Keys(google.load, google.now))
 
 
 def _proof(key=KEY, kid="k1", algorithm="ES256", **changed):

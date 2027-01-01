@@ -27,6 +27,8 @@ WHO = "someone@example.com"
 class _Gate:
     """A gate that is not local: any host is fine; `who` answers or refuses as told."""
 
+    people = None  # no list, so no role is read
+
     def __init__(self, refused=None, host_ok=True):
         self.refused, self.ok, self.calls = refused, host_ok, []
 
