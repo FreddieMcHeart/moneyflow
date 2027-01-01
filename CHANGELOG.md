@@ -1,3 +1,9 @@
+## [0.83.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.82.0...v0.83.0) (2027-01-01)
+
+### Features
+
+* **MF-56/T6:** the page fills the iPad screen and wide tables fade at the edge ([#227](https://github.com/FreddieMcHeart/moneyflow/issues/227)) ([d61d477](https://github.com/FreddieMcHeart/moneyflow/commit/d61d477969b35428516167bd0b7a67eaefc6a1d9))
+
 ## [0.82.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.81.0...v0.82.0) (2027-01-01)
 
 ### Features
