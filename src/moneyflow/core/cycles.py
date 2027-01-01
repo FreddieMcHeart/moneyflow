@@ -86,9 +86,13 @@ def _anchor(days: list[date], month: str) -> date:
     """The day a salary given to `month` starts it: the earliest day of its parts inside that calendar month,
     with none the latest before it, with none of those either the earliest after it.
     """
-    inside = [day for day in days if f"{day:%Y-%m}" == month]
-    before = [day for day in days if f"{day:%Y-%m}" < month]
-    return min(inside) if inside else max(before, default=min(days))
+    nearest = max((m for m in map(_calendar_month, days) if m <= month), default=min(map(_calendar_month, days)))
+    there = [day for day in days if _calendar_month(day) == nearest]
+    return max(there) if nearest < month else min(there)
+
+
+def _calendar_month(day: date) -> str:
+    return f"{day:%Y-%m}"
 
 
 def _month_of(ruling: Ruling) -> str:
