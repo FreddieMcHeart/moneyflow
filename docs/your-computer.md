@@ -198,7 +198,7 @@ curl -X DELETE http://127.0.0.1:8765/api/transactions/csv-a5cd83c097dc59d0f5bd26
 
 ## The first plan line
 
-A plan says what you expect to spend in a month. Open **Plan** and press **Add a plan line**. Choose **Food**, then **Groceries**, keep the current month, type `800` and press **Save**.
+A plan says what you expect to spend in a month. Open **Plan** and press **Add a plan line**. Choose **Food**, then **Groceries**, keep the current month and **Only this month**, type `800` and press **Save**.
 
 The line shows up in the plan. MoneyFlow plans only from the current month on, so this line does not change March 2026.
 

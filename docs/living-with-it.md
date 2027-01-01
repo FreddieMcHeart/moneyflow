@@ -203,9 +203,31 @@ uv run python -m moneyflow serve --host 0.0.0.0
 |---|---|
 | `MONEYFLOW_AUTH` | `local` (no sign-in) or `iap` (check the proof of Google's proxy) |
 | `MONEYFLOW_IAP_AUDIENCE` | `iap` only: who the proof must be made for, as in `/projects/<number>/locations/<region>/services/<name>` |
-| `MONEYFLOW_PEOPLE` | `iap` only: the emails that may use the app, separated by commas. To add a person, add their email here and start the app again |
+| `MONEYFLOW_PEOPLE` | `iap` only: the emails that may use the app, separated by commas. To add a person, add their email here, start the app again and give them a role on the **People** page |
 
 The app prints one line for each request, without addresses, search text, names or amounts.
+
+### Who can do what
+
+With `iap`, each person on the `MONEYFLOW_PEOPLE` list has a role:
+
+| Role | What they can do |
+|---|---|
+| Owner | everything, and choose the role of each person on the **People** page |
+| Editor | everything except the **People** page |
+| Waiting | nothing yet: they are on the list, but no owner has picked a role for them |
+| Closed | nothing, until an owner opens their access again |
+
+On a new installation the first email on the list is the owner.
+
+If no owner can sign in, give a role from the command line. Set `MONEYFLOW_DATABASE_URL` to your database first:
+
+```
+uv run python -m moneyflow access list
+uv run python -m moneyflow access set someone@example.com owner
+```
+
+The role is `owner`, `editor` or `closed`. At least one owner has to stay. With `MONEYFLOW_AUTH=local` there are no roles.
 
 ## Docker image
 
