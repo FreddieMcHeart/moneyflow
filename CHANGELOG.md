@@ -1,3 +1,9 @@
+## [0.78.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.77.2...v0.78.0) (2027-01-01)
+
+### Features
+
+* **web:** show the app version ([#216](https://github.com/FreddieMcHeart/moneyflow/issues/216)) ([4a07142](https://github.com/FreddieMcHeart/moneyflow/commit/4a071420f80355eb7c7a8359beaa34713eb2f848))
+
 ## [0.77.2](https://github.com/FreddieMcHeart/moneyflow/compare/v0.77.1...v0.77.2) (2027-01-01)
 
 ### Bug Fixes
