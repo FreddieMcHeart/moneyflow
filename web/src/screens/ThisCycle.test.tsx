@@ -290,7 +290,7 @@ describe('MF-54/T4: the bank load card on This cycle', () => {
 
 describe('ThisCycleScreen: the window of a held row stays with its text', () => {
   const held = doneLoad(at(10, 7, 3), {
-    held: [{ id: 't-1', description: 'Transfer to a card', day: '2030-01-09', amount: '250.00', currency: 'UAH', account: 'Blue card', reason: 'no_second_side' }],
+    held: [{ id: 't-1', description: 'Transfer to a card', day: '2030-01-09', amount: '250.00', currency: 'UAH', account: 'Blue card', reason: 'no_second_side', comment: '' }],
   });
   const typeReason = async () => {
     await userEvent.click(await screen.findByRole('button', { name: "Don't count" }));

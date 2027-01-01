@@ -46,6 +46,20 @@ class HeldLine:
     reason: str
     id: str
     description: str
+    comment: str
+
+
+@dataclass(frozen=True)
+class ChangedLine:
+    id: str
+    description: str
+    comment: str
+    day: date
+    amount: Decimal
+    currency: str
+    account: str
+    category: str | None
+    subcategory: str | None
 
 
 @dataclass(frozen=True)
@@ -60,6 +74,7 @@ class LoadState:
     result: Result | None
     error: Failure | None
     held: tuple[HeldLine, ...]
+    answers_changed: tuple[ChangedLine, ...]
 
 
 _RUNNING = ("starting", "going")
@@ -84,15 +99,29 @@ def _held(conn: store.Connection, held: tuple[tuple[Transaction, str], ...]) -> 
         return ()
     names = store.load_account_names(conn)
     return tuple(
-        HeldLine(row.date, row.amount, row.currency, names.get(row.account_id, ""), reason, row.id, row.description)
+        HeldLine(row.date, row.amount, row.currency, names.get(row.account_id, ""), reason, row.id, row.description, row.comment)
         for row, reason in held)
+
+
+def _changed(
+    conn: store.Connection, changed: tuple[tuple[Transaction, str | None, str | None], ...],
+) -> tuple[ChangedLine, ...]:
+    """Newest day first."""
+    if not changed:
+        return ()
+    names = store.load_account_names(conn)
+    return tuple(
+        ChangedLine(
+            row.id, row.description, row.comment, row.date, row.amount, row.currency, names.get(row.account_id, ""),
+            category, subcategory)
+        for row, category, subcategory in sorted(changed, key=lambda one: one[0].date, reverse=True))
 
 
 def read(conn: store.Connection, *, now: datetime) -> LoadState:
     """The state of the load as the page needs it; nothing is written."""
     found = store.load_bank_load(conn)
     if found is None:
-        return LoadState("never", None, None, None, None, None, None, None, None, ())
+        return LoadState("never", None, None, None, None, None, None, None, None, (), ())
     state, code = found.state, found.error
     if state in _RUNNING and found.alive_until <= now:
         state, code = "failed", "stopped"
@@ -101,7 +130,7 @@ def read(conn: store.Connection, *, now: datetime) -> LoadState:
         _progress(found) if state in _RUNNING else None,
         _result(found) if state == "done" else None,
         _failure(conn, code, found.error_token) if state == "failed" else None,
-        _held(conn, found.held))
+        _held(conn, found.held), _changed(conn, found.answers_changed))
 
 
 def start(

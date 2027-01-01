@@ -1,9 +1,9 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from 'react';
-import { getBankLoad, refusedText, startBankLoad, type BankLoad as Load } from '../api';
+import { getBankLoad, refusedText, seenAnswerChanged, startBankLoad, type BankLoad as Load } from '../api';
 import { MONTHS, balance, dayMonth } from '../format';
 import { useIsPhone } from '../useIsPhone';
-import { HeldDialog, type HeldKind, type HeldRow } from './HeldDialogs';
+import { HeldDialog, endingWords, type HeldKind, type HeldRow } from './HeldDialogs';
 import { heldReason } from './heldReason';
 import { ProgressBar } from './ProgressBar';
 import { Toast } from './Toast';
@@ -80,15 +80,46 @@ function Going({ load }: { load: Load }) {
   );
 }
 
-function HeldRows({ rows, onPress }: { rows: HeldRow[]; onPress: (row: HeldRow, kind: HeldKind) => void }) {
+type Changed = Load['answers_changed'][number];
+
+function countedWords({ category, subcategory }: Changed): string {
+  if (!category) return 'It was counted as spending';
+  return `It was counted in ${category}${subcategory ? `, ${subcategory}` : ''}`;
+}
+
+const comment = (words: string | undefined) => (words ? <span className="stat-note bank-comment">{`“${words}”`}</span> : null);
+
+function Lines({ changed, rows, sending, onSeen, onPress }: {
+  changed: Changed[];
+  rows: HeldRow[];
+  sending: string[];
+  onSeen: (id: string) => void;
+  onPress: (row: HeldRow, kind: HeldKind) => void;
+}) {
   const id = useId();
+  const phone = useIsPhone();
   return (
     <ul className="bank-held">
+      {changed.map((line, i) => (
+        <li key={line.id}>
+          <span id={`${id}-c${i}`} className="num bank-row">
+            {`${balance(line.amount, line.currency)} on ${dayMonth(line.day)} is a transfer now${phone ? '' : ', its second side came'}`}
+          </span>
+          <span className="stat-note">{phone ? `Its second side came. ${countedWords(line)}` : countedWords(line)}</span>
+          {comment(line.comment)}
+          <div className="bank-held-actions">
+            <button type="button" className="btn btn-secondary" aria-describedby={`${id}-c${i}`} disabled={sending.includes(line.id)} onClick={() => onSeen(line.id)}>
+              OK
+            </button>
+          </div>
+        </li>
+      ))}
       {rows.map((row, i) => (
         <li key={row.id}>
           <span id={`${id}-${i}`} className="num bank-row">{`${balance(row.amount, row.currency)} on ${dayMonth(row.day)}, ${row.account}`}</span>
+          {comment(row.comment)}
           <span className="stat-note">{heldReason(row.reason)}</span>
-          {row.reason === 'no_second_side' ? (
+          {row.reason === 'no_second_side' || row.reason === 'waits_for_rows' ? (
             <div className="bank-held-actions">
               <button type="button" className="btn btn-secondary" aria-describedby={`${id}-${i}`} onClick={() => onPress(row, 'spending')}>
                 It's spending
@@ -123,6 +154,22 @@ export function useHeldWindow() {
     setToast(said);
   };
 
+  const [sending, setSending] = useState<string[]>([]);
+  // here and not in the card, so that the toast outlives a dropped card
+  const seen = async (id: string) => {
+    setSending((ids) => [...ids, id]);
+    try {
+      const next = await seenAnswerChanged(id);
+      await client.cancelQueries({ queryKey: KEY, exact: true });
+      client.setQueryData(KEY, next);
+    } catch (e) {
+      setToast({ message: endingWords(e) ?? refusedText(e, 'Not saved, try again'), failed: true });
+      reread();
+    }
+    setSending((ids) => ids.filter((other) => other !== id));
+    answer();
+  };
+
   const dialog = open ? (
     <HeldDialog
       {...open}
@@ -147,7 +194,7 @@ export function useHeldWindow() {
       {toast ? <Toast {...toast} onDismiss={dismiss} /> : null}
     </>
   );
-  return { window, answered, say: setToast as Say, press: (row: HeldRow, kind: HeldKind) => setOpen({ row, kind }) };
+  return { window, answered, sending, seen, say: setToast as Say, press: (row: HeldRow, kind: HeldKind) => setOpen({ row, kind }) };
 }
 
 export function BankLoad() {
@@ -165,7 +212,7 @@ export function BankCard({ held }: { held: Omit<ReturnType<typeof useHeldWindow>
   const phone = useIsPhone();
   const card = useRef<HTMLElement>(null);
   const seen = useRef(held.answered);
-  // the button that opened the window goes away with its row, so the focus goes to the card
+  // an answered row takes its button away, so the focus goes to the card
   useEffect(() => {
     if (seen.current === held.answered) return;
     seen.current = held.answered;
@@ -217,11 +264,13 @@ export function BankCard({ held }: { held: Omit<ReturnType<typeof useHeldWindow>
   const failed = load.state === 'failed';
   const stale = load.state === 'done' && load.result?.balances_ok === false;
   const waiting = load.held.length;
-  const review = load.state === 'done' && (stale || waiting > 0);
+  const changed = going ? [] : (load.answers_changed ?? []);
+  const review = load.state === 'done' && (stale || waiting > 0 || changed.length > 0);
   const startError = start.isError && start.variables === load.run ? refusedText(start.error, 'The load could not be started') : null;
-  const more = failed || stale || waiting > 0 || startError !== null;
+  const below = failed || stale || waiting > 0 || startError !== null;
+  const more = below || changed.length > 0;
 
-  const look = going ? 'panel-plain bank bank-going' : `${review ? 'panel-review' : 'panel-plain'} bank bank-rest${more ? ' bank-more' : ''}`;
+  const look = going ? 'panel-plain bank bank-going' : `${review ? 'panel-review' : 'panel-plain'} bank bank-rest${more ? ' bank-more' : ''}${more && !below ? ' bank-top' : ''}`;
 
   return (
     <section ref={card} tabIndex={-1} className={`panel ${look}`} aria-label="Bank load">
@@ -246,7 +295,9 @@ export function BankCard({ held }: { held: Omit<ReturnType<typeof useHeldWindow>
               </p>
             ) : null}
           </div>
-          {waiting > 0 ? <HeldRows rows={load.held} onPress={held.press} /> : null}
+          {waiting > 0 || changed.length > 0 ? (
+            <Lines changed={changed} rows={load.held} sending={held.sending} onSeen={(id) => void held.seen(id)} onPress={held.press} />
+          ) : null}
           {load.can_load ? (
             <button type="button" className={`btn ${failed ? 'btn-primary' : 'btn-secondary'}`} disabled={starting} onClick={() => start.mutate(load.run)}>
               {failed ? 'Try again' : 'Load now'}

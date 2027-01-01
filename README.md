@@ -157,7 +157,7 @@ A salary with no month does not stop the import. It is saved with the status `wa
 uv run python -m moneyflow bank-load --db "$MONEYFLOW_DATABASE_URL"
 ```
 
-It asks from 7 days before the last good load, at least 31 days back. A row the ledger refuses is held aside in the database and tried again by every next load, the other rows are saved. Only one load goes at a time. An existing database needs no migration.
+It asks from 7 days before the last good load, at least 31 days back. A row the ledger refuses is held aside in the database and tried again by every next load, the other rows are saved. When a transfer was answered as spending and its second side comes later, the load takes the answer back and saves both rows as a transfer, and the app says which ones it changed. It keeps the answer, and holds the new row, when the transfer also has a split, a counted-on day, a debt or a reimbursement, or when there are not as many new rows as answered transfers. Only one load goes at a time. An existing database needs no migration.
 
 | Option | What |
 |---|---|

@@ -899,7 +899,18 @@ export interface BankLoad {
   } | null
   result: { added: number; changed: number; balances_ok: boolean | null; differences: number } | null
   error: { code: string; person?: string | null } | null
-  held: { id: string; description: string; day: string; amount: Money; currency: string; account: string; reason: string }[]
+  held: { id: string; description: string; day: string; amount: Money; currency: string; account: string; reason: string; comment: string }[]
+  answers_changed: {
+    id: string
+    description: string
+    comment: string
+    day: string
+    amount: Money
+    currency: string
+    account: string
+    category: string | null
+    subcategory: string | null
+  }[]
 }
 
 export async function getBankLoad(): Promise<BankLoad> {
@@ -929,6 +940,11 @@ export async function settleAsSpending(id: string, body: { category: string; sub
 export async function leaveHeldOut(id: string, note: string): Promise<BankLoad> {
   if (isMock()) return getBankLoad()
   return send<BankLoad>(`${heldPath(id)}/not-counted`, 'POST', { note })
+}
+
+export async function seenAnswerChanged(id: string): Promise<BankLoad> {
+  if (isMock()) return getBankLoad()
+  return send<BankLoad>(`/api/bank-load/answers-changed/${enc(id)}/seen`, 'POST')
 }
 
 export type Role = 'owner' | 'editor' | 'closed' | 'waiting'

@@ -35,6 +35,7 @@ class Options:
     white_cards: Mapping[str, tuple[str, str | None]] = field(default_factory=dict)  # category, subcategory
     replace: bool = False  # --exclude and --white-card take the place of the other answer
     note: str = _NOTE  # of what --exclude writes
+    take_back: frozenset[str] = frozenset()  # transfers whose white-card goes; only `save_rows` sets it
 
 
 @dataclass(frozen=True)
@@ -57,11 +58,21 @@ class Held:
 
 
 @dataclass(frozen=True)
+class Changed:
+    """A transfer whose answer a save took back, and where it was counted."""
+
+    row: Transaction
+    category: str | None
+    subcategory: str | None
+
+
+@dataclass(frozen=True)
 class Saved:
     """What one load saved and what it held aside."""
 
     imported: Imported
     held: tuple[Held, ...]
+    changed: tuple[Changed, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -128,10 +139,12 @@ def _asked(options: Options) -> Iterator[tuple[str, str, str, dict]]:
 
 
 def _replaced(conn: store.Connection, inputs: Inputs, options: Options) -> Iterator[entries.Replacement]:
-    """With `replace`, the removal of each answer that --exclude or --white-card takes the place of."""
-    if not options.replace:
-        return
-    for kind, keys in (("white-card", options.exclude), ("exclude", options.white_cards)):
+    """The removal of each answer taken back, and with `replace` of each that --exclude or --white-card takes the
+    place of."""
+    removed = [("white-card", options.take_back)]
+    if options.replace:
+        removed += [("white-card", options.exclude), ("exclude", options.white_cards)]
+    for kind, keys in removed:
         for key in sorted(keys):
             if one := entries.removal(conn, kind, key, inputs):
                 yield one
@@ -284,6 +297,23 @@ def _to_hold(
     return tuple(Held(row, refusal.code or "other") for row in rows if row.id in new)
 
 
+def _taken_back(inputs: Inputs, refusal: BuildRefused, options: Options) -> tuple[Changed, ...]:
+    """The transfers of a late second side whose answers can go; none when the new rows have to be held."""
+    if refusal.code != "second_side_late":
+        return ()
+    found = {key: {r.kind: r.payload for r in inputs.rulings if r.transaction_id == key} for key in refusal.group}
+    transfers = {key: kinds for key, kinds in found.items() if "white_card" in kinds}
+    named = {*options.months, *options.counted_on, *options.exclude, *options.white_cards}
+    if (len(transfers) * 2 != len(found) or named & transfers.keys()
+            # a split, a day, a debt or a reimbursement can't stay on a transfer, and only a person removes it
+            or any(kinds.keys() - {"white_card", "category"} for kinds in transfers.values())):
+        return ()
+    rows = {t.id: t for t in inputs.transactions}
+    return tuple(
+        Changed(rows[key], kinds.get("category", {}).get("category"), kinds.get("category", {}).get("subcategory"))
+        for key, kinds in transfers.items())
+
+
 def _waiting(inputs: Inputs, rows: tuple[Transaction, ...], options: Options) -> tuple[Held, ...]:
     """The new transfers to an owner whose rows don't reach their day yet. Saved now, such a row would stop every
     load from the owner's next row on."""
@@ -301,20 +331,27 @@ def _without(rows: tuple[Transaction, ...], held: tuple[Held, ...]) -> tuple[Tra
 
 def save_rows(
     conn: store.Connection, rows: tuple[Transaction, ...], options: Options, *, today: date,
-    fetch: Callable[[str], bytes], guard: Callable[[ClientSession, tuple[Held, ...]], None],
+    fetch: Callable[[str], bytes], guard: Callable[[ClientSession, tuple[Held, ...], tuple[Changed, ...]], None],
 ) -> Saved:
-    """`import_rows`, holding aside the new rows the build refuses; `guard` gets them inside the save."""
+    """`import_rows`, holding aside the new rows the build refuses, but a late second side takes back the answers
+    of its transfers where it can. `guard` gets the held rows and those answers inside the save."""
     fetch = cache(fetch)  # each build asks for the same rates
     inputs = store.load_inputs(conn, today=today)
     held: tuple[Held, ...] = ()
+    changed: tuple[Changed, ...] = ()
     for tries_left in range(_HOLDS, -1, -1):
         while waits := _waiting(inputs, rows, options):  # a held row may be the one another transfer counted on
             held += waits
             rows = _without(rows, waits)
         try:
             return Saved(import_rows(
-                conn, rows, options, today=today, fetch=fetch, guard=lambda session: guard(session, held)), held)
+                conn, rows, options, today=today, fetch=fetch,
+                guard=lambda session: guard(session, held, changed)), held, changed)
         except BuildRefused as refusal:
+            if tries_left and (back := _taken_back(store.load_inputs(conn, today=today), refusal, options)):
+                changed += back
+                options = replace(options, take_back=options.take_back | {one.row.id for one in back})
+                continue
             found = _to_hold(conn, refusal, rows, options)
             if not (found and tries_left):
                 raise
