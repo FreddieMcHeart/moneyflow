@@ -1,6 +1,7 @@
 """Budget cycles (A23, A24): income attributed to a month by hand decides where each cycle starts.
 
 A cycle starts on the earliest anchor of its attributed month and ends the day before the next cycle starts;
+a split salary anchors on the latest counted day of its parts, so a part left in the month before starts nothing;
 the last cycle has no end. With calendar months a cycle is a calendar month, from the first month of the settings
 to the month of today, each to its last day, and no attribute ruling is read. A row, or one split part, goes by its counted day: the `counted_on` ruling's date,
 else its own. Months start in month order. Derived from the entries on every call, never stored.
@@ -70,14 +71,14 @@ def counted_day(entry: LedgerEntry, days: dict[tuple[str, int], date]) -> date:
 
 
 def _anchor_dates(entries: list[LedgerEntry], inputs: Inputs) -> dict[str, date]:
-    """Earliest date per candidate transaction: income on an income-role account that is still counted."""
+    """Latest counted day of the parts per candidate transaction: income on an income-role account that is still counted."""
     accounts = _income_account_ids(inputs)
     days = counted_days(inputs)
     dates: dict[str, date] = {}
     for e in entries:
         if e.direction != "income" or e.account_id not in accounts or e.status not in ("kept", "unresolved"):
             continue
-        dates[e.transaction_id] = min(counted_day(e, days), dates.get(e.transaction_id, date.max))
+        dates[e.transaction_id] = max(counted_day(e, days), dates.get(e.transaction_id, date.min))
     return dates
 
 
@@ -103,7 +104,7 @@ def salaries_without_month(entries: list[LedgerEntry], inputs: Inputs) -> tuple[
 
 
 def _anchors(entries: list[LedgerEntry], inputs: Inputs) -> dict[str, date]:
-    """Budget month -> start date, refusing an attribution on a non-candidate; a candidate without one starts nothing."""
+    """Budget month -> start date, the earliest of its salaries, refusing an attribution on a non-candidate; a candidate without one starts nothing."""
     candidates = _anchor_dates(entries, inputs)
     attribution = _attribution(inputs)
     for transaction_id in sorted(attribution):
