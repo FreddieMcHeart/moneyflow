@@ -47,7 +47,11 @@ The commands are written for a macOS or Linux terminal.
    INFO:     Uvicorn running on http://127.0.0.1:8765 (Press CTRL+C to quit)
    ```
 
-   Open <http://127.0.0.1:8765>. The database is empty, so the pages are empty too.
+   Open <http://127.0.0.1:8765>. There are no numbers yet. **This cycle** says that no month is open and talks about a salary and a CSV file. Skip that for now: the steps below open the months and load a file, and the example needs no salary.
+
+   `npm`, which downloads the packages of the web pages, may print `vulnerabilities` and suggest `npm audit fix`. Don't run it: it changes the package versions that MoneyFlow was tested with.
+
+MoneyFlow calls a budget month a cycle. In the example a cycle is a calendar month.
 
 Leave this terminal open. While it runs, it prints one line for each request of your browser.
 
@@ -181,7 +185,7 @@ Corner Cafe gave back 320.50. That money should lower the spending of Food. **Th
    uv run python -m moneyflow entries set reimbursement ~/moneyflow-files/refund.json
    ```
 
-   It prints:
+   It prints the lines below. The ledger is the list of rows with the results MoneyFlow worked out for them.
 
    ```
    change 1: reimbursement csv-a5cd83c097dc59d0f5bd2670e12a4b42
@@ -190,7 +194,7 @@ Corner Cafe gave back 320.50. That money should lower the spending of Food. **Th
 
    Reload **Transactions**. Nothing is left to review.
 
-If it says `refused: ruling on an kept entry`, the row already has a category from the app. Remove that category with this command, then do step 3 again:
+If it says `refused: ruling on an kept entry` (the message is spelled like that), the row already has a category from the app. Remove that category with this command, then do step 3 again. The app has to be running in the first terminal:
 
 ```
 curl -X DELETE http://127.0.0.1:8765/api/transactions/csv-a5cd83c097dc59d0f5bd2670e12a4b42/category
@@ -204,7 +208,7 @@ The line shows up in the plan. MoneyFlow plans only from the current month on, s
 
 ## Expected numbers
 
-Open **Months**. The row `2026-03` shows Income, Spent and Balance. To see the categories, open <http://127.0.0.1:8765/?month=2026-03>.
+Open **Months** and find the row `2026-03` in the table. It shows Income, Spent and Balance. Don't look at the big tiles above the table: they are averages of the latest finished months, not March, so they can show 0. To see the categories, open <http://127.0.0.1:8765/?month=2026-03>.
 
 | What | March 2026 |
 |---|---|
@@ -217,7 +221,15 @@ Open **Months**. The row `2026-03` shows Income, Spent and Balance. To see the c
 | Subscriptions | 599.00 |
 | Health | 540.75 |
 
-Balance is income minus spent. Food is what you paid, 1864.70, minus the refund of 320.50.
+Balance is income minus spent. Food is what you paid, 1864.70, minus the refund of 320.50. The app writes amounts with spaces and the currency, `42 000 €` for 42000.00.
+
+Inside Food, **Eating out** still shows 320.50, and a line **Other** shows −320.50. That is the refund: it belongs to Food as a whole, not to a subcategory.
+
+The other pages:
+
+- **Plan**, current month: Food 800, and 800 in total
+- **This cycle**: income 0, planned 800, spent 0, left 800. It shows the current month, and the example rows are from March 2026
+- **Accounts**: 120.00 in total. That is the cash in Wallet from the setup file. Main card says "No balance", because a CSV file brings rows but no balance, so it isn't in the total
 
 ## Check
 

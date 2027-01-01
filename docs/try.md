@@ -30,7 +30,7 @@ The commands are written for a macOS or Linux terminal.
    ./local.sh web --mock
    ```
 
-   The first start downloads packages. At the end it prints a line like this:
+   The first start downloads packages. `npm`, which downloads the packages of the web pages, may print `vulnerabilities` and suggest `npm audit fix`. Don't run it: it changes the package versions that MoneyFlow was tested with. At the end it prints a line like this:
 
    ```
    ➜  Local:   http://localhost:5173/
