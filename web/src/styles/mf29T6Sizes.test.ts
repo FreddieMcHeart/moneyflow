@@ -162,7 +162,7 @@ const GROUPS: Group[] = [
    [
     ".sidebar",
     "padding",
-    "16px 12px"
+    "calc(16px + var(--safe-top)) 12px calc(16px + var(--safe-bottom))"
    ]
   ],
   "absent": []
@@ -281,7 +281,7 @@ const GROUPS: Group[] = [
    [
     ".main",
     "padding",
-    "20px 20px 30px"
+    "calc(20px + var(--safe-top)) 20px calc(30px + var(--safe-bottom))"
    ],
    [
     ".cycle",

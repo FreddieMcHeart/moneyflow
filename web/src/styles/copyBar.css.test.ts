@@ -54,11 +54,12 @@ const PHONE = /max-width:\s*639(?:\.\d+)?px|width\s*<\s*640px/
 
 const bar = () => of('.copy-bar')
 const fontSize = /^(?:var\(--fs-body\)|calc\(var\(--fs-body\) \* var\(--fs-scale\)\))$/
-const less36 = /^calc\(\s*100d?vh\s*-\s*36px\s*\)$/
+// 36px and the top inset, which is 0 in a browser
+const less36 = /^calc\(\s*100d?vh\s*-\s*36px\s*-\s*env\(safe-area-inset-top, 0px\)\s*\)$/
 
 describe('MF-53/T3 app.css: the sign of a copy', () => {
-  it('is 36px high and sticks to the top', () => {
-    expect(bar().get('height')).toBe('36px')
+  it('is 36px high under the top inset and sticks to the top', () => {
+    expect(bar().get('height')).toBe('calc(36px + var(--safe-top))')
     expect(bar().get('position')).toBe('sticky')
     expect(bar().get('top')).toMatch(/^0(?:px)?$/)
   })
@@ -114,7 +115,7 @@ describe('MF-53/T3 app.css: the sign of a copy', () => {
   it('moves the sidebar under the bar: top 36px, 36px shorter', () => {
     const side = afterBar(/\.sidebar(?![\w-])/)
     // or the plain .sidebar rule, fed by a variable of the bar
-    expect(side.get('top') ?? of('.sidebar').get('top')).toBe('36px')
+    expect(side.get('top') ?? of('.sidebar').get('top')).toBe('calc(36px + env(safe-area-inset-top, 0px))')
     expect(side.get('height') ?? of('.sidebar').get('height') ?? '').toMatch(less36)
   })
 
@@ -123,7 +124,7 @@ describe('MF-53/T3 app.css: the sign of a copy', () => {
   })
 
   it('keeps a focused element clear of the bar', () => {
-    expect(of('html:has(.copy-bar)').get('scroll-padding-top')).toBe('36px')
+    expect(of('html:has(.copy-bar)').get('scroll-padding-top')).toBe('calc(36px + var(--safe-top))')
   })
 
   it('hides the note under 640px', () => {

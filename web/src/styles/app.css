@@ -31,19 +31,26 @@ a { color: inherit; text-decoration: none; }
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* The iPad and iPhone app shows the page up to the edges of the screen. In a browser both are 0. */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
+/* an element that gets the focus and the pinned months row of Plan (its view timeline uses scroll-padding) stop under the clock; safeEdges.ts reads both */
+html { scroll-padding-top: var(--safe-top); scroll-padding-bottom: var(--safe-bottom); }
+/* text that scrolls under the clock */
+body::before { content: ''; position: fixed; inset: 0 0 auto; z-index: 15; height: var(--safe-top); background: linear-gradient(var(--page) 60%, transparent); pointer-events: none; }
 .app { display: flex; min-height: 100vh; }
 .sidebar {
   width: var(--sidebar-w, 224px);
   flex: none;
   position: sticky;
   top: 0;
+  z-index: 16; /* over the fade under the clock */
   height: 100vh;
   align-self: flex-start;
   display: flex;
   flex-direction: column;
   background: var(--bg-side);
   border-right: 1px solid var(--line);
-  padding: 16px 12px;
+  padding: calc(16px + var(--safe-top)) 12px calc(16px + var(--safe-bottom));
   transition: width 120ms ease-out;
   overflow: clip;
   overflow-clip-margin: 3px;
@@ -150,9 +157,9 @@ a { color: inherit; text-decoration: none; }
 .nav-link.active .cnt { background: var(--nav-count-active-bg); color: var(--on-fill-strong); }
 .nav-link .k { margin-left: auto; font-size: calc(var(--fs-small) * var(--fs-scale)); color: var(--ink-3); }
 .nav-link .cnt { background: var(--fill-strong); color: var(--on-fill-strong); padding: 3px 6.5px; font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); font-weight: 600; line-height: 10px; height: 16px; display: inline-block; }
-.main { flex: 1; min-width: 0; padding: 20px 20px 30px; container: main / inline-size; }
+.main { flex: 1; min-width: 0; padding: calc(20px + var(--safe-top)) 20px calc(30px + var(--safe-bottom)); container: main / inline-size; }
 @media (min-width: 640px) and (max-width: 1100px) {
-  .main { padding: var(--s6) var(--s5); }
+  .main { padding: calc(var(--s6) + var(--safe-top)) var(--s5) calc(var(--s6) + var(--safe-bottom)); }
 }
 
 .headline { margin-bottom: var(--s5); }
@@ -192,7 +199,7 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 639px) {
   .sidebar { display: none; }
   .popover-panel:has(> .side-pick) { display: none; }
-  .main { padding: var(--s5) var(--s4) 88px; }
+  .main { padding: calc(var(--s5) + var(--safe-top)) var(--s4) calc(88px + var(--safe-bottom)); }
   .tabbar {
     display: flex;
     position: fixed;
@@ -201,7 +208,7 @@ a { color: inherit; text-decoration: none; }
     bottom: 0;
     background: var(--tabbar-bg);
     border-top: 1px solid var(--line);
-    padding: var(--s2) var(--s1);
+    padding: var(--s2) var(--s1) calc(var(--s2) + var(--safe-bottom));
   }
   /* six labels on one line; smaller text on narrow phones, below */
   .tabbar .nav-link {
@@ -733,26 +740,26 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .nav-link.active .cnt.chip-count-accent { background: var(--nav-count-active-bg); }
 .field-suffix { display: inline-flex; align-items: center; gap: var(--s2); }
 .field-suffix-unit { font-family: var(--f-num); font-size: calc(var(--fs-small) * var(--fs-scale)); color: var(--ctl-ink-muted); font-weight: 500; user-select: none; }
-.modal-backdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: var(--s4); background: var(--shadow-popover); }
+.modal-backdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: calc(var(--s4) + var(--safe-top)) var(--s4) calc(var(--s4) + var(--safe-bottom)); background: var(--shadow-popover); }
 .modal { display: flex; flex-direction: column; gap: var(--s3); width: min(440px, 100%); padding: var(--s4); background: var(--popover-bg); border: 1px solid var(--field-border); border-radius: var(--r-card); box-shadow: 0 10px 28px var(--shadow-popover); color: var(--ink); text-align: left; white-space: normal; }
 .modal-title { margin: 0; font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 500; }
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--s2); }
 .modal.tx-editor { gap: var(--s3); flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
 .modal.tx-editor .field-box { display: flex; }
-.signin-layer { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--s4); background: color-mix(in srgb, var(--page) 72%, transparent); }
+.signin-layer { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: calc(var(--s4) + var(--safe-top)) var(--s4) calc(var(--s4) + var(--safe-bottom)); background: color-mix(in srgb, var(--page) 72%, transparent); }
 .signin-dialog { display: flex; flex-direction: column; gap: var(--s2); width: min(400px, 100%); padding: calc(var(--s4) + var(--s1)); background: var(--popover-bg); border: 1px solid var(--border-card-soft); border-radius: var(--r-card); color: var(--ink); }
 .signin-title { margin: 0; font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 600; }
 .signin-line { margin: 0; color: var(--ink-2); font-size: calc(var(--fs-body) * var(--fs-scale)); }
 .signin-warning { margin-top: var(--s1); padding: var(--s2) var(--s3); background: var(--bg-review); border: 1px solid var(--border-review); border-radius: var(--r-row); font-size: calc(var(--fs-small) * var(--fs-scale)); }
 .signin-warning p { margin: 0; }
 .signin-actions { display: flex; justify-content: flex-end; margin-top: var(--s3); }
-.signin-page { display: grid; place-items: center; min-height: 100vh; padding: var(--s4); background: var(--page); color: var(--ink); }
+.signin-page { display: grid; place-items: center; min-height: 100vh; padding: calc(var(--s4) + var(--safe-top)) var(--s4) calc(var(--s4) + var(--safe-bottom)); background: var(--page); color: var(--ink); }
 .signin-card { display: flex; flex-direction: column; align-items: center; gap: var(--s4); width: min(420px, 100%); padding: calc(var(--s5) + var(--s1)) var(--s4) var(--s6); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-card); text-align: center; }
 .signin-lock { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-pill); background: var(--chip-bg); color: var(--ink-2); }
 .signin-card .btn { margin-top: var(--s2); }
 /* the dialog is portalled out, so the detail row that opened it stays empty */
 .data-table tr.row-detail td:empty { padding: 0; border: 0; }
-.toast { position: fixed; left: 50%; bottom: var(--s5); transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); background: var(--popover-bg); color: var(--ink); border: 1px solid var(--border-card-soft); border-radius: var(--r-card); box-shadow: 0 10px 28px var(--shadow-popover); font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.toast { position: fixed; left: 50%; bottom: calc(var(--s5) + var(--safe-bottom)); transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); background: var(--popover-bg); color: var(--ink); border: 1px solid var(--border-card-soft); border-radius: var(--r-card); box-shadow: 0 10px 28px var(--shadow-popover); font-size: calc(var(--fs-small) * var(--fs-scale)); }
 .toast .btn-ghost { color: var(--accent-ink); font-size: calc(var(--fs-small) * var(--fs-scale)); }
 .toast .btn-ghost:hover { color: var(--ink); }
 .toast .btn-ghost:disabled { color: var(--btn-disabled-ink); }
@@ -1180,16 +1187,17 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 }
 
 /* MF-53/T3: the sign of a copy. z-index: over the page, under popovers, dialogs and sign-in */
-.copy-bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--s4); height: 36px; padding: 0 20px; background: var(--bg-review); border-bottom: 1px solid var(--border-review); font-size: calc(var(--fs-body) * var(--fs-scale)); line-height: 20px; white-space: nowrap; }
+.copy-bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--s4); height: calc(36px + var(--safe-top)); padding: var(--safe-top) 20px 0; background: var(--bg-review); border-bottom: 1px solid var(--border-review); font-size: calc(var(--fs-body) * var(--fs-scale)); line-height: 20px; white-space: nowrap; }
 .copy-bar-title { font-weight: 600; color: var(--j-heading); }
 .copy-bar-note { color: var(--ink-2); }
 .copy-bar-link { margin-left: auto; font-weight: 600; color: var(--accent-ink); }
 /* so that the bar doesn't cover an element that gets the focus, and the pinned months row of Plan stops under it (its view timeline uses scroll-padding) */
-html:has(.copy-bar) { scroll-padding-top: 36px; }
-.copy-bar + .app { min-height: calc(100vh - 36px); }
-.copy-bar + .app .sidebar { top: 36px; height: calc(100dvh - 36px); }
+html:has(.copy-bar) { scroll-padding-top: calc(36px + var(--safe-top)); }
+/* the bar takes the top inset, so the page under it has none */
+.copy-bar + .app { --safe-top: 0px; min-height: calc(100vh - 36px - env(safe-area-inset-top, 0px)); }
+.copy-bar + .app .sidebar { top: calc(36px + env(safe-area-inset-top, 0px)); height: calc(100dvh - 36px - env(safe-area-inset-top, 0px)); }
 @media (max-width: 639px) {
-  .copy-bar { padding: 0 16px; }
+  .copy-bar { padding: var(--safe-top) 16px 0; }
   .copy-bar-note { display: none; }
 }
 
@@ -1288,4 +1296,21 @@ html:has(.copy-bar) { scroll-padding-top: 36px; }
   .person { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   .segmented.person-role { grid-column: 2; width: 100%; }
   .signin-choices { flex-direction: column-reverse; gap: 0; }
+}
+
+/* A table wider than its card fades out on the side where more of it is hidden. The mask lets the card's own colour through (only its opacity counts, not the ink), and it takes no taps.
+   With nothing to scroll the timeline is off, so there is no fade. A browser with no scroll timelines keeps the straight edge. */
+@property --fade-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-right { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll()) {
+  @keyframes table-edges {
+    0% { --fade-left: 0px; --fade-right: var(--s6); }
+    10% { --fade-left: var(--fade-left-to, var(--s6)); --fade-right: var(--s6); }
+    90% { --fade-left: var(--fade-left-to, var(--s6)); --fade-right: var(--s6); }
+    100% { --fade-left: var(--fade-left-to, var(--s6)); --fade-right: 0px; }
+  }
+  .data-table-wrap { mask-image: linear-gradient(to right, transparent, var(--ink) var(--fade-left), var(--ink) calc(100% - var(--fade-right)), transparent); animation: table-edges linear both; animation-duration: 1ms; animation-timeline: scroll(self inline); }
+  /* a pinned first column has its own edge */
+  [aria-labelledby="plan-ahead"] .data-table-wrap { --fade-left-to: 0px; }
+  @media (max-width: 639px) { [aria-labelledby^="months-"] .data-table-wrap { --fade-left-to: 0px; } }
 }
