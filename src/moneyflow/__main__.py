@@ -4,6 +4,7 @@
 `python -m moneyflow pull-list --db URL` (bank_import_cli.py), `python -m moneyflow bank-load --db URL`
 (bank_load_cli.py), `python -m moneyflow to-review --db URL`,
 `python -m moneyflow save-copy FILE`, `load-copy FILE` and `not-live` (copy_cli.py),
+`python -m moneyflow access list|set --db URL` (access_cli.py),
 `python -m moneyflow setup FILE --db URL` and `python -m moneyflow bank-accounts --token-env NAME` (setup_cli.py).
 
 `serve` is the only way to start the app. It reads MONEYFLOW_AUTH (`local` or `iap`) and, for `iap`,
@@ -22,9 +23,10 @@ from datetime import UTC, date, datetime
 
 from pymongo.errors import OperationFailure
 
-from moneyflow import bank_import_cli, bank_load_cli, copy_cli, entries_cli, log, setup_cli
+from moneyflow import access_cli, bank_import_cli, bank_load_cli, copy_cli, entries_cli, log, setup_cli
 from moneyflow.adapters import rates
 from moneyflow.api.gate import Local, gate_from_env
+from moneyflow.core.access import AccessRefused, BadAddress
 from moneyflow.core.model import BuildRefused
 from moneyflow.services.change import Busy
 from moneyflow.services.check import Difference, check
@@ -59,6 +61,7 @@ def _parser() -> argparse.ArgumentParser:
     copy_cli.add_parsers(sub, default)
     bank_load_cli.add_parsers(sub, default)
     setup_cli.add_parsers(sub, default)
+    access_cli.add_parsers(sub, default)
     return parser
 
 
@@ -144,7 +147,7 @@ def _build(command: Callable[[store.Connection], int], url: str) -> int:
             return command(conn)
     except BuildRefused as refusal:
         reason = f"refused: {refusal.reason}, transaction {refusal.transaction_id}"
-    except (Busy, EntryRefused, StoreRefused, rates.NoRate, store.NotLive) as refusal:
+    except (Busy, EntryRefused, StoreRefused, rates.NoRate, store.NotLive, AccessRefused, BadAddress) as refusal:
         reason = str(refusal)
     print(entries_cli.one_line(reason), file=sys.stderr)
     return 1
@@ -155,6 +158,8 @@ def _store_command(args: argparse.Namespace) -> int:
     if args.command == "setup":
         now = datetime.now(UTC).replace(tzinfo=None)
         return _build(lambda conn: setup_cli.run(conn, args, today=date.today(), now=now), args.db)
+    if args.command == "access":
+        return _build(lambda conn: access_cli.run(conn, args), args.db)
     if args.command == "to-review":
         return _build(_to_review, args.db)
     if args.command == "entries":

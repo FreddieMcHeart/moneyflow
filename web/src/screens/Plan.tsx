@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useId, useRef, useState, useCallback, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, useCallback, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getCategories, getPlan, putPlanAmount, putPlanDueDay, type IncomeCell, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
@@ -7,6 +7,7 @@ import { dayMonth, isNegative, isZero, money, MONTHS, plain, planText, signed, t
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { EmptyHead, EmptyPage } from '../components/EmptyPage';
+import { RadioSegmented } from '../components/RadioSegmented';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
@@ -573,27 +574,10 @@ function ScopeSwitch({ scope, onChange }: { scope: Scope; onChange: (s: Scope) =
 
 // The editor's scope: one horizontal segmented control, one label per line.
 function SegmentedScope({ scope, onChange }: { scope: Scope; onChange: (s: Scope) => void }) {
-  // roving tabindex: the checked radio is the one tab stop, arrows move the choice
-  const radio = (s: Scope, text: string) => (
-    <button type="button" role="radio" aria-checked={scope === s} tabIndex={scope === s ? 0 : -1} onClick={() => onChange(s)}>
-      {text}
-    </button>
-  );
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const next: Scope | null = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 'every' : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? 'only' : null;
-    if (next === null) return;
-    e.preventDefault();
-    onChange(next);
-    const radios = e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]');
-    radios[next === 'only' ? 0 : 1]?.focus();
-  };
-  return (
-    <div className="segmented" role="radiogroup" aria-label="Apply to months" onKeyDown={onKeyDown}>
-      {radio('only', 'This month')}
-      {radio('every', 'From this month on')}
-    </div>
-  );
+  return <RadioSegmented label="Apply to months" options={SCOPES} value={scope} onChange={onChange} />;
 }
+
+const SCOPES = [['only', 'This month'], ['every', 'From this month on']] as const;
 
 function subOptions(cats: { category: string; subcategories: (string | null)[] }[], category: string): Opt[] {
   const subs = cats.find((c) => c.category === category)?.subcategories ?? [];

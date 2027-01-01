@@ -1,0 +1,32 @@
+[
+  {
+    "email": "kate@example.com",
+    "role": "waiting",
+    "listed": true,
+    "you": false
+  },
+  {
+    "email": "sam@example.com",
+    "role": "owner",
+    "listed": true,
+    "you": true
+  },
+  {
+    "email": "alex@example.com",
+    "role": "editor",
+    "listed": true,
+    "you": false
+  },
+  {
+    "email": "bella@example.com",
+    "role": "closed",
+    "listed": true,
+    "you": false
+  },
+  {
+    "email": "chris@example.com",
+    "role": "editor",
+    "listed": false,
+    "you": false
+  }
+]

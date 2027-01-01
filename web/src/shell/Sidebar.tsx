@@ -14,9 +14,10 @@ const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
   { name: 'Accounts', to: '/accounts', icon: 'accounts' },
 ];
 
-export type SidebarProps = { toReviewCount?: number; balances?: ReactNode; version?: string };
+// `waiting`: how many wait for a role; left out for a person with no People page.
+export type SidebarProps = { toReviewCount?: number; waiting?: number; balances?: ReactNode; version?: string };
 
-export function Sidebar({ toReviewCount = 0, balances, version }: SidebarProps) {
+export function Sidebar({ toReviewCount = 0, waiting, balances, version }: SidebarProps) {
   const query = useCurrencyQuery();
   const [{ collapsed: storedCollapsed, width: storedWidth }, { setCollapsed, setWidth }] = useSidebar();
   const [preview, setPreview] = useState<DragTarget | null>(null);
@@ -112,6 +113,23 @@ export function Sidebar({ toReviewCount = 0, balances, version }: SidebarProps) 
       <div className="sidebar-bottom">
         {collapsed ? <ThemeToggle /> : null}
         <div className="sidebar-divider" />
+        {waiting === undefined ? null : (
+          <NavLink to={'/people' + query} className={navClass}>
+            <NavIcon name="people" />
+            {collapsed ? <span className="vh">People</span> : 'People'}
+            {waiting > 0 && collapsed ? (
+              <>
+                <span className="cnt-dot" aria-hidden="true" />
+                <span className="vh">{waiting} waiting</span>
+              </>
+            ) : null}
+            {waiting > 0 && !collapsed ? (
+              <span className="k">
+                <span className="cnt">{waiting}</span>
+              </span>
+            ) : null}
+          </NavLink>
+        )}
         <button
           type="button"
           ref={toggleRef}

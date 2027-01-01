@@ -175,7 +175,7 @@ describe('SignInGate', () => {
     renderGate()
     refuse(403, 'no access')
     expect(screen.queryByText('This account has no access')).not.toBeNull()
-    says(document.body, "You signed in with a Google account that isn't on the list for MoneyFlow.")
+    says(document.body, "This Google account can't open MoneyFlow.", 'If you need access, ask an owner.')
     expect(button('Use another account')).toHaveClass('btn', 'btn-primary')
     expect(screen.queryByLabelText('Page field')).toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()

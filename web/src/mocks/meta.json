@@ -24,5 +24,10 @@
     "Savings": "#a3b86c"
   },
   "not_live": null,
+  "me": {
+    "email": "sam@example.com",
+    "role": "owner",
+    "people": true
+  },
   "version": "0.0.0"
 }

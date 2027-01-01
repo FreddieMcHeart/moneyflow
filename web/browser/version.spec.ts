@@ -83,7 +83,7 @@ for (const [width, height] of [[768, 1024], [1440, 900]] as const) {
   });
 }
 
-for (const height of [560, 582]) {
+for (const height of [560, 582, 615, 616]) {
   test(`1440x${height}: a low window still shows at least three balance lines`, async ({ page, baseURL }) => {
     await open(page, baseURL!, 1440, height);
     await expect(inSidebar(page)).toHaveText('Version 0.100.0');

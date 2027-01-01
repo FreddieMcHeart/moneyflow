@@ -1,7 +1,7 @@
 // Made-up data only (the repository is public). Hard on purpose: long names, one unbroken word, big amounts.
 import type {
   AccountRow, AccountsScreen, BankLoad, CashEdit, CategoriesScreen, CycleScreen, Meta, MonthsScreen,
-  PlanScreen, Salary, TransactionsScreen, TransferRow, TxRow,
+  Person, PlanScreen, Salary, TransactionsScreen, TransferRow, TxRow,
 } from '../src/api';
 
 const WORD = 'Supercalifragilisticexpialidocious' + 'abcdef'; // 40 characters, no break
@@ -54,7 +54,17 @@ export const transactions: TransactionsScreen = {
 
 const categoryNames = [CATEGORY, 'Food', WORD, 'Неймовірно довга назва вигаданої категорії витрат', PEOPLE, 'Fun', 'Pets', 'Travel'];
 
+const OWNER = 'Imaginary.lantern.keeper.with.a.very.long.address@cloudberry-workshop.example.com';
+
+export const people: Person[] = [
+  { email: WORD + '@example.com', role: 'waiting', listed: true, you: false },
+  { email: OWNER, role: 'owner', listed: true, you: true },
+  { email: 'sam@example.com', role: 'editor', listed: true, you: false },
+  { email: 'chris@example.com', role: 'editor', listed: false, you: false },
+];
+
 export const meta: Meta = {
+  me: { email: OWNER, role: 'owner', people: true },
   months: [MONTH, '2029-12'], open_month: MONTH, categories: categoryNames, to_review_count: 128, today: '2030-01-15', version: '0.100.0',
   category_colours: Object.fromEntries(categoryNames.map((c, i) => [c, ['#2563eb', '#16a34a', '#d97706', '#9333ea'][i % 4]!])),
   months_by: 'salary',

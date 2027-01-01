@@ -31,12 +31,16 @@ class Refused(Exception):
 
 
 class Gate(Protocol):
+    people: tuple[str, ...] | None
+
     def who(self, headers: Headers) -> str: ...
 
     def host_ok(self, host: str | None) -> bool: ...
 
 
 class Local:
+    people: tuple[str, ...] | None = None
+
     def who(self, headers: Headers) -> str:
         return "local"
 
@@ -84,7 +88,7 @@ def _sign_in(reason: str) -> NoReturn:
 
 
 class Iap:
-    def __init__(self, audience: str, people: frozenset[str], keys: Keys) -> None:
+    def __init__(self, audience: str, people: tuple[str, ...], keys: Keys) -> None:
         self.audience = audience
         self.people = people
         self.keys = keys
@@ -135,7 +139,7 @@ def gate_from_env(environ: Mapping[str, str]) -> Gate:
     if not audience:
         raise ValueError("MONEYFLOW_IAP_AUDIENCE is not set")
     listed = environ.get("MONEYFLOW_PEOPLE", "").split(",")
-    people = frozenset(email.strip().lower() for email in listed if email.strip())
+    people = tuple(dict.fromkeys(email.strip().lower() for email in listed if email.strip()))
     if not people:
         raise ValueError("MONEYFLOW_PEOPLE has no email in it")
     return Iap(audience, people, Keys(google_keys, time.monotonic))
