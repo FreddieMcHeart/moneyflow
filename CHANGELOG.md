@@ -1,3 +1,9 @@
+## [0.82.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.81.0...v0.82.0) (2027-01-01)
+
+### Features
+
+* **MF-54/T9:** let a late second side win over the saved answer ([#228](https://github.com/FreddieMcHeart/moneyflow/issues/228)) ([9d38b49](https://github.com/FreddieMcHeart/moneyflow/commit/9d38b49c663abd87200b172ffd34d379c34f9849))
+
 ## [0.81.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.80.1...v0.81.0) (2027-01-01)
 
 ### Features
