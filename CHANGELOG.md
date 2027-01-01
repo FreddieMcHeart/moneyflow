@@ -1,3 +1,9 @@
+## [0.81.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.80.1...v0.81.0) (2027-01-01)
+
+### Features
+
+* **MF-56/T5:** fold the categories of Plan vs actual in the wide layout ([#226](https://github.com/FreddieMcHeart/moneyflow/issues/226)) ([39ed413](https://github.com/FreddieMcHeart/moneyflow/commit/39ed4133d735ff6b939e1fb13400eff1d34051a9))
+
 ## [0.80.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.80.0...v0.80.1) (2027-01-01)
 
 ### Bug Fixes
