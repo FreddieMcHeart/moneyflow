@@ -25,6 +25,8 @@ private struct PageScreen: View {
             PageView(page: page, covered: page.screen != .page)
                 .id(ObjectIdentifier(page.webView)) // a new web view needs a new SwiftUI view
                 .ignoresSafeArea(.keyboard)
+                // The page keeps its text clear of the clock and the home bar itself.
+                .ignoresSafeArea(.container, edges: .vertical)
             switch page.screen {
             case .page: EmptyView()
             case .opening: OpeningScreen(waking: false)

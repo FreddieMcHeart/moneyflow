@@ -1,4 +1,5 @@
 import { SelectChevron as Chevron, SelectCheck as Check } from './Icons';
+import { safeEdges } from './safeEdges';
 import { createPortal } from 'react-dom';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 
@@ -36,8 +37,9 @@ function Popover({ id, anchor, listRef: ref, children }: { id: string; anchor: R
       const r = a.getBoundingClientRect();
       const gap = parseFloat(getComputedStyle(el).getPropertyValue('--s1')) || 0;
       const need = Math.min(el.scrollHeight, MAX_LIST);
-      const below = vh - r.bottom;
-      const flip = below < need && r.top > below;
+      const safe = safeEdges();
+      const below = vh - safe.bottom - r.bottom;
+      const flip = below < need && r.top - safe.top > below;
       const minWidth = Math.min(r.width, vw - 2 * gap);
       const left = Math.max(gap, Math.min(r.left, vw - Math.max(el.offsetWidth, minWidth) - gap));
       setUp(flip);

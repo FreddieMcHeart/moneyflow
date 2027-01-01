@@ -80,10 +80,10 @@ final class PageModel: NSObject {
         configuration.setURLSchemeHandler(handler, forURLScheme: "moneyflow")
         // The default store keeps localStorage, where the page has its theme.
         configuration.websiteDataStore = .default()
-        // Text fields under 16 px would zoom the page in on focus.
+        // Text fields under 16 px would zoom the page in on focus. With viewport-fit=cover the page knows the screen's edges.
         configuration.userContentController.addUserScript(WKUserScript(source: """
             const viewport = document.querySelector('meta[name=viewport]');
-            if (viewport) viewport.content += ', maximum-scale=1';
+            if (viewport) viewport.content += ', maximum-scale=1, viewport-fit=cover';
             """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         return WKWebView(frame: .zero, configuration: configuration)
     }

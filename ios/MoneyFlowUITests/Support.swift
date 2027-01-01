@@ -52,6 +52,8 @@ extension XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-localServer", "8872", "-stubToken", "stub-token"]
         Biometrics.enrol()
+        // the tests read pixels, and a simulator keeps the way it was last turned
+        XCUIDevice.shared.orientation = .portrait
         app.launch()
         if !locked { app.unlock() }
         return app
