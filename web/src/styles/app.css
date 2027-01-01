@@ -84,8 +84,8 @@ a { color: inherit; text-decoration: none; }
 .side-bal-label { font-weight: 600; text-transform: uppercase; }
 .side-bal-total { margin-bottom: var(--s2); line-height: 20px; font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .side-bal-lines { min-height: 0; overflow-y: auto; }
-/* Under 560px (a phone on its side) fewer than three lines would be left, so the whole sidebar scrolls instead. */
-@media (max-height: 559px) {
+/* Under 582px (a phone on its side) fewer than three lines would be left, so the whole sidebar scrolls instead. */
+@media (max-height: 581px) {
   .sidebar { height: 100dvh; overflow: hidden auto; scrollbar-width: thin; }
   .side-bal { flex: none; }
   .side-bal-lines { overflow: visible; }
@@ -125,6 +125,14 @@ a { color: inherit; text-decoration: none; }
 .sidebar-toggle svg { flex: none; }
 .sidebar-toggle .chev { margin-left: auto; display: grid; }
 .sidebar[data-collapsed="true"] .sidebar-toggle { width: 40px; height: 40px; padding: 0; justify-content: center; }
+.app-version { margin: 0; font-size: calc(var(--fs-small) * var(--fs-scale)); color: var(--ink-3); white-space: nowrap; }
+.sidebar .app-version { padding: 6px 12px 0; }
+/* as wide as the sidebar, past its 12px padding: 0.100.0 is wider than the icons */
+.sidebar[data-collapsed="true"] .app-version { margin: 0 -12px; padding: 6px 0 0; text-align: center; }
+.main > .app-version { display: none; }
+@media (max-width: 639px) {
+  .main > .app-version { display: block; text-align: center; margin-top: var(--s5); }
+}
 .brand { display: flex; align-items: center; gap: var(--s3); padding: 0 4px; font-weight: 600; font-size: calc(var(--fs-body) * var(--fs-scale)); margin-bottom: 24px; letter-spacing: -0.13px; }
 .logo { width: 26px; height: 26px; border-radius: var(--r-sm); background: var(--logo-mark); color: var(--on-fill-strong); display: grid; place-items: center; font-weight: 600; font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); letter-spacing: 0.2px; flex: none; }
 .nav-list { display: flex; flex-direction: column; gap: 3px; }

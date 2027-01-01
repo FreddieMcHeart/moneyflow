@@ -8,11 +8,13 @@ import dataclasses
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from moneyflow.api import web
 from moneyflow.api.gate import Local
 from moneyflow.api.web import create_app
 from moneyflow.core.model import BalanceRate, BankBalance, BuildRefused
@@ -85,14 +87,20 @@ def test_meta(client):
     assert _get(client, "/api/meta") == {
         "months": ["2026-02", "2026-01"], "open_month": "2026-02", "categories": list(CATEGORIES),
         "category_colours": {}, "to_review_count": 3, "today": "2026-02-10", "waiting_salaries": [],
-        "not_live": None, "base_currency": "UAH", "currencies": ["UAH", "USD"], "months_by": "salary"}
+        "not_live": None, "base_currency": "UAH", "currencies": ["UAH", "USD"], "months_by": "salary",
+        "version": version("moneyflow")}
 
 
 def test_meta_of_an_empty_store(empty_client):
     assert _get(empty_client, "/api/meta") == {
         "months": [], "open_month": None, "categories": [], "category_colours": {}, "to_review_count": 0,
         "today": "2026-02-10", "waiting_salaries": [], "not_live": None, "base_currency": "UAH",
-        "currencies": ["UAH", "USD"], "months_by": "salary"}
+        "currencies": ["UAH", "USD"], "months_by": "salary", "version": version("moneyflow")}
+
+
+def test_meta_version_is_the_installed_package_version(client, monkeypatch):
+    monkeypatch.setattr(web, "version", lambda name: "9.8.7" if name == "moneyflow" else "other", raising=False)
+    assert _get(client, "/api/meta").get("version") == "9.8.7"
 
 
 def test_meta_carries_the_colour_map(mongo_db_url, mongo_conn):

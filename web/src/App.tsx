@@ -22,7 +22,7 @@ function Shell() {
     <>
       <NotLive mark={meta.data?.not_live} />
       <div className="app">
-        <Sidebar toReviewCount={toReviewCount} balances={<SidebarBalances />} />
+        <Sidebar toReviewCount={toReviewCount} balances={<SidebarBalances />} version={meta.data?.version} />
         <main className="main">
           <header className="topbar">
             <div className="brand"><span className="logo" aria-hidden="true">MF</span>MoneyFlow</div>
@@ -36,6 +36,7 @@ function Shell() {
             <Route path="/categories" element={<CategoriesScreen />} />
             <Route path="/accounts" element={<AccountsScreen />} />
           </Routes>
+          {meta.data?.version ? <p className="app-version">Version {meta.data.version}</p> : null}
         </main>
         <MobileTabBar toReviewCount={toReviewCount} />
       </div>

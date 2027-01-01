@@ -22,5 +22,6 @@
     "Home & utilities": "#b8a07e",
     "Savings": "#a3b86c"
   },
-  "not_live": null
+  "not_live": null,
+  "version": "0.0.0"
 }

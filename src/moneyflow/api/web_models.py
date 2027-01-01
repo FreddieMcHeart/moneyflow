@@ -49,6 +49,7 @@ class Meta(BaseModel):
     base_currency: str
     currencies: list[str]
     months_by: str
+    version: str
 
 
 class SalaryOut(WaitingSalary):

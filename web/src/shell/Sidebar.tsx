@@ -14,9 +14,9 @@ const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
   { name: 'Accounts', to: '/accounts', icon: 'accounts' },
 ];
 
-export type SidebarProps = { toReviewCount?: number; balances?: ReactNode };
+export type SidebarProps = { toReviewCount?: number; balances?: ReactNode; version?: string };
 
-export function Sidebar({ toReviewCount = 0, balances }: SidebarProps) {
+export function Sidebar({ toReviewCount = 0, balances, version }: SidebarProps) {
   const query = useCurrencyQuery();
   const [{ collapsed: storedCollapsed, width: storedWidth }, { setCollapsed, setWidth }] = useSidebar();
   const [preview, setPreview] = useState<DragTarget | null>(null);
@@ -131,6 +131,7 @@ export function Sidebar({ toReviewCount = 0, balances }: SidebarProps) {
             </>
           )}
         </button>
+        {version ? <p className="app-version"><span className={collapsed ? 'vh' : undefined}>Version </span>{version}</p> : null}
       </div>
       <div
         ref={handleRef}

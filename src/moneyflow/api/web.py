@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from functools import partial
+from importlib.metadata import version
 from pathlib import Path
 from typing import Literal
 
@@ -673,7 +674,7 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
     def meta():
         with store.connect(url) as conn:
             found = dataclasses.asdict(screens.meta(conn, today=today()))
-            return found | {"not_live": store.load_not_live(conn)}
+            return found | {"not_live": store.load_not_live(conn), "version": version("moneyflow")}
 
     @app.get("/api/cycle", response_model=m.CycleScreen)
     def cycle(month: str | None = None, currency: Currency = "ALL"):
