@@ -172,9 +172,10 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
     expect(last(RULES.filter((r) => r.selector === '.chip-none' && r.media === null), 'border', 'border-color') ?? '').toContain('var(--line)');
   });
 
-  it('row 10: a category group (.cat-group) has a 3px left border in var(--cat) in light (MF-29/T4 D7)', () => {
-    const v = last(pick({ has: /\.cat-group$/, phone: false }), 'border-left');
-    expect(v ?? '').toBe('3px solid var(--cat)');
+  it('row 10: a category group (.cat-group) has a 3px stripe in var(--cat) in light (MF-29/T4 D7)', () => {
+    const r = pick({ has: /\.cat-group$/, phone: false });
+    expect(last(r, 'border-left') ?? '').toBe('0');
+    expect(last(r, 'background') ?? '').toBe('linear-gradient(var(--cat), var(--cat)) 0 0 / 3px 100% no-repeat border-box, var(--row)');
   });
 
   it('row 12: the donut track and slice stroke-width is 22.5 in light (viewBox 160, board ring 20 of a 65 radius)', () => {
@@ -206,7 +207,8 @@ describe('MF-27/T1 light-only CSS (rows 2, 3, 5, 7, 8, 10, 11, 12, 13, 15)', () 
   it('row 15: the phone category row is one flex line with a 3px stripe in light (MF-29/T4 D7)', () => {
     const r = pick({ has: /\.row\.cat-stripe:not\(\.cat\)$/, phone: true });
     expect(last(r, 'display')).toBe('flex');
-    expect(last(r, 'border-left') ?? '').toBe('3px solid var(--cat)');
+    expect(last(r, 'border-left') ?? '').toBe('0');
+    expect(last(r, 'background') ?? '').toBe('linear-gradient(var(--cat), var(--cat)) 0 0 / 3px 100% no-repeat border-box, var(--inner-bg)');
   });
 
   it('row 15: the phone category row name, amounts and chip are ordered on one line in light', () => {

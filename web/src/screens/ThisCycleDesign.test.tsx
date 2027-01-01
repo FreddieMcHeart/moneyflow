@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { noBank } from '../test/bankLoad';
+import { openCategories } from '../test/openCategories';
 import type { CycleScreen } from '../api';
 import { money } from '../format';
 import cycleUah from '../mocks/cycle.json';
@@ -51,6 +52,7 @@ describe('This cycle matches the MF-7 design (desktop, mock data)', () => {
 
   it('shows left, over and paid chips and the subcategory rows in Plan vs actual', () => {
     renderDesktop();
+    openCategories();
     const p = within(panel('Plan vs actual'));
     expect(p.getByText(leafText(money('4580.00', 'UAH') + ' left'))).toBeInTheDocument();
     expect(p.getByText(leafText('over ' + money('1240.00', 'UAH')))).toBeInTheDocument();
@@ -93,6 +95,7 @@ describe('This cycle matches the MF-7 design (desktop, mock data)', () => {
 
   it('puts the bar of every Plan vs actual row after the chip, so it can span the full row', () => {
     renderDesktop();
+    openCategories();
     const rows = panel('Plan vs actual').querySelectorAll('.row.cat');
     expect(rows.length).toBeGreaterThan(UAH.categories.length); // parents plus subcategory rows
     for (const li of Array.from(rows)) {

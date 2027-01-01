@@ -284,11 +284,11 @@ describe('MF-29/T4 D7: category stripe group (decision 5)', () => {
   const groupRules = RULES.filter((r) => r.media === null && /\.cat-group/.test(r.selector));
   const own = RULES.filter((r) => r.media === null && r.selector === '.cat-group');
 
-  it('.cat-group: 3px var(--cat) left border, 1px var(--row-border) elsewhere, radius var(--r-row), var(--row), overflow hidden', () => {
-    expect(last(own, 'border-left')).toBe('3px solid var(--cat)');
+  it('.cat-group: 3px var(--cat) stripe layer over the row colour, 1px var(--row-border) elsewhere, radius var(--r-row), var(--row), overflow hidden', () => {
+    expect(last(own, 'border-left')).toBe('0');
     expect(last(own, 'border') ?? last(own, 'border-top')).toBe('1px solid var(--row-border)');
     expect(last(own, 'border-radius')).toBe('var(--r-row)');
-    expect(last(own, 'background')).toBe('var(--row)');
+    expect(last(own, 'background')).toBe('linear-gradient(var(--cat), var(--cat)) 0 0 / 3px 100% no-repeat border-box, var(--row)');
     expect(last(own, 'overflow')).toBe('hidden');
   });
 

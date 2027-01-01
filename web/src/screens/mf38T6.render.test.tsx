@@ -48,6 +48,8 @@ function wrap(ui: React.ReactElement, path = '/') {
 function strayButtons(root: ParentNode): string[] {
   return Array.from(root.querySelectorAll('button'))
     .filter((b) => !b.classList.contains('btn') && b.closest('.segmented') === null)
+    // The whole-row opener of a category: not a control with a button look.
+    .filter((b) => !b.matches('button.row-open[aria-expanded]'))
     .map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim() + ' [' + b.className + ']');
 }
 
