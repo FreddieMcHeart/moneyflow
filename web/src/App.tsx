@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { ApiError, getMeta } from './api';
 import { SignInGate } from './components/SignInGate';
+import { setBaseCurrency } from './format';
 import { AccountsScreen } from './screens/Accounts';
 import { CategoriesScreen } from './screens/Categories';
 import { MonthsScreen } from './screens/Months';
@@ -20,6 +21,8 @@ import { usePeople } from './usePeople';
 
 function Shell() {
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
+  // set during render: the pages below read it while they render
+  if (meta.data) setBaseCurrency(meta.data.base_currency ?? 'UAH');
   const toReviewCount = (meta.data?.to_review_count ?? 0) + (meta.data?.waiting_salaries?.length ?? 0);
   const owner = meta.data?.me?.people === true;
   const people = usePeople(owner);
@@ -29,7 +32,7 @@ function Shell() {
     <>
       <NotLive mark={meta.data?.not_live} />
       <div className="app">
-        <Sidebar toReviewCount={toReviewCount} waiting={waiting} balances={<SidebarBalances />} />
+        <Sidebar toReviewCount={toReviewCount} waiting={waiting} balances={<SidebarBalances />} version={meta.data?.version} />
         <main className="main">
           <header className="topbar">
             <div className="brand"><span className="logo" aria-hidden="true">MF</span>MoneyFlow</div>
@@ -45,6 +48,7 @@ function Shell() {
             <Route path="/accounts" element={<AccountsScreen />} />
             <Route path="/people" element={meta.isPending ? null : owner ? <PeopleScreen /> : <ThisCycleScreen />} />
           </Routes>
+          {meta.data?.version ? <p className="app-version">Version {meta.data.version}</p> : null}
         </main>
         <MobileTabBar toReviewCount={toReviewCount} />
       </div>

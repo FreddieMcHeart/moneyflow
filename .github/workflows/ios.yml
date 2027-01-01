@@ -29,7 +29,7 @@ jobs:
           xcodebuild build-for-testing -project MoneyFlow.xcodeproj -scheme MoneyFlow
           -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/app"
           CODE_SIGNING_ALLOWED=NO
-      - name: The stub proxy for the UI tests
+      - name: The stub proxy for the UI tests, and the install script
         working-directory: ios/tools
         timeout-minutes: 3
-        run: python3 -m unittest -v test_stub_proxy
+        run: python3 -m unittest -v test_stub_proxy test_install

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { approx, balance, money, plain, signed, uah, usd } from './format'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { approx, balance, baseCurrency, money, parseView, plain, planText, setBaseCurrency, signed, uah, uahExact, usd } from './format'
 
 const NNBSP = '\u202F'
 const MINUS = '\u2212'
@@ -85,19 +85,94 @@ describe('balance (MF-39/T3)', () => {
   it('USD: U+2212 goes before the $', () => {
     expect(balance('-985.00', 'USD')).toBe(MINUS + '$985.00')
   })
-  it('another currency: the code after the number', () => {
-    expect(balance('12500', 'EUR')).toBe('12' + NNBSP + '500.00 EUR')
-    expect(balance('-12500.00', 'EUR')).toBe(MINUS + '12' + NNBSP + '500.00 EUR')
+  it('another currency: its sign after the number', () => {
+    expect(balance('12500', 'EUR')).toBe('12' + NNBSP + '500.00 €')
+    expect(balance('-12500.00', 'EUR')).toBe(MINUS + '12' + NNBSP + '500.00 €')
   })
   it('zero never has a minus', () => {
     expect(balance('-0.00', 'UAH')).toBe('0.00 ₴')
     expect(balance('-0.00', 'USD')).toBe('$0.00')
-    expect(balance('-0', 'EUR')).toBe('0.00 EUR')
+    expect(balance('-0', 'EUR')).toBe('0.00 €')
   })
 })
 
 describe('plain', () => {
   it('t3: the exact amount with no currency sign, U+202F between thousands', () => {
     expect(plain('25000.00')).toBe('25' + NNBSP + '000.00')
+  })
+})
+
+// MF-50/T5 A3, A4: the base currency.
+describe('base currency (MF-50/T5)', () => {
+  afterEach(() => {
+    setBaseCurrency('UAH')
+    localStorage.clear()
+  })
+
+  it('is UAH until told', () => {
+    expect(baseCurrency()).toBe('UAH')
+  })
+  it('is the code it was given', () => {
+    setBaseCurrency('EUR')
+    expect(baseCurrency()).toBe('EUR')
+  })
+  it('is kept in localStorage mf-base-currency', () => {
+    setBaseCurrency('EUR')
+    expect(localStorage.getItem('mf-base-currency')).toBe('EUR')
+  })
+  it('is read back from localStorage after a reload', async () => {
+    localStorage.setItem('mf-base-currency', 'EUR')
+    vi.resetModules()
+    const fresh = await import('./format')
+    expect(fresh.baseCurrency()).toBe('EUR')
+  })
+
+  it('balance: EUR has the sign after the number', () => {
+    expect(balance('120.00', 'EUR')).toBe('120.00 €')
+  })
+  it('balance: GBP has the sign after the number', () => {
+    expect(balance('120.00', 'GBP')).toBe('120.00 £')
+  })
+  it('balance: an unknown code stays as it is', () => {
+    expect(balance('120.00', 'XXQ')).toBe('120.00 XXQ')
+  })
+
+  it.each([
+    ['money UAH view', () => money('120.00', 'UAH'), '120 €'],
+    ['money ALL view', () => money('120.00', 'ALL'), '120 €'],
+    ['signed ALL view', () => signed('120.00', 'ALL'), '+120 €'],
+    ['uah', () => uah('120.00'), '120 €'],
+    ['uahExact', () => uahExact('120.00'), '120.00 €'],
+  ])('with base EUR, %s shows €', (_name, text, expected) => {
+    setBaseCurrency('EUR')
+    expect(text()).toBe(expected)
+  })
+  it('with base EUR, the USD view is still $', () => {
+    setBaseCurrency('EUR')
+    expect(money('120.00', 'USD')).toBe('$120')
+  })
+  it('with base USD, money in the ALL view has $ before the number', () => {
+    setBaseCurrency('USD')
+    expect(money('120.00', 'ALL')).toBe('$120')
+  })
+  it('with an unknown base, money has the code after the number', () => {
+    setBaseCurrency('XXQ')
+    expect(money('120.00', 'ALL')).toBe('120 XXQ')
+  })
+
+  // A5
+  it('with base EUR, planText has no ≈', () => {
+    setBaseCurrency('EUR')
+    expect(planText('120.00', 'ALL')).toBe('120 €')
+  })
+  it.each(['USD', 'UAH'])('with base EUR, parseView(%s) is ALL', (raw) => {
+    setBaseCurrency('EUR')
+    expect(parseView(raw)).toBe('ALL')
+  })
+  it.each(['USD', 'UAH'])('with base UAH, parseView(%s) keeps it', (raw) => {
+    expect(parseView(raw)).toBe(raw)
+  })
+  it.each([null, 'junk', 'ALL'])('with base UAH, parseView(%s) is ALL', (raw) => {
+    expect(parseView(raw)).toBe('ALL')
   })
 })

@@ -9,7 +9,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountRow, AccountsScreen as AccountsData, TransferRow } from '../api';
 import accountsMock from '../mocks/accounts.json';
-import { approx, balance, uahExact } from '../format';
+import { approx, balance, setBaseCurrency, uahExact } from '../format';
 import { at, doneLoad, noBank } from '../test/bankLoad';
 import { stubMedia } from '../test/salary';
 import { AccountsScreen } from './Accounts';
@@ -1057,5 +1057,43 @@ describe('MF-54/T4: the bank load card on Accounts', () => {
     expect(await screen.findByText('Cash in hand')).toBeInTheDocument();
     await waitFor(() => expect(calls.map((c) => c.url)).toContain('/api/bank-load'));
     expect(screen.queryByText(/Bank loaded|Load now/)).toBeNull();
+  });
+});
+
+describe('Accounts page with base EUR (MF-50/T5 A6)', () => {
+  beforeEach(() => setBaseCurrency('EUR'));
+  afterEach(() => setBaseCurrency('UAH'));
+
+  const eur = { currency: 'EUR' };
+  const EUR_ACCOUNTS: AccountsData = {
+    total: { ...TOTAL, currency: 'EUR', rates: [] },
+    accounts: [
+      bank('b-main', 'Main card', '120.00', eur),
+      uahRow('cash-1', 'Cash', 'cash', '50.00', eur),
+      uahRow('p-alex', 'Alex', 'debt', '80.00', eur),
+    ],
+  };
+
+  it('labels the transfer amount with EUR', async () => {
+    stubApi({ accounts: EUR_ACCOUNTS });
+    renderScreen();
+    await screen.findByText('Record a transfer');
+    expect(screen.queryByLabelText('Amount EUR')).not.toBeNull();
+  });
+
+  it('puts € by the transfer amount', async () => {
+    stubApi({ accounts: EUR_ACCOUNTS });
+    renderScreen();
+    await screen.findByText('Record a transfer');
+    const box = document.getElementById('acct-amount')?.closest('.acct-suffix');
+    expect(box?.querySelector('.field-suffix-unit')?.textContent?.trim()).toBe('€');
+  });
+
+  it('shows no converted second line on a bank row in the base currency', async () => {
+    stubApi({ accounts: EUR_ACCOUNTS });
+    renderScreen();
+    const row = await screen.findByTestId('bank-account');
+    expect(row).toHaveTextContent('120.00');
+    expect(row.textContent).not.toContain('≈');
   });
 });

@@ -10,16 +10,12 @@ import { ChevronRight, PencilIcon } from '../components/Icons';
 import { Toast } from '../components/Toast';
 import { MonthSelect } from '../components/MonthSelect';
 import { SearchBox } from '../components/SearchBox';
-import { money, type View } from '../format';
+import { amountIn, money, parseView, type View } from '../format';
 import { QueryState } from '../QueryState';
 import { SalaryToast, type SalarySaved } from './SalaryMonth';
 import { TransactionEditor } from './TransactionEditor';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 import { makeStale } from '../makeStale';
-
-function parseView(raw: string | null): View {
-  return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
-}
 
 const COLUMNS: Column[] = [
   { key: 'date', label: 'Date', className: 'col-date' },
@@ -54,7 +50,7 @@ function notCountedRows(rows: NotCountedRow[], busy: boolean, undo: (t: Undoable
     description: <span className="tx-desc">{r.description}</span>,
     account: r.account,
     reason: r.note,
-    amount: money(r.amount, r.currency === 'USD' ? 'USD' : 'UAH'),
+    amount: amountIn(r.amount, r.currency),
     undo: (
       <button type="button" className="btn btn-text" disabled={busy} onClick={() => undo({ id: r.transaction_id, kind: 'not-counted' })}>
         Undo

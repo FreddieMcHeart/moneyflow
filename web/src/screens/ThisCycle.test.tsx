@@ -1,11 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CycleScreen } from '../api';
-import { approx, money, signed } from '../format';
+import { ApiError, type CycleScreen } from '../api';
+import { approx, money, signed, setBaseCurrency } from '../format';
 import cycleAll from '../mocks/cycle.ALL.json';
 import cycleUah from '../mocks/cycle.json';
 import cycleUsd from '../mocks/cycle.USD.json';
@@ -209,7 +209,7 @@ describe('ThisCycleScreen (fetch through react-query, QueryState)', () => {
   it('shows the empty state, not an error, when /api/cycle answers 404 and the URL has no ?month= (AC5, T7)', async () => {
     stubFetch(() => json({ detail: 'no such month' }, 404));
     renderScreen();
-    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+    expect(await screen.findByText('Load your bank rows')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
@@ -324,5 +324,186 @@ describe('ThisCycleScreen: the window of a held row stays with its text', () => 
     act(() => listeners.forEach((f) => f()));
     expect(document.querySelector('[data-layout="desktop"]')).not.toBeNull();
     expect(screen.getByRole('textbox', { name: 'Reason' })).toHaveValue('paid in cash');
+  });
+});
+
+describe('an old ?currency=USD with base EUR (MF-50/T5 A5)', () => {
+  afterEach(() => {
+    setBaseCurrency('UAH');
+    localStorage.clear();
+  });
+
+  it('asks for /api/cycle in the ALL view', async () => {
+    setBaseCurrency('EUR');
+    const fn = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal('fetch', fn);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/?currency=USD']}>
+          <ThisCycleScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(fn.mock.calls.some((c) => String(c[0]).startsWith('/api/cycle'))).toBe(true));
+    const urls = fn.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith('/api/cycle'));
+    expect(urls.filter((u) => u.includes('currency=USD'))).toEqual([]);
+  });
+});
+
+describe('ThisCycleScreen with no open cycle (MF-50/T5 B2)', () => {
+  const TITLES = ['Give your salary a month', 'Your first month has not started', 'Load your bank rows'];
+  const noCycle = () => json({ detail: 'no open cycle' }, 404);
+
+  function renderEmpty(opts: Parameters<typeof stubSalaryApi>[0] = {}) {
+    stubSalaryApi({ cycle: noCycle, ...opts });
+    return renderScreen();
+  }
+
+  // meta answers as the test says; the cycle is a 404
+  function renderMeta(meta: () => Promise<Response>, options: { retry: false | ((failures: number, error: Error) => boolean); retryDelay?: number } = { retry: false }) {
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/bank-load') return Promise.resolve(noBank());
+      return url.startsWith('/api/meta') ? meta() : Promise.resolve(noCycle());
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: options } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/']}>
+          <ThisCycleScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return client;
+  }
+
+  async function hint(title: string, lines: string[]) {
+    const c = await screen.findByRole('region', { name: title });
+    expect(within(c).getByRole('heading', { level: 2, name: title })).toBeInTheDocument();
+    expect(Array.from(c.querySelectorAll('.empty-line'), (p) => p.textContent)).toEqual(lines);
+    expect(document.querySelectorAll('.empty-page')).toHaveLength(1);
+    for (const other of TITLES.filter((x) => x !== title)) expect(screen.queryByText(other)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  }
+
+  const SALARY_LINES = ['No month is open yet. It opens when you choose the month of the salary above.'];
+  const LOAD_LINES = [
+    'No month is open yet. The first salary on an income account opens one.',
+    'The README says how to load a CSV file from your bank.',
+  ];
+
+  it('a waiting salary: "Give your salary a month"', async () => {
+    renderEmpty({ meta: { waiting_salaries: [waiting()] } });
+    await hint('Give your salary a month', SALARY_LINES);
+  });
+
+  it('calendar months: "Your first month has not started"', async () => {
+    renderEmpty({ meta: { months_by: 'calendar' } });
+    await hint('Your first month has not started', ['This page fills in when it does. You can load bank rows and sort them now.']);
+  });
+
+  it('salary months and nothing waiting: "Load your bank rows"', async () => {
+    renderEmpty({ meta: { months_by: 'salary' } });
+    await hint('Load your bank rows', LOAD_LINES);
+  });
+
+  it('a waiting salary wins over calendar months', async () => {
+    renderEmpty({ meta: { months_by: 'calendar', waiting_salaries: [waiting()] } });
+    await hint('Give your salary a month', SALARY_LINES);
+  });
+
+  it('meta failed: "Load your bank rows"', async () => {
+    renderMeta(() => Promise.resolve(json({ detail: 'down' }, 500)));
+    await hint('Load your bank rows', LOAD_LINES);
+  });
+
+  it('meta failed once and is still retrying: "Load your bank rows"', async () => {
+    // as in App: a 404 is an answer, other errors are retried
+    const retry = (failures: number, error: Error) => !(error instanceof ApiError && error.status === 404) && failures < 3;
+    renderMeta(() => Promise.resolve(json({ detail: 'down' }, 500)), { retry, retryDelay: 60_000 });
+    await hint('Load your bank rows', LOAD_LINES);
+  });
+
+  it('meta not answered yet: the loading state and no hint, then the right hint', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const client = renderMeta(() => new Promise<Response>((resolve) => { answer = resolve; }));
+    await waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ['cycle'] })[0]?.state.status).toBe('error'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    for (const title of [...TITLES, 'Nothing here yet']) expect(screen.queryByText(title)).toBeNull();
+    await act(async () => { answer(json({ waiting_salaries: [], months_by: 'calendar' })); });
+    expect(await screen.findByRole('heading', { name: 'Your first month has not started' })).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
+  it('the page header is there once, with the currency toggle', async () => {
+    renderEmpty();
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'This cycle' });
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getAllByRole('group', { name: 'Currency' })).toHaveLength(1);
+    expect(h1.closest('header.page-head')).toContainElement(screen.getByRole('group', { name: 'Currency' }));
+  });
+
+  it('with a cycle there is still one level 1 heading and one currency toggle', async () => {
+    stubFetch(() => json(UAH));
+    renderScreen();
+    await screen.findAllByText(leafText(money(UAH.stats.income, 'UAH')));
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getAllByRole('group', { name: 'Currency' })).toHaveLength(1);
+    expect(document.querySelector('.empty-page')).toBeNull();
+  });
+
+  it('the header, then the bank load card, then the salary card, then the hint', async () => {
+    const bank = () => json(doneLoad(at(10, 7, 0)));
+    renderEmpty({ meta: { waiting_salaries: [waiting()] }, bank });
+    const title = await screen.findByRole('heading', { name: 'Give your salary a month' });
+    const load = await screen.findByRole('button', { name: /load now/i });
+    const salary = await screen.findByRole('button', { name: 'Choose month' });
+    const h1 = screen.getByRole('heading', { level: 1 });
+    const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(h1, load)).toBe(true);
+    expect(follows(load, salary)).toBe(true);
+    expect(follows(salary, title)).toBe(true);
+  });
+
+  it('an open month that goes away leaves the hint and the salary card, not an empty page', async () => {
+    let gone = false;
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/bank-load') return Promise.resolve(noBank());
+      if (url.startsWith('/api/meta')) return Promise.resolve(json({ waiting_salaries: gone ? [waiting()] : [], months_by: 'salary' }));
+      return Promise.resolve(gone ? noCycle() : json(UAH));
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/']}>
+          <ThisCycleScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findAllByText(leafText(money(UAH.stats.income, 'UAH')));
+    gone = true;
+    await act(async () => { await client.invalidateQueries(); });
+    await hint('Give your salary a month', SALARY_LINES);
+    expect(screen.getByRole('button', { name: 'Choose month' })).toBeInTheDocument();
+  });
+
+  it('meta failed and is asked again: the hint stays', async () => {
+    let calls = 0;
+    const client = renderMeta(() => (calls++ ? new Promise<Response>(() => undefined) : Promise.resolve(json({ detail: 'down' }, 500))));
+    await hint('Load your bank rows', LOAD_LINES);
+    await act(async () => { void client.invalidateQueries({ queryKey: ['meta'] }); await new Promise((r) => setTimeout(r, 20)); });
+    expect(calls).toBe(2);
+    await hint('Load your bank rows', LOAD_LINES);
+  });
+
+  it('a 404 for an explicit ?month= stays an error with no hint', async () => {
+    stubSalaryApi({ cycle: noCycle, meta: { months_by: 'calendar' } });
+    renderScreen('?month=2026-01');
+    expect(await screen.findByText('no open cycle')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(document.querySelector('.empty-page')).toBeNull();
+    for (const title of TITLES) expect(screen.queryByText(title)).toBeNull();
   });
 });

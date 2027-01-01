@@ -25,14 +25,60 @@ function split(value: string): Parts {
   return { negative: negative && !zero, body, zero }
 }
 
-function render(value: string, symbol: 'uah' | 'usd', plus: boolean): string {
+const BASE_KEY = 'mf-base-currency'
+
+// Kept across reloads so the first paint doesn't flash another sign.
+// Storage can be refused (private mode): the page then starts from UAH.
+function kept(): string {
+  try {
+    return localStorage.getItem(BASE_KEY) ?? 'UAH'
+  } catch {
+    return 'UAH'
+  }
+}
+
+let base = kept()
+
+export function setBaseCurrency(code: string): void {
+  base = code
+  try {
+    localStorage.setItem(BASE_KEY, code)
+  } catch {
+    // not kept: meta tells it again on the next load
+  }
+}
+
+export function baseCurrency(): string {
+  return base
+}
+
+export function currencySign(code: string): string {
+  try {
+    const format = new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' })
+    return format.formatToParts(0).find((p) => p.type === 'currency')?.value ?? code
+  } catch {
+    return code
+  }
+}
+
+// `$` goes before the number, every other sign after it.
+function withSign(sign: string, body: string, currency: string): string {
+  return currency === 'USD' ? sign + '$' + body : sign + body + ' ' + currencySign(currency)
+}
+
+function render(value: string, currency: string, plus: boolean): string {
   const p = split(value)
   const sign = p.negative ? MINUS : plus && !p.zero ? '+' : ''
-  return symbol === 'usd' ? sign + '$' + p.body : sign + p.body + ' ' + String.fromCodePoint(0x20b4)
+  return withSign(sign, p.body, currency)
+}
+
+// An amount in its own currency, for a row that may not be in the base one.
+export function amountIn(value: string, currency: string): string {
+  return render(value, currency, false)
 }
 
 export function uah(value: string): string {
-  return render(value, 'uah', false)
+  return render(value, base, false)
 }
 
 export const isZero = (value: string): boolean => /^-?0+(\.0+)?$/.test(value)
@@ -70,20 +116,19 @@ export function plain(value: string): string {
 
 export function balance(value: string, currency: string): string {
   const { sign, body } = exact(value)
-  if (currency === 'USD') return sign + '$' + body
-  return sign + body + ' ' + (currency === 'UAH' ? String.fromCodePoint(0x20b4) : currency)
+  return withSign(sign, body, currency)
 }
 
 export function uahExact(value: string): string {
-  return balance(value, 'UAH')
+  return balance(value, base)
 }
 
 export function usd(value: string): string {
-  return render(value, 'usd', false)
+  return render(value, 'USD', false)
 }
 
 export function signed(value: string, view: View): string {
-  return render(value, view === 'USD' ? 'usd' : 'uah', true)
+  return render(value, view === 'USD' ? 'USD' : base, true)
 }
 
 // Rounds a decimal string to an integer string, half away from zero, digits only.
@@ -116,8 +161,16 @@ export function dayMonth(iso: string): string {
   return Number(d) + ' ' + (MONTHS[Number(m) - 1] ?? '');
 }
 
-// A planned sum: the All view converts, so it reads as approximate.
+// A sum the All view converts reads as approximate. Only a UAH base converts anything.
+export function estimated(text: string, view: View): string {
+  return view === 'ALL' && base === 'UAH' ? approx(text) : text;
+}
+
 export function planText(value: string, view: View): string {
-  const text = money(value, view);
-  return view === 'ALL' ? approx(text) : text;
+  return estimated(money(value, view), view);
+}
+
+// ?currency= from the address. With another base there is nothing to switch.
+export function parseView(raw: string | null): View {
+  return base === 'UAH' && (raw === 'UAH' || raw === 'USD') ? raw : 'ALL';
 }

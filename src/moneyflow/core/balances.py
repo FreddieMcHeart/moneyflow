@@ -2,13 +2,15 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from moneyflow.core.model import Account, BalanceRate, BankBalance
 
 _KINDS = ("bank", "cash", "investment", "debt")
 _CENT = Decimal("0.01")
+# Accounts of one load are read minutes apart; the bank job stops after 30 minutes.
+_SAME_LOAD = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -69,7 +71,7 @@ def _row(
     return AccountRow(
         account.id, account.name, account.kind, owner, account.currency, balance,
         _base_value(balance, account.currency, rates, base_currency), None if read is None else read.read_at,
-        read is not None and read.read_at < newest,
+        read is not None and newest - read.read_at > _SAME_LOAD,
         None if limit is None else balance + limit,
     )
 
@@ -91,7 +93,8 @@ def overview(
     accounts: Sequence[Account], *, owner_names: Mapping[str, str], bank: Mapping[str, BankBalance],
     computed: Mapping[str, Decimal], rates: Mapping[str, BalanceRate], base_currency: str,
 ) -> tuple[Total, tuple[AccountRow, ...]]:
-    """Every listed account and the total in the base currency. A row is stale when an included bank account was read later.
+    """Every listed account and the total in the base currency. A row is stale when an included bank account was read
+    more than an hour later.
 
     A balance stored in another currency than the account's now is no balance.
     """

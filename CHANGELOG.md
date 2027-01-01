@@ -1,3 +1,22 @@
+## [0.79.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.78.0...v0.79.0) (2027-01-01)
+
+### Features
+
+* **MF-50/T5:** every page works from an empty database ([#217](https://github.com/FreddieMcHeart/moneyflow/issues/217)) ([e50a2ee](https://github.com/FreddieMcHeart/moneyflow/commit/e50a2ee613c9bbdd390d37e3aea7d2659b765c9b))
+* **MF-57/T1:** store a role for each person ([#218](https://github.com/FreddieMcHeart/moneyflow/issues/218)) ([421c676](https://github.com/FreddieMcHeart/moneyflow/commit/421c67630ee4a9f49b06a177869f986498a62349))
+
+## [0.78.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.77.2...v0.78.0) (2027-01-01)
+
+### Features
+
+* **web:** show the app version ([#216](https://github.com/FreddieMcHeart/moneyflow/issues/216)) ([4a07142](https://github.com/FreddieMcHeart/moneyflow/commit/4a071420f80355eb7c7a8359beaa34713eb2f848))
+
+## [0.77.2](https://github.com/FreddieMcHeart/moneyflow/compare/v0.77.1...v0.77.2) (2027-01-01)
+
+### Bug Fixes
+
+* **accounts:** don't mark accounts of one load as old ([#214](https://github.com/FreddieMcHeart/moneyflow/issues/214)) ([825e227](https://github.com/FreddieMcHeart/moneyflow/commit/825e2273425ba95a131102f59ddb440d2777c1cf))
+
 ## [0.77.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.77.0...v0.77.1) (2026-12-31)
 
 ### Bug Fixes

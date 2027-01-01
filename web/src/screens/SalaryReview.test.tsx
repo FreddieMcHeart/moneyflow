@@ -134,7 +134,7 @@ describe('the toast on This cycle stays', () => {
     mount(<ThisCycleScreen />);
     await answerCard();
     await screen.findByRole('heading', { level: 1 });
-    await waitFor(() => expect(screen.queryByText('Nothing here yet')).toBeNull());
+    await waitFor(() => expect(document.querySelector('.empty-page')).toBeNull());
     expect(screen.getByRole('status')).toHaveTextContent('February, from 29 Jan');
   });
 

@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { getMonths, type HistoryCell, type MonthsScreen as MonthsData } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { DataTable, type Column } from '../components/DataTable';
-import { money, type View } from '../format';
+import { money, type View, parseView } from '../format';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 import { planText, StatCard } from './cyclePanels';
@@ -17,10 +17,6 @@ const MODES: { value: Mode; label: string }[] = [
   { value: 'plan', label: 'Plan' },
   { value: 'count', label: 'Count' },
 ];
-
-function parseView(raw: string | null): View {
-  return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
-}
 
 function Averages({ data, view }: { data: MonthsData; view: View }) {
   const a = data.averages;

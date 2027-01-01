@@ -63,8 +63,12 @@ export interface Meta {
   category_colours: Record<string, string>
   waiting_salaries: WaitingSalary[]
   me?: { email: string; role: string; people: boolean }
+  months_by: 'salary' | 'calendar'
+  /** Missing in older mocks: UAH. */
+  base_currency?: string
   /** Set when this database is a copy: it takes no changes. */
   not_live?: { live_at: string | null; since: string } | null
+  version?: string
 }
 
 export interface Headline {

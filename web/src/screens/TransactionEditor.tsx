@@ -13,7 +13,7 @@ import {
 import { ArrowRight, ChevronRight } from "../components/Icons";
 import { Modal } from "../components/Modal";
 import { CategoryFields, ReasonField } from "../components/TxFields";
-import { dayMonth, money } from "../format";
+import { amountIn, dayMonth } from "../format";
 import { SalaryMonthForm, type SalarySaved } from "./SalaryMonth";
 import { monthYear } from "./salaryText";
 import { makeStale } from '../makeStale';
@@ -194,7 +194,7 @@ export function TransactionEditor({
         }}
       >
         <p className="plan-editor-note">
-          {row.description} · {money(row.amount, row.currency === "USD" ? "USD" : "UAH")} · {row.date}
+          {row.description} · {amountIn(row.amount, row.currency)} · {row.date}
         </p>
         <ReasonField value={reason} onChange={setReason} />
         <p className="plan-editor-note">It leaves its group and every total. You can undo it.</p>

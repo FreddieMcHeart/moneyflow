@@ -6,7 +6,7 @@ import type { AccountRow, CashEdit, CashEditKind } from '../api';
 import { ChevronDown, PencilIcon } from '../components/Icons';
 import { Select } from '../components/Select';
 import { Toast } from '../components/Toast';
-import { balance, dayMonth, fromKopecks, isNegative, plain, toKopecks, typedAmount, uahExact } from '../format';
+import { balance, baseCurrency, currencySign, dayMonth, fromKopecks, isNegative, plain, toKopecks, typedAmount, uahExact } from '../format';
 import { SectionHead, Segmented, UndoDialog, errorText, useRefresh } from './accountParts';
 import { makeStale } from '../makeStale';
 
@@ -87,7 +87,7 @@ function CashEditor({ expected, onCancel, onSaved }: { expected: string; onCance
       <div className="acct-fields">
         <div className="field-box">
           <label className="stat-note" htmlFor="acct-cash-amount">
-            I have now, UAH
+            I have now, {baseCurrency()}
           </label>
           <span className="acct-suffix">
             <input
@@ -104,7 +104,7 @@ function CashEditor({ expected, onCancel, onSaved }: { expected: string; onCance
               }}
             />
             <span className="field-suffix-unit" aria-hidden="true">
-              ₴
+              {currencySign(baseCurrency())}
             </span>
           </span>
         </div>

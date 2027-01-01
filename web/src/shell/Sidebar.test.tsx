@@ -729,3 +729,51 @@ describe('MF-30/T4 data-resizing', () => {
     expect(aside(container)).toHaveAttribute('data-resizing', 'false');
   });
 });
+
+describe('Sidebar app version', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  function renderIt(version?: string) {
+    return render(
+      <MemoryRouter>
+        <Sidebar version={version} />
+      </MemoryRouter>,
+    );
+  }
+  const last = (c: HTMLElement) => c.querySelector('.sidebar-bottom')!.lastElementChild!;
+  const storeCollapsed = () => localStorage.setItem(SIDEBAR_KEY, JSON.stringify({ collapsed: true, width: 224 }));
+
+  it('open: the last child of .sidebar-bottom is p.app-version with "Version 9.8.7", after the Collapse button', () => {
+    const { container } = renderIt('9.8.7');
+    expect(last(container).tagName).toBe('P');
+    expect(last(container)).toHaveClass('app-version');
+    expect(last(container).textContent).toBe('Version 9.8.7');
+    expect(last(container).previousElementSibling).toBe(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(container.querySelectorAll('.app-version')).toHaveLength(1);
+  });
+
+  it('collapsed: the last child of .sidebar-bottom is p.app-version, the number only with "Version" for a screen reader', () => {
+    storeCollapsed();
+    const { container } = renderIt('9.8.7');
+    expect(last(container).tagName).toBe('P');
+    expect(last(container)).toHaveClass('app-version');
+    expect(last(container).textContent).toBe('Version 9.8.7');
+    expect(last(container).querySelector('.vh')!.textContent).toBe('Version ');
+    expect(last(container).previousElementSibling).toBe(screen.getByRole('button', { name: 'Expand sidebar' }));
+    expect(container.querySelectorAll('.app-version')).toHaveLength(1);
+  });
+
+  it('no version prop: no .app-version element, open and collapsed', () => {
+    const open = renderIt();
+    expect(open.container.querySelector('.app-version')).toBeNull();
+    open.unmount();
+    storeCollapsed();
+    const closed = renderIt();
+    expect(closed.container.querySelector('.app-version')).toBeNull();
+  });
+});

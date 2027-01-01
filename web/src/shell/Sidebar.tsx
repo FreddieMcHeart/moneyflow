@@ -15,9 +15,9 @@ const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
 ];
 
 // `waiting`: how many wait for a role; left out for a person with no People page.
-export type SidebarProps = { toReviewCount?: number; waiting?: number; balances?: ReactNode };
+export type SidebarProps = { toReviewCount?: number; waiting?: number; balances?: ReactNode; version?: string };
 
-export function Sidebar({ toReviewCount = 0, waiting, balances }: SidebarProps) {
+export function Sidebar({ toReviewCount = 0, waiting, balances, version }: SidebarProps) {
   const query = useCurrencyQuery();
   const [{ collapsed: storedCollapsed, width: storedWidth }, { setCollapsed, setWidth }] = useSidebar();
   const [preview, setPreview] = useState<DragTarget | null>(null);
@@ -149,6 +149,7 @@ export function Sidebar({ toReviewCount = 0, waiting, balances }: SidebarProps) 
             </>
           )}
         </button>
+        {version ? <p className="app-version"><span className={collapsed ? 'vh' : undefined}>Version </span>{version}</p> : null}
       </div>
       <div
         ref={handleRef}

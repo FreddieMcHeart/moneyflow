@@ -13,7 +13,7 @@ const META: Meta = {
   categories: ['Food', 'Kids'],
   to_review_count: 0,
   today: '2099-01-10',
-  category_colours: { Food: '#e8a87c' }, waiting_salaries: [],
+  category_colours: { Food: '#e8a87c' }, waiting_salaries: [], months_by: 'salary',
 };
 
 const okFetch = () =>

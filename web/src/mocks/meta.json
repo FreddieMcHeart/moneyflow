@@ -10,6 +10,7 @@
   ],
   "to_review_count": 3,
   "waiting_salaries": [],
+  "months_by": "salary",
   "today": "2099-01-10",
   "category_colours": {
     "Food": "#e8a87c",
@@ -27,5 +28,6 @@
     "email": "sam@example.com",
     "role": "owner",
     "people": true
-  }
+  },
+  "version": "0.0.0"
 }
