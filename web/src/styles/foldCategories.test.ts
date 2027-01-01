@@ -47,4 +47,9 @@ describe('the opener of a wide category', () => {
   it('covers only its own header row, so the lines under it stay clickable', () => {
     expect(last('.cat-group > .cat', 'position')).toBe('relative');
   });
+
+  // a button is at least as wide as its longest word, so without this the name runs over the amount
+  it('is no wider than its column, so a long name breaks', () => {
+    expect(last('.cat-group .row-open', 'max-width')).toBe('100%');
+  });
 });
