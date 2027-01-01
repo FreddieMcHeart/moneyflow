@@ -20,13 +20,23 @@ You can also give the address to one command with `--db`.
 
 ## Update
 
-```
-git pull
-npm --prefix web ci
-./local.sh up
-```
+1. Save a [copy](#back-up-and-restore) of your data.
+2. Stop the app with `Ctrl+C`. The database can keep running.
+3. Get the new code, install its web packages and start the app:
 
-The second command installs new web packages. `./local.sh up` does that only when none are installed. It also prepares the database for the new version. Save a [copy](#back-up-and-restore) before you update.
+   ```
+   git pull
+   npm --prefix web ci
+   ./local.sh up
+   ```
+
+   `git pull` says `Already up to date.` when there is no new version. `./local.sh up` installs web packages only when none are installed, so the second command is needed. It also prepares the database for the new version.
+
+4. Reload the app. **Version** at the bottom of the menu, or of the page on a phone, shows the version that runs. Then run the check in a second terminal, with the database address set there. All zeros mean your numbers are fine:
+
+   ```
+   uv run python -m moneyflow check
+   ```
 
 ## Load bank rows
 

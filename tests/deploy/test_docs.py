@@ -238,3 +238,16 @@ def test_living_with_it_lists_the_kinds_of_entries() -> None:
     listed = re.search(r"The kinds are (.*?)\.", _read("docs/living-with-it.md"), re.DOTALL)
     assert listed, "docs/living-with-it.md has no sentence 'The kinds are ...'"
     assert sorted(re.findall(r"`([a-z-]+)`", listed[1])) == sorted(entries.KINDS)
+
+
+# ---------------------------------------------------------------- what a clean session stumbled on
+
+def test_the_readme_says_how_to_load_a_csv_file():
+    """An empty app sends people to the README for this."""
+    text = _read("README.md")
+    assert "bank-import --files" in text and "](docs/csv.md)" in text, "README.md has no command that loads a CSV file"
+
+
+def test_the_update_steps_say_how_to_see_that_it_worked():
+    text = _read("docs/living-with-it.md").split("\n## Update\n")[1].split("\n## ")[0]
+    assert "moneyflow check" in text and "**Version**" in text, "Update does not say how to check the result"

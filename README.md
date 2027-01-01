@@ -20,6 +20,13 @@ It runs on your own computer or in your own Google Cloud project. It is early (0
 
 The Google Cloud page is a reference for the Terraform module, not a walkthrough. On a new Firestore database the first `migrate` can be slow: it once took 22 minutes.
 
+## Load rows from your bank
+
+Any bank works if you can export its rows to a CSV file. Once the app runs [on your computer](docs/your-computer.md) and your account is in it:
+
+1. Give the file the columns that [CSV files](docs/csv.md) lists, name it after the account id, for example `main-card.csv`, and put it in a folder.
+2. Load the folder from a terminal in the code folder: `uv run python -m moneyflow bank-import --files ~/moneyflow-files`. Set the database address first, as [Your computer](docs/your-computer.md#fill-it-with-the-example) shows.
+
 ## More pages
 
 | Page | What is in it |

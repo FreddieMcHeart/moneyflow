@@ -151,7 +151,6 @@ The example has two made-up people, Kim and Lee, two accounts and one month of r
 | Books, pens and paper | Home | |
 | Music subscription | Subscriptions | |
 | North Pharmacy | Health | |
-| Refund from Corner Cafe | Food | |
 | Phone plan | Subscriptions | |
 
 "Green Basket market" and "City tram" are in the file twice. Give both rows of each a category. When you finish, only **Refund from Corner Cafe** is left under **To review**.

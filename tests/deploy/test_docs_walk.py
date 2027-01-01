@@ -76,7 +76,8 @@ def rulings() -> dict[str, tuple[str, str | None]]:
     assert all(len(row) == 3 for row in rows), "the columns are Description, Category, Subcategory"
     found = {description: (category, sub or None) for description, category, sub in rows}
     assert len(found) == len(rows), "a description is listed twice"
-    assert set(found) == {row["description"] for row in example()}, "the table must list every description of example.csv"
+    wanted = {row["description"] for row in example()} - {"Refund from Corner Cafe"}
+    assert set(found) == wanted, "the table must list every description of example.csv except the refund, which the steps skip"
     return found
 
 
@@ -146,17 +147,18 @@ def test_the_walk_of_the_page_gives_its_numbers(store_conn, store_url, tmp_path,
     client = TestClient(create_app(store_url, today=date.today, gate=Local()), base_url="http://127.0.0.1")
     add_names(client, wanted)
     for row in waiting:
-        category, sub = wanted[row["description"]]
-        if Decimal(row["amount"]) > 0 and category != "Income":
-            assert sub is None, f"money back takes a category only: {row['description']}"
+        if row["description"] not in wanted:  # the refund: the page shows its file whole
+            shown_file = re.search(r"echo '(\{.*\})' > ~/moneyflow-files/refund\.json", page_text())
+            assert shown_file, "docs/your-computer.md does not show how to write refund.json"
             entry = tmp_path / "back.json"
-            entry.write_text(json.dumps({"transaction": row["transaction_id"], "category": category}), encoding="utf-8")
+            entry.write_text(shown_file[1], encoding="utf-8")
             ids = set(re.findall(r"csv-[0-9a-f]{32}", page_text()))
             assert ids == {row["transaction_id"]}, f"the page shows {sorted(ids)}, the row is {row['transaction_id']}"
             capsys.readouterr()
             assert run("entries", "set", "reimbursement", str(entry), "--db", store_url) == 0
             assert capsys.readouterr().out.strip() == printed("entries set reimbursement ~/moneyflow-files/refund.json")
         else:
+            category, sub = wanted[row["description"]]
             ok(client.put(f"/api/transactions/{row['transaction_id']}/category",
                           json={"category": category, "subcategory": sub}))
 
