@@ -62,6 +62,8 @@ export interface Meta {
   today: string
   category_colours: Record<string, string>
   waiting_salaries: WaitingSalary[]
+  /** Missing in older mocks: UAH. */
+  base_currency?: string
   /** Set when this database is a copy: it takes no changes. */
   not_live?: { live_at: string | null; since: string } | null
 }

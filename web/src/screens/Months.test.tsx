@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../palette.fixture.json';
 import type { MonthsScreen as MonthsData } from '../api';
-import { approx, money } from '../format';
+import { approx, money, setBaseCurrency } from '../format';
 import monthsAll from '../mocks/months.ALL.json';
 import monthsUah from '../mocks/months.json';
 import { MonthsScreen } from './Months';
@@ -367,5 +367,28 @@ describe('MonthsScreen cycle that has not started', () => {
     expect(within(future).getByText('Not started')).toBeInTheDocument();
     expect(within(rowOf(overview, second!.month)).getByText('Open')).toBeInTheDocument();
     expect(within(rowOf(overview, third!.month)).getByText('Closed')).toBeInTheDocument();
+  });
+});
+
+describe('an old ?currency=USD with base EUR (MF-50/T5 A5)', () => {
+  afterEach(() => {
+    setBaseCurrency('UAH');
+    localStorage.clear();
+  });
+
+  it('asks for /api/months in the ALL view', async () => {
+    setBaseCurrency('EUR');
+    const fn = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal('fetch', fn);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/months?currency=USD']}>
+          <MonthsScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(fn.mock.calls.some((c) => String(c[0]).startsWith('/api/months'))).toBe(true));
+    const urls = fn.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith('/api/months'));
+    expect(urls.filter((u) => u.includes('currency=USD'))).toEqual([]);
   });
 });

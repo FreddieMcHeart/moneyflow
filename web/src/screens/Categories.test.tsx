@@ -992,3 +992,55 @@ describe('CategoriesScreen colour popover outside click (MF-18/T4)', () => {
     expect(screen.queryAllByRole('button', { name: /^Set colour / })).toHaveLength(0);
   });
 });
+
+describe('Categories from an empty database (MF-50/T5 A7)', () => {
+  const openOnEmpty = async () => {
+    const posts: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          posts.push({ url: String(input), body: JSON.parse(String(init.body)) });
+          return Promise.resolve(json({ category: 'Garden' }, 201));
+        }
+        const url = String(input);
+        return Promise.resolve(url === '/api/meta' ? json(META) : json({ categories: [] }));
+      }),
+    );
+    renderEdit();
+    await screen.findByText('Nothing here yet');
+    await userEvent.click(screen.getByRole('button', { name: 'Add category' }));
+    return posts;
+  };
+
+  it('"Add category" shows the name field when there is no category', async () => {
+    await openOnEmpty();
+    expect(screen.queryByLabelText('New category')).not.toBeNull();
+  });
+
+  it('saving the first category posts it', async () => {
+    const posts = await openOnEmpty();
+    const field = screen.queryByLabelText('New category');
+    expect(field, 'the name field').not.toBeNull();
+    await userEvent.type(field as HTMLElement, 'Garden{Enter}');
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/categories', body: { name: 'Garden' } }]));
+  });
+});
+
+describe('Income is named in code (MF-50/T5 A7)', () => {
+  const incomeRow = async () => {
+    stubFetch(() => json({ categories: [{ category: 'Income', subcategories: ['Side job'] }] }));
+    renderEdit();
+    return (await entry('Income')).querySelector('.cat-entry-name')?.parentElement as HTMLElement;
+  };
+
+  it.each(['Rename', 'Remove'])('Income has no %s button', async (action) => {
+    await incomeRow();
+    expect(screen.queryByRole('button', { name: action + ' Income' })).toBeNull();
+  });
+
+  it('a source under Income keeps Rename', async () => {
+    await incomeRow();
+    expect(screen.queryByRole('button', { name: 'Rename Side job' })).not.toBeNull();
+  });
+});

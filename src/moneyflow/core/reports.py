@@ -149,8 +149,9 @@ def cash_change(e: LedgerEntry, account: Account) -> Decimal:
     return _movement(e) + spend
 
 
-def cash_at(account: Account | None, cycle: Cycle, today: date, moves: Iterable[tuple[date, Decimal]]) -> Decimal | None:
-    """Cash at the cycle's end, or today when that is earlier or there is no end: opening + the moves from the cutover.
+def cash_at(account: Account | None, cycle: Cycle | None, today: date, moves: Iterable[tuple[date, Decimal]]) -> Decimal | None:
+    """Cash at the cycle's end, or today when that is earlier, there is no end or no cycle: opening + the moves from
+    the cutover.
 
     None when there is no cash account, or when the cycle ended before the cutover; never 0 for those.
     """
@@ -158,7 +159,7 @@ def cash_at(account: Account | None, cycle: Cycle, today: date, moves: Iterable[
         return None
     if account.cash_opening is None:
         raise BuildRefused(f"cash account {account.id} has no opening balance", None)
-    end = min(cycle.end or today, today)
+    end = today if cycle is None else min(cycle.end or today, today)
     if end < account.cash_from:
         return None
     return account.cash_opening + sum((amount for day, amount in moves if account.cash_from <= day <= end), Decimal(0))

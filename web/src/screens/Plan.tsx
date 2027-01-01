@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, useCallb
 import { useSearchParams } from 'react-router-dom';
 import { getCategories, getPlan, putPlanAmount, putPlanDueDay, type IncomeCell, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
-import { approx, dayMonth, isNegative, isZero, money, MONTHS, plain, planText, signed, toKopecks, typedAmount, type View } from '../format';
+import { dayMonth, isNegative, isZero, money, MONTHS, plain, planText, signed, toKopecks, typedAmount, type View, parseView, baseCurrency, estimated } from '../format';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { Select } from '../components/Select';
@@ -180,10 +180,6 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
       </AnchoredPopover>
     </>
   );
-}
-
-function parseView(raw: string | null): View {
-  return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
 }
 
 // The pill before an amount that differs from the month before: whole units, two decimals under 1, no currency sign.
@@ -534,8 +530,16 @@ type Opt = [value: string, label: string];
 
 function planLines(d: Draft, months: string[]): PlanLine[] {
   const amount = typedAmount(d.amount);
-  const from = d.scope === 'every' ? months.filter((m) => m >= d.month) : [d.month];
-  return from.map((month) => ({ month, category: d.category, subcategory: d.subcategory, currency: 'UAH', amount }));
+  const from = d.scope === 'every' ? [d.month, ...months.filter((m) => m > d.month)] : [d.month];
+  return from.map((month) => ({ month, category: d.category, subcategory: d.subcategory, currency: baseCurrency(), amount }));
+}
+
+function yearFrom(first: string): string[] {
+  const [year = 0, month = 1] = first.split('-').map(Number);
+  return Array.from({ length: 12 }, (_, i) => {
+    const at = month - 1 + i;
+    return `${year + Math.floor(at / 12)}-${String((at % 12) + 1).padStart(2, '0')}`;
+  });
 }
 
 function Pick({ label, value, options, onChange, placeholder, autoFocus }: { label: string; value: string; options: Opt[]; onChange: (v: string) => void; placeholder?: boolean; autoFocus?: boolean }) {
@@ -633,7 +637,7 @@ function AddLineForm({ income, sources, months, openMonth, draft, patch, onSaved
   // the categories list hides a name long unused, so the plan's own sources are joined in
   const names = [...(list.find((c) => c.category === INCOME)?.subcategories ?? []), ...sources].filter((n): n is string => !!n);
   const sourceOpts: Opt[] = [['', 'Choose a source'], ...[...new Set(names)].map((n): Opt => [n, n])];
-  const monthOpts = months.filter((m) => m >= openMonth).map((m): Opt => [m, m]);
+  const monthOpts = [...new Set([...yearFrom(openMonth), ...months.filter((m) => m >= openMonth)])].sort().map((m): Opt => [m, m]);
   return (
     <div className="al-card">
       <div className="al-row">
@@ -652,7 +656,7 @@ function AddLineForm({ income, sources, months, openMonth, draft, patch, onSaved
         <span className={error ? 'al-amount has-error' : 'al-amount'}>
           <span className="field-suffix">
             <input type="text" className="field" inputMode="decimal" placeholder="0.00" aria-label="Amount" value={draft.amount} onChange={(e) => patch({ amount: e.target.value })} />
-            <span className="field-suffix-unit">UAH</span>
+            <span className="field-suffix-unit">{baseCurrency()}</span>
           </span>
         </span>
         <ScopeSwitch scope={draft.scope} onChange={(scope) => patch({ scope })} />
@@ -743,7 +747,7 @@ function MonthCard({ month, left, view }: { month: string; left: string | undefi
   return (
     <span className={short ? 'plan-month is-short' : 'plan-month'}>
       {month}
-      <span className={short || isZero(left) ? 'plan-left' : 'plan-left is-plus'}>{view === 'ALL' ? approx(text) : text}</span>
+      <span className={short || isZero(left) ? 'plan-left' : 'plan-left is-plus'}>{estimated(text, view)}</span>
       <span className="plan-left-note">left after plan</span>
     </span>
   );

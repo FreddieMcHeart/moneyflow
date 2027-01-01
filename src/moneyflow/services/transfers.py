@@ -165,7 +165,7 @@ def _total(totals: dict[str, AccountTotal], account_id: str) -> AccountTotal:
     return totals[account_id]
 
 
-def _cash(account: Account, cycle: Cycle, totals: dict[str, AccountTotal], today: dt.date) -> Decimal | None:
+def _cash(account: Account, cycle: Cycle | None, totals: dict[str, AccountTotal], today: dt.date) -> Decimal | None:
     return cash_at(account, cycle, today, _total(totals, account.id).days)
 
 
@@ -191,8 +191,8 @@ def _balances(
     }
     computed |= {account_id: p.balance for account_id, p in positions.items()}
     cash = only_cash(listed)
-    if cash is not None:  # only cash depends on the cycles: with no cash account and no cycle the page still opens
-        computed[cash.id] = _cash(cash, open_cycle(cycles, today), totals, today)
+    if cash is not None:  # with no cycle yet the cash is counted up to today
+        computed[cash.id] = _cash(cash, open_cycle(cycles, today) if cycles else None, totals, today)
     return computed, positions
 
 

@@ -11,11 +11,12 @@ from dataclasses import dataclass, replace
 from typing import Literal, NamedTuple
 
 from moneyflow.core import credit
+from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.kinds import debt
 from moneyflow.core.model import PlanLine, Rule, Ruling
 from moneyflow.core.stages import exclude_late
 
-FIXED_CATEGORIES = frozenset({credit.CATEGORY, debt.CATEGORY, exclude_late.CATEGORY})
+FIXED_CATEGORIES = frozenset({credit.CATEGORY, debt.CATEGORY, exclude_late.CATEGORY, INCOME})
 
 
 @dataclass(frozen=True)

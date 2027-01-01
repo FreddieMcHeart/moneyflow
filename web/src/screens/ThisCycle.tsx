@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, getCycle, type CycleScreen } from '../api';
 import { BankCard, useHeldWindow } from '../components/BankLoad';
-import type { View } from '../format';
+import { parseView, type View } from '../format';
 import { QueryState } from '../QueryState';
 import { useIsPhone } from '../useIsPhone';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
@@ -43,10 +43,6 @@ export function ThisCycle({ data, view, toolbar, cards }: ThisCycleProps) {
       </div>
     </div>
   );
-}
-
-function parseView(raw: string | null): View {
-  return raw === 'UAH' || raw === 'USD' ? raw : 'ALL';
 }
 
 // Data wrapper: reads ?currency=, fetches /api/cycle through react-query, renders QueryState,

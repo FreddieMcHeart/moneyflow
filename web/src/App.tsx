@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { ApiError, getMeta } from './api';
 import { SignInGate } from './components/SignInGate';
+import { setBaseCurrency } from './format';
 import { AccountsScreen } from './screens/Accounts';
 import { CategoriesScreen } from './screens/Categories';
 import { MonthsScreen } from './screens/Months';
@@ -17,6 +18,8 @@ import { ThemeToggle } from './shell/ThemeToggle';
 
 function Shell() {
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
+  // set during render: the pages below read it while they render
+  if (meta.data) setBaseCurrency(meta.data.base_currency ?? 'UAH');
   const toReviewCount = (meta.data?.to_review_count ?? 0) + (meta.data?.waiting_salaries?.length ?? 0);
   return (
     <>

@@ -1,7 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { baseCurrency, setBaseCurrency } from './format';
+import meta from './mocks/meta.json';
+import months from './mocks/months.ALL.json';
 
 beforeEach(() => {
   // no network in tests: any fetch fails
@@ -58,5 +61,43 @@ describe('App routes', () => {
     at('/months');
     expect(await screen.findByRole('heading', { level: 1, name: 'Months' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Coming in MF-10/T3' })).toBeNull();
+  });
+});
+
+describe('the base currency from meta (MF-50/T5 A3)', () => {
+  afterEach(() => {
+    setBaseCurrency('UAH');
+    localStorage.clear();
+  });
+
+  const answerWith = (served: object) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        const body = url.startsWith('/api/meta') ? served : url.startsWith('/api/months') ? months : null;
+        return body
+          ? Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }))
+          : Promise.reject(new Error('no network in tests'));
+      }),
+    );
+  const pageText = () => document.querySelector('main')?.textContent ?? '';
+
+  it('a page shows € when meta says EUR', async () => {
+    answerWith({ ...meta, base_currency: 'EUR' });
+    at('/months');
+    await screen.findByRole('region', { name: 'Overview' });
+    await waitFor(() => expect(pageText()).toContain('€'));
+  });
+
+  it('a meta with no base_currency means UAH, whatever was kept', async () => {
+    setBaseCurrency('EUR');
+    const older: Record<string, unknown> = { ...meta };
+    delete older.base_currency;
+    answerWith(older);
+    at('/months');
+    await screen.findByRole('region', { name: 'Overview' });
+    await waitFor(() => expect(baseCurrency()).toBe('UAH'));
+    expect(screen.getByRole('region', { name: 'Overview' }).textContent).toContain('₴');
   });
 });

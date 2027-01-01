@@ -21,7 +21,7 @@ import { PRESETS } from '../palette';
 import { makeStale } from '../makeStale';
 
 const NO_COLOUR = '#000000';
-const PROTECTED = ['Debts', 'Credit', 'Investments'];
+const PROTECTED = ['Debts', 'Credit', 'Investments', 'Income'];
 // Subcategories under Debts are people: the server refuses add, rename and remove there.
 const PEOPLE = 'Debts';
 
@@ -424,7 +424,7 @@ export function CategoriesScreen() {
         error={query.error}
         data={query.data}
         refetch={() => query.refetch()}
-        isEmpty={(d) => d.categories.length === 0}
+        isEmpty={(d) => d.categories.length === 0 && !adding}
       >
         {(d) => (
           <section className="cat-section" role="region" aria-label="Categories">

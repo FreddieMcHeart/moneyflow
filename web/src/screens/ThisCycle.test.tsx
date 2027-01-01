@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CycleScreen } from '../api';
-import { approx, money, signed } from '../format';
+import { approx, money, signed, setBaseCurrency } from '../format';
 import cycleAll from '../mocks/cycle.ALL.json';
 import cycleUah from '../mocks/cycle.json';
 import cycleUsd from '../mocks/cycle.USD.json';
@@ -324,5 +324,28 @@ describe('ThisCycleScreen: the window of a held row stays with its text', () => 
     act(() => listeners.forEach((f) => f()));
     expect(document.querySelector('[data-layout="desktop"]')).not.toBeNull();
     expect(screen.getByRole('textbox', { name: 'Reason' })).toHaveValue('paid in cash');
+  });
+});
+
+describe('an old ?currency=USD with base EUR (MF-50/T5 A5)', () => {
+  afterEach(() => {
+    setBaseCurrency('UAH');
+    localStorage.clear();
+  });
+
+  it('asks for /api/cycle in the ALL view', async () => {
+    setBaseCurrency('EUR');
+    const fn = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal('fetch', fn);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/?currency=USD']}>
+          <ThisCycleScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(fn.mock.calls.some((c) => String(c[0]).startsWith('/api/cycle'))).toBe(true));
+    const urls = fn.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith('/api/cycle'));
+    expect(urls.filter((u) => u.includes('currency=USD'))).toEqual([]);
   });
 });

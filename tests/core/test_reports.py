@@ -389,3 +389,27 @@ def test_the_open_cycle_is_the_one_today_falls_into(today, month):
 def test_there_is_no_open_cycle_without_cycles():
     with pytest.raises(BuildRefused, match="no open cycle"):
         open_cycle((), _AFTER)
+
+
+def _cash_with_no_cycle(account, today, moves):
+    try:
+        return cash_at(account, None, today, moves)
+    except AttributeError:
+        pytest.fail("cash_at has no answer for no cycle")
+
+
+_TODAY_NO_CYCLE = CUTOVER + timedelta(days=20)
+
+
+@pytest.mark.parametrize("day,counted", [
+    (CUTOVER - timedelta(days=1), False), (CUTOVER, True), (_TODAY_NO_CYCLE, True),
+    (_TODAY_NO_CYCLE + timedelta(days=1), False),
+], ids=["before the start", "on the start", "today", "tomorrow"])
+def test_cash_at_with_no_cycle_takes_the_moves_from_the_start_to_today(day, counted):
+    expected = Decimal("107.00" if counted else "100.00")
+    assert _cash_with_no_cycle(_HAS_CASH, _TODAY_NO_CYCLE, [(day, Decimal("7.00"))]) == expected
+
+
+def test_cash_at_with_no_cycle_has_no_answer_before_the_cash_start():
+    account = replace(_HAS_CASH, cash_from=_TODAY_NO_CYCLE + timedelta(days=1))
+    assert _cash_with_no_cycle(account, _TODAY_NO_CYCLE, []) is None
