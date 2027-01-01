@@ -16,7 +16,7 @@ type Row = Load['held'][number];
 
 const ROW: Row = {
   id: 't/1 ?#', description: 'Transfer to a card', day: '2030-01-09', amount: '250.00', currency: 'UAH',
-  account: 'Blue card', reason: 'no_second_side',
+  account: 'Blue card', reason: 'no_second_side', comment: '',
 };
 const SECOND: Row = { ...ROW, id: 't-2', description: 'Another transfer', day: '2030-01-08', amount: '90.00' };
 const PATH = '/api/bank-load/held/t%2F1%20%3F%23';
@@ -134,7 +134,7 @@ describe('held row: which rows have the buttons', () => {
     expect(cardButtons('count')).toHaveLength(1);
   });
 
-  it.each(['waits_for_rows', 'second_side_late', 'sides_differ', 'not_in_a_month', 'debt_over', 'other'])('%s has text only', async (why) => {
+  it.each(['second_side_late', 'sides_differ', 'not_in_a_month', 'debt_over', 'other'])('%s has text only', async (why) => {
     await show({ ...HELD, held: [{ ...ROW, reason: why }] });
     expect(page()).toContain(`${SUM} on 9 Jan, Blue card`);
     expect(cardButtons('spending')).toHaveLength(0);
@@ -146,6 +146,41 @@ describe('held row: which rows have the buttons', () => {
     expect(cardButtons('spending')).toHaveLength(1);
     expect(cardButtons('count')).toHaveLength(1);
     expect(cardButtons('spending')[0]?.closest('li')).toHaveTextContent('9 Jan');
+  });
+});
+
+describe('held row: a transfer that waits for rows', () => {
+  const WAITING = { ...HELD, held: [{ ...ROW, reason: 'waits_for_rows' }] };
+
+  it('has both buttons', async () => {
+    await show(WAITING);
+    expect(cardButtons('spending')).toHaveLength(1);
+    expect(cardButtons('count')).toHaveLength(1);
+  });
+
+  it.each([
+    ['spending', "It's spending", '/spending', { category: 'Food', subcategory: null }],
+    ['count', "Don't count this transaction", '/not-counted', { note: 'paid in cash' }],
+  ] as const)('%s: the window opens from it and saves', async (kind, title, route, body) => {
+    await show(WAITING);
+    await fill(kind);
+    expect(dialog()).toHaveAccessibleName(title);
+    post = answers(SAVED);
+    await press();
+    expect(posts()).toEqual([{ url: PATH + route, method: 'POST', body }]);
+  });
+});
+
+describe("held row: the bank's comment in the windows", () => {
+  it.each(KINDS)('%s: in quotes, and no quotes for a row without one', async (kind) => {
+    await show({ ...HELD, held: [{ ...ROW, comment: 'For the vet, Rex' }, SECOND] });
+    await open(kind, 0);
+    expect(words()).toContain(`${plain(LINE)}“For the vet, Rex”`);
+    fireEvent.click(inDialog().getByRole('button', { name: 'Cancel' }));
+    await settle();
+    await open(kind, 1);
+    expect(words()).toContain('Another transfer');
+    expect(words()).not.toMatch(/[“”"]/);
   });
 });
 

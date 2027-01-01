@@ -68,6 +68,7 @@ def _seed(conn):
         {"_id": "access", "people": [{"email": OWNER, "role": "owner"}, {"email": SECOND, "role": "editor"}]})
     rebuild(conn, today=TODAY)
     _hold(conn, tx("held-1", account_id="acc1", amount="250.00", day=15, description="to partner"))
+    _changed(conn, tx("gone-1", account_id="acc1", amount="80.00", day=14, description="to partner"))
 
 
 def _hold(conn, row):
@@ -75,6 +76,13 @@ def _hold(conn, row):
     store.take_bank_load(conn, run="r-seed", now=datetime(2026, 1, 30))
     counts = {"added": 0, "changed": 0, "balances_ok": True, "differences": 0}
     store.step_bank_load(conn, "r-seed", {"state": "done", "held": ((row, "no_second_side"),), **counts})
+
+
+def _changed(conn, row):
+    """An answer that a load took back, for a person to press OK on."""
+    stored = store.to_document("transactions", dataclasses.asdict(row)).document
+    conn.db.build_state.update_one(
+        {"_id": "bank_load"}, {"$set": {"answers_changed": [{"row": stored, "category": "Food", "subcategory": None}]}})
 
 
 @pytest.fixture(autouse=True)
@@ -183,6 +191,9 @@ def _id_made(made, response):
     return made
 
 
+SEEN = "/api/bank-load/answers-changed/gone-1/seen"
+
+
 # (method, route): (what must be there first, the request, the action, the target)
 WRITES = {
     ("PUT", "/api/people/{email}"): (
@@ -242,6 +253,9 @@ WRITES = {
     ("POST", "/api/bank-load/held/{transaction_id}/spending"): (
         _nothing, lambda c, i: c.post(f"{HELD}/spending", json={"category": "Misc", "subcategory": None}),
         "bank.held", _fixed("held-1")),
+    ("POST", "/api/bank-load/answers-changed/{transaction_id}/seen"): (
+        _nothing, lambda c, i: c.post(SEEN),
+        "bank.seen", _fixed("gone-1")),
     ("POST", "/api/bank-load/held/{transaction_id}/not-counted"): (
         _nothing, lambda c, i: c.post(f"{HELD}/not-counted", json={"note": "mine"}),
         "bank.held", _fixed("held-1")),
@@ -305,6 +319,12 @@ def test_a_refused_call_leaves_no_record(client, mongo_conn, case):
     status, send = REFUSED[case]
     response, records = _new_records(mongo_conn, lambda: send(client))
     assert (response.status_code, records) == (status, [])
+
+
+def test_an_editor_may_press_ok_on_a_changed_answer(client, mongo_conn, mongo_db_url):
+    response = _client(mongo_db_url, SECOND).post(SEEN)
+    assert response.status_code == 200, response.text
+    assert mongo_conn.db.changes.count_documents({"who": SECOND, "action": "bank.seen"}) == 1
 
 
 def test_history_returns_who(client):

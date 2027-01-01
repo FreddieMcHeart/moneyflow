@@ -1234,12 +1234,19 @@ html:has(.copy-bar) { scroll-padding-top: 36px; }
 .bank-held li > span { grid-column: 1; }
 .bank-held-actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; gap: var(--s2); }
 .bank-held-actions .btn { margin-top: 0; }
+.bank-comment ~ .bank-held-actions { grid-row: 1 / span 3; }
+/* only changed answers under the title: Load now stays beside it */
+.panel.bank-rest.bank-top { align-items: center; }
+.bank-top .bank-dot { margin-top: 0; }
 .toast-dot-failed { background: var(--over); }
 @media (max-width: 639px) {
   .bank-held li { grid-template-columns: minmax(0, 1fr); }
   .bank-held-actions { grid-column: 1; grid-row: auto; flex-wrap: wrap; justify-self: start; margin-top: var(--s2); }
   .bank-held:has(+ .btn) { padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
   .panel-review .bank-held:has(+ .btn) { border-color: var(--border-review); }
+  .bank-comment ~ .bank-held-actions { grid-row: auto; }
+  .bank-more.bank-top .btn { grid-column: 3; grid-row: 1; margin: 0; }
+  .bank-top .bank-held:has(+ .btn) { padding-bottom: 0; border-bottom: 0; }
 }
 
 /* MF-57/T5: People, its links, and the waiting page */

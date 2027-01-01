@@ -9,9 +9,10 @@ from itertools import combinations
 import pytest
 from pymongo.errors import PyMongoError
 
-from moneyflow.services import bank_held, bank_import
+from moneyflow.services import bank_held, bank_import, entries
 from moneyflow.services import bank_load as service
 from moneyflow.services.bank_import import Options
+from moneyflow.services.change import change
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.bank_load_fakes import (
@@ -755,14 +756,83 @@ def test_the_second_side_after_not_counted_goes_in_as_its_pair(conn, clock, bank
     assert (found.state, found.held, found.differences) == ("done", (), 0)
 
 
-def test_the_second_side_after_spending_is_held_as_late(conn, clock, bank):
-    held_transfer(conn, bank)
-    spend(conn, clock)
-    bank.add(BOB, its_income())
+# ---------------------------------------------------------------- a late second side wins (MF-54/T9)
+
+
+def changed_answers(conn) -> list[tuple]:
+    return [(row.id, category, subcategory) for row, category, subcategory in document(conn).answers_changed]
+
+
+def answers_of(conn, transaction_id: str = "transfer-1") -> list[str]:
+    return sorted(r["kind"] for r in conn.db.rulings.find({"transaction_id": transaction_id}))
+
+
+def second_side_comes(conn, clock, bank, *rows: dict) -> None:
+    bank.add(BOB, *(rows or (its_income(),)))
     clock.later(days=1)
     run_load(conn, bank)
-    assert status_of(conn, "transfer-1") == "kept"
+
+
+def test_the_second_side_after_spending_becomes_a_transfer(conn, clock, bank):
+    held_transfer(conn, bank)
+    spend(conn, clock)
+    second_side_comes(conn, clock, bank)
+    assert (status_of(conn, "transfer-1"), status_of(conn, "arrived-1")) == ("excluded", "excluded")
+    assert answers_of(conn) == []
+    found = document(conn)
+    assert (found.state, found.held, found.differences, found.added) == ("done", (), 0, 1)
+    assert changed_answers(conn) == [("transfer-1", "food", None)]
+    assert_results_are_a_fresh_build(conn)
+
+
+def test_the_stored_document_has_no_answers_changed_until_an_answer_changed(conn, clock, bank):
+    held_transfer(conn, bank)
+    spend(conn, clock)
+    clock.later(days=1)
+    run_load(conn, bank)
+    assert "answers_changed" not in conn.db.build_state.find_one({"_id": "bank_load"})
+
+    second_side_comes(conn, clock, bank)
+    kept = conn.db.build_state.find_one({"_id": "bank_load"})
+    assert kept.get("answers_changed") == [
+        {"row": stored(conn, "transfer-1"), "category": "food", "subcategory": None}]
+
+
+def test_a_later_run_adds_to_answers_changed(conn, clock, bank):
+    held_transfer(conn, bank)
+    spend(conn, clock)
+    second_side_comes(conn, clock, bank)
+    later = clock.now() - timedelta(hours=1)
+    bank.add(CARD, lonely_transfer("transfer-2", later))
+    bank.add(BOB, item("bob-cover", later, -100))
+    clock.later(days=1)
+    run_load(conn, bank)
+    bank_held.count_as_spending(conn, "transfer-2", "misc", None, today=TODAY, now=clock.now, fetch=Pages())
+    second_side_comes(conn, clock, bank, its_income("arrived-2", later))
+    assert sorted(changed_answers(conn)) == [("transfer-1", "food", None), ("transfer-2", "misc", None)]
+
+
+@pytest.mark.parametrize(("kind", "entry"), [
+    ("split", {"parts": [{"amount": "40.00", "category": "misc"}]}),
+    ("counted-on", {"date": "2026-02-16"}),
+], ids=["split", "counted-on"])
+def test_a_split_transfer_keeps_its_answer_and_the_load_goes_on(conn, clock, bank, kind, entry):
+    held_transfer(conn, bank)
+    spend(conn, clock)
+    change(conn, entries.to_set(conn, kind, {"transaction": "transfer-1", **entry}), today=TODAY)
+    answers = answers_of(conn)
+    bank.add(CARD, item("card-2", clock.now()))
+    second_side_comes(conn, clock, bank)
+    assert (document(conn).state, stored(conn, "card-2") is not None) == ("done", True)
     assert held_reasons(conn) == [("arrived-1", "second_side_late")]
+    assert (answers_of(conn), changed_answers(conn)) == (answers, [])
+
+    change(conn, entries.to_remove(conn, kind, "transfer-1"), today=TODAY)
+    clock.later(days=1)
+    run_load(conn, bank)
+    assert held_reasons(conn) == []
+    assert (status_of(conn, "transfer-1"), status_of(conn, "arrived-1")) == ("excluded", "excluded")
+    assert changed_answers(conn) == [("transfer-1", "food", None)]
 
 
 # ---------------------------------------------------------------- settings (MF-50/T3)

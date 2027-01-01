@@ -1,4 +1,4 @@
-"""The two answers of a person to a held transfer with no second side: spending, or not counted."""
+"""The two answers of a person to a held transfer, with no second side or waiting for rows: spending, or not counted."""
 
 from collections.abc import Callable
 from datetime import date, datetime

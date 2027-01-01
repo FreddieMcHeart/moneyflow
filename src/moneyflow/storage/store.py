@@ -352,6 +352,10 @@ def take_from_held(conn, transaction_id: str, new: object, *, now: datetime, ses
     mongo.take_from_held(conn, transaction_id, new, now=now, session=session)
 
 
+def take_answer_changed(conn, transaction_id: str, *, now: datetime) -> None:
+    mongo.take_answer_changed(conn, transaction_id, now=now)
+
+
 def now_ms() -> datetime:
     return mongo.now_ms()
 

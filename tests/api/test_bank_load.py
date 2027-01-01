@@ -16,11 +16,13 @@ from moneyflow.services.bank_import import Options, import_rows
 from moneyflow.services.rebuild import rebuild
 from moneyflow.storage import store
 from tests.api.test_who import OWNER, Person, _client
-from tests.bank_load_fakes import ANNA_TOKEN, BOB, CARD, FOP, FakeBank, FakeClock, item, run_load, seed, stored
+from tests.bank_load_fakes import (
+    ANNA_TOKEN, BOB, CARD, FOP, START, FakeBank, FakeClock, item, run_load, seed, stored,
+)
 from tests.copy_helpers import whole_store
 from tests.core._builders import account, owner, tx
 from tests.services.test_bank_import import Pages
-from tests.services.test_bank_load import ago, lonely_transfer
+from tests.services.test_bank_load import ago, its_income, lonely_transfer
 from tests.services.test_change import TODAY, assert_results_are_a_fresh_build
 from tests.store_rows import insert_row
 
@@ -109,7 +111,7 @@ def document(conn) -> dict | None:
 def body(state: str, **over) -> dict:
     return {
         "can_load": True, "state": state, "run": "r-1", "by": "schedule", "started_at": None, "ended_at": None,
-        "last_ok_at": None, "progress": None, "result": None, "error": None, "held": [], **over,
+        "last_ok_at": None, "progress": None, "result": None, "error": None, "held": [], "answers_changed": [], **over,
     }
 
 
@@ -148,7 +150,7 @@ def test_a_going_run_as_in_the_example_of_the_spec(client, conn):
         progress={"step": 3, "steps": 8, "share": 0.44, "doing": "statement", "grew": True, "minutes_left": 5},
         held=[{
             "day": str(day)[:10], "amount": "250.00", "currency": "UAH", "account": "Blue card",
-            "reason": "no_second_side", "id": "held-1", "description": "made-up words",
+            "reason": "no_second_side", "id": "held-1", "description": "made-up words", "comment": "",
         }])
 
 
@@ -460,7 +462,7 @@ def test_a_reason_that_changes_before_the_save_is_404_and_nothing_is_saved(app, 
 
     def find_then_the_reason_changes(conn, transaction_id, *, now):
         found = real(conn, transaction_id, now=now)
-        conn.db.build_state.update_one({"_id": "bank_load"}, {"$set": {"held.0.reason": "waits_for_rows"}})
+        conn.db.build_state.update_one({"_id": "bank_load"}, {"$set": {"held.0.reason": "sides_differ"}})
         changed.append(whole_store(conn))
         return found
 
@@ -534,11 +536,112 @@ def test_a_row_held_for_another_reason_is_404(app, world, button, reason):
 
 
 @PRESSES
-def test_a_row_that_waits_for_rows_is_404(app, world, button):
-    load(world, lonely_transfer(when=ago(hours=1)))
+def test_a_waiting_row_takes_both_buttons(app, world, button):
+    """AC10: the answer, loads with the other card's rows before and after its day, then the second side."""
+    clock = FakeClock()
+    bank = FakeBank(clock)
+    sent = ago(hours=1)
+    bank.add(CARD, {**lonely_transfer(when=sent), "comment": "made-up comment"}, item("card-1", ago(days=2)))
+    run_load(world, bank)
     assert held(world) == [("transfer-1", "waits_for_rows")]
-    before = whole_store(world)
-    assert_refused(press(app, button), world, before, 404, "not held")
+
+    assert_saved(press(app, button), app, world)
+    assert entry(world)[0] == {"spending": "kept", "not-counted": "excluded"}[button]
+    for row in (item("bob-before", ago(days=3)), item("bob-after", START + timedelta(hours=20))):
+        bank.add(BOB, row)
+        clock.later(days=1)
+        run_load(world, bank)
+        found = store.load_bank_load(world)
+        assert (found.state, found.held, found.differences) == ("done", (), 0)
+        assert stored(world, row["id"]) is not None
+
+    bank.add(BOB, its_income(when=sent))
+    clock.later(days=1)
+    run_load(world, bank)
+    found = store.load_bank_load(world)
+    assert (found.state, found.held, found.differences) == ("done", (), 0)
+    assert (entry(world)[0], entry(world, "arrived-1")[0]) == ("excluded", "excluded")
+    lines = read(app).get("answers_changed")
+    assert lines is not None
+    assert [(line["id"], line["comment"], line["category"], line["subcategory"]) for line in lines] == (
+        [("transfer-1", "made-up comment", "food", "groceries")] if button == "spending" else [])
+    if lines:
+        assert app.post(seen_url("transfer-1")).status_code == 200
+        assert read(app)["answers_changed"] == []
+
+
+@pytest.mark.parametrize("comment", ["", "made-up comment"], ids=["none", "given"])
+def test_get_gives_the_comment_of_a_held_row(app, world, comment):
+    load(world, {**lonely_transfer(), "comment": comment}, item("card-1", ago(days=2)))
+    (line,) = read(app)["held"]
+    assert line.get("comment") == comment
+
+
+# ---------------------------------------------------------------- the changed answers (MF-54/T9)
+
+
+def seen_url(transaction_id: str) -> str:
+    return f"{URL}/answers-changed/{transaction_id}/seen"
+
+
+def changed_row(id: str, day: int, comment: str = "", category: str | None = "food", sub: str | None = None) -> dict:
+    row = tx(id, account_id="acc-blue", amount="250.00", day=day, description="made-up words", comment=comment)
+    document = store.to_document("transactions", dataclasses.asdict(row)).document
+    return {"row": document, "category": category, "subcategory": sub}
+
+
+def changed_line(id: str, day: str, comment: str = "", category: str | None = "food", sub: str | None = None) -> dict:
+    return {
+        "id": id, "description": "made-up words", "comment": comment, "day": day, "amount": "250.00",
+        "currency": "UAH", "account": "Blue card", "category": category, "subcategory": sub,
+    }
+
+
+def two_changed(conn, state: str = "done") -> None:
+    counts = {"added": 0, "changed": 0, "balances_ok": True, "differences": 0} if state == "done" else {}
+    plant(conn, state, **counts, answers_changed=[
+        changed_row("old-1", 7, category=None), changed_row("new-1", 9, "made-up comment", "food", "cafe")])
+
+
+def kept_ids(conn) -> list[str]:
+    return [one["row"]["_id"] for one in document(conn)["answers_changed"]]
+
+
+def test_get_gives_the_changed_answers_newest_day_first(client, conn):
+    two_changed(conn)
+    assert read(client).get("answers_changed") == [
+        changed_line("new-1", "2026-01-09", "made-up comment", "food", "cafe"),
+        changed_line("old-1", "2026-01-07", category=None)]
+
+
+def test_seen_takes_the_line_away_once(client, conn):
+    two_changed(conn)
+    response = client.post(seen_url("new-1"))
+    assert response.status_code == 200, response.text
+    assert response.json() == read(client)
+    assert [line["id"] for line in response.json()["answers_changed"]] == ["old-1"]
+    assert kept_ids(conn) == ["old-1"]
+    assert records(conn) == [(OWNER, "bank.seen", "new-1")]
+
+    again = client.post(seen_url("new-1"))
+    assert (again.status_code, again.json()) == (200, response.json())
+    assert records(conn) == [(OWNER, "bank.seen", "new-1")]
+
+
+@pytest.mark.parametrize("state", ["starting", "going"])
+def test_seen_during_a_load_is_409_and_the_list_stays(client, conn, state):
+    two_changed(conn, state)
+    before = whole_store(conn)
+    assert_refused(client.post(seen_url("new-1")), conn, before, 409, "a load is going")
+
+
+def test_seen_of_an_unknown_id_is_200_with_no_record(client, conn):
+    two_changed(conn)
+    before = whole_store(conn)
+    response = client.post(seen_url("made-up-nobody"))
+    assert response.status_code == 200, response.text
+    assert response.json() == read(client)
+    assert whole_store(conn) == before
 
 
 def test_a_refused_row_stays_held_with_422(app, world):

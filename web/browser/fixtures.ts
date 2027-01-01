@@ -133,7 +133,8 @@ export const cycle: CycleScreen = {
 export const bankLoad: BankLoad = {
   can_load: true, state: 'done', run: 'r-1', by: 'schedule', started_at: '2030-01-15T05:00:03Z', ended_at: '2030-01-15T05:03:12Z', last_ok_at: '2030-01-15T05:03:12Z',
   progress: null, result: { added: 1234, changed: 56, balances_ok: false, differences: 3 }, error: null,
-  held: [LONG_LATIN, LONG_CYR, WORD].map((description, i) => ({ id: 'h' + i, description, day: '2030-01-12', amount: BIG, currency: i === 1 ? 'USD' : 'UAH', account: i ? LONG_ACCOUNT_CYR : LONG_ACCOUNT, reason: 'no_second_side' })),
+  held: [LONG_LATIN, LONG_CYR, WORD].map((description, i) => ({ id: 'h' + i, description, day: '2030-01-12', amount: BIG, currency: i === 1 ? 'USD' : 'UAH', account: i ? LONG_ACCOUNT_CYR : LONG_ACCOUNT, reason: 'no_second_side', comment: '' })),
+  answers_changed: [],
 };
 
 export const months: MonthsScreen = {

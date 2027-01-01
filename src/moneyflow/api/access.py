@@ -14,6 +14,7 @@ LOWEST: Mapping[tuple[str, str], str] = {
         ("GET", "/api/accounts"),
         ("GET", "/api/bank-load"),
         ("POST", "/api/bank-load"),
+        ("POST", "/api/bank-load/answers-changed/{transaction_id}/seen"),
         ("POST", "/api/bank-load/held/{transaction_id}/not-counted"),
         ("POST", "/api/bank-load/held/{transaction_id}/spending"),
         ("GET", "/api/cash-edits"),

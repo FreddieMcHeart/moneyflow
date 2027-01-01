@@ -19,7 +19,7 @@ type Props = Answers & { row: HeldRow };
 
 const sum = (row: HeldRow): string => balance(row.amount, row.currency);
 
-function endingWords(e: unknown): string | null {
+export function endingWords(e: unknown): string | null {
   if (!(e instanceof ApiError)) return null;
   if (e.status === 404) return 'Not saved, this transaction is not waiting any more';
   if (e.status === 409 && e.detail === 'a load is going') return 'Not saved, a load is going. Try again when it ends';
@@ -71,7 +71,15 @@ function HeldWindow({ title, row, ready, send, said, onClose, onSaved, onRefused
           void save();
         }}
       >
-        <p className="stat-note">{`${row.description} · ${balance(`-${row.amount}`, row.currency)} · ${row.day}`}</p>
+        <p className="stat-note">
+          {`${row.description} · ${balance(`-${row.amount}`, row.currency)} · ${row.day}`}
+          {row.comment ? (
+            <>
+              <br />
+              {`“${row.comment}”`}
+            </>
+          ) : null}
+        </p>
         {children}
         {error ? (
           <span className="plan-editor-note plan-editor-error" role="alert">{error}</span>
