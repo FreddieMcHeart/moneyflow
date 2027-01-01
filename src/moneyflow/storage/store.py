@@ -1,6 +1,6 @@
 """One storage API over MongoDB: connect picks the store from the URL scheme."""
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -15,7 +15,7 @@ from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.core.screens import Cells, MarkedRow, StoredRow
 from moneyflow.core.totals import AccountTotal
-from moneyflow.storage import marks, mongo, result_docs
+from moneyflow.storage import access, marks, mongo, result_docs
 from moneyflow.storage.marks import NotLive
 from moneyflow.storage.mongo import (
     BankLoad, BankLoadGoing, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling,
@@ -308,6 +308,16 @@ def load_salary_answer(conn, transaction_id: str) -> tuple[str, date | None] | N
 
 def load_ruling_changes(conn, transaction_id: str) -> tuple[RulingChange, ...]:
     return mongo.load_ruling_changes(conn, transaction_id)
+
+
+def load_access(conn) -> dict[str, str]:
+    """The stored role of each address."""
+    return access.load_access(conn)
+
+
+def set_access(conn, email: str, role: str, *, listed: Sequence[str] | None) -> str | None:
+    """See `access.set_access`."""
+    return access.set_access(conn, email, role, listed=listed)
 
 
 def load_bank_load(conn) -> BankLoad | None:

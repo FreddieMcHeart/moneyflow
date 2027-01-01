@@ -124,6 +124,10 @@ def _setup(conn, tmp_path, url):
     return ["setup", str(path)]
 
 
+def _access_set(conn, tmp_path, url):
+    return ["access", "set", "anna@example.com", "owner"]
+
+
 # name: (the module of main(), what must be there first and the arguments)
 COMMANDS = {
     "rebuild": ("cli", _rebuild),
@@ -134,6 +138,7 @@ COMMANDS = {
     "bank-import": ("cli", _bank_import),
     "bank-load --held-only": ("cli", _bank_load),
     "setup": ("cli", _setup),
+    "access set": ("cli", _access_set),
 }
 
 
