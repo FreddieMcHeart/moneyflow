@@ -61,7 +61,7 @@ function History({ id }: { id: string }) {
       ) : null}
       {q.data?.map((c) => (
         <p key={c.seq} className="tx-history-line">
-          <span>{stamp(c.created_at)}</span>{" "}
+          <span>{stamp(c.created_at) + (c.who ? " · " + c.who : "")}</span>{" "}
           <span>{side(c.old, c.new)}</span>{" "}
           <ArrowRight />{" "}
           <span>

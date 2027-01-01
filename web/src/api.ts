@@ -1,5 +1,5 @@
 import { fromKopecks, toKopecks } from './format'
-import { reportRefusal } from './signIn'
+import { reportRefusal, waitingEmail } from './signIn'
 
 export type Money = string
 export type Currency = 'UAH' | 'USD' | 'ALL'
@@ -62,6 +62,7 @@ export interface Meta {
   today: string
   category_colours: Record<string, string>
   waiting_salaries: WaitingSalary[]
+  me?: { email: string; role: string; people: boolean }
   months_by: 'salary' | 'calendar'
   /** Missing in older mocks: UAH. */
   base_currency?: string
@@ -165,13 +166,16 @@ const isMock = (): boolean => import.meta.env.VITE_MOCK === '1'
 
 async function throwApiError(res: Response, method: string): Promise<never> {
   let detail = ''
+  let waiting: string | undefined
   try {
-    const body = (await res.json()) as { detail?: unknown }
+    const body = (await res.json()) as { detail?: unknown; reason?: unknown; email?: unknown }
     if (typeof body?.detail === 'string') detail = body.detail
+    waiting = waitingEmail(body)
   } catch {
     // body is not JSON
   }
-  reportRefusal(res.status, detail, method)
+  if (res.status === 403 && waiting) reportRefusal(res.status, detail, method, waiting)
+  else reportRefusal(res.status, detail, method)
   throw new ApiError(res.status, detail || res.statusText || `HTTP ${res.status}`)
 }
 
@@ -576,6 +580,7 @@ export interface RulingChange {
   new: RulingSnapshot | NotCountedSnapshot | SalaryMonthSnapshot | null
   source: string
   created_at: string
+  who?: string | null
 }
 
 let mockRulingHistory: RulingChange[] = []
@@ -924,4 +929,35 @@ export async function settleAsSpending(id: string, body: { category: string; sub
 export async function leaveHeldOut(id: string, note: string): Promise<BankLoad> {
   if (isMock()) return getBankLoad()
   return send<BankLoad>(`${heldPath(id)}/not-counted`, 'POST', { note })
+}
+
+export type Role = 'owner' | 'editor' | 'closed' | 'waiting'
+
+export interface Person {
+  email: string
+  role: Role
+  listed: boolean
+  you: boolean
+}
+
+let mockPeople: Person[] | null = null
+
+async function mockPeopleList(): Promise<Person[]> {
+  mockPeople ??= structuredClone((await import('./mocks/people.json')).default as Person[])
+  return mockPeople
+}
+
+export async function getPeople(): Promise<Person[]> {
+  if (isMock()) return structuredClone(await mockPeopleList())
+  return request<Person[]>('/api/people', {})
+}
+
+export async function setRole(email: string, role: Role): Promise<Person> {
+  if (isMock()) {
+    const found = (await mockPeopleList()).find((p) => p.email === email)
+    if (!found) throw new ApiError(404, 'no such person')
+    found.role = role
+    return { ...found }
+  }
+  return send(`/api/people/${enc(email)}`, 'PUT', { role })
 }

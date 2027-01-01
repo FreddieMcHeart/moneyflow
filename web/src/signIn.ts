@@ -4,6 +4,7 @@ export type SignInState =
   | { kind: 'ok' }
   | { kind: 'ended'; lost: boolean; waiting: boolean }
   | { kind: 'no-access' }
+  | { kind: 'waiting-role'; email: string }
 
 const REFRESH = '/?gcp-iap-mode=DO_SESSION_REFRESH'
 const POLL_MS = 1000
@@ -28,14 +29,22 @@ export function useSignIn(): SignInState {
   return useSyncExternalStore(subscribe, () => state)
 }
 
-export function reportRefusal(status: number, detail: string, method: string): void {
+// `waiting` is the address of a person who signs in and has no role yet.
+export function reportRefusal(status: number, detail: string, method: string, waiting?: string): void {
   if (status === 401) {
     if (state.kind === 'no-access') return
     const ended = state.kind === 'ended' ? state : null
     set({ kind: 'ended', lost: method !== 'GET' || (ended?.lost ?? false), waiting: ended?.waiting ?? false })
   } else if (status === 403 && detail === 'no access') {
-    set({ kind: 'no-access' })
+    set(refused(waiting))
   }
+}
+
+const refused = (waiting?: string): SignInState => (waiting ? { kind: 'waiting-role', email: waiting } : { kind: 'no-access' })
+
+/** The address in the body of a 403 for a person who waits for a role. */
+export function waitingEmail(body: { reason?: unknown; email?: unknown } | undefined): string | undefined {
+  return body?.reason === 'waiting' && typeof body.email === 'string' ? body.email : undefined
 }
 
 // An answer that arrives for an older round is ignored.
@@ -55,15 +64,20 @@ function setWaiting(waiting: boolean): void {
 }
 
 // Plain fetch, not api.ts: a 401 here is the expected answer and must not be reported.
-async function askMeta(): Promise<'signed-in' | 'no-access' | 'not-yet'> {
+// null: an answer that says nothing about the sign-in.
+async function askMeta(): Promise<SignInState | null> {
   try {
     const res = await fetch('/api/meta', { headers: { 'x-requested-with': 'XMLHttpRequest' } })
-    if (res.status === 200) return 'signed-in'
-    if (res.status === 403 && ((await res.json()) as { detail?: unknown }).detail === 'no access') return 'no-access'
+    if (res.status === 200) return { kind: 'ok' }
+    if (res.status === 401) return { kind: 'ended', lost: false, waiting: false }
+    if (res.status === 403) {
+      const body = (await res.json()) as { detail?: unknown; reason?: unknown; email?: unknown }
+      if (body.detail === 'no access') return refused(waitingEmail(body))
+    }
   } catch {
     // no network, or a body that is not JSON
   }
-  return 'not-yet'
+  return null
 }
 
 export function startSignIn(onSignedIn: () => void): void {
@@ -81,14 +95,14 @@ export function startSignIn(onSignedIn: () => void): void {
     const closed = opened.closed // read first: a closed tab still gets one last check
     const answer = await askMeta()
     if (mine !== round) return
-    if (answer === 'signed-in') {
+    if (answer?.kind === 'ok') {
       stopRound()
       opened.close()
-      set({ kind: 'ok' })
+      set(answer)
       onSignedIn()
-    } else if (answer === 'no-access') {
+    } else if (answer && answer.kind !== 'ended') {
       stopRound()
-      set({ kind: 'no-access' })
+      set(answer)
     } else if (closed) {
       stopRound()
       setWaiting(false)
@@ -102,6 +116,14 @@ export function startSignIn(onSignedIn: () => void): void {
     setWaiting(false)
   }, GIVE_UP_MS)
   setWaiting(true)
+}
+
+/** "Try again" on the waiting page. */
+export async function tryAgain(onSignedIn: () => void): Promise<void> {
+  const answer = await askMeta()
+  if (!answer || state.kind !== 'waiting-role') return
+  set(answer)
+  if (answer.kind === 'ok') onSignedIn()
 }
 
 export function resetSignIn(): void {
