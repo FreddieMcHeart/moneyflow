@@ -1,3 +1,9 @@
+## [0.77.2](https://github.com/FreddieMcHeart/moneyflow/compare/v0.77.1...v0.77.2) (2027-01-01)
+
+### Bug Fixes
+
+* **accounts:** don't mark accounts of one load as old ([#214](https://github.com/FreddieMcHeart/moneyflow/issues/214)) ([825e227](https://github.com/FreddieMcHeart/moneyflow/commit/825e2273425ba95a131102f59ddb440d2777c1cf))
+
 ## [0.77.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.77.0...v0.77.1) (2026-12-31)
 
 ### Bug Fixes
