@@ -10,6 +10,7 @@ import cycleAll from '../mocks/cycle.ALL.json';
 import cycleUah from '../mocks/cycle.json';
 import cycleUsd from '../mocks/cycle.USD.json';
 import { at, doneLoad, noBank } from '../test/bankLoad';
+import { openCategories } from '../test/openCategories';
 import { stubSalaryApi, waiting } from '../test/salary';
 import { ThisCycle, ThisCycleScreen } from './ThisCycle';
 
@@ -110,6 +111,7 @@ describe('ThisCycle (desktop, given data)', () => {
 
   it('marks plan-only lines with the no-spending chip and nothing else', () => {
     const { container } = renderIn(<ThisCycle data={UAH} view="UAH" />);
+    openCategories();
     const bakery = screen.getByText('Bakery').closest('li') as HTMLElement;
     expect(bakery).toHaveTextContent('no spending yet');
     const savings = screen.getByText('Savings').closest('li') as HTMLElement;
@@ -280,7 +282,7 @@ describe('MF-54/T4: the bank load card on This cycle', () => {
   it('a failed GET shows no card and leaves the screen', async () => {
     const fetchFn = stubFetch(() => json(UAH), () => json({ detail: 'boom' }, 500));
     renderScreen();
-    expect(await screen.findByText('Bakery')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Food' })).toBeInTheDocument();
     await waitFor(() => expect(fetchFn.mock.calls.map((c) => String(c[0]))).toContain('/api/bank-load'));
     expect(screen.queryByText(/Bank loaded|Load now/)).toBeNull();
   });

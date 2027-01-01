@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error node typings are not installed in this project; vitest runs in node
 import { readFileSync } from 'node:fs';
 import { noBank } from '../test/bankLoad';
+import { openCategories } from '../test/openCategories';
 import type { CategoryLine, CycleScreen, PlanClosed, SubLine } from '../api';
 import { money } from '../format';
 import cycleMock from '../mocks/cycle.json';
@@ -148,6 +149,11 @@ async function show({ phone = false, month }: { phone?: boolean; month?: string 
   await screen.findByRole('heading', { name: 'Plan vs actual' });
 }
 
+async function showLines(opts: Parameters<typeof show>[0] = {}) {
+  await show(opts);
+  openCategories();
+}
+
 const panel = (title: string) => screen.getByRole('heading', { name: title }).closest('section') as HTMLElement;
 const planPanel = () => panel('Plan vs actual');
 const comingPanel = () => panel('Coming up');
@@ -251,7 +257,7 @@ describe('Coming up: the tick button (MF-42/T5)', () => {
 describe('Plan vs actual: a subcategory row (MF-42/T5)', () => {
   it('an open line has a Close button', async () => {
     stubServer();
-    await show();
+    await showLines();
     expect(closeIn(lineRow('Groceries'))).toBeInTheDocument();
     expect(closeIn(lineRow('Other'))).toBeInTheDocument(); // nothing spent yet, still open
   });
@@ -262,7 +268,7 @@ describe('Plan vs actual: a subcategory row (MF-42/T5)', () => {
     ['without a plan', 'Snacks'],
   ])('a line that is %s has no Close button', async (_kind, name) => {
     stubServer();
-    await show();
+    await showLines();
     expect(closeIn(lineRow('Groceries'))).toBeInTheDocument(); // positive control
     expect(closeIn(lineRow(name))).toBeNull();
     expect(undoIn(lineRow(name))).toBeNull();
@@ -270,13 +276,13 @@ describe('Plan vs actual: a subcategory row (MF-42/T5)', () => {
 
   it('a past cycle has no Close button on an open line', async () => {
     stubServer({ data: cycle(false) });
-    await show({ month: MONTH });
+    await showLines({ month: MONTH });
     expect(closeIn(planPanel())).toBeNull();
   });
 
   it('a click on Close sends closed true and the line reads closed after the reload', async () => {
     const { writes } = stubServer();
-    await show();
+    await showLines();
     await click(within(lineRow('Groceries')).getByRole('button', { name: /^Close\b/ }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.body).toEqual({ month: MONTH, category: 'Food', subcategory: 'Groceries', closed: true });
@@ -286,7 +292,7 @@ describe('Plan vs actual: a subcategory row (MF-42/T5)', () => {
 
   it('Close on the line without a subcategory sends an empty string', async () => {
     const { writes } = stubServer();
-    await show();
+    await showLines();
     await click(within(lineRow('Other')).getByRole('button', { name: /^Close\b/ }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.body).toEqual({ month: MONTH, category: 'Food', subcategory: '', closed: true });
@@ -294,7 +300,7 @@ describe('Plan vs actual: a subcategory row (MF-42/T5)', () => {
 
   it('a closed line stays in its place with the chip closed, Undo and no left text', async () => {
     stubServer();
-    await show();
+    await showLines();
     expect(lineNames()).toEqual(['Groceries', 'Bakery', 'Market', 'Snacks', 'Coffee', 'Treats', 'Other']);
     const rows = Array.from(planPanel().querySelectorAll('li.sub'));
     expect(rows.indexOf(lineRow('Coffee'))).toBe(4);
@@ -307,7 +313,7 @@ describe('Plan vs actual: a subcategory row (MF-42/T5)', () => {
 
   it('a closed line over its plan shows over and keeps Undo', async () => {
     stubServer();
-    await show();
+    await showLines();
     const row = lineRow('Treats');
     expect(chipText(row)).toBe('over ' + money('60.00', 'ALL'));
     expect(undoIn(row)).toBeInTheDocument();
@@ -316,7 +322,7 @@ describe('Plan vs actual: a subcategory row (MF-42/T5)', () => {
 
   it('Undo on a closed line sends closed false and the line is open again', async () => {
     const { writes, reads } = stubServer();
-    await show();
+    await showLines();
     const before = reads.cycle;
     await click(within(lineRow('Coffee')).getByRole('button', { name: /^Undo\b/ }));
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -329,7 +335,7 @@ describe('Plan vs actual: a subcategory row (MF-42/T5)', () => {
 
   it('a failed Close leaves the line open and the toast says so', async () => {
     stubServer({ refuse: () => json({ detail: 'no open month' }, 409) });
-    await show();
+    await showLines();
     await click(within(lineRow('Groceries')).getByRole('button', { name: /^Close\b/ }));
     await toast(FAILED);
     expect(chipText(lineRow('Groceries'))).toBe(money('50.00', 'ALL') + ' left');
@@ -338,7 +344,7 @@ describe('Plan vs actual: a subcategory row (MF-42/T5)', () => {
 
   it('a failed Undo leaves the line closed and the toast says so', async () => {
     stubServer({ refuse: () => json({ detail: 'no open month' }, 409) });
-    await show();
+    await showLines();
     await click(within(lineRow('Coffee')).getByRole('button', { name: /^Undo\b/ }));
     await toast(FAILED);
     expect(chipText(lineRow('Coffee'))).toBe('closed');
@@ -347,9 +353,10 @@ describe('Plan vs actual: a subcategory row (MF-42/T5)', () => {
 
   it('a past cycle shows the chip closed and no button', async () => {
     stubServer({ data: cycle(false) });
-    await show({ month: MONTH });
+    await showLines({ month: MONTH });
     expect(chipText(lineRow('Coffee'))).toBe('closed');
-    expect(within(planPanel()).queryAllByRole('button')).toHaveLength(0);
+    // The category openers are always there; no other button may be.
+    expect(within(planPanel()).queryAllByRole('button').filter((b) => !b.matches('button.row-open[aria-expanded]'))).toHaveLength(0);
   });
 });
 
@@ -514,7 +521,7 @@ const shownOn = (el: Element, pseudo: RegExp) =>
 describe('when the Close button is visible (MF-42/T5)', () => {
   const desktopClose = async () => {
     stubServer();
-    await show();
+    await showLines();
     return within(lineRow('Groceries')).getByRole('button', { name: /^Close\b/ });
   };
 
@@ -533,7 +540,7 @@ describe('when the Close button is visible (MF-42/T5)', () => {
 
   it('on the desktop Undo on a closed line is always visible', async () => {
     stubServer();
-    await show();
+    await showLines();
     const button = within(lineRow('Coffee')).getByRole('button', { name: /^Undo\b/ });
     expect(hidden(button)).toEqual([]);
   });
