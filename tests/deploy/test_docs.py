@@ -1,57 +1,234 @@
-"""The README and AGENTS.md must keep saying the things the local environment depends on."""
+"""The docs a stranger follows: the pages exist, link to each other and keep saying what people depend on."""
 
+import argparse
+import re
 from pathlib import Path
 
+import pytest
+
+from moneyflow import __main__ as cli
+from moneyflow.services import setup
+
 ROOT = Path(__file__).resolve().parents[2]
-README = (ROOT / "README.md").read_text()
-AGENTS = (ROOT / "AGENTS.md").read_text()
+
+PAGES = (
+    "README.md", "docs/try.md", "docs/your-computer.md", "docs/setup.md", "docs/csv.md",
+    "docs/living-with-it.md", "docs/architecture.md", "CONTRIBUTING.md", "AGENTS.md", ".env.example",
+)
+TEMPLATES = sorted(
+    str(p.relative_to(ROOT)) for p in (ROOT / ".github").rglob("*")
+    if p.is_file() and ("ISSUE_TEMPLATE" in p.parts or p.name == "pull_request_template.md")
+)
+LINKING = ("README.md", "CONTRIBUTING.md", "AGENTS.md", *sorted(
+    {f"docs/{p.name}" for p in (ROOT / "docs").glob("*.md")} | {p for p in PAGES if p.startswith("docs/")}))
+LINK = re.compile(r"\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^)\s>]+)>?[^)]*\)")
+FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 
 
-def test_readme_documents_the_local_environment() -> None:
+def _read(page: str) -> str:
+    path = ROOT / page
+    assert path.is_file(), f"the page {page} does not exist"
+    return path.read_text(encoding="utf-8")
+
+
+def _links(page: str) -> list[str]:
+    return LINK.findall(FENCE.sub("", _read(page)))
+
+
+def _local(page: str) -> list[tuple[str, Path, str]]:
+    """(link, file it points at, part after #) of every relative link."""
+    found = []
+    for link in _links(page):
+        if re.match(r"[a-z][a-z0-9+.-]*:", link):
+            continue
+        path, _, part = link.partition("#")
+        found.append((link, ((ROOT / page).parent / path).resolve() if path else ROOT / page, part))
+    return found
+
+
+def _anchors(path: Path) -> set[str]:
+    """The names GitHub gives the headings."""
+    found: set[str] = set()
+    for title in re.findall(r"^#{1,6}\s+(.*?)\s*$", FENCE.sub("", path.read_text(encoding="utf-8")), re.MULTILINE):
+        title = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title)
+        slug = base = re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+        number = 0
+        while slug in found:
+            number += 1
+            slug = f"{base}-{number}"
+        found.add(slug)
+    return found
+
+
+# ---------------------------------------------------------------- pages and links
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_the_page_exists(page: str) -> None:
+    assert (ROOT / page).is_file(), f"the page {page} does not exist"
+
+
+def test_there_are_issue_templates() -> None:
+    assert [name for name in TEMPLATES if "ISSUE_TEMPLATE" in name]
+
+
+@pytest.mark.parametrize("page", [p for p in PAGES if p.endswith(".md") and p != "README.md"])
+def test_the_readme_links_to_the_page(page: str) -> None:
+    assert (ROOT / page).resolve() in {target for _, target, _ in _local("README.md")}, f"README.md does not link to {page}"
+
+
+@pytest.mark.parametrize("page", LINKING)
+def test_every_relative_link_points_at_a_file_and_a_heading(page: str) -> None:
+    broken = [
+        link for link, target, part in _local(page)
+        if not target.exists() or part and (target.suffix != ".md" or part not in _anchors(target))
+    ]
+    assert not broken, f"{page} has links that point nowhere: {broken}"
+
+
+# ---------------------------------------------------------------- the README
+
+
+def test_readme_is_short() -> None:
+    count = len(_read("README.md").splitlines())
+    assert count < 120, f"README.md has {count} lines, it must have fewer than 120"
+
+
+@pytest.mark.parametrize("page", ["docs/try.md", "docs/your-computer.md", "deploy/gcp/README.md"])
+def test_readme_names_the_way(page: str) -> None:
+    assert (ROOT / page).resolve() in {target for _, target, _ in _local("README.md")}, f"README.md does not link to {page}"
+
+
+def test_readme_says_the_cloud_page_is_a_reference() -> None:
+    text = " ".join(_read("README.md").lower().split())
+    assert "not a walkthrough" in text, "README.md does not say that deploy/gcp is a reference, not a walkthrough"
+
+
+def test_readme_shows_a_picture() -> None:
+    assert "docs/this-cycle.png" in _read("README.md"), "README.md has no picture docs/this-cycle.png"
+    assert (ROOT / "docs/this-cycle.png").is_file(), "docs/this-cycle.png does not exist"
+
+
+LIMITS = {
+    "one-currency": ("one base currency", "uah", "usd"),
+    "one-budget": ("one budget",),
+    "bank": ("monobank", "csv"),
+    "utc-day": ("utc",),
+    "sign-in": ("google", "sign-in"),
+    "language": ("english",),
+}
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+def test_readme_names_the_limit(limit: str) -> None:
+    text = _read("README.md")
+    assert "\n## Limits\n" in text, "README.md has no '## Limits' section"
+    section = " ".join(text.split("\n## Limits\n", 1)[1].split("\n## ", 1)[0].lower().split())
+    missing = [word for word in LIMITS[limit] if word not in section]
+    assert not missing, f"the Limits section of README.md does not say: {missing}"
+
+
+# ---------------------------------------------------------------- what moved out of the README
+
+
+def test_your_computer_documents_the_local_environment() -> None:
+    text = _read("docs/your-computer.md")
     for needle in ("## Local environment", "./local.sh up", "./local.sh stop", "./local.sh status",
                    "./local.sh refresh", ".local/", "127.0.0.1", "podman only",
                    "DOCKER_HOST", "ssh -L", "/run/podman/podman.sock"):
-        assert needle in README, needle
+        assert needle in text, needle
 
 
-def test_docs_do_not_mention_metabase_or_the_local_postgres() -> None:
-    for name, text in (("README.md", README), ("AGENTS.md", AGENTS)):
-        for word in ("metabase", "5434", "moneyflow_dev`, `metabase", "mf_reader", "MF_PG_PORT"):
-            assert word.lower() not in text.lower(), (name, word)
-    assert "## Which Postgres" not in README
-    assert "tools/metabase" not in AGENTS and "deploy/metabase" not in AGENTS
+@pytest.mark.parametrize("page", sorted({*LINKING} - {"CONTRIBUTING.md"}))
+def test_docs_do_not_mention_metabase_or_the_local_postgres(page: str) -> None:
+    text = _read(page)
+    for word in ("metabase", "5434", "moneyflow_dev`, `metabase", "mf_reader", "MF_PG_PORT"):
+        assert word.lower() not in text.lower(), (page, word)
+    assert "## Which Postgres" not in text
+    assert "tools/metabase" not in text and "deploy/metabase" not in text
 
 
 def test_agents_keeps_the_test_mongo_on_27019() -> None:
-    assert "## Local MongoDB" in AGENTS
+    agents = _read("AGENTS.md")
+    assert "## Local MongoDB" in agents
     for needle in ("mf-mongo", "27019", "moneyflow_test", "tools/local", "deploy/"):
-        assert needle in AGENTS, needle
-    assert "Tests never use `moneyflow_dev`" in AGENTS
-    assert "## Local Postgres" not in AGENTS
-    assert "## Which Postgres" not in AGENTS
+        assert needle in agents, needle
+    assert "Tests never use `moneyflow_dev`" in agents
+    assert "## Local Postgres" not in agents
+    assert "## Which Postgres" not in agents
 
 
-def test_readme_has_claude_code_mcp_line() -> None:
-    assert "claude mcp add moneyflow" in README
-    assert "uv run --directory" in README
+def test_living_with_it_has_the_claude_code_mcp_line() -> None:
+    text = _read("docs/living-with-it.md")
+    assert "claude mcp add moneyflow" in text
+    assert "uv run --directory" in text
 
 
 def test_mcp_line_points_at_the_local_mongodb() -> None:
-    line = next(line for line in README.splitlines() if "claude mcp add moneyflow" in line)
-    assert "mongodb://127.0.0.1:27018/moneyflow_dev" in line
-    assert "postgresql://" not in line
+    lines = [line for line in _read("docs/living-with-it.md").splitlines() if "claude mcp add moneyflow" in line]
+    assert lines, "docs/living-with-it.md has no 'claude mcp add moneyflow' line"
+    assert "mongodb://127.0.0.1:27018/moneyflow_dev" in lines[0]
+    assert "postgresql://" not in lines[0]
 
 
-def test_readme_has_the_run_the_app_locally_section() -> None:
-    assert "## Run the app locally" in README
-    section = README.split("## Run the app locally", 1)[1].split("\n## ", 1)[0]
+def test_your_computer_has_the_run_the_app_locally_section() -> None:
+    text = _read("docs/your-computer.md")
+    assert "## Run the app locally" in text
+    section = text.split("## Run the app locally", 1)[1].split("\n## ", 1)[0]
     assert "./local.sh up" in section
     assert "http://127.0.0.1:8765" in section
 
 
-def test_the_docs_say_how_serve_is_started_and_have_no_write_token() -> None:
+def test_living_with_it_says_how_serve_is_started() -> None:
+    text = _read("docs/living-with-it.md")
     for needle in ("-m moneyflow serve", "MONEYFLOW_AUTH=local", "MONEYFLOW_AUTH=iap", "MONEYFLOW_IAP_AUDIENCE",
                    "MONEYFLOW_PEOPLE"):
-        assert needle in README, needle
-    for name, text in (("README.md", README), (".env.example", (ROOT / ".env.example").read_text())):
-        assert "MF_WRITE_TOKEN" not in text, name
+        assert needle in text, needle
+
+
+@pytest.mark.parametrize("page", sorted({*LINKING, ".env.example"}))
+def test_the_docs_have_no_write_token(page: str) -> None:
+    assert "MF_WRITE_TOKEN" not in _read(page), page
+
+
+# ---------------------------------------------------------------- facts of the code
+
+
+SETUP_KEYS = sorted({*setup._FILE, *setup._PERSON, *setup._ACCOUNT})
+
+
+@pytest.mark.parametrize("key", SETUP_KEYS)
+def test_setup_page_names_the_key_of_the_setup_file(key: str) -> None:
+    assert re.search(rf'[`"]{key}[`"]', _read("docs/setup.md")), f"docs/setup.md does not name the field `{key}`"
+
+
+def _subcommands() -> list[str]:
+    actions = cli._parser()._actions
+    return sorted(next(a for a in actions if isinstance(a, argparse._SubParsersAction)).choices)
+
+
+@pytest.mark.parametrize("command", _subcommands())
+def test_the_docs_name_the_subcommand(command: str) -> None:
+    pages = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+    text = "\n".join(p.read_text(encoding="utf-8") for p in pages)
+    assert re.search(rf"(moneyflow |`){command}(?![\w-])", text), f"no page names the command `{command}`"
+
+
+def _local_variables() -> list[str]:
+    """What ./local.sh reads from the settings: in tools/local and in the compose file, less what it sets itself."""
+    code = "".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "tools/local").glob("*.py")))
+    compose = (ROOT / "deploy/compose.yml").read_text(encoding="utf-8")
+    read = set(re.findall(r'\b(?:env|environ)(?:\.get\(|\[|\s+or\s+\{\}\)\.get\()"([A-Z][A-Z0-9_]*)"', code))
+    read |= set(re.findall(r"^[^#\n]*\$\{([A-Z][A-Z0-9_]*)", compose, re.MULTILINE))
+    return sorted(read - set(re.findall(r'\{"([A-Z][A-Z0-9_]*)": str\(', code)))
+
+
+@pytest.mark.parametrize("name", _local_variables())
+def test_env_example_has_the_variable_local_sh_reads(name: str) -> None:
+    assert re.search(rf"^\s*(#.*?)?\b{name}=", _read(".env.example"), re.MULTILINE), f".env.example does not list {name}="
+
+
+@pytest.mark.parametrize("page", ["CONTRIBUTING.md", *TEMPLATES])
+def test_an_outside_person_is_not_asked_for_a_task_id(page: str) -> None:
+    found = re.findall(r"\bMF-(?:n\b|\d+)", _read(page))
+    assert not found, f"{page} asks for a task id: {found}"

@@ -6,7 +6,7 @@ body:
     id: what
     attributes:
       label: What happened
-      description: What you did, what you expected, what you got. Use synthetic data only, never real amounts or account ids.
+      description: What you did, what you expected, what you got. Use made-up data only, never real amounts or account ids. How to run MoneyFlow is in docs/your-computer.md.
     validations:
       required: true
   - type: textarea

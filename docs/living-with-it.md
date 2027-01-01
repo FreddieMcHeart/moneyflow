@@ -1,0 +1,197 @@
+# Living with MoneyFlow
+
+This page is for the time after [the first start](your-computer.md). It is about the app on your own computer. The `moneyflow` commands work the same with any MoneyFlow database.
+
+The commands run from the code folder. They need to know where the database is:
+
+```
+export MONEYFLOW_DATABASE_URL="mongodb://127.0.0.1:27018/moneyflow_dev?directConnection=true"
+```
+
+You can also give the address to one command with `--db`.
+
+## Start and stop
+
+```
+./local.sh up
+```
+
+`Ctrl+C` stops the app, and `./local.sh stop` stops the database.
+
+## Update
+
+```
+git pull
+npm --prefix web ci
+./local.sh up
+```
+
+The second command installs new web packages. `./local.sh up` does that only when none are installed. It also prepares the database for the new version. Save a [copy](#back-up-and-restore) before you update.
+
+## Load bank rows
+
+### From CSV files
+
+Put the files in a folder, named as [csv.md](csv.md) says, and load them:
+
+```
+uv run python -m moneyflow bank-import --files ~/moneyflow-files
+```
+
+Loading the same file again adds nothing if the rows keep their text, see [rows without an id](csv.md#rows-without-an-id). New and changed rows are saved together, or nothing is.
+
+If you set `MF_BANK_FILES` in `.env` to that folder, `./local.sh refresh` does the same.
+
+These options help when a row can't be placed. Write them with `=`, and repeat them as needed. `ID` is the id of the row.
+
+| Option | What it does |
+|---|---|
+| `--month=ID=YYYY-MM` | says the budget month a salary starts |
+| `--counted-on=ID=YYYY-MM-DD` | says the day a row counts from. A salary that came before its month starts needs it |
+| `--exclude=ID=REASON` | leaves a row out. The reason is `cross-owner-unpaired` (a transfer to another person with no matching row), `internal-transfer` (your own money moving) or `credit-drawdown` (money taken from a credit limit) |
+| `--white-card=ID=CATEGORY[/SUBCATEGORY]` | says that a transfer to the other person's card is spending |
+
+A salary with no month does not stop the load. It waits, counted in no month, and the command lists it under `salaries waiting for a month`.
+
+### From Monobank
+
+`bank-load` asks the bank itself and saves the rows and balances. It asks the accounts that have a `token_env`, see [setup.md](setup.md#monobank-ids). Set the token in the same terminal first.
+
+```
+uv run python -m moneyflow bank-load
+```
+
+The bank allows one request a minute for each token, so it can take a while. It asks from 7 days before the last good load, and at least 31 days back. A row that can't be placed is held aside and tried again next time.
+
+| Option | What it does |
+|---|---|
+| `--from=ID=YYYY-MM-DD` | asks one account from this day |
+| `--held-only` | asks the bank nothing and only loads the rows held aside |
+| `--exclude`, `--white-card`, `--counted-on` | as above |
+| `--answer-within=SECONDS` | how long one answer of the bank may take, 30 by default |
+
+It ends with code 0 when saved, 1 when the load failed or another run took over, 2 for a wrong option or a missing setting, and 3 when another load is running.
+
+`pull-list` prints the accounts as JSON, for your own download script.
+
+## When a load fails
+
+Nothing is stored when `bank-import` refuses. Look for the message:
+
+| Message | What to do |
+|---|---|
+| `raw file ... belongs to unknown account` | name the file after an account id |
+| `card.csv: no column ...` or `card.csv, line 3: ...` | fix that column or line, see [csv.md](csv.md#when-a-file-is-refused) |
+| `refused: ...`, `transaction ...` | one row can't be placed. The message names the row and the options that help |
+| `--db or MONEYFLOW_DATABASE_URL is required` | set the database address, see the top of this page |
+
+## Fix things the app has no button for
+
+`entries` changes what has no screen. `entries set KIND FILE` reads one JSON object from a file. The kinds are `owner`, `account`, `rule`, `settings`, `investment`, `manual`, `white-card`, `split`, `debt`, `reimbursement`, `month`, `counted-on` and `exclude`. A few words:
+
+- `reimbursement`: money that came back against a spending category, as in [the refund](your-computer.md#the-refund)
+- `investment`: an account for savings you track by hand. The file has `id`, `name` and `opening`, for example `{"id": "broker", "name": "Broker", "opening": "1000.00"}`
+- `manual`: a row you type in. A date in a budget month that hasn't started is refused
+
+```
+uv run python -m moneyflow entries list reimbursement
+uv run python -m moneyflow entries set investment broker.json --dry-run
+uv run python -m moneyflow entries log
+uv run python -m moneyflow entries undo NUMBER
+```
+
+`--dry-run` shows what would change and writes nothing. `entries log` lists the changes with their numbers, and `entries undo` takes one back. `entries remove KIND KEY` deletes one entry.
+
+## Check the numbers
+
+| Command | What it does |
+|---|---|
+| `uv run python -m moneyflow check` | compares the stored results with a fresh calculation, writes nothing, ends with code 1 if they differ |
+| `uv run python -m moneyflow rebuild` | calculates the stored results again |
+| `uv run python -m moneyflow to-review` | prints the rows that wait for a category, as JSON |
+
+## Back up and restore
+
+A copy is one encrypted file with everything in the database. **Without the passphrase it can't be read.** An existing file is not overwritten.
+
+```
+export MONEYFLOW_COPY_PASSPHRASE="a long passphrase"
+uv run python -m moneyflow save-copy ~/moneyflow.copy
+```
+
+To restore, you need a database that is prepared and empty. On your computer, [empty the database](your-computer.md#empty-the-database). `./local.sh up` prepares it. Then:
+
+```
+uv run python -m moneyflow load-copy ~/moneyflow.copy --live
+```
+
+- Without `--live` the loaded database is read only: every change is refused with "This is a copy, changes are off"
+- `load-copy FILE --check` writes nothing and compares the database with the file
+- If a load breaks, the database stays closed to changes until you load it again
+- `migrate` prepares an empty database that `./local.sh` does not manage
+
+`not-live` closes a database to changes, `not-live --address https://...` also says where the live app is, and `not-live --undo` opens it again. Stop the app before you close a database: a change that has already started can still be saved.
+
+## Start the app without local.sh
+
+`serve` is the only way to start the app, and `./local.sh` runs it for you. It needs to be told how people sign in.
+
+On your own computer, with no sign-in:
+
+```
+MONEYFLOW_AUTH=local uv run python -m moneyflow serve
+```
+
+It listens on `127.0.0.1:8765`. In this mode it accepts only your own computer's address. It serves the web pages that `npm --prefix web run build` made.
+
+Behind Google's Identity-Aware Proxy, a Google sign-in in front of the app:
+
+```
+MONEYFLOW_AUTH=iap \
+MONEYFLOW_IAP_AUDIENCE="/projects/1/locations/x/services/y" \
+MONEYFLOW_PEOPLE="someone@example.com" \
+uv run python -m moneyflow serve --host 0.0.0.0
+```
+
+| Setting | What it means |
+|---|---|
+| `MONEYFLOW_AUTH` | `local` (no sign-in) or `iap` (check the proof of Google's proxy) |
+| `MONEYFLOW_IAP_AUDIENCE` | `iap` only: who the proof must be made for, as in `/projects/<number>/locations/<region>/services/<name>` |
+| `MONEYFLOW_PEOPLE` | `iap` only: the emails that may use the app, separated by commas. To add a person, add their email here and start the app again |
+
+The app prints one line for each request, without addresses, search text, names or amounts.
+
+## Docker image
+
+Each release publishes an image as `ghcr.io/freddiemcheart/moneyflow:<version>`. It is made to run behind Identity-Aware Proxy, so it needs the `iap` settings. To try the app on your computer, use `./local.sh`.
+
+```
+docker run -p 127.0.0.1:8080:8080 \
+  -e MONEYFLOW_DATABASE_URL="<your MongoDB address>" \
+  -e MONEYFLOW_AUTH=iap \
+  -e MONEYFLOW_IAP_AUDIENCE="/projects/1/locations/x/services/y" \
+  -e MONEYFLOW_PEOPLE="someone@example.com" \
+  ghcr.io/freddiemcheart/moneyflow:<version>
+```
+
+Without the proxy the pages load and every data request is answered with 401. To build and check the image yourself, run `docker build -t moneyflow:check .`, then `./deploy/check-image.sh moneyflow:check`. With Podman, set `DOCKER=podman` for the script.
+
+## A database in Google Cloud
+
+The commands on this page also work with a Firestore database, from your computer. Sign in with `gcloud auth login` first, and use an address with `authMechanism=MONGODB-OIDC`. `CLOUDSDK_ACTIVE_CONFIG_NAME` picks the gcloud configuration. The sign-in token is sent only to a host ending in `.firestore.goog` with `tls=true`. The local app never opens such a database: `./local.sh`, `serve` in `local` mode and `mcp` refuse it.
+
+## Use it from Claude Code
+
+`mcp` is a server that lets an AI tool read your numbers. It can't change anything. To add it to Claude Code:
+
+```
+claude mcp add moneyflow -- uv run --directory /path/to/moneyflow python -m moneyflow mcp --db "mongodb://127.0.0.1:27018/moneyflow_dev?directConnection=true"
+```
+
+What the tool reads is sent to the company that runs the AI model.
+
+## Delete everything
+
+1. Stop the app and run `./local.sh stop`.
+2. Delete the `.local` folder in the code folder. This is all your data.
+3. Delete your bank files and copies, then the code folder.

@@ -7,5 +7,10 @@
     {"name": "Main card", "person": "Kim", "kind": "bank", "salary": true},
     {"name": "Wallet", "person": "Kim", "kind": "cash", "from": "2026-03-01", "amount": "120.00"}
   ],
-  "categories": {"Food": ["Groceries", "Delivery"], "Transport": []}
+  "categories": {
+    "Food": ["Groceries", "Delivery", "Eating out"],
+    "Home": [],
+    "Transport": [],
+    "Subscriptions": []
+  }
 }

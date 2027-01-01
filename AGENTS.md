@@ -14,7 +14,7 @@ uv run pytest -q     # unit tests
 
 `./check.sh` stops at the first failure. Order: pytest, import contracts (`uv run lint-imports`), CRAP, duplication, mutation testing on `src/moneyflow/core`.
 
-The ub tools are read from `UB_TOOLS` (default `~/dev/ub-tools`) and are not part of this repo.
+The tools of the CRAP, duplication and mutation gates (the "ub tools") are read from `UB_TOOLS` (default `~/dev/ub-tools`). They are not part of this repo and aren't public. Without them, run `uv run pytest` and `uv run lint-imports`; CI runs the rest. How to run the app is in [docs/your-computer.md](docs/your-computer.md).
 
 ## Local MongoDB
 
