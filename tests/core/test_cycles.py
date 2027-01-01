@@ -525,6 +525,79 @@ def test_the_start_without_a_salary_is_the_earliest_of_the_others_of_that_month(
     assert start_without(entries, inp, "2026-01", "other") is None
 
 
+# One salary split between two months: part 1 stays on its own day, January 23, the rest is counted on February 1.
+
+_SPLIT_SALARY = (split_ruling("late", 1, "100.00", "food"), counted_on_ruling("late", "2026-02-01", part=2))
+
+
+def _with_a_split_salary(*others):
+    rows = [_salary("first", 1, 1), _salary("late", 1, 23), *(_salary("other", *day) for day in others)]
+    months = [attribute_ruling(row.id, "2026-02") for row in rows[1:]]
+    return rows, [attribute_ruling("first", "2026-01"), *months, *_SPLIT_SALARY]
+
+
+def test_a_salary_split_between_two_months_leaves_its_first_part_in_the_month_before():
+    rows, rulings = _with_a_split_salary()
+    ledger = build(_inputs([*rows, tx("same-day", day=23), tx("last-day", day=31), tx("first-day", month=2, day=1)], rulings))
+    months = {(e.transaction_id, e.part): e.budget_month for e in ledger if e.status != "excluded"}
+    assert months == {("first", 0): "2026-01", ("late", 1): "2026-01", ("late", 2): "2026-02",
+                      ("same-day", 0): "2026-01", ("last-day", 0): "2026-01", ("first-day", 0): "2026-02"}
+
+
+@pytest.mark.parametrize("other, start", [((1, 30), date(2026, 1, 30)), ((2, 5), date(2026, 2, 1))],
+                         ids=["the-other-is-earlier", "the-split-one-is-earlier"])
+def test_a_month_with_a_split_salary_and_another_starts_on_the_earlier_of_the_two(other, start):
+    inp = _inputs(*_with_a_split_salary(other))
+    assert [c.start for c in build_cycles(build(inp), inp)] == [date(2026, 1, 1), start]
+
+
+def test_the_start_without_another_salary_is_the_start_of_the_split_one():
+    inp = _inputs(*_with_a_split_salary((2, 5)))
+    assert start_without(build(inp), inp, "2026-02", "other") == date(2026, 2, 1)
+
+
+def _salary_in_parts(month, *days):
+    """The month before is open since December 1; the two parts of the salary are counted on `days`."""
+    return _inputs([_salary("first", 1, 1), _salary("late", 1, 10), _salary("other", 1, 11)], [
+        attribute_ruling("first", "2025-12"), counted_on_ruling("first", "2025-12-01"), attribute_ruling("late", month),
+        split_ruling("late", 1, "100.00", "food"), *(counted_on_ruling("late", day, part=n) for n, day in enumerate(days, 1)),
+        attribute_ruling("other", month), counted_on_ruling("other", "2026-03-31")])
+
+
+_STARTS_IN_PARTS = pytest.mark.parametrize("month, first, second, start", [
+    ("2026-01", "2025-12-23", "2026-01-01", "2026-01-01"),
+    ("2026-02", "2026-02-01", "2026-03-01", "2026-02-01"),
+    ("2026-02", "2026-01-30", "2026-03-01", "2026-01-30"),
+    ("2026-02", "2026-02-01", "2026-02-10", "2026-02-01"),
+    ("2026-01", "2025-12-23", "2026-01-05", "2026-01-05"),
+    ("2026-02", "2026-01-23", "2026-01-30", "2026-01-30"),
+    ("2026-02", "2026-03-01", "2026-03-05", "2026-03-01"),
+    ("2026-02", "2026-02-10", "2026-02-01", "2026-02-01"),
+    ("2026-02", "2026-01-30", "2026-01-23", "2026-01-30"),
+    ("2026-02", "2026-03-05", "2026-03-01", "2026-03-01"),
+], ids=["before-and-inside", "inside-and-after", "before-and-after", "both-inside", "before-and-later-inside", "both-before", "both-after",
+        "inside-later-first", "before-later-first", "after-later-first"])
+
+
+@_STARTS_IN_PARTS
+def test_a_split_salary_starts_its_month_by_the_days_of_its_parts(month, first, second, start):
+    inp = _salary_in_parts(month, first, second)
+    assert {c.budget_month: str(c.start) for c in build_cycles(build(inp), inp)} == {"2025-12": "2025-12-01", month: start}
+
+
+@_STARTS_IN_PARTS
+def test_the_start_without_another_salary_goes_by_the_days_of_the_parts(month, first, second, start):
+    inp = _salary_in_parts(month, first, second)
+    assert str(start_without(build(inp), inp, month, "other")) == start
+
+
+@pytest.mark.parametrize("moved, start", [((), date(2026, 1, 23)), ((counted_on_ruling("late", "2026-02-01"),), date(2026, 2, 1))],
+                         ids=["own-day", "counted-day"])
+def test_a_salary_with_no_split_starts_its_month_on_its_counted_day(moved, start):
+    months = [attribute_ruling("first", "2026-01"), attribute_ruling("late", "2026-02")]
+    assert [c.start for c in _cycles([_salary("first", 1, 1), _salary("late", 1, 23)], [*months, *moved])] == [date(2026, 1, 1), start]
+
+
 # ---------------------------------------------------------------- months by the calendar (MF-50/T3)
 
 def _calendar(first: str, today: date, transactions=(), rulings=()):
