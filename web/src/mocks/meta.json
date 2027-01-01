@@ -10,6 +10,7 @@
   ],
   "to_review_count": 3,
   "waiting_salaries": [],
+  "months_by": "salary",
   "today": "2099-01-10",
   "category_colours": {
     "Food": "#e8a87c",
@@ -22,5 +23,6 @@
     "Home & utilities": "#b8a07e",
     "Savings": "#a3b86c"
   },
-  "not_live": null
+  "not_live": null,
+  "version": "0.0.0"
 }

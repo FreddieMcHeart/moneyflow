@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
+import { baseCurrency } from '../format';
 
 const OPTIONS = [
   { value: 'UAH', label: '₴ UAH' },
@@ -10,6 +11,9 @@ export function CurrencyToggle() {
   const [params, setParams] = useSearchParams();
   const raw = params.get('currency');
   const current = OPTIONS.some((o) => o.value === raw) ? raw : 'ALL';
+
+  // another base: nothing is converted
+  if (baseCurrency() !== 'UAH') return null;
 
   function choose(value: string) {
     const next = new URLSearchParams(params);

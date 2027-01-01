@@ -10,9 +10,8 @@ from decimal import Decimal
 
 from pymongo.client_session import ClientSession
 
-from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.cycles import parse_day
-from moneyflow.core.kinds import debt, investment
+from moneyflow.core.kinds import debt
 from moneyflow.core.model import Account, Inputs, Owner, Settings, StoredDocument
 from moneyflow.core.names import FIXED_CATEGORIES, BadName, clean_name
 from moneyflow.services.change import Proposed, change, current, no_check
@@ -20,7 +19,6 @@ from moneyflow.services.entry_checks import EntryRefused, bad, day, fields, mone
 from moneyflow.storage import store
 from moneyflow.storage.mongo_checks import CURRENCY_PATTERN
 
-_FIXED = FIXED_CATEGORIES | {INCOME, investment.CATEGORY}
 _STEP = Decimal("0.01")
 _OLDEST_MONTH = "2000-01"
 _SETTING_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
@@ -227,7 +225,7 @@ def _subcategories(category: str, raw: object) -> tuple[str, ...]:
 def _categories(raw: dict) -> dict[str, tuple[str, ...]]:
     names = _unique_names(tuple(raw), "categories ")
     found = {name: _subcategories(name, subs) for name, subs in zip(names, raw.values(), strict=True)}
-    return found | {name: () for name in sorted(_FIXED - found.keys())}
+    return found | {name: () for name in sorted(FIXED_CATEGORIES - found.keys())}
 
 
 def parse(text: str, *, today: date) -> Setup:

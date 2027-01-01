@@ -84,8 +84,8 @@ a { color: inherit; text-decoration: none; }
 .side-bal-label { font-weight: 600; text-transform: uppercase; }
 .side-bal-total { margin-bottom: var(--s2); line-height: 20px; font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .side-bal-lines { min-height: 0; overflow-y: auto; }
-/* Under 560px (a phone on its side) fewer than three lines would be left, so the whole sidebar scrolls instead. */
-@media (max-height: 559px) {
+/* Under 582px (a phone on its side) fewer than three lines would be left, so the whole sidebar scrolls instead. */
+@media (max-height: 581px) {
   .sidebar { height: 100dvh; overflow: hidden auto; scrollbar-width: thin; }
   .side-bal { flex: none; }
   .side-bal-lines { overflow: visible; }
@@ -125,6 +125,14 @@ a { color: inherit; text-decoration: none; }
 .sidebar-toggle svg { flex: none; }
 .sidebar-toggle .chev { margin-left: auto; display: grid; }
 .sidebar[data-collapsed="true"] .sidebar-toggle { width: 40px; height: 40px; padding: 0; justify-content: center; }
+.app-version { margin: 0; font-size: calc(var(--fs-small) * var(--fs-scale)); color: var(--ink-3); white-space: nowrap; }
+.sidebar .app-version { padding: 6px 12px 0; }
+/* as wide as the sidebar, past its 12px padding: 0.100.0 is wider than the icons */
+.sidebar[data-collapsed="true"] .app-version { margin: 0 -12px; padding: 6px 0 0; text-align: center; }
+.main > .app-version { display: none; }
+@media (max-width: 639px) {
+  .main > .app-version { display: block; text-align: center; margin-top: var(--s5); }
+}
 .brand { display: flex; align-items: center; gap: var(--s3); padding: 0 4px; font-weight: 600; font-size: calc(var(--fs-body) * var(--fs-scale)); margin-bottom: 24px; letter-spacing: -0.13px; }
 .logo { width: 26px; height: 26px; border-radius: var(--r-sm); background: var(--logo-mark); color: var(--on-fill-strong); display: grid; place-items: center; font-weight: 600; font-size: calc(var(--fs-eyebrow) * var(--fs-scale)); letter-spacing: 0.2px; flex: none; }
 .nav-list { display: flex; flex-direction: column; gap: 3px; }
@@ -706,6 +714,14 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .empty-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-pill); background: var(--chip-bg); color: var(--ink-2); }
 .empty-title { margin: 0; font-size: calc(var(--fs-h2) * var(--fs-scale)); font-weight: 500; }
 .empty-line { margin: 0; color: var(--ink-3); font-size: calc(var(--fs-small) * var(--fs-scale)); }
+.empty-page { display: flex; flex-direction: column; align-items: center; gap: var(--s3); padding: var(--s6) var(--s4); text-align: center; background: var(--bg); border-color: var(--line); }
+.empty-page .empty-icon { width: 56px; height: 56px; }
+.empty-page .empty-icon svg { width: 24px; height: 24px; }
+.empty-page .empty-title { margin: 0; font-weight: 600; }
+.empty-page > .btn, .empty-page .al-buttons .btn { min-width: 130px; text-decoration: none; }
+/* the add form inside the card */
+.empty-page .al-wrap { align-self: stretch; margin: var(--s1) 0 0; text-align: left; }
+.empty-page .al-buttons { justify-content: center; }
 [aria-labelledby="tx-review"] .data-table td.num, [aria-labelledby^="tx-group-"] .data-table td.num { white-space: nowrap; }
 
 /* MF-38/T7c: kit leftovers. One icon-button hover, the kit gaps (accent count, suffix field, modal, toast, selected row). */

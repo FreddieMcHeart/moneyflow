@@ -63,8 +63,8 @@ def test_clean_name_refuses_a_value_that_is_not_a_string(raw):
         clean_name(raw)
 
 
-def test_fixed_categories_are_the_three_named_in_code():
-    assert FIXED_CATEGORIES == frozenset({"Credit", "Debts", "Investments"})
+def test_fixed_categories_are_the_four_named_in_code():
+    assert FIXED_CATEGORIES == frozenset({"Credit", "Debts", "Income", "Investments"})
 
 
 def test_the_investments_name_is_the_one_exclude_late_checks():
@@ -291,3 +291,7 @@ def test_a_rename_keeps_the_due_day_of_a_plan_line(change):
 def test_a_rename_keeps_the_closed_mark_of_a_plan_line(change):
     out = apply([change], plan_lines=[replace(line("2026-01", "Alpha", "cafe"), closed=True)])
     assert [p.closed for p in out.plan_lines] == [True]
+
+
+def test_income_is_named_in_code():
+    assert "Income" in FIXED_CATEGORIES

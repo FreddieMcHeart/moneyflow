@@ -1,7 +1,7 @@
 """MF-39/T2 spec section 7: the account rows and the total in UAH. Invented names and amounts."""
 
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -161,6 +161,19 @@ def _stale_view(*reads):
 
 def test_a_row_older_than_the_newest_bank_read_is_stale():
     assert _stale_view(READ, EARLIER) == [False, True]
+
+
+def test_accounts_read_minutes_apart_in_one_load_are_not_stale():
+    assert _stale_view(READ, READ - timedelta(minutes=1), READ - timedelta(minutes=30)) == [False, False, False]
+
+
+def test_a_row_is_stale_only_when_read_more_than_an_hour_before_the_newest():
+    hour = timedelta(hours=1)
+    assert _stale_view(READ, READ - hour, READ - hour - timedelta(seconds=1)) == [False, False, True]
+
+
+def test_an_account_missed_by_a_later_load_the_same_day_is_stale():
+    assert _stale_view(READ, READ - timedelta(hours=3)) == [False, True]
 
 
 def test_a_row_read_at_the_newest_time_is_not_stale():

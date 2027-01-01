@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { noBank } from '../test/bankLoad';
 import type { AccountRow, AccountsScreen as AccountsData, CashEdit } from '../api';
-import { plain, uahExact } from '../format';
+import { plain, setBaseCurrency, uahExact } from '../format';
 import { listOptions } from '../test/select';
 import { AccountsScreen } from './Accounts';
 import { allStale } from '../test/allStale';
@@ -827,5 +827,28 @@ describe('CashCard: slow answers', () => {
     await waitFor(() => expect(api.deletes()).toHaveLength(1));
     await waitFor(() => expect(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' })).toBeEnabled());
     expect(flat(screen.getByRole('status').textContent)).toContain(flat(next));
+  });
+});
+
+describe('Cash card with base EUR (MF-50/T5 A6)', () => {
+  beforeEach(() => setBaseCurrency('EUR'));
+  afterEach(() => setBaseCurrency('UAH'));
+
+  const openEditor = async () => {
+    stubApi();
+    renderScreen();
+    await loaded();
+    await click(pencil, 'the pencil');
+    return must(() => card().querySelector<HTMLElement>('.acct-cash-editor'), 'the editor');
+  };
+
+  it('labels the counted amount with EUR', async () => {
+    await openEditor();
+    expect(within(card()).queryByLabelText('I have now, EUR')).not.toBeNull();
+  });
+
+  it('puts € by the counted amount', async () => {
+    const editor = await openEditor();
+    expect(editor.querySelector('.field-suffix-unit')?.textContent?.trim()).toBe('€');
   });
 });
