@@ -64,6 +64,7 @@ export interface Meta {
   waiting_salaries: WaitingSalary[]
   /** Set when this database is a copy: it takes no changes. */
   not_live?: { live_at: string | null; since: string } | null
+  version?: string
 }
 
 export interface Headline {
