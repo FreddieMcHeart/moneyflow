@@ -1,3 +1,10 @@
+## [0.80.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.79.0...v0.80.0) (2027-01-01)
+
+### Features
+
+* **MF-57/T4:** check the role of each person on every API route ([#221](https://github.com/FreddieMcHeart/moneyflow/issues/221)) ([b301072](https://github.com/FreddieMcHeart/moneyflow/commit/b30107261da0f86424c469ebc1d6c21f9bed7983))
+* **MF-57/T5:** show people and their roles in the app ([#223](https://github.com/FreddieMcHeart/moneyflow/issues/223)) ([299a8c0](https://github.com/FreddieMcHeart/moneyflow/commit/299a8c05b4063708b92484e54e5146d0568d6d87))
+
 ## [0.79.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.78.0...v0.79.0) (2027-01-01)
 
 ### Features
