@@ -1,3 +1,10 @@
+## [0.79.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.78.0...v0.79.0) (2027-01-01)
+
+### Features
+
+* **MF-50/T5:** every page works from an empty database ([#217](https://github.com/FreddieMcHeart/moneyflow/issues/217)) ([e50a2ee](https://github.com/FreddieMcHeart/moneyflow/commit/e50a2ee613c9bbdd390d37e3aea7d2659b765c9b))
+* **MF-57/T1:** store a role for each person ([#218](https://github.com/FreddieMcHeart/moneyflow/issues/218)) ([421c676](https://github.com/FreddieMcHeart/moneyflow/commit/421c67630ee4a9f49b06a177869f986498a62349))
+
 ## [0.78.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.77.2...v0.78.0) (2027-01-01)
 
 ### Features
