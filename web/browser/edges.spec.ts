@@ -222,5 +222,6 @@ test('with no insets the page and the sidebar are where a plain browser puts the
       strip: parseFloat(getComputedStyle(document.body, '::before').height) || 0,
     };
   });
-  expect(at).toEqual({ sidebarPad: '16px', mainPad: '20px', brand: 16, first: 20, strip: 0 });
+  // 37: the padding, and 17px for the line the top bar's hidden theme toggle takes on a wide screen
+  expect(at).toEqual({ sidebarPad: '16px', mainPad: '20px', brand: 16, first: 37, strip: 0 });
 });
