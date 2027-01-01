@@ -1,7 +1,7 @@
 """Budget cycles (A23, A24): income attributed to a month by hand decides where each cycle starts.
 
 A cycle starts on the earliest anchor of its attributed month and ends the day before the next cycle starts;
-a split salary anchors on the latest counted day of its parts, so a part left in the month before starts nothing;
+a split salary anchors on the earliest day of its parts inside that calendar month, else the latest before it, else the earliest after;
 the last cycle has no end. With calendar months a cycle is a calendar month, from the first month of the settings
 to the month of today, each to its last day, and no attribute ruling is read. A row, or one split part, goes by its counted day: the `counted_on` ruling's date,
 else its own. Months start in month order. Derived from the entries on every call, never stored.
@@ -70,16 +70,25 @@ def counted_day(entry: LedgerEntry, days: dict[tuple[str, int], date]) -> date:
     return days.get((entry.transaction_id, entry.part), entry.date)
 
 
-def _anchor_dates(entries: list[LedgerEntry], inputs: Inputs) -> dict[str, date]:
-    """Latest counted day of the parts per candidate transaction: income on an income-role account that is still counted."""
+def _anchor_days(entries: list[LedgerEntry], inputs: Inputs) -> dict[str, list[date]]:
+    """The counted days of the parts per candidate transaction: income on an income-role account that is still counted."""
     accounts = _income_account_ids(inputs)
     days = counted_days(inputs)
-    dates: dict[str, date] = {}
+    found: dict[str, list[date]] = {}
     for e in entries:
         if e.direction != "income" or e.account_id not in accounts or e.status not in ("kept", "unresolved"):
             continue
-        dates[e.transaction_id] = max(counted_day(e, days), dates.get(e.transaction_id, date.min))
-    return dates
+        found.setdefault(e.transaction_id, []).append(counted_day(e, days))
+    return found
+
+
+def _anchor(days: list[date], month: str) -> date:
+    """The day a salary given to `month` starts it: the earliest day of its parts inside that calendar month,
+    with none the latest before it, with none of those either the earliest after it.
+    """
+    inside = [day for day in days if f"{day:%Y-%m}" == month]
+    before = [day for day in days if f"{day:%Y-%m}" < month]
+    return min(inside) if inside else max(before, default=min(days))
 
 
 def _month_of(ruling: Ruling) -> str:
@@ -100,19 +109,21 @@ def salaries_without_month(entries: list[LedgerEntry], inputs: Inputs) -> tuple[
     """
     if inputs.settings.months == "calendar":
         return ()
-    return tuple(sorted(_anchor_dates(entries, inputs).keys() - _attribution(inputs).keys()))
+    return tuple(sorted(_anchor_days(entries, inputs).keys() - _attribution(inputs).keys()))
 
 
 def _anchors(entries: list[LedgerEntry], inputs: Inputs) -> dict[str, date]:
-    """Budget month -> start date, the earliest of its salaries, refusing an attribution on a non-candidate; a candidate without one starts nothing."""
-    candidates = _anchor_dates(entries, inputs)
+    """Budget month -> start date, the earliest of its salaries. Refuses an attribution on a non-candidate;
+    a candidate without one starts nothing.
+    """
+    candidates = _anchor_days(entries, inputs)
     attribution = _attribution(inputs)
     for transaction_id in sorted(attribution):
         if transaction_id not in candidates:
             raise BuildRefused(f"attribute ruling {transaction_id} is not on an income-account income row", transaction_id)
     starts: dict[str, date] = {}
     for transaction_id, month in attribution.items():
-        day = candidates[transaction_id]
+        day = _anchor(candidates[transaction_id], month)
         starts[month] = min(day, starts.get(month, day))
     return starts
 
@@ -149,8 +160,8 @@ def cycle_of(cycles: tuple[Cycle, ...], day: date) -> Cycle | None:
 def start_without(entries: list[LedgerEntry], inputs: Inputs, month: str, transaction_id: str) -> date | None:
     """The start `month` has from the salaries other than this one, None when there is no other."""
     attribution = _attribution(inputs)
-    days = _anchor_dates(entries, inputs).items()
-    return min((d for t, d in days if t != transaction_id and attribution.get(t) == month), default=None)
+    others = [days for t, days in _anchor_days(entries, inputs).items() if t != transaction_id and attribution.get(t) == month]
+    return min((_anchor(days, month) for days in others), default=None)
 
 
 def _shift(month: str, by: int) -> str:
