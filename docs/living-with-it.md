@@ -20,7 +20,7 @@ You can also give the address to one command with `--db`.
 
 ## Update
 
-1. Save a [copy](#back-up-and-restore) of your data.
+1. Save a [copy](#back-up-and-restore) of your data. An old copy is not overwritten, so give each one its own name, such as `~/moneyflow-2027-01-31.copy`.
 2. Stop the app with `Ctrl+C`. The database can keep running.
 3. Get the new code, install its web packages and start the app:
 
@@ -261,5 +261,15 @@ What the tool reads is sent to the company that runs the AI model.
 ## Delete everything
 
 1. Stop the app and run `./local.sh stop`.
-2. Delete the `.local` folder in the code folder. This is all your data.
-3. Delete your bank files and copies, then the code folder.
+2. Delete the `.local` folder in the code folder. This is all your data. On Linux, if you get "permission denied", delete it with `sudo`.
+3. Delete what Docker keeps: the stopped container, its network and the downloaded database program. None of your data is in them. With Podman, write `podman` in place of `docker`.
+
+   ```
+   docker rm -v moneyflow-local-mongo-1
+   docker network rm moneyflow-local_default
+   docker image rm mongo:8.0.38
+   ```
+
+   If the last command says that the image is in use, another program on your computer needs it. Leave it.
+
+4. Delete your bank files and copies, then the code folder.

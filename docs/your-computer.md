@@ -17,6 +17,8 @@ The commands are written for a macOS or Linux terminal.
 
 ## Run the app locally
 
+Do you have the code already, from [trying the app](try.md)? Then go into its `moneyflow` folder and start at step 3. If you loaded made-up data into the database there, [empty the database](#empty-the-database) in place of step 3: it ends with the same command.
+
 1. Download the code.
 
    ```
@@ -46,6 +48,8 @@ The commands are written for a macOS or Linux terminal.
    ...
    INFO:     Uvicorn running on http://127.0.0.1:8765 (Press CTRL+C to quit)
    ```
+
+   The line about `.env` shows only the first time.
 
    Open <http://127.0.0.1:8765>. There are no numbers yet. **This cycle** says that no month is open and talks about a salary and a CSV file. Skip that for now: the steps below open the months and load a file, and the example needs no salary.
 
@@ -283,7 +287,7 @@ This deletes everything in your local MoneyFlow. There is no undo.
    ./local.sh up
    ```
 
-Also delete the example files in `~/moneyflow-files`.
+If you loaded the example and now want to load your own bank files, delete the example files from `~/moneyflow-files`. Keep your own files there.
 
 ### Then
 
