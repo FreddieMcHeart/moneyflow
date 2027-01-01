@@ -6,7 +6,7 @@ JSON: money as strings, dates as ISO strings. Mock data only.
 
 import dataclasses
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
@@ -858,7 +858,7 @@ SUB = "/api/categories/Food/subcategories"
 @pytest.fixture
 def editor(mongo_db_url, mongo_conn, monkeypatch):
     """Seeded Mongo store plus an unused category (Spare) and the two named in code, for the category edits."""
-    monkeypatch.setattr(_seeds, "CATEGORIES", CATEGORIES + ("Credit", "Debts", "Spare"))
+    monkeypatch.setattr(_seeds, "CATEGORIES", CATEGORIES + ("Credit", "Debts", "Income", "Spare"))
     seed(mongo_conn)
     _declare(mongo_conn, "Food", "Pool")
     _declare(mongo_conn, "Debts", "Ann")
@@ -947,7 +947,7 @@ def test_patch_category_is_409_for_an_existing_name_the_same_one_included(editor
     _refused(editor, _patch(editor, CAT + "/Rent", {"name": new}), 409, "already exists")
 
 
-@pytest.mark.parametrize("fixed", ["Credit", "Debts"])
+@pytest.mark.parametrize("fixed", ["Credit", "Debts", "Income"])
 def test_patch_category_is_409_for_a_category_named_in_code(editor, fixed):
     _refused(editor, _patch(editor, f"{CAT}/{fixed}", {"name": "Other"}), 409, "named in code")
 
@@ -966,7 +966,7 @@ def test_delete_category_is_404_for_an_unknown_category(editor):
     _refused(editor, _delete(editor, CAT + "/Ghost"), 404, "no such category")
 
 
-@pytest.mark.parametrize("fixed", ["Credit", "Debts"])
+@pytest.mark.parametrize("fixed", ["Credit", "Debts", "Income"])
 def test_delete_category_is_409_for_a_category_named_in_code(editor, fixed):
     _refused(editor, _delete(editor, f"{CAT}/{fixed}"), 409, "named in code")
 
@@ -1004,6 +1004,13 @@ def test_post_subcategory_is_409_under_debts_because_a_subcategory_there_is_a_pe
 
 
 # --- PATCH /api/categories/{name}/subcategories/{sub}
+
+
+def test_patch_a_source_under_income_is_still_200(editor, mongo_conn):
+    _declare(mongo_conn, "Income", "Side job")
+    response = _patch(editor, CAT + "/Income/subcategories/Side job", {"name": "Second job"})
+    assert response.status_code == 200, response.text
+    assert "Second job" in _subs_of(editor, "Income")
 
 
 def test_patch_subcategory_is_200_and_the_categories_screen_shows_the_new_name(editor):
@@ -2190,3 +2197,36 @@ def test_with_calendar_months_no_row_says_it_is_a_salary(mongo_db_url, mongo_con
     this_cycle = _get(client, "/api/cycle")["to_review"]
     assert {r["salary"] for r in rows} == {False}
     assert [r["salary"] for r in this_cycle] == [False]
+
+
+# ---------------------------------------------------------------- MF-50/T5: cash with no cycle
+
+
+def _cash_and_no_cycle(mongo_conn, cash_from):
+    cash = replace(account("acc-cash", kind="cash", cash_from=cash_from), name="Main cash", cash_opening=Decimal("120.00"))
+    store.replace_imported(
+        mongo_conn, owners=(owner(),), accounts=(cash,), transactions=(), rules=(), rulings=(), categories=("Food",),
+        fx_rates=(), category_colours={})
+    rebuild(mongo_conn, today=TODAY)
+
+
+@pytest.mark.parametrize("cash_from", [date(2026, 1, 1), TODAY], ids=["past start", "starts today"])
+def test_accounts_with_cash_and_no_cycle_shows_the_opening_balance(empty_client, mongo_conn, cash_from):
+    _cash_and_no_cycle(mongo_conn, cash_from)
+    response = empty_client.get("/api/accounts")
+    assert response.status_code == 200, response.text
+    assert _of_kind(response.json(), "cash")[0]["balance"] == "120.00"
+
+
+def test_accounts_with_no_cycle_and_cash_starting_later_has_a_null_balance(empty_client, mongo_conn):
+    _cash_and_no_cycle(mongo_conn, TODAY + timedelta(days=1))
+    response = empty_client.get("/api/accounts")
+    assert response.status_code == 200, response.text
+    assert _of_kind(response.json(), "cash")[0]["balance"] is None
+
+
+def test_a_cash_edit_with_no_cycle_is_still_refused(empty_client, mongo_conn):
+    _cash_and_no_cycle(mongo_conn, date(2026, 1, 1))
+    body = {"counted": "100.00", "expected": "120.00", "kind": "correction", "category": None, "subcategory": None}
+    response = empty_client.post("/api/cash-edits", json=body)
+    assert (response.status_code, response.json()) == (409, {"detail": "no open cycle"})

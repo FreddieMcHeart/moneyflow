@@ -340,7 +340,7 @@ describe('the cards on This cycle', () => {
   it('with no open cycle the card is above the page', async () => {
     mountCycle({ cycle: () => json({ detail: 'no open cycle' }, 404) });
     const button = (await cards())[0];
-    expect(before(button, await screen.findByText('Nothing here yet'))).toBe(true);
+    expect(before(button, await screen.findByText('Give your salary a month'))).toBe(true);
   });
 
   it('the button opens the form in a dialog with no "Remove month"', async () => {

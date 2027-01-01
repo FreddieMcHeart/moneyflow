@@ -4,7 +4,7 @@ import type { FormEvent } from 'react';
 import { KIND_NAMES, kindSum } from '../accountKinds';
 import { getAccounts, getTransfers, recordTransfer, undoTransfer } from '../api';
 import type { AccountRow, AccountsTotal, TransferRow } from '../api';
-import { MONTHS, approx, balance, isNegative, isZero, plain, typedAmount, uahExact } from '../format';
+import { MONTHS, approx, balance, baseCurrency, currencySign, isNegative, isZero, plain, typedAmount, uahExact } from '../format';
 import { BankLoad } from '../components/BankLoad';
 import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
@@ -69,7 +69,7 @@ function BankRow({ row }: { row: AccountRow }) {
   const known = row.balance !== null;
   const [choice, setWithLimit] = useWithLimit();
   const { amount, withLimit } = printedBalance(row, choice);
-  const hryvnia = row.currency === 'UAH' ? null : row.balance_uah === null ? 'no rate, not in the total' : approx(uahExact(row.balance_uah));
+  const hryvnia = row.currency === baseCurrency() ? null : row.balance_uah === null ? 'no rate, not in the total' : approx(uahExact(row.balance_uah));
   return (
     <li className="acct-row" data-testid="bank-account">
       <div className="acct-name">
@@ -258,12 +258,12 @@ function TransferForm({ cash, debts, investments }: { cash: AccountRow | null; d
           </div>
           <div className="field-box">
             <label className="stat-note" htmlFor="acct-amount">
-              Amount UAH
+              Amount {baseCurrency()}
             </label>
             <span className="acct-suffix">
               <input id="acct-amount" className="field num" type="text" inputMode="decimal" aria-invalid={mutation.isError && error !== null} value={amount} onChange={(e) => setAmount(e.target.value)} />
               <span className="field-suffix-unit" aria-hidden="true">
-                ₴
+                {currencySign(baseCurrency())}
               </span>
             </span>
           </div>

@@ -57,6 +57,7 @@ const categoryNames = [CATEGORY, 'Food', WORD, 'Неймовірно довга 
 export const meta: Meta = {
   months: [MONTH, '2029-12'], open_month: MONTH, categories: categoryNames, to_review_count: 128, today: '2030-01-15', version: '0.100.0',
   category_colours: Object.fromEntries(categoryNames.map((c, i) => [c, ['#2563eb', '#16a34a', '#d97706', '#9333ea'][i % 4]!])),
+  months_by: 'salary',
   waiting_salaries: [{ transaction_id: 'salary-1', date: '2030-01-14', amount: '1234567.89', currency: 'USD', amount_uah: '51234567.89', description: LONG_LATIN }],
 };
 

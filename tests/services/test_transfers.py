@@ -549,12 +549,10 @@ def _seed_without_cycles(conn, *accounts):
     rebuild(conn, today=TODAY)
 
 
-def test_accounts_with_cash_and_no_cycle_are_refused(store_conn):
+def test_accounts_with_cash_and_no_cycle_answer(store_conn):
     cash = dataclasses.replace(account("cash", kind="cash", cash_from=date(2026, 1, 1)), cash_opening=D("1000.00"))
     _seed_without_cycles(store_conn, cash)
-    with pytest.raises(BuildRefused) as refused:
-        transfers.accounts(store_conn, today=TODAY)
-    assert str(refused.value) == str(BuildRefused("no open cycle", None))
+    assert _balances(store_conn)["cash"] == D("1000.00")
 
 
 def test_accounts_with_no_cash_account_and_no_cycle_open(store_conn):

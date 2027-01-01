@@ -6,7 +6,7 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../palette.fixture.json';
 import type { Meta, TransactionsScreen as TxData, TxRow } from '../api';
-import { money } from '../format';
+import { money, setBaseCurrency } from '../format';
 import metaMock from '../mocks/meta.json';
 import txUah from '../mocks/transactions.json';
 import { listOptions, pickOption } from '../test/select';
@@ -418,5 +418,32 @@ describe('TransactionsScreen group colours (MF-15/T3)', () => {
     renderScreen();
     await waitFor(async () => expect(pairOf(await dotOf('Kids'))).toEqual([NONE, NONE]));
     expect(allVars(await dotOf('Kids'))).toEqual(EXPECT_NONE);
+  });
+});
+
+describe('an old ?currency=USD with base EUR (MF-50/T5 A5)', () => {
+  afterEach(() => {
+    setBaseCurrency('UAH');
+    localStorage.clear();
+  });
+
+  it('asks for /api/transactions in the ALL view', async () => {
+    setBaseCurrency('EUR');
+    const fn = vi.fn((input: RequestInfo | URL) =>
+      String(input) === '/api/meta'
+        ? Promise.resolve(new Response(JSON.stringify(metaMock), { headers: { 'content-type': 'application/json' } }))
+        : new Promise<Response>(() => undefined),
+    );
+    vi.stubGlobal('fetch', fn);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/transactions?currency=USD']}>
+          <TransactionsScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(fn.mock.calls.some((c) => String(c[0]).startsWith('/api/transactions'))).toBe(true));
+    const urls = fn.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith('/api/transactions'));
+    expect(urls.filter((u) => u.includes('currency=USD'))).toEqual([]);
   });
 });

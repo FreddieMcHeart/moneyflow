@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setBaseCurrency } from '../format';
 import { CurrencyToggle } from './CurrencyToggle';
 
 function Probe() {
@@ -78,5 +79,18 @@ describe('CurrencyToggle default is All', () => {
     await userEvent.click(all()!);
     expect(currencyParam()).toBeNull();
     expect(all()).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('CurrencyToggle with another base currency (MF-50/T5 A5)', () => {
+  afterEach(() => {
+    setBaseCurrency('UAH');
+    localStorage.clear();
+  });
+
+  it.each(['EUR', 'USD'])('renders no buttons with base %s', (base) => {
+    setBaseCurrency(base);
+    setup();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 });

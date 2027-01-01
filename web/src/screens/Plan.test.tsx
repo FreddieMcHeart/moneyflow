@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../palette.fixture.json';
 import { listOptions, pickOption } from '../test/select';
 import type { PlanScreen as PlanData } from '../api';
-import { approx, money, signed } from '../format';
-import { PlanScreen } from './Plan';
+import { approx, money, signed, setBaseCurrency } from '../format';
+import { AddPlanLine, PlanScreen } from './Plan';
 import { allStale } from '../test/allStale';
 
 const cell = (month: string, amount: string) => ({ month, amount });
@@ -110,7 +110,7 @@ describe('PlanScreen states', () => {
   it('shows the empty state when there are no categories', async () => {
     stubFetch(() => json({ months: [], categories: [], total: [], income: [], income_total: [], left: [] }));
     renderScreen();
-    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+    expect(await screen.findByText('A month comes first')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Plan ahead' })).toBeNull();
   });
 });
@@ -788,11 +788,11 @@ describe('PlanScreen add a plan line (MF-22/T2)', () => {
     expect(await optionNames(within(g).getByLabelText('Subcategory'))).toEqual(['No subcategory']);
   });
 
-  it('offers only the open month and later, the open month selected', async () => {
+  it('offers 12 months from the open one, the open month selected', async () => {
     renderAdd();
     const g = await openAdd();
     const month = within(g).getByLabelText('Month');
-    expect(await optionNames(month)).toEqual(['2099-02', '2099-03']);
+    expect(await optionNames(month)).toEqual(monthsFrom(2099, 2));
     expect(month).toHaveTextContent(/^\s*2099-02\s*$/);
   });
 
@@ -1848,12 +1848,12 @@ describe('MF-51 expected income and what is left', () => {
     stubFetch(() => json({ ...INCOME, categories: [], total: perMonth('0.00', '0.00', '0.00') }));
     const first = renderScreen('?currency=UAH');
     await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
-    expect(screen.queryByText('Nothing here yet')).toBeNull();
+    expect(screen.queryByText('No plan lines yet')).toBeNull();
     expect(screen.getByRole('region', { name: 'Plan ahead' })).toHaveTextContent('Side job');
     first.unmount();
     stubFetch(() => json({ ...NO_INCOME, categories: [] }));
     renderScreen('?currency=UAH');
-    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+    expect(await screen.findByText('No plan lines yet')).toBeInTheDocument();
   });
 
   it('MF-51: the dot of a source has the colour of the category Income', async () => {
@@ -1942,5 +1942,285 @@ describe('MF-51 Add income', () => {
     const category = within(g).getByLabelText('Category');
     await waitFor(async () => expect(await optionNames(category)).toContain('Food'));
     expect(await optionNames(category)).not.toContain('Income');
+  });
+});
+
+describe('an old ?currency=USD with base EUR (MF-50/T5 A5)', () => {
+  afterEach(() => {
+    setBaseCurrency('UAH');
+    localStorage.clear();
+  });
+
+  it('asks for /api/plan in the ALL view', async () => {
+    setBaseCurrency('EUR');
+    const fn = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal('fetch', fn);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/plan?currency=USD']}>
+          <PlanScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(fn.mock.calls.some((c) => String(c[0]).startsWith('/api/plan'))).toBe(true));
+    const urls = fn.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith('/api/plan'));
+    expect(urls.filter((u) => u.includes('currency=USD'))).toEqual([]);
+  });
+});
+
+describe('PlanScreen with base EUR (MF-50/T5 A5, A6)', () => {
+  beforeEach(() => setBaseCurrency('EUR'));
+  afterEach(() => {
+    setBaseCurrency('UAH');
+    localStorage.clear();
+  });
+
+  it('shows the left amount with no ≈', async () => {
+    const left = DATA.months.map((m) => cell(m, '10.00'));
+    stubFetch(() => json({ ...DATA, left }));
+    renderScreen();
+    const g = await grid();
+    const header = within(g).getAllByRole('columnheader')[1];
+    expect(header).toHaveTextContent('left after plan');
+    expect(header.textContent).not.toContain('≈');
+  });
+
+  it('shows the category cells with no ≈', async () => {
+    stubFetch(() => json(DATA));
+    renderScreen();
+    const g = await grid();
+    expect(rowWith(g, 'Food').textContent).not.toContain('≈');
+  });
+
+  it('the add line form does not say UAH', async () => {
+    renderAddLine(['2099-02'], '2099-02');
+    const form = await openAddLine();
+    const unit = form.querySelector('.field-suffix-unit');
+    expect(unit?.textContent).toMatch(/^(EUR|€)$/);
+  });
+
+  it('saves a plan line in EUR', async () => {
+    const puts = renderAddLine(['2099-02'], '2099-02');
+    await saveLine('Only this month');
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].currency).toBe('EUR');
+  });
+});
+
+// The add line control on its own: the page with no lines does not draw it yet.
+function renderAddLine(months: string[], openMonth: string) {
+  const puts: Put[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        puts.push(JSON.parse(String(init.body)) as Put);
+        return Promise.resolve(json(puts[puts.length - 1]));
+      }
+      const found = String(input).startsWith('/api/categories');
+      return Promise.resolve(found ? json({ categories: [{ category: 'Food', subcategories: [] }] }) : json({}, 404));
+    }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AddPlanLine months={months} openMonth={openMonth} />
+    </QueryClientProvider>,
+  );
+  return puts;
+}
+
+async function openAddLine() {
+  await userEvent.click(screen.getByRole('button', { name: 'Add a plan line' }));
+  return screen.getByLabelText('Amount').closest('.al-card') as HTMLElement;
+}
+
+async function saveLine(scope: 'Only this month' | 'Every month from this one', month?: string) {
+  await openAddLine();
+  await pickOption(userEvent, screen.getByLabelText('Category'), 'Food');
+  if (month) {
+    await userEvent.click(screen.getByLabelText('Month'));
+    const option = screen.queryByRole('option', { name: month });
+    expect(option, 'month option ' + month).not.toBeNull();
+    await userEvent.click(option as HTMLElement);
+  }
+  await userEvent.type(screen.getByLabelText('Amount'), '500');
+  await userEvent.click(screen.getByRole('button', { name: scope }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+}
+
+const monthsFrom = (year: number, month: number) =>
+  Array.from({ length: 12 }, (_, i) => {
+    const at = month - 1 + i;
+    return `${year + Math.floor(at / 12)}-${String((at % 12) + 1).padStart(2, '0')}`;
+  });
+
+describe('Plan add line months (MF-50/T5 A8)', () => {
+  it.each([
+    ['2099-11', 2099, 11],
+    ['2099-12', 2099, 12],
+  ])('offers 12 months from the open month %s, over the end of the year', async (open, year, month) => {
+    renderAddLine([open], open);
+    await openAddLine();
+    expect(await listOptions(userEvent, screen.getByLabelText('Month'))).toEqual(monthsFrom(year, month));
+  });
+
+  it('keeps a month of the page that is further than a year, and no month before the open one', async () => {
+    renderAddLine(['2099-10', '2099-11', '2100-12'], '2099-11');
+    await openAddLine();
+    expect(await listOptions(userEvent, screen.getByLabelText('Month'))).toEqual([...monthsFrom(2099, 11), '2100-12']);
+  });
+
+  const sent = async (months: string[], month?: string) => {
+    const puts = renderAddLine(months, '2099-11');
+    await saveLine('Every month from this one', month);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+    return puts.map((p) => p.month);
+  };
+
+  it('"Every month" on an empty page writes the chosen month', async () => {
+    expect(await sent([])).toEqual(['2099-11']);
+  });
+
+  it('"Every month" writes the chosen month and the months on the page after it, gaps kept', async () => {
+    expect(await sent(['2099-11', '2099-12', '2100-03'], '2099-12')).toEqual(['2099-12', '2100-03']);
+  });
+
+  it('"Every month" with a chosen month the page lacks writes it and the later ones on the page', async () => {
+    expect(await sent(['2099-11', '2100-03'], '2099-12')).toEqual(['2099-12', '2100-03']);
+  });
+
+  it('"Every month" with a chosen month past the page writes only it', async () => {
+    expect(await sent(['2099-11'], '2100-02')).toEqual(['2100-02']);
+  });
+});
+
+describe('PlanScreen with no lines at all (MF-50/T5 B1)', () => {
+  const MONTHS_AHEAD = ['2099-02', '2099-03', '2099-04'];
+  const EMPTY: PlanData = { months: MONTHS_AHEAD, categories: [], total: [], income: [], income_total: [], left: [], open_month: '2099-02' };
+  const NO_MONTH: PlanData = { ...EMPTY, months: [], open_month: null };
+  const one = (amount: string) => MONTHS_AHEAD.map((m) => ({ month: m, amount, currency: 'UAH', native: amount }));
+  const FILLED: PlanData = {
+    ...EMPTY,
+    categories: [{ category: 'Food', cells: one('500.00'), subcategories: [] }],
+    total: one('500.00'),
+  };
+  const CATS = { categories: [{ category: 'Food', subcategories: [] }, { category: 'Income', subcategories: ['Main job'] }] };
+
+  function renderEmpty(data: PlanData = EMPTY, failFrom = Infinity) {
+    const puts: Put[] = [];
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'PUT') {
+        puts.push(JSON.parse(String(init.body)) as Put);
+        if (puts.length >= failFrom) return Promise.resolve(json({ detail: 'the amount was not saved' }, 500));
+        return Promise.resolve(json(puts[puts.length - 1]));
+      }
+      if (url.startsWith('/api/categories')) return Promise.resolve(json(CATS));
+      return Promise.resolve(url.startsWith('/api/plan') ? json(puts.length ? FILLED : data) : json({}, 404));
+    });
+    renderScreen('?currency=UAH');
+    return { puts };
+  }
+  const card = (name: string) => screen.findByRole('region', { name });
+  const emptyCard = () => card('No plan lines yet');
+
+  it('with an open month: the title, the line and no grid', async () => {
+    renderEmpty();
+    const c = await emptyCard();
+    expect(within(c).getByRole('heading', { level: 2, name: 'No plan lines yet' })).toBeInTheDocument();
+    expect(within(c).getByText('Add what you expect to spend or get in a month.')).toBeInTheDocument();
+    expect(within(c).queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Plan ahead' })).toBeNull();
+  });
+
+  it('with an open month: the card has both add buttons', async () => {
+    renderEmpty();
+    const c = await emptyCard();
+    expect(within(c).getByRole('button', { name: 'Add a plan line' })).toBeInTheDocument();
+    expect(within(c).getByRole('button', { name: 'Add income' })).toBeInTheDocument();
+  });
+
+  it('"Add a plan line" opens the form in the card with the open month', async () => {
+    renderEmpty();
+    const c = await emptyCard();
+    await userEvent.click(within(c).getByRole('button', { name: 'Add a plan line' }));
+    expect(within(c).getByLabelText('Category')).toBeInTheDocument();
+    expect(within(c).getByLabelText('Month')).toHaveTextContent('2099-02');
+    expect(within(c).getByLabelText('Amount')).toBeInTheDocument();
+  });
+
+  it('"Add income" opens the form in the card with the open month', async () => {
+    renderEmpty();
+    const c = await emptyCard();
+    await userEvent.click(within(c).getByRole('button', { name: 'Add income' }));
+    expect(within(c).getByLabelText('Source')).toBeInTheDocument();
+    expect(within(c).getByLabelText('Month')).toHaveTextContent('2099-02');
+  });
+
+  it.each(['Add a plan line', 'Add income'])('Cancel after "%s" brings the buttons and the focus back', async (name) => {
+    renderEmpty();
+    const c = await emptyCard();
+    await userEvent.click(within(c).getByRole('button', { name }));
+    await userEvent.click(within(c).getByRole('button', { name: 'Cancel' }));
+    expect(within(c).queryByLabelText('Amount')).toBeNull();
+    expect(within(c).getByRole('button', { name: 'Add a plan line' })).toBeInTheDocument();
+    expect(within(c).getByRole('button', { name: 'Add income' })).toBeInTheDocument();
+    expect(within(c).getByRole('button', { name })).toHaveFocus();
+  });
+
+  it('after a save the grid shows the new line', async () => {
+    const { puts } = renderEmpty();
+    const c = await emptyCard();
+    await userEvent.click(within(c).getByRole('button', { name: 'Add a plan line' }));
+    await pickOption(userEvent, within(c).getByLabelText('Category'), 'Food');
+    await userEvent.type(within(c).getByLabelText('Amount'), '500');
+    await userEvent.click(within(c).getByRole('button', { name: 'Save' }));
+    const g = await grid();
+    expect(g).toHaveTextContent('Food');
+    expect(puts).toHaveLength(1);
+    expect(puts[0]).toMatchObject({ month: '2099-02', category: 'Food' });
+    expect(screen.queryByText('No plan lines yet')).toBeNull();
+    expect(within(g).getByRole('button', { name: 'Add a plan line' })).toHaveFocus();
+  });
+
+  it('a save that stops half way keeps the form, the amount and the error when the grid shows', async () => {
+    renderEmpty(EMPTY, 2);
+    const c = await emptyCard();
+    await userEvent.click(within(c).getByRole('button', { name: 'Add a plan line' }));
+    await pickOption(userEvent, within(c).getByLabelText('Category'), 'Food');
+    await userEvent.type(within(c).getByLabelText('Amount'), '500');
+    await userEvent.click(within(c).getByRole('button', { name: 'Every month from this one' }));
+    await userEvent.click(within(c).getByRole('button', { name: 'Save' }));
+    const g = await grid();
+    expect(within(g).getByRole('alert')).toHaveTextContent('the amount was not saved');
+    expect(within(g).getByLabelText('Amount')).toHaveValue('500');
+  });
+
+  it('with no open month: the title, the line and no add buttons', async () => {
+    renderEmpty(NO_MONTH);
+    const c = await card('A month comes first');
+    expect(within(c).getByRole('heading', { level: 2, name: 'A month comes first' })).toBeInTheDocument();
+    expect(within(c).getByText('Plan lines belong to a month, and no month is open yet. This cycle shows what to do next.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a plan line' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add income' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Plan ahead' })).toBeNull();
+  });
+
+  it('with no open month: one link, "Open This cycle", to /, looking like a secondary button', async () => {
+    renderEmpty(NO_MONTH);
+    const c = await card('A month comes first');
+    const links = within(c).getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName('Open This cycle');
+    expect(links[0]).toHaveAttribute('href', '/');
+    expect(links[0]).toHaveClass('btn', 'btn-secondary');
+  });
+
+  it('a page with lines keeps the grid and has no empty page', async () => {
+    renderEmpty(FILLED);
+    expect(await grid()).toHaveTextContent('Food');
+    expect(document.querySelector('.empty-page')).toBeNull();
+    expect(screen.queryByText('No plan lines yet')).toBeNull();
+    expect(screen.queryByText('A month comes first')).toBeNull();
   });
 });
