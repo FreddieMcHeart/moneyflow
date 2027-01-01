@@ -1,3 +1,9 @@
+## [0.80.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.80.0...v0.80.1) (2027-01-01)
+
+### Bug Fixes
+
+* a salary can be split between two months ([#224](https://github.com/FreddieMcHeart/moneyflow/issues/224)) ([1ed6286](https://github.com/FreddieMcHeart/moneyflow/commit/1ed6286bdb64e0d959b7eae68787aa260b79f7f0))
+
 ## [0.80.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.79.0...v0.80.0) (2027-01-01)
 
 ### Features
