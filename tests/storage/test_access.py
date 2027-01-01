@@ -7,7 +7,7 @@ import pytest
 from pymongo.collection import Collection
 from pymongo.errors import DuplicateKeyError
 
-from moneyflow.core.access import AccessRefused
+from moneyflow.core.access import AccessRefused, NotAnOwner
 from moneyflow.services.store_copy import load_copy, save_copy
 from moneyflow.storage import store
 from tests.copy_helpers import NOW, PASSPHRASE, put_mark, whole_store, wipe
@@ -38,7 +38,7 @@ def records(conn) -> list[tuple]:
 
 def set_as(store_url, email: str, role: str, listed=LISTED):
     with store.connect(store_url, who=PERSON) as conn:
-        return store.set_access(conn, email, role, listed=listed)
+        return store.set_access(conn, email, role, listed=listed, actor=None)
 
 
 def test_with_no_document_nobody_has_a_role_until_one_is_set(store_conn, store_url):
@@ -143,7 +143,7 @@ def at_once(store_url, *changes: tuple[str, str]) -> list:
         with store.connect(store_url, who=PERSON) as conn:
             barrier.wait(timeout=10)
             try:
-                return store.set_access(conn, email, role, listed=LISTED)
+                return store.set_access(conn, email, role, listed=LISTED, actor=None)
             except AccessRefused as refusal:
                 return refusal
 
@@ -206,3 +206,19 @@ def test_a_duplicate_key_on_the_first_insert_is_a_new_try(store_conn, store_url,
     assert set_as(store_url, B, "editor") is None
     assert raw(store_conn) == document((A, "owner"), (B, "editor"))
     assert len(records(store_conn)) == 2
+
+
+@pytest.mark.parametrize("role", ["closed", "editor"])
+def test_an_actor_who_is_not_an_owner_changes_nothing(store_conn, store_url, role):
+    plant(store_conn, (A, role), (B, "owner"))
+    with pytest.raises(NotAnOwner), store.connect(store_url, who=A) as conn:
+        store.set_access(conn, A, "owner", listed=LISTED, actor=A)
+    assert raw(store_conn) == document((A, role), (B, "owner"))
+    assert records(store_conn) == []
+
+
+def test_an_owner_changes_their_own_role_while_another_stays(store_conn, store_url):
+    plant(store_conn, (A, "owner"), (B, "owner"))
+    with store.connect(store_url, who=A) as conn:
+        assert store.set_access(conn, A, "editor", listed=LISTED, actor=A) == "owner"
+    assert raw(store_conn) == document((A, "editor"), (B, "owner"))

@@ -26,7 +26,8 @@ def run(conn: store.Connection, args: argparse.Namespace) -> int:
             print("no roles are stored")
         return 0
     email = address(args.email)
-    old = store.set_access(conn, email, args.role, listed=None)
+    # no actor: whoever runs the command holds the database itself, and may be naming the first owner
+    old = store.set_access(conn, email, args.role, listed=None, actor=None)
     if old == args.role:
         print(f"{email}: {old}, nothing to change")
     else:

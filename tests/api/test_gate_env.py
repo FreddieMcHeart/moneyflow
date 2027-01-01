@@ -47,6 +47,11 @@ def test_iap_gives_the_proxy_gate_with_the_audience_the_people_and_googles_keys(
     gate = gate_from_env({**IAP, "MONEYFLOW_PEOPLE": " Someone@Example.com , ,other@example.com "})
     assert type(gate) is Iap
     assert gate.audience == AUDIENCE
-    assert gate.people == frozenset({PERSON, "other@example.com"})
+    assert gate.people == (PERSON, "other@example.com")
     assert gate.keys.load is google_keys
     assert opened == [] and gate.keys.keys == {}
+
+
+def test_the_people_keep_the_order_of_the_setting_each_once_in_lower_case():
+    gate = gate_from_env({**IAP, "MONEYFLOW_PEOPLE": " B@Example.com ,a@example.com, , b@example.com ,C@EXAMPLE.COM"})
+    assert gate.people == ("b@example.com", "a@example.com", "c@example.com")

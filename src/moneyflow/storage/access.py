@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from pymongo.client_session import ClientSession
 from pymongo.errors import DuplicateKeyError
 
-from moneyflow.core.access import CLOSED, ROLES, address, changed
+from moneyflow.core.access import CLOSED, OWNER, ROLES, NotAnOwner, address, changed, role_of
 from moneyflow.storage.mongo import MongoStore, _in_transaction, _record
 
 _ID = {"_id": "access"}
@@ -17,14 +17,22 @@ def load_access(store: MongoStore, *, session: ClientSession | None = None) -> d
     return {p["email"]: p["role"] if p["role"] in ROLES else CLOSED for p in found["people"]}
 
 
-def set_access(store: MongoStore, email: str, role: str, *, listed: Sequence[str] | None) -> str | None:
-    """Give the role and answer the one stored before. Raises BadAddress, AccessRefused, NotLive, ValueError."""
+def set_access(
+    store: MongoStore, email: str, role: str, *, listed: Sequence[str] | None, actor: str | None
+) -> str | None:
+    """Give the role and answer the one stored before.
+
+    `actor` is who asks; they must still be an owner inside the transaction.
+    Raises BadAddress, NotAnOwner, AccessRefused, NotLive, ValueError.
+    """
     if role not in ROLES:
         raise ValueError(f"unknown role {role!r}")
     email = address(email)
 
     def body(session: ClientSession) -> str | None:
         stored = load_access(store, session=session)
+        if actor is not None and role_of(actor, listed, stored) != OWNER:
+            raise NotAnOwner
         roles = changed(stored, email, role, listed)
         if roles != stored:
             people = [{"email": e, "role": r} for e, r in roles.items()]
