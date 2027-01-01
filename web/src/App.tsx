@@ -7,25 +7,33 @@ import { AccountsScreen } from './screens/Accounts';
 import { CategoriesScreen } from './screens/Categories';
 import { MonthsScreen } from './screens/Months';
 import { PlanScreen } from './screens/Plan';
+import { PeopleScreen } from './screens/People';
 import { TransactionsScreen } from './screens/Transactions';
 import { ThisCycleScreen } from './screens/ThisCycle';
 import { MobileTabBar } from './shell/MobileTabBar';
 import { NotLive } from './shell/NotLive';
 import { Sidebar } from './shell/Sidebar';
+import { PeopleLink } from './shell/PeopleLink';
 import { SidebarBalances } from './shell/SidebarBalances';
 import { ThemeToggle } from './shell/ThemeToggle';
+import { usePeople } from './usePeople';
 
 function Shell() {
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta });
   const toReviewCount = (meta.data?.to_review_count ?? 0) + (meta.data?.waiting_salaries?.length ?? 0);
+  const owner = meta.data?.me?.people === true;
+  const people = usePeople(owner);
+  // undefined: no People link at all
+  const waiting = owner ? (people.data?.filter((p) => p.listed && p.role === 'waiting').length ?? 0) : undefined;
   return (
     <>
       <NotLive mark={meta.data?.not_live} />
       <div className="app">
-        <Sidebar toReviewCount={toReviewCount} balances={<SidebarBalances />} />
+        <Sidebar toReviewCount={toReviewCount} waiting={waiting} balances={<SidebarBalances />} />
         <main className="main">
           <header className="topbar">
             <div className="brand"><span className="logo" aria-hidden="true">MF</span>MoneyFlow</div>
+            {waiting === undefined ? null : <PeopleLink waiting={waiting} />}
             <ThemeToggle />
           </header>
           <Routes>
@@ -35,6 +43,7 @@ function Shell() {
             <Route path="/plan" element={<PlanScreen />} />
             <Route path="/categories" element={<CategoriesScreen />} />
             <Route path="/accounts" element={<AccountsScreen />} />
+            <Route path="/people" element={meta.isPending ? null : owner ? <PeopleScreen /> : <ThisCycleScreen />} />
           </Routes>
         </main>
         <MobileTabBar toReviewCount={toReviewCount} />

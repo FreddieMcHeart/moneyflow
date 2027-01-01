@@ -20,10 +20,12 @@ const PAGES = [
   { name: 'Accounts', path: '/accounts' },
   { name: 'This cycle', path: '/' },
   { name: 'Categories', path: '/categories' },
+  { name: 'People', path: '/people' },
 ];
 
 const ANSWERS: Record<string, unknown> = {
   '/api/meta': data.meta,
+  '/api/people': data.people,
   '/api/transactions': data.transactions,
   '/api/months': data.months,
   '/api/plan': data.plan,
