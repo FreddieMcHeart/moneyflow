@@ -1,3 +1,9 @@
+## [0.85.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.84.0...v0.85.0) (2027-01-02)
+
+### Features
+
+* **MF-58/T1:** give every refusal a code ([#234](https://github.com/FreddieMcHeart/moneyflow/issues/234)) ([4d7d437](https://github.com/FreddieMcHeart/moneyflow/commit/4d7d4378ffe330cdf5f2a92e6913d3c86e017006))
+
 ## [0.84.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.83.0...v0.84.0) (2027-01-02)
 
 ### Features
