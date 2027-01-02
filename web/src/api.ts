@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax -- answers of the mock, names from the data and one text of the server that is compared, nothing this file writes on screen */
 import { fromKopecks, toKopecks } from './format'
 import { reportRefusal, waitingEmail } from './signIn'
 

@@ -14,6 +14,7 @@ import { Modal } from '../components/Modal';
 import { Select } from '../components/Select';
 import { Toast } from '../components/Toast';
 import { balance, dayMonth } from '../format';
+import { texts, useTexts } from '../i18n';
 import { CardIcon } from '../shell/icons';
 import { effectLines, monthYear, removalLines, savedText } from './salaryText';
 import { makeStale } from '../makeStale';
@@ -29,23 +30,25 @@ export type SalaryMonthFormProps = {
   onPending?: (pending: boolean) => void; // a write is on its way: the dialog must stay
 };
 
-const reason = (e: unknown): string => (e instanceof Error ? e.message : 'Save failed');
+const reason = (e: unknown): string => (e instanceof Error ? e.message : texts().salary.saveFailed);
 
 // a preview is never read from cache: any write changes it
 const FRESH = { gcTime: 0, retry: false } as const;
 
 function EffectBox({ lines, error }: { lines: string[] | null; error: Error | null }) {
+  const t = useTexts();
   if (error) {
     return <div className="salary-effect plan-editor-error" role="alert">{error.message}</div>;
   }
   return (
     <div className="salary-effect">
-      {lines ? lines.map((line) => <p key={line}>{line}</p>) : <span className="plan-editor-note">Counting what changes…</span>}
+      {lines ? lines.map((line) => <p key={line}>{line}</p>) : <span className="plan-editor-note">{t.salary.counting}</span>}
     </div>
   );
 }
 
 export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPending }: SalaryMonthFormProps) {
+  const t = useTexts();
   const client = useQueryClient();
   const [picked, setPicked] = useState<string | undefined>();
   const [start, setStart] = useState<string | undefined>();
@@ -94,12 +97,12 @@ export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPe
   const cancel = (
     // autoFocus: the button that switched the view is gone, so focus would leave the dialog
     <button key={removing ? 'back' : 'cancel'} type="button" className="btn btn-ghost" autoFocus disabled={pending} onClick={removing ? back : onClose}>
-      Cancel
+      {t.common.cancel}
     </button>
   );
   const title = (
     <h2 id={titleId} className="modal-title">
-      {removing ? 'Remove the month of this salary?' : 'Which month is this salary for?'}
+      {removing ? t.salary.removeTitle : t.salary.whichMonth}
     </h2>
   );
 
@@ -119,7 +122,7 @@ export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPe
   const stored = month === salary.month && effect?.start === salary.start;
   const about = (
     <p className="salary-about">
-      {salary.description} · {balance(salary.amount, salary.currency)} · came {dayMonth(own)}
+      {t.salary.about(salary.description, balance(salary.amount, salary.currency), dayMonth(own))}
     </p>
   );
   const errorLine = error ? <span className="plan-editor-note plan-editor-error" role="alert">{error}</span> : null;
@@ -139,7 +142,7 @@ export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPe
             disabled={!removal.data || removal.isError || pending}
             onClick={() => void write(() => removeSalaryMonth(id))}
           >
-            Remove
+            {t.salary.remove}
           </button>
         </div>
       </>
@@ -151,9 +154,9 @@ export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPe
       {title}
       {about}
       <div className="field-box">
-        <span className="field-label" aria-hidden="true">Month</span>
+        <span className="field-label" aria-hidden="true">{t.common.month}</span>
         <Select
-          label="Month"
+          label={t.common.month}
           value={month}
           disabled={pending}
           options={salary.months.map((m) => ({ value: m, label: monthYear(m) }))}
@@ -165,8 +168,8 @@ export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPe
         />
       </div>
       <div className="field-box">
-        <span className="field-label">Counts from</span>
-        <div className="segmented salary-starts" role="group" aria-label="Counts from">
+        <span className="field-label">{t.salary.countsFrom}</span>
+        <div className="segmented salary-starts" role="group" aria-label={t.salary.countsFrom}>
           {starts.map((day) => (
             <button
               key={day}
@@ -178,7 +181,7 @@ export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPe
                 setStart(day);
               }}
             >
-              {dayMonth(day) + (day === own ? ', the day it came' : '')}
+              {day === own ? t.salary.dayItCame(dayMonth(day)) : dayMonth(day)}
             </button>
           ))}
         </div>
@@ -196,7 +199,7 @@ export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPe
               setRemoving(true);
             }}
           >
-            Remove month
+            {t.salary.removeMonth}
           </button>
         ) : null}
         {cancel}
@@ -206,7 +209,7 @@ export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPe
           disabled={!effect?.start || stored || pending}
           onClick={() => void write(() => putSalaryMonth(id, { month, start: effect?.start as string }))}
         >
-          Save
+          {t.common.save}
         </button>
       </div>
     </>
@@ -215,6 +218,7 @@ export function SalaryMonthForm({ id, canRemove, onClose, onSaved, titleId, onPe
 
 // The toast after a save or a removal. Undo puts back the answer that was there before, or removes it.
 export function SalaryToast({ saved, onDismiss }: { saved: SalarySaved; onDismiss: () => void }) {
+  const t = useTexts();
   const client = useQueryClient();
   const [message, setMessage] = useState(saved.message);
   const [busy, setBusy] = useState(false);
@@ -225,15 +229,16 @@ export function SalaryToast({ saved, onDismiss }: { saved: SalarySaved; onDismis
       onDismiss();
       void makeStale(client);
     } catch (e) {
-      setMessage(refusedText(e, 'Undo failed: ' + reason(e)));
+      setMessage(refusedText(e, texts().salary.undoFailed(reason(e))));
       setBusy(false);
     }
   }
-  return <Toast message={message} actionLabel="Undo" busy={busy} onAction={() => void undo()} onDismiss={onDismiss} />;
+  return <Toast message={message} actionLabel={t.salary.undo} busy={busy} onAction={() => void undo()} onDismiss={onDismiss} />;
 }
 
 // This cycle: one card for each waiting salary.
 export function SalaryCards({ onChoose }: { onChoose: (id: string) => void }) {
+  const t = useTexts();
   // the shell reads meta already: a card that appears asks for nothing again
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta, refetchOnMount: false, retryOnMount: false });
   return (
@@ -242,14 +247,14 @@ export function SalaryCards({ onChoose }: { onChoose: (id: string) => void }) {
         <section key={s.transaction_id} className="panel panel-review salary-card">
           <CardIcon name="alert" size={18} />
           <div className="salary-card-text">
-            <h2>Which month is this salary for?</h2>
+            <h2>{t.salary.whichMonth}</h2>
             <p>
               {s.description} · {balance(s.amount, s.currency)} · {dayMonth(s.date)}
             </p>
           </div>
-          <p className="salary-card-note">It is not in any month yet</p>
+          <p className="salary-card-note">{t.salary.notInMonth}</p>
           <button type="button" className="btn btn-primary" onClick={() => onChoose(s.transaction_id)}>
-            Choose month
+            {t.salary.chooseMonth}
           </button>
         </section>
       ))}

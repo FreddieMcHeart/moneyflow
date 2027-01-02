@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { putPlanClosed, refusedText, type PlanClosed, type State } from '../api';
 import { Toast } from '../components/Toast';
+import { texts } from '../i18n';
 import { makeStale } from '../makeStale';
 
 export type LineKind = 'unplanned' | 'over' | 'closed' | 'paid' | 'open';
@@ -44,7 +45,8 @@ export function CloseLineProvider({ children }: { children: ReactNode }) {
     try {
       await putPlanClosed(mark.body);
     } catch (e) {
-      show(refusedText(e, (mark.body.closed ? 'Close' : 'Undo') + ' failed, try again'), 'Retry', mark);
+      const { cycle } = texts();
+      show(refusedText(e, mark.body.closed ? cycle.closeFailed : cycle.undoFailed), cycle.retry, mark);
       return;
     } finally {
       running.current = false;
@@ -53,7 +55,8 @@ export function CloseLineProvider({ children }: { children: ReactNode }) {
     const { category, subcategory, closed } = mark.body;
     if (closed && mark.announce) {
       const name = subcategory ? category + ' · ' + subcategory : category;
-      show(name + ' is closed', 'Undo', { body: { ...mark.body, closed: false }, announce: false });
+      const { cycle } = texts();
+      show(cycle.isClosed(name), cycle.undo, { body: { ...mark.body, closed: false }, announce: false });
     } else setNotice(null);
     await Promise.all(['cycle', 'plan', 'months'].map((k) => makeStale(queryClient, { queryKey: [k] })));
   };

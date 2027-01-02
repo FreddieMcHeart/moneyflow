@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
 import { dayMonth, money, planText, signed, type View } from '../format';
+import { texts, useTexts } from '../i18n';
 import { CheckCircleIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { CardIcon, type CardIconName } from '../shell/icons';
 import { useCategoryColour } from '../categoryColour';
@@ -12,39 +13,19 @@ import { EmptyState } from '../components/EmptyState';
 
 type Props = { data: CycleScreen; view: View };
 
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-// "YYYY-MM" (headline.month) -> "November"
-function monthName(iso: string): string {
-  const [, m = '1'] = iso.split('-');
-  return MONTH_NAMES[Number(m) - 1] ?? iso;
-}
-
 export { planText };
 
 type HeadlineProps = Props & { aside?: ReactNode };
 
 export function CycleHeadline({ data, aside }: HeadlineProps) {
+  const t = useTexts();
   const h = data.headline;
-  const parts = [h.end ? dayMonth(h.start) + ' – ' + dayMonth(h.end) : 'from ' + dayMonth(h.start)];
-  if (h.day !== null && h.days_total !== null) parts.push('day ' + h.day + ' of ' + h.days_total);
+  const parts = [h.end ? dayMonth(h.start) + ' – ' + dayMonth(h.end) : t.cycle.from(dayMonth(h.start))];
+  if (h.day !== null && h.days_total !== null) parts.push(t.cycle.dayOf(h.day, h.days_total));
   return (
     <header className="headline head">
       <div>
-        <h1>{monthName(h.month)} cycle</h1>
+        <h1>{t.cycle.title(h.month)}</h1>
         <p className="headline-sub">{parts.join(' · ')}</p>
       </div>
       {aside}
@@ -68,6 +49,7 @@ export function StatCard(props: { cls: string; icon: CardIconName; label: string
 }
 
 export function StatCards({ data, view, mobile = false }: StatProps) {
+  const t = useTexts();
   const s = data.stats;
   const daysLeft = data.headline.days_left;
   const perDay = s.per_day_left;
@@ -75,23 +57,19 @@ export function StatCards({ data, view, mobile = false }: StatProps) {
   const chars = Math.max(...values.map((v) => [...v].length));
   return (
     <div className="stats-grid" style={{ '--chars': chars } as CSSProperties}>
-      <StatCard cls="stat-income" icon="income" label="Income" value={values[0]}>
-        {s.income_count + (s.income_count === 1 ? ' deposit' : ' deposits') + (mobile ? '' : ' so far')}
+      <StatCard cls="stat-income" icon="income" label={t.cycle.income} value={values[0]}>
+        {(mobile ? t.cycle.deposits : t.cycle.depositsSoFar)(s.income_count)}
       </StatCard>
-      <StatCard cls="stat-plan" icon="planned" label="Planned" value={values[1]}>
-        {(mobile ? '' : 'across ') + s.plan_categories + ' categories'}
+      <StatCard cls="stat-plan" icon="planned" label={t.cycle.planned} value={values[1]}>
+        {(mobile ? t.cycle.categories : t.cycle.acrossCategories)(s.plan_categories)}
       </StatCard>
-      <StatCard cls="stat-spent" icon="spent" label="Spent" value={values[2]}>
-        {s.spent_pct_of_plan !== null ? s.spent_pct_of_plan + '% of plan' : <>&nbsp;</>}
+      <StatCard cls="stat-spent" icon="spent" label={t.cycle.spent} value={values[2]}>
+        {s.spent_pct_of_plan !== null ? t.cycle.pctOfPlan(s.spent_pct_of_plan) : <>&nbsp;</>}
       </StatCard>
-      <StatCard cls="stat-left" icon="left" label="Left in plan" value={values[3]}>
-        {daysLeft !== null ? daysLeft + ' days to go' : null}
+      <StatCard cls="stat-left" icon="left" label={t.cycle.leftInPlan} value={values[3]}>
+        {daysLeft !== null ? t.cycle.daysToGo(daysLeft) : null}
         {!mobile && daysLeft !== null && perDay !== null ? ' · ' : null}
-        {!mobile && perDay !== null ? (
-          <>
-            <span className="num">{money(perDay, view)}</span> a day
-          </>
-        ) : null}
+        {!mobile && perDay !== null ? t.cycle.aDay(money(perDay, view), (amount) => <span className="num">{amount}</span>) : null}
       </StatCard>
     </div>
   );
@@ -111,12 +89,13 @@ export function noSpendingYet(line: { plan: string; count: number }): boolean {
 
 export function chipOf(l: Line, view: View): { text: string; cls: string } {
   const kind = lineKind(l);
-  if (kind === 'closed') return { text: 'closed', cls: ' chip-cat-closed' };
-  if (noSpendingYet(l)) return { text: 'no spending yet', cls: ' chip-none' };
-  if (kind === 'unplanned') return { text: 'unplanned', cls: ' chip-none' };
-  if (kind === 'over') return { text: 'over ' + money(l.left.replace(/^-/, ''), view), cls: ' chip-cat-over' };
-  if (kind === 'paid') return { text: 'paid', cls: ' chip-cat-paid' };
-  return { text: money(l.left, view) + ' left', cls: '' };
+  const { cycle } = texts();
+  if (kind === 'closed') return { text: cycle.closed, cls: ' chip-cat-closed' };
+  if (noSpendingYet(l)) return { text: cycle.noSpendingYet, cls: ' chip-none' };
+  if (kind === 'unplanned') return { text: cycle.unplanned, cls: ' chip-none' };
+  if (kind === 'over') return { text: cycle.over(money(l.left.replace(/^-/, ''), view)), cls: ' chip-cat-over' };
+  if (kind === 'paid') return { text: cycle.paid, cls: ' chip-cat-paid' };
+  return { text: cycle.left(money(l.left, view)), cls: '' };
 }
 
 function Bar({ line }: { line: Line }) {
@@ -144,16 +123,18 @@ type SubProps = { data: CycleScreen; category: string; sub: SubLine; view: View;
 
 // Close on an open planned line, Undo on a closed one. One button for both, so keyboard focus stays on it.
 function LineButton({ data, category, sub }: Pick<SubProps, 'data' | 'category' | 'sub'>) {
+  const t = useTexts();
   const close = useCloseLine();
   const open = lineKind(sub) === 'open' && Number(sub.plan) > 0;
   if (!close || !data.headline.open || !(sub.closed || open)) return null;
-  const text = sub.closed ? 'Undo' : 'Close';
+  const text = sub.closed ? t.cycle.undo : t.cycle.close;
+  const label = (sub.closed ? t.cycle.undoLabel : t.cycle.closeLabel)(sub.subcategory ?? t.cycle.otherLine);
   const body = { month: data.headline.month, category, subcategory: sub.subcategory ?? '', closed: !sub.closed };
   return (
     <button
       type="button"
       className={'btn btn-secondary line-btn' + (sub.closed ? '' : ' line-close')}
-      aria-label={text + ' ' + (sub.subcategory ?? 'Other')}
+      aria-label={label}
       onClick={() => void close.send({ body, announce: true })}
     >
       {text}
@@ -162,13 +143,14 @@ function LineButton({ data, category, sub }: Pick<SubProps, 'data' | 'category' 
 }
 
 function SubRow({ data, category, sub, view, colour }: SubProps) {
+  const t = useTexts();
   const chip = chipOf(sub, view);
   return (
     <li className="row cat sub" style={colour}>
       <div className="cname">
         <span className="cat-dot" aria-hidden="true" style={colour} />
         <span className="line-text">
-          <span className="line-name">{sub.subcategory ?? 'Other'}</span> <span className="muted small">{sub.count} tx</span>
+          <span className="line-name">{sub.subcategory ?? t.cycle.otherLine}</span> <span className="muted small">{t.cycle.tx(sub.count)}</span>
           <LineButton data={data} category={category} sub={sub} />
         </span>
       </div>
@@ -204,12 +186,13 @@ function MobileAmounts({ line, view }: { line: Line; view: View }) {
 }
 
 function MobileSubRow({ data, category, sub, view, colour }: SubProps) {
+  const t = useTexts();
   const chip = chipOf(sub, view);
   return (
     <li className="row phone-sub" style={colour}>
       <div className="cname">
         <span className="cat-dot" aria-hidden="true" style={colour} />
-        <span className="line-name">{sub.subcategory ?? 'Other'}</span>
+        <span className="line-name">{sub.subcategory ?? t.cycle.otherLine}</span>
       </div>
       <MobileAmounts line={sub} view={view} />
       <span className={'chip chip-cat' + chip.cls}>{chip.text}</span>
@@ -220,6 +203,7 @@ function MobileSubRow({ data, category, sub, view, colour }: SubProps) {
 }
 
 function MobileCategoryRow({ data, c, view, colour }: { data: CycleScreen; c: CategoryLine; view: View; colour: CSSProperties }) {
+  useTexts(); // the chip reads the texts
   const [open, setOpen] = useState(false);
   const chip = chipOf(c, view);
   const hasLines = c.subcategories.length > 0;
@@ -251,6 +235,7 @@ function MobileCategoryRow({ data, c, view, colour }: { data: CycleScreen; c: Ca
 }
 
 function CategoryGroup({ data, c, view, colour }: { data: CycleScreen; c: CategoryLine; view: View; colour: CSSProperties }) {
+  const t = useTexts();
   const [open, setOpen] = useState(false);
   const chip = chipOf(c, view);
   return (
@@ -264,7 +249,7 @@ function CategoryGroup({ data, c, view, colour }: { data: CycleScreen; c: Catego
           ) : (
             <span>{c.category}</span>
           )}{' '}
-          <span className="muted small">{c.count} tx</span>
+          <span className="muted small">{t.cycle.tx(c.count)}</span>
         </div>
         <Bar line={c} />
         <Amounts line={c} view={view} />
@@ -282,6 +267,7 @@ function CategoryGroup({ data, c, view, colour }: { data: CycleScreen; c: Catego
 }
 
 export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
+  const t = useTexts();
   const colourOf = useCategoryColour();
   const cats = data.categories;
   const [showAll, setShowAll] = useState(false);
@@ -289,8 +275,8 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
   const more = cats.length - shown.length;
   return (
     <section className="panel p-sky">
-      <PanelHead icon="planned" title="Plan vs actual" count={cats.length} right={mobile ? undefined : 'By category'} />
-      {cats.length === 0 ? <EmptyState icon={<CardIcon name="planned" size={20} />} title="No categories yet" /> : null}
+      <PanelHead icon="planned" title={t.cycle.planVsActual} count={cats.length} right={mobile ? undefined : t.cycle.byCategory} />
+      {cats.length === 0 ? <EmptyState icon={<CardIcon name="planned" size={20} />} title={t.cycle.noCategories} /> : null}
       <ul className="row-list">
         {mobile
           ? shown.map((c) => <MobileCategoryRow key={c.category} data={data} c={c} view={view} colour={colourOf(c.category)} />)
@@ -298,7 +284,7 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
       </ul>
       {more > 0 ? (
         <button type="button" className="more more-btn" onClick={() => setShowAll(true)}>
-          Show {more} more categories
+          {t.cycle.showMore(more)}
         </button>
       ) : null}
     </section>
@@ -330,20 +316,22 @@ function slicePath(startPct: number, sharePct: number, gap: number): string {
 }
 
 export function DonutPanel({ data, view }: Props) {
+  const t = useTexts();
   const colourOf = useCategoryColour();
+  // eslint-disable-next-line no-restricted-syntax -- the server's label of the rest slice, shown as it comes until the server marks the slice itself
   const sliceVars = (label: string): CSSProperties => (label === 'Other' ? catVars(undefined) : colourOf(label));
   const parsedGap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--donut-gap'));
   const gap = data.pie.filter((s) => s.share_pct > 0).length >= 2 && Number.isFinite(parsedGap) ? parsedGap : 0;
   const starts = data.pie.map((_, i) => data.pie.slice(0, i).reduce((sum, s) => sum + s.share_pct, 0));
   return (
     <section className="panel p-salmon">
-      <PanelHead icon="pie" title="Where the money went" />
+      <PanelHead icon="pie" title={t.cycle.whereTheMoneyWent} />
       {data.pie.length === 0 ? (
-        <EmptyState icon={<CardIcon name="pie" size={20} />} title="Nothing spent yet" />
+        <EmptyState icon={<CardIcon name="pie" size={20} />} title={t.cycle.nothingSpent} />
       ) : (
         <>
           <div className="donut-box">
-            <svg className="donut" viewBox="0 0 160 160" role="img" aria-label="Spending share donut chart">
+            <svg className="donut" viewBox="0 0 160 160" role="img" aria-label={t.cycle.donutLabel}>
               <circle className="donut-track" cx={CX} cy={CX} r={R} fill="none" />
               {data.pie.map((slice, i) =>
                 slice.share_pct > 0 ? (
@@ -367,7 +355,7 @@ export function DonutPanel({ data, view }: Props) {
                 >
                   {money(data.stats.spent, view, { whole: true })}
                 </b>
-                <span className="muted small">spent</span>
+                <span className="muted small">{t.cycle.donutSpent}</span>
               </span>
             </div>
           </div>
@@ -388,14 +376,15 @@ export function DonutPanel({ data, view }: Props) {
 }
 
 export function ComingUpPanel({ data, view }: Props) {
+  const t = useTexts();
   // tabIndex -1: focus lands on the panel when a closed row leaves
   return (
     <section className="panel p-plain" tabIndex={-1}>
       <PanelHead
         icon="calendar"
-        title="Coming up"
+        title={t.cycle.comingUp}
         count={data.coming_up.length || undefined}
-        right={data.coming_up.length ? planText(data.due_left, view) + ' to pay' : undefined}
+        right={data.coming_up.length ? t.cycle.toPay(planText(data.due_left, view)) : undefined}
       />
       <ComingUp data={data} view={view} />
     </section>
@@ -403,26 +392,27 @@ export function ComingUpPanel({ data, view }: Props) {
 }
 
 export function ToReviewPanel({ data, view }: Props) {
+  const t = useTexts();
   return (
     <section className="panel p-butter">
       <PanelHead
         icon="alert"
-        title="To review"
+        title={t.cycle.toReview}
         count={data.to_review.length}
-        right={<Link className="panel-link" to="/transactions">View all</Link>}
+        right={<Link className="panel-link" to="/transactions">{t.cycle.viewAll}</Link>}
       />
       {data.to_review.length === 0 ? (
-        <EmptyState icon={<CheckCircleIcon />} title="Nothing to review" line="Every transaction this cycle has a category." />
+        <EmptyState icon={<CheckCircleIcon />} title={t.cycle.nothingToReview} line={t.cycle.everyCategorised} />
       ) : (
         <ul className="row-list">
-          {data.to_review.map((t) => (
-            <li key={t.transaction_id + ':' + t.part} className="row review-row">
-              <span className="muted small">{dayMonth(t.date)}</span>
+          {data.to_review.map((row) => (
+            <li key={row.transaction_id + ':' + row.part} className="row review-row">
+              <span className="muted small">{dayMonth(row.date)}</span>
               <div className="tname">
-                <span className="review-desc">{t.description}</span>
-                <span className="chip chip-mcc">{t.mcc !== null ? 'MCC ' + t.mcc : 'MCC none'}</span>
+                <span className="review-desc">{row.description}</span>
+                <span className="chip chip-mcc">{row.mcc !== null ? t.cycle.mcc(row.mcc) : t.cycle.mccNone}</span>
               </div>
-              <span className="num">{signed(view === 'ALL' && t.amount_uah != null ? t.amount_uah : t.amount, view)}</span>
+              <span className="num">{signed(view === 'ALL' && row.amount_uah != null ? row.amount_uah : row.amount, view)}</span>
             </li>
           ))}
         </ul>

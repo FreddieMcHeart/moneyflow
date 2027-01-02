@@ -44,6 +44,10 @@ describe('the lint rule on texts (MF-58/T3)', { timeout: 30_000 }, () => {
     expect((await lint(source, FILE)).map((m) => m.ruleId)).toContain('no-restricted-syntax');
   });
 
+  it.each(['src/screens/Planted.tsx', 'src/planted.ts'])('covers %s', async (filePath) => {
+    expect((await lint("export const label = 'Planted words';\n", filePath)).map((m) => m.ruleId)).toContain('no-restricted-syntax');
+  });
+
   it.each([
     ['a string', jsx('<div className="planted words" />')],
     ['a template', 'export const Planted = (p: { on: string }) => <div className={`planted words ${p.on}`} />;\n'],

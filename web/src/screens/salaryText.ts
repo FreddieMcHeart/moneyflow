@@ -1,57 +1,52 @@
 import type { Salary, SalaryEffect } from '../api'
 import { dayMonth } from '../format'
+import { texts } from '../i18n'
 
-const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-const WAITS = 'The salary waits for a month again'
+// "2099-02" or an ISO date -> 2
+const monthNumber = (month: string): number => Number(month.slice(5, 7))
 
-// "2099-02" or an ISO date -> "February"
-const monthName = (month: string): string => NAMES[Number(month.slice(5, 7)) - 1] ?? ''
-
-export const monthYear = (month: string): string => monthName(month) + ' ' + month.slice(0, 4)
-
-const moves = (n: number, many: string): string =>
-  n === 1 ? '1 transaction moves ' + many : n + ' transactions move ' + many
-
-const changes = (n: number): string =>
-  n === 1 ? '1 transaction changes its month' : n + ' transactions change their month'
+export const monthYear = (month: string): string => texts().salary.monthYear(monthNumber(month), month.slice(0, 4))
 
 export function effectLines(salary: Salary, effect: SalaryEffect): string[] {
+  const t = texts().salary
   const { month, start, month_start: first, previous, moved, counted_month: counted } = effect
-  const name = monthName(month)
+  const to = monthNumber(month)
   const answered = salary.month === month && salary.start !== null && start !== null
   const later = answered && start > (salary.start as string)
   const earlier = answered && start < (salary.start as string)
   const lines: string[] = []
-  if (counted !== null && counted !== month) lines.push(`The money is counted in ${monthName(counted)}, by its day`)
+  if (counted !== null && counted !== month) lines.push(t.countedIn(monthNumber(counted)))
   if (effect.start_changes) {
-    const not = later ? `, not on ${dayMonth(salary.start as string)}` : ''
-    lines.push(`${name} starts on ${dayMonth(first as string)}${not}`)
-    if (previous.month && previous.end) lines.push(`${monthName(previous.month)} ends on ${dayMonth(previous.end)}`)
+    const day = dayMonth(first as string)
+    lines.push(later ? t.startsNotOn(to, day, dayMonth(salary.start as string)) : t.starts(to, day))
+    if (previous.month && previous.end) lines.push(t.ends(monthNumber(previous.month), dayMonth(previous.end)))
   } else {
-    lines.push(`${name} keeps its start, ${dayMonth(first as string)}`)
+    lines.push(t.keepsStart(to, dayMonth(first as string)))
   }
-  if (moved === 0) lines.push('No other transactions move')
+  if (moved === 0) lines.push(t.noneMove)
   else if (effect.start_changes && (salary.month === null || earlier)) {
-    lines.push(moves(moved, previous.month ? `from ${monthName(previous.month)} to ${name}` : `to ${name}`))
+    lines.push(previous.month ? t.movesFromTo(moved, monthNumber(previous.month), to) : t.movesTo(moved, to))
   } else if (effect.start_changes && later && previous.month) {
-    lines.push(moves(moved, `back to ${monthName(previous.month)}`))
-  } else lines.push(changes(moved))
+    lines.push(t.movesBack(moved, monthNumber(previous.month)))
+  } else lines.push(t.changeMonth(moved))
   return lines
 }
 
 export function removalLines(salary: Salary, effect: SalaryEffect): string[] {
+  const t = texts().salary
   const { month_start: first, previous, moved } = effect
-  const name = monthName(effect.month)
-  const before = previous.month ? monthName(previous.month) : null
+  const month = monthNumber(effect.month)
+  const before = previous.month ? monthNumber(previous.month) : null
   let fate: string
-  if (first === null) fate = before ? `${name} goes away, ${before} goes on` : `${name} goes away`
-  else if (effect.start_changes) fate = `${name} starts on ${dayMonth(first)}, not on ${dayMonth(salary.start as string)}`
-  else fate = `${name} keeps its start, ${dayMonth(first)}`
+  if (first === null) fate = before === null ? t.goesAway(month) : t.goesAwayGoesOn(month, before)
+  else if (effect.start_changes) fate = t.startsNotOn(month, dayMonth(first), dayMonth(salary.start as string))
+  else fate = t.keepsStart(month, dayMonth(first))
   const count =
-    moved === 0 ? 'No other transactions move' : first === null && before ? moves(moved, `back to ${before}`) : changes(moved)
-  return [WAITS, fate, count]
+    moved === 0 ? t.noneMove : first === null && before !== null ? t.movesBack(moved, before) : t.changeMonth(moved)
+  return [t.waits, fate, count]
 }
 
 export function savedText(effect: SalaryEffect): string {
-  return effect.start === null ? WAITS : `${monthName(effect.month)}, from ${dayMonth(effect.start)}`
+  const t = texts().salary
+  return effect.start === null ? t.waits : t.savedFrom(monthNumber(effect.month), dayMonth(effect.start))
 }

@@ -5,6 +5,7 @@ import { ApiError, getCycle, getMeta, type CycleScreen, type Meta } from '../api
 import { BankCard, useHeldWindow } from '../components/BankLoad';
 import { EmptyPage } from '../components/EmptyPage';
 import { parseView, type View } from '../format';
+import { useTexts } from '../i18n';
 import { QueryState } from '../QueryState';
 import { useIsPhone } from '../useIsPhone';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
@@ -49,18 +50,19 @@ export function ThisCycle({ data, view, toolbar, cards }: ThisCycleProps) {
 
 // What to do next when no cycle is open; without meta the bank rows are the first step.
 function NoCycleHint({ meta }: { meta: Meta | undefined }) {
+  const t = useTexts();
   const icon = <NavIcon name="cycle" />;
   if (meta?.waiting_salaries?.length) {
-    return <EmptyPage icon={icon} title="Give your salary a month" lines={['No month is open yet. It opens when you choose the month of the salary above.']} />;
+    return <EmptyPage icon={icon} title={t.cycle.noMonthForSalary} lines={[t.cycle.noMonthForSalaryLine]} />;
   }
   if (meta?.months_by === 'calendar') {
-    return <EmptyPage icon={icon} title="Your first month has not started" lines={['This page fills in when it does. You can load bank rows and sort them now.']} />;
+    return <EmptyPage icon={icon} title={t.cycle.notStarted} lines={[t.cycle.notStartedLine]} />;
   }
   return (
     <EmptyPage
       icon={icon}
-      title="Load your bank rows"
-      lines={['No month is open yet. The first salary on an income account opens one.', 'The README says how to load a CSV file from your bank.']}
+      title={t.cycle.loadRows}
+      lines={[t.cycle.loadRowsLine, t.cycle.loadRowsReadme]}
     />
   );
 }
@@ -68,6 +70,7 @@ function NoCycleHint({ meta }: { meta: Meta | undefined }) {
 // Data wrapper: reads ?currency=, fetches /api/cycle through react-query, renders QueryState,
 // picks the mobile layout when (max-width: 639px) matches.
 export function ThisCycleScreen() {
+  const t = useTexts();
   const [params] = useSearchParams();
   const view = parseView(params.get('currency'));
   const month = params.get('month') ?? undefined;
@@ -97,7 +100,7 @@ export function ThisCycleScreen() {
       {noOpenCycle ? (
         <header className="headline page-head">
           <div>
-            <h1>This cycle</h1>
+            <h1>{t.nav.cycle}</h1>
           </div>
           <CurrencyToggle />
         </header>

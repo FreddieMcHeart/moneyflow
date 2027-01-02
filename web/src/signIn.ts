@@ -35,6 +35,7 @@ export function reportRefusal(status: number, detail: string, method: string, wa
     if (state.kind === 'no-access') return
     const ended = state.kind === 'ended' ? state : null
     set({ kind: 'ended', lost: method !== 'GET' || (ended?.lost ?? false), waiting: ended?.waiting ?? false })
+  // eslint-disable-next-line no-restricted-syntax -- a text of the server, compared and never shown
   } else if (status === 403 && detail === 'no access') {
     set(refused(waiting))
   }
@@ -72,6 +73,7 @@ async function askMeta(): Promise<SignInState | null> {
     if (res.status === 401) return { kind: 'ended', lost: false, waiting: false }
     if (res.status === 403) {
       const body = (await res.json()) as { detail?: unknown; reason?: unknown; email?: unknown }
+      // eslint-disable-next-line no-restricted-syntax -- a text of the server, compared and never shown
       if (body.detail === 'no access') return refused(waitingEmail(body))
     }
   } catch {

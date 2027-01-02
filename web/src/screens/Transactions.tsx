@@ -16,35 +16,36 @@ import { SalaryToast, type SalarySaved } from './SalaryMonth';
 import { TransactionEditor } from './TransactionEditor';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 import { makeStale } from '../makeStale';
+import { useTexts, type Texts } from '../i18n';
 
-const COLUMNS: Column[] = [
-  { key: 'date', label: 'Date', className: 'col-date' },
-  { key: 'description', label: 'Description' },
-  { key: 'account', label: 'Account', className: 'col-account' },
-  { key: 'amount', label: 'Amount', align: 'right' },
+const columns = (t: Texts): Column[] => [
+  { key: 'date', label: t.transactions.date, className: 'col-date' },
+  { key: 'description', label: t.transactions.description },
+  { key: 'account', label: t.transactions.account, className: 'col-account' },
+  { key: 'amount', label: t.transactions.amount, align: 'right' },
 ];
 
-const REVIEW_COLUMNS: Column[] = [
-  { key: 'date', label: 'Date', className: 'col-date' },
-  { key: 'description', label: 'Description' },
-  { key: 'account', label: 'Account', className: 'col-account' },
-  { key: 'mcc', label: 'MCC', className: 'col-mcc' },
-  { key: 'amount', label: 'Amount', align: 'right' },
+const reviewColumns = (t: Texts): Column[] => [
+  { key: 'date', label: t.transactions.date, className: 'col-date' },
+  { key: 'description', label: t.transactions.description },
+  { key: 'account', label: t.transactions.account, className: 'col-account' },
+  { key: 'mcc', label: t.transactions.mcc, className: 'col-mcc' },
+  { key: 'amount', label: t.transactions.amount, align: 'right' },
 ];
 
-const NOT_COUNTED_COLUMNS: Column[] = [
-  { key: 'date', label: 'Date', className: 'col-date' },
-  { key: 'description', label: 'Description' },
-  { key: 'account', label: 'Account', className: 'col-account' },
-  { key: 'reason', label: 'Reason', className: 'col-reason' },
-  { key: 'amount', label: 'Amount', align: 'right' },
+const notCountedColumns = (t: Texts): Column[] => [
+  { key: 'date', label: t.transactions.date, className: 'col-date' },
+  { key: 'description', label: t.transactions.description },
+  { key: 'account', label: t.transactions.account, className: 'col-account' },
+  { key: 'reason', label: t.txFields.reason, className: 'col-reason' },
+  { key: 'amount', label: t.transactions.amount, align: 'right' },
   { key: 'undo', label: '', className: 'col-undo' },
 ];
 
 // What the toast can take back.
 type Undoable = { id: string; kind: 'category' | 'not-counted' };
 
-function notCountedRows(rows: NotCountedRow[], busy: boolean, undo: (t: Undoable) => void) {
+function notCountedRows(t: Texts, rows: NotCountedRow[], busy: boolean, undo: (u: Undoable) => void) {
   return rows.map((r) => ({
     date: r.date,
     description: <span className="tx-desc">{r.description}</span>,
@@ -53,7 +54,7 @@ function notCountedRows(rows: NotCountedRow[], busy: boolean, undo: (t: Undoable
     amount: amountIn(r.amount, r.currency),
     undo: (
       <button type="button" className="btn btn-text" disabled={busy} onClick={() => undo({ id: r.transaction_id, kind: 'not-counted' })}>
-        Undo
+        {t.transactions.undo}
       </button>
     ),
   }));
@@ -61,13 +62,13 @@ function notCountedRows(rows: NotCountedRow[], busy: boolean, undo: (t: Undoable
 
 const rowKey = (r: TxRow) => r.transaction_id + ':' + r.part;
 
-function toRows(rows: TxRow[], view: View, open?: (r: TxRow) => void) {
+function toRows(t: Texts, rows: TxRow[], view: View, open?: (r: TxRow) => void) {
   return rows.map((r) => ({
     date: r.date,
     description: (
       <>
         <span className="tx-desc">{r.description}</span>
-        {r.ruled ? <span className="chip tx-edited">Edited</span> : null}
+        {r.ruled ? <span className="chip tx-edited">{t.transactions.edited}</span> : null}
       </>
     ),
     account: r.account,
@@ -78,7 +79,7 @@ function toRows(rows: TxRow[], view: View, open?: (r: TxRow) => void) {
           <button
             type="button"
             className="btn btn-ghost btn-icon tx-edit-btn"
-            aria-label={r.editable ? 'Edit category' : 'Edit month'}
+            aria-label={r.editable ? t.transactions.editCategory : t.transactions.editMonth}
             onClick={(e) => {
               e.stopPropagation();
               open(r);
@@ -93,15 +94,9 @@ function toRows(rows: TxRow[], view: View, open?: (r: TxRow) => void) {
   }));
 }
 
-const countText = (n: number) => n + (n === 1 ? ' transaction' : ' transactions');
-
-function groupName(g: TxGroup): string {
-  const cat = g.category ?? 'Uncategorised';
-  return g.subcategory === null ? cat : cat + ', ' + g.subcategory;
-}
-
 function GroupTitle({ g }: { g: TxGroup }) {
-  const cat = g.category ?? 'Uncategorised';
+  const t = useTexts();
+  const cat = g.category ?? t.transactions.uncategorised;
   if (g.subcategory === null) return <>{cat}</>;
   return (
     <>
@@ -128,6 +123,7 @@ function Filters(props: {
 }
 
 export function TransactionsScreen() {
+  const t = useTexts();
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [saved, setSaved] = useState<(Undoable & { n: number; failure: string | null }) | null>(null);
   const [undoing, setUndoing] = useState(false);
@@ -141,20 +137,20 @@ export function TransactionsScreen() {
   const queryClient = useQueryClient();
   const dismiss = useCallback(() => setSaved(null), []);
   // A new transaction or kind remounts the toast, which restarts its timer.
-  const show = (t: Undoable, failure: string | null) => {
+  const show = (u: Undoable, failure: string | null) => {
     setMonthSaved(null);
-    setSaved((s) => ({ id: t.id, kind: t.kind, failure, n: failure !== null && s?.id === t.id && s.kind === t.kind ? s.n : (s?.n ?? 0) + 1 }));
+    setSaved((s) => ({ id: u.id, kind: u.kind, failure, n: failure !== null && s?.id === u.id && s.kind === u.kind ? s.n : (s?.n ?? 0) + 1 }));
   };
-  const undo = async (t: Undoable) => {
+  const undo = async (u: Undoable) => {
     setUndoing(true);
-    setSaved((s) => (s?.id === t.id ? { ...s, failure: null } : s));
+    setSaved((s) => (s?.id === u.id ? { ...s, failure: null } : s));
     try {
-      await (t.kind === 'category' ? clearTransactionCategory : clearNotCounted)(t.id);
-      setSaved((s) => (s?.id === t.id ? null : s));
+      await (u.kind === 'category' ? clearTransactionCategory : clearNotCounted)(u.id);
+      setSaved((s) => (s?.id === u.id ? null : s));
       // awaited: Undo stays off until the undone row has left the list
       await makeStale(queryClient);
     } catch (e) {
-      show(t, refusedText(e, 'Undo failed, try again'));
+      show(u, refusedText(e, t.transactions.undoFailed));
     } finally {
       setUndoing(false);
     }
@@ -201,10 +197,10 @@ export function TransactionsScreen() {
     <>
       <header className="headline page-head">
         <div>
-          <h1>Transactions</h1>
+          <h1>{t.nav.transactions}</h1>
           {tx.data ? (
             <p className="headline-sub">
-              {tx.data.month} · {countText(tx.data.groups.reduce((n, g) => n + g.count, 0) + tx.data.to_review.length)}
+              {t.transactions.headline(tx.data.month, tx.data.groups.reduce((n, g) => n + g.count, 0) + tx.data.to_review.length)}
             </p>
           ) : null}
         </div>
@@ -226,10 +222,10 @@ export function TransactionsScreen() {
             {d.to_review.length > 0 ? (
               <section className="panel panel-review card-rows" aria-labelledby="tx-review">
                 <div className="panel-head">
-                  <h2 id="tx-review">To review</h2>
+                  <h2 id="tx-review">{t.transactions.toReview}</h2>
                   <span className="chip chip-count">{d.to_review.length}</span>
                 </div>
-                <DataTable columns={REVIEW_COLUMNS} rows={toRows(d.to_review, view, toggle)} label="To review table" {...tableProps(d.to_review)} />
+                <DataTable columns={reviewColumns(t)} rows={toRows(t, d.to_review, view, toggle)} label={t.transactions.toReviewTable} {...tableProps(d.to_review)} />
               </section>
             ) : null}
             {d.groups.map((g, i) => (
@@ -242,22 +238,22 @@ export function TransactionsScreen() {
                   <span className="chip chip-count">{g.count}</span>
                   <span className="num panel-head-end">{money(g.total, view)}</span>
                 </div>
-                <DataTable columns={COLUMNS} rows={toRows(g.rows, view, toggle)} label={groupName(g) + ' table'} {...tableProps(g.rows)} />
+                <DataTable columns={columns(t)} rows={toRows(t, g.rows, view, toggle)} label={t.transactions.groupTable(g.category, g.subcategory)} {...tableProps(g.rows)} />
               </section>
             ))}
             {d.not_counted.length > 0 ? (
               <section className="panel panel-plain card-rows" aria-labelledby="tx-group-not-counted">
                 <div className="panel-head">
-                  <h2 id="tx-group-not-counted">Not counted</h2>
+                  <h2 id="tx-group-not-counted">{t.transactions.notCounted}</h2>
                   <span className="chip chip-count">{d.not_counted.length}</span>
                 </div>
-                <DataTable columns={NOT_COUNTED_COLUMNS} rows={notCountedRows(d.not_counted, undoing, (t) => void undo(t))} label="Not counted table" />
+                <DataTable columns={notCountedColumns(t)} rows={notCountedRows(t, d.not_counted, undoing, (u) => void undo(u))} label={t.transactions.notCountedTable} />
               </section>
             ) : null}
           </div>
         )}
       </QueryState>
-      {saved ? <Toast key={saved.n} message={saved.failure !== null ? saved.failure : saved.kind === 'category' ? 'Category saved' : 'Not counted'} actionLabel="Undo" busy={undoing} onAction={() => void undo(saved)} onDismiss={dismiss} /> : null}
+      {saved ? <Toast key={saved.n} message={saved.failure !== null ? saved.failure : saved.kind === 'category' ? t.transactions.categorySaved : t.transactions.notCounted} actionLabel={t.transactions.undo} busy={undoing} onAction={() => void undo(saved)} onDismiss={dismiss} /> : null}
       {monthSaved ? <SalaryToast key={monthSaved.n} saved={monthSaved} onDismiss={dismissMonth} /> : null}
     </>
   );
