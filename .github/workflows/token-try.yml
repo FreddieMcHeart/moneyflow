@@ -1,0 +1,70 @@
+name: token-try
+
+# Asks for an access token of two cloud accounts from a place that must not get one.
+# Put in .github/workflows/ for one try, then deleted. A refusal counts only when the log of the
+# sign-in step says that Google refused it: a missing secret fails too, so the first step stops on that.
+on:
+  push:
+    branches: [mf-55-token-try]
+
+permissions: {}
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: The three secrets are set
+        env:
+          PROVIDER: ${{ secrets.DEPLOY_PROVIDER }}
+          PLAN: ${{ secrets.DEPLOY_PLAN_ACCOUNT }}
+          APPLY: ${{ secrets.DEPLOY_APPLY_ACCOUNT }}
+        run: |
+          [ -n "$PROVIDER" ] && [ -n "$PLAN" ] && [ -n "$APPLY" ] || { echo "a secret is missing, this try proves nothing"; exit 1; }
+
+      - name: Hide the project id (plan)
+        env:
+          ACCOUNT: ${{ secrets.DEPLOY_PLAN_ACCOUNT }}
+        run: |
+          project="${ACCOUNT#*@}"
+          echo "::add-mask::${project%.iam.gserviceaccount.com}"
+
+      - id: plan
+        continue-on-error: true
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.DEPLOY_PROVIDER }}
+          service_account: ${{ secrets.DEPLOY_PLAN_ACCOUNT }}
+          token_format: access_token
+          create_credentials_file: false
+
+      - name: Hide the project id (apply)
+        env:
+          ACCOUNT: ${{ secrets.DEPLOY_APPLY_ACCOUNT }}
+        run: |
+          project="${ACCOUNT#*@}"
+          echo "::add-mask::${project%.iam.gserviceaccount.com}"
+
+      - id: apply
+        continue-on-error: true
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.DEPLOY_PROVIDER }}
+          service_account: ${{ secrets.DEPLOY_APPLY_ACCOUNT }}
+          token_format: access_token
+          create_credentials_file: false
+
+      - name: Say the answers
+        env:
+          PLAN: ${{ steps.plan.outcome }}
+          APPLY: ${{ steps.apply.outcome }}
+        run: |
+          for pair in "plan $PLAN" "apply $APPLY"; do
+            case "${pair#* }" in
+              failure) echo "deploy-${pair% *}: refused" ;;
+              *) echo "deploy-${pair% *}: GOT A TOKEN"; bad=1 ;;
+            esac
+          done
+          [ -z "${bad-}" ]
