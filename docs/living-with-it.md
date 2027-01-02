@@ -167,18 +167,26 @@ uv run python -m moneyflow save-copy ~/moneyflow.copy
 
 It prints a line such as `saved 83 documents`.
 
-To restore, you need a database that is prepared and empty. On your computer, [empty the database](your-computer.md#empty-the-database). The last command there, `./local.sh up`, prepares the new database and keeps running, so don't start it again. Open a second terminal in the code folder. Set the database address and the passphrase there, then load:
+To restore, first check that the copy can be read, while you still have your data. Start the app if it isn't running, and open a second terminal in the code folder:
 
 ```
 export MONEYFLOW_DATABASE_URL="mongodb://127.0.0.1:27018/moneyflow_dev?directConnection=true"
 export MONEYFLOW_COPY_PASSPHRASE="a long passphrase"
+uv run python -m moneyflow load-copy ~/moneyflow.copy --check
+```
+
+This changes nothing. It prints `no differences`, or lists what differs between the database and the copy. Both mean that the copy can be read. **If it prints `wrong passphrase, or the file is changed or cut`, stop here and keep your database.** Nothing can be restored from this file with this passphrase.
+
+Next, you need a database that is prepared and empty. On your computer, [empty the database](your-computer.md#empty-the-database) in the first terminal. The last command there, `./local.sh up`, prepares the new database and keeps running, so don't start it again. Then load the copy in the second terminal:
+
+```
 uv run python -m moneyflow load-copy ~/moneyflow.copy --live
 ```
 
 It prints `loaded 83 documents`, with the same number as in the copy.
 
 - Without `--live` the loaded database is read only: every change is refused with "This is a copy, changes are off"
-- `load-copy FILE --check` writes nothing and compares the database with the file. If they are the same, it prints `no differences`
+- To compare the database with the copy after the load, run `load-copy` with `--check` again
 - If a load breaks, the database stays closed to changes until you load it again
 - `migrate` prepares an empty database that `./local.sh` does not manage
 

@@ -364,7 +364,7 @@ Then [take the new database in](#take-the-new-database-in).
 ### From a save-copy file
 
 The file and its passphrase are all it needs, see
-[the main README](../../README.md). It also loads into a database on your own computer, with
+[Back up and restore](../../docs/living-with-it.md#back-up-and-restore). It also loads into a database on your own computer, with
 no cloud at all.
 
 1. Add `NEW_NAME` to `databases` and apply. This makes an empty database. In a new project,
