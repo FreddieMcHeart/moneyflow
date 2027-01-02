@@ -432,7 +432,6 @@ in it.
 
 ## Not proven yet
 
-- The bank job has run in a real project with a made-up token only. A load with a real token, its
-  schedule and the start from the app have not been tried there
-- Loading a clone has not been tried
-- A restore and a clone of this database have not been tried
+- The daily load has run on its schedule in a real project for two days only
+- A load after two missed days has been tried with made-up data only, not in a real project
+- The cost of the bank load is an estimate, it has not been read from a bill yet
