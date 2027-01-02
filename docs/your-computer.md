@@ -234,7 +234,7 @@ Open **Months** and find the row `2026-03` in the table. It shows Income, Spent 
 
 Balance is income minus spent. Food is what you paid, 1864.70, minus the refund of 320.50. The app writes amounts with spaces and the currency, `42 000 €` for 42000.00.
 
-Inside Food, **Eating out** still shows 320.50, and a line **Other** shows −320.50. That is the refund: it belongs to Food as a whole, not to a subcategory.
+The categories are folded, click **Food** to open it. Inside, **Eating out** still shows 320.50, and a line **Other** shows −320.50. That is the refund: it belongs to Food as a whole, not to a subcategory.
 
 The other pages:
 
