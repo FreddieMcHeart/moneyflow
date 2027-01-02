@@ -13,9 +13,18 @@ This page takes you from nothing to a working app with a small example. Then you
 
 MoneyFlow keeps its data in MongoDB, a database. You don't install it: it runs in a container. Docker or Podman must be running, and its `compose` command must work.
 
+The command in the table doesn't tell you if the tool is running. To check that, run `docker info` or `podman info`. If it ends with an error about connecting, start the tool:
+
+- Docker on macOS: open the Docker app
+- Docker on Linux: `sudo systemctl start docker`
+- Podman on macOS: `podman machine start`, and before the very first start `podman machine init`
+- Podman on Linux: nothing to start
+
 The commands are written for a macOS or Linux terminal.
 
 ## Run the app locally
+
+Do you have the code already, from [trying the app](try.md)? Then go into its `moneyflow` folder and start at step 3. If you loaded made-up data into the database there, [empty the database](#empty-the-database) in place of step 3: it ends with the same command.
 
 1. Download the code.
 
@@ -46,6 +55,8 @@ The commands are written for a macOS or Linux terminal.
    ...
    INFO:     Uvicorn running on http://127.0.0.1:8765 (Press CTRL+C to quit)
    ```
+
+   The line about `.env` shows only the first time.
 
    Open <http://127.0.0.1:8765>. There are no numbers yet. **This cycle** says that no month is open and talks about a salary and a CSV file. Skip that for now: the steps below open the months and load a file, and the example needs no salary.
 
@@ -283,7 +294,7 @@ This deletes everything in your local MoneyFlow. There is no undo.
    ./local.sh up
    ```
 
-Also delete the example files in `~/moneyflow-files`.
+If you loaded the example and now want to load your own bank files, delete the example files from `~/moneyflow-files`. Keep your own files there.
 
 ### Then
 

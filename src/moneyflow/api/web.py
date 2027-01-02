@@ -1,4 +1,4 @@
-"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day` (an Income line takes `previous_month` too), `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`), the start of a bank load (`POST /api/bank-load`) and the two answers for a held row (`POST /api/bank-load/held/{id}/spending` and `.../not-counted`) and the role of a person (`PUT /api/people/{email}`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app, and `access.checker` checks the role on every route under `/api/`."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day` (an Income line takes `previous_month` too), `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`), the start of a bank load (`POST /api/bank-load`) and the two answers for a held row (`POST /api/bank-load/held/{id}/spending` and `.../not-counted`), the OK on a changed answer (`POST /api/bank-load/answers-changed/{id}/seen`) and the role of a person (`PUT /api/people/{email}`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app, and `access.checker` checks the role on every route under `/api/`."""
 
 import dataclasses
 import os
@@ -593,10 +593,22 @@ def _bank_load_routes(app: FastAPI, url: str, today: Callable[[], date]) -> None
             return JSONResponse(_bank_load(conn).model_dump(mode="json"), status_code=status)
 
     _held_routes(app, url, today)
+    _changed_answer_routes(app, url)
+
+
+def _changed_answer_routes(app: FastAPI, url: str) -> None:
+    @app.post("/api/bank-load/answers-changed/{transaction_id}/seen", response_model=m.BankLoadOut)
+    def see_changed_answer(transaction_id: str, request: Request):
+        def answer():
+            with _editing(url, request) as conn:
+                store.take_answer_changed(conn, transaction_id, now=datetime.now(UTC))
+                return _bank_load(conn)
+
+        return _refused_answer(answer)
 
 
 def _refused_answer(run: Callable[[], object]):
-    """Run an answer for a held row; its refusals become 404, 409, 422 or 503. The text of one never goes out."""
+    """Run a write on the load, an answer for a held row or the OK on a changed one; its refusals become 404, 409, 422 or 503. The text of one never goes out."""
     try:
         return run()
     except store.NotHeld:

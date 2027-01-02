@@ -408,6 +408,19 @@ class HeldRow(BaseModel):
     reason: str
     id: str
     description: str
+    comment: str
+
+
+class ChangedAnswer(BaseModel):
+    id: str
+    description: str
+    comment: str
+    day: date
+    amount: Money
+    currency: str
+    account: str
+    category: str | None
+    subcategory: str | None
 
 
 class BankLoadOut(BaseModel):
@@ -422,3 +435,4 @@ class BankLoadOut(BaseModel):
     result: LoadResult | None
     error: LoadError | None
     held: list[HeldRow]
+    answers_changed: list[ChangedAnswer]

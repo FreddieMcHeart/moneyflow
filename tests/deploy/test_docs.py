@@ -251,3 +251,32 @@ def test_the_readme_says_how_to_load_a_csv_file():
 def test_the_update_steps_say_how_to_see_that_it_worked():
     text = _read("docs/living-with-it.md").split("\n## Update\n")[1].split("\n## ")[0]
     assert "moneyflow check" in text and "**Version**" in text, "Update does not say how to check the result"
+
+
+def test_delete_everything_names_what_the_containers_leave():
+    compose = (ROOT / "deploy" / "compose.yml").read_text()
+    image = re.search(r"image: (\S+)", compose).group(1)
+    project = re.search(r"MF_COMPOSE_PROJECT:-([\w-]+)", compose).group(1)
+    page = (ROOT / "docs" / "living-with-it.md").read_text()
+    section = page.split("## Delete everything", 1)[1].split("\n## ", 1)[0]
+    for command in (
+        f"docker rm -v {project}-mongo-1",
+        f"docker network rm {project}_default",
+        f"docker image rm {image}",
+    ):
+        assert command in section, command
+
+
+def test_the_docs_say_how_to_check_that_the_container_tool_runs():
+    section = _read("docs/your-computer.md").split("\n## What to install\n")[1].split("\n## ")[0]
+    for command in ("docker info", "podman info", "systemctl start docker", "podman machine start"):
+        assert f"`{command}`" in section or f"`sudo {command}`" in section, command
+
+
+def test_back_up_and_restore_shows_what_the_commands_print():
+    source = _read("src/moneyflow/copy_cli.py")
+    section = _read("docs/living-with-it.md").split("\n## Back up and restore\n")[1].split("\n## ")[0]
+    for word in ("saved", "loaded"):
+        assert f'"{word} {{sum(counts.values())}} documents"' in source
+        assert re.search(rf"`{word} \d+ documents`", section), word
+    assert '"no differences"' in source and "`no differences`" in section

@@ -38,7 +38,7 @@ The commands are written for a macOS or Linux terminal.
 
 4. Open that address in your browser. If the port 5173 is taken, the line shows another one.
 
-The dates of the made-up data are far in the future. Some changes work on the page, such as adding a category. Nothing is saved, and some actions don't work without a database.
+The dates of the made-up data are far in the future. Some changes work on the page, such as adding a category. Nothing is saved, and some actions don't work without a database. That's expected here, the app isn't broken.
 
 Stop it with `Ctrl+C`.
 
@@ -67,4 +67,4 @@ Do this to see every page working with a database. You also need Docker or Podma
 
 3. Open <http://127.0.0.1:8765>.
 
-Before you put your own data in, [empty the database](your-computer.md#empty-the-database). The setup command refuses a database that has data.
+Before you go on to [your computer](your-computer.md), with its example or with your own data, [empty the database](your-computer.md#empty-the-database). The setup command refuses a database that has data.

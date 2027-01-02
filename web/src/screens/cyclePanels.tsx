@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { CategoryLine, CycleScreen, State, SubLine } from '../api';
 import { dayMonth, money, planText, signed, type View } from '../format';
-import { CheckCircleIcon } from '../components/Icons';
+import { CheckCircleIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { CardIcon, type CardIconName } from '../shell/icons';
 import { useCategoryColour } from '../categoryColour';
 import { catVars } from '../palette';
@@ -250,6 +250,37 @@ function MobileCategoryRow({ data, c, view, colour }: { data: CycleScreen; c: Ca
   );
 }
 
+function CategoryGroup({ data, c, view, colour }: { data: CycleScreen; c: CategoryLine; view: View; colour: CSSProperties }) {
+  const [open, setOpen] = useState(false);
+  const chip = chipOf(c, view);
+  return (
+    <li className="cat-group" style={colour}>
+      <div className="row cat">
+        <div className="cname">
+          {c.subcategories.length > 0 ? (
+            <button type="button" className="row-open" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? <ChevronDown /> : <ChevronRight />} {c.category}
+            </button>
+          ) : (
+            <span>{c.category}</span>
+          )}{' '}
+          <span className="muted small">{c.count} tx</span>
+        </div>
+        <Bar line={c} />
+        <Amounts line={c} view={view} />
+        <span className={'chip chip-cat' + chip.cls}>{chip.text}</span>
+      </div>
+      {open ? (
+        <ul>
+          {c.subcategories.map((sub, i) => (
+            <SubRow key={c.category + ':' + i} data={data} category={c.category} sub={sub} view={view} colour={colour} />
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
 export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
   const colourOf = useCategoryColour();
   const cats = data.categories;
@@ -263,28 +294,7 @@ export function CategoriesPanel({ data, view, mobile = false }: StatProps) {
       <ul className="row-list">
         {mobile
           ? shown.map((c) => <MobileCategoryRow key={c.category} data={data} c={c} view={view} colour={colourOf(c.category)} />)
-          : shown.map((c) => {
-              const chip = chipOf(c, view);
-              return (
-                <li key={c.category} className="cat-group" style={colourOf(c.category)}>
-                  <div className="row cat">
-                    <div className="cname">
-                      <span>{c.category}</span> <span className="muted small">{c.count} tx</span>
-                    </div>
-                    <Bar line={c} />
-                    <Amounts line={c} view={view} />
-                    <span className={'chip chip-cat' + chip.cls}>{chip.text}</span>
-                  </div>
-                  {c.subcategories.length > 0 ? (
-                    <ul>
-                      {c.subcategories.map((sub, i) => (
-                        <SubRow key={c.category + ':' + i} data={data} category={c.category} sub={sub} view={view} colour={colourOf(c.category)} />
-                      ))}
-                    </ul>
-                  ) : null}
-                </li>
-              );
-            })}
+          : shown.map((c) => <CategoryGroup key={c.category} data={data} c={c} view={view} colour={colourOf(c.category)} />)}
       </ul>
       {more > 0 ? (
         <button type="button" className="more more-btn" onClick={() => setShowAll(true)}>

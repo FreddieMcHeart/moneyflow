@@ -44,7 +44,7 @@ def plain(id="n1"):
     return tx(id, amount="16.00", day=10)
 
 
-def no_guard(session, held=()) -> None:
+def no_guard(session, held=(), changed=()) -> None:
     pass
 
 
@@ -170,15 +170,35 @@ def test_a_held_row_goes_in_with_its_second_side(conn):
     assert_results_are_a_fresh_build(conn)
 
 
+def spent_pair(conn, files):
+    """Two equal transfers of one day, both answered as spending."""
+    run(conn, files(acc1=[transfer_row(), transfer_row("t2")]),
+        white_cards={"t1": ("food", None), "t2": ("food", None)})
+
+
+def answered(conn, *ids):
+    return [(entry_of(conn, i)["status"], rulings_of(conn, i)) for i in ids]
+
+
+def changed(result):
+    return sorted((one.row.id, one.category, one.subcategory) for one in result.changed)
+
+
+def assert_transfer(conn, *ids):
+    for key in ids:
+        assert (entry_of(conn, key).get("status"), entry_of(conn, key).get("reason")) == (
+            "excluded", "cross-owner-transfer"), key
+    assert_results_are_a_fresh_build(conn)
+
+
 def test_a_late_second_side_is_held_and_replace_takes_the_spending_back(conn, files):
+    spent_pair(conn, files)
+    spent = answered(conn, "t1", "t2")
     totals = dump(conn, "month_summaries")
-    spent_transfer(conn, files)
-    spent = (entry_of(conn, "t1"), rulings_of(conn, "t1"))
-    assert dump(conn, "month_summaries") != totals
 
     late = save(conn, income())
     assert late.held == (service.Held(income(), "second_side_late"),)
-    assert (entry_of(conn, "t1"), rulings_of(conn, "t1")) == spent
+    assert (answered(conn, "t1", "t2"), late.changed) == (spent, ())
     assert document(conn, "transactions", "p1") is None
 
     version = store.load_version(conn)
@@ -188,10 +208,98 @@ def test_a_late_second_side_is_held_and_replace_takes_the_spending_back(conn, fi
     assert rulings_of(conn, "t1") == {"exclude:cross-owner-unpaired:t1"}
     assert (entry_of(conn, "t1")["status"], entry_of(conn, "t1")["reason"]) == ("excluded", "cross-owner-unpaired")
     assert (entry_of(conn, "p1")["status"], entry_of(conn, "p1")["reason"]) == ("excluded", "cross-owner-transfer")
-    assert dump(conn, "month_summaries") == totals
+    assert answered(conn, "t2") == spent[1:]
+    assert dump(conn, "month_summaries") != totals
     logged = [c for c in entries.log(conn) if c.seq in result.imported.entries]
     assert sorted((c.kind, c.key, len(c.after)) for c in logged) == [("exclude", "t1", 1), ("white-card", "t1", 0)]
     assert_results_are_a_fresh_build(conn)
+
+
+def test_the_ledger_has_neither_row_in_a_total(conn, files):
+    totals = dump(conn, "month_summaries")
+    spent_transfer(conn, files)
+    assert dump(conn, "month_summaries") != totals
+    seen = store.load_version(conn)
+
+    result = save(conn, income())
+
+    assert (result.held, result.imported.added) == ((), ("p1",))
+    assert store.load_version(conn) == seen + 1
+    assert_transfer(conn, "t1", "p1")
+    assert dump(conn, "month_summaries") == totals
+    assert rulings_of(conn, "t1") == set()
+    assert changed(result) == [("t1", "food", None)]
+    logged = [c for c in entries.log(conn) if c.seq in result.imported.entries]
+    assert [(c.kind, c.key, len(c.after)) for c in logged] == [("white-card", "t1", 0)]
+
+
+def test_two_equal_transfers_with_two_income_rows_are_both_settled(conn, files):
+    spent_pair(conn, files)
+    result = save(conn, income(), income("p2"))
+    assert result.held == ()
+    assert_transfer(conn, "t1", "t2", "p1", "p2")
+    assert changed(result) == [("t1", "food", None), ("t2", "food", None)]
+
+
+def test_two_transfers_and_one_income_stay_held(conn, files):
+    spent_pair(conn, files)
+    spent = answered(conn, "t1", "t2")
+    late = save(conn, plain(), income())
+    assert late.held == (service.Held(income(), "second_side_late"),)
+    assert (late.imported.added, late.changed, answered(conn, "t1", "t2")) == (("n1",), (), spent)
+
+    result = save(conn, income(), income("p2"))  # the second income has come
+    assert result.held == ()
+    assert_transfer(conn, "t1", "t2", "p1", "p2")
+
+
+@pytest.mark.parametrize("incomes, reason", [(1, None), (2, "sides_differ")], ids=["one-income", "two-incomes"])
+def test_one_of_two_answered_keeps_its_answer(conn, files, incomes, reason):
+    spent_transfer(conn, files)
+    spent = answered(conn, "t1")
+    rows = (leg("t2"), *(income(f"p{n}") for n in range(1, incomes + 1)))
+    result = save(conn, *rows)
+    assert {h.reason for h in result.held} == ({reason} if reason else set())
+    assert len(result.held) == (len(rows) if reason else 0)
+    assert (answered(conn, "t1"), result.changed) == (spent, ())
+
+
+def test_an_option_of_this_run_is_not_taken_back(conn, files):
+    spent_transfer(conn, files)
+    spent = answered(conn, "t1")
+    result = save(conn, income(), replace=True, white_cards={"t1": ("food", None)})
+    assert result.held == (service.Held(income(), "second_side_late"),)
+    assert (answered(conn, "t1"), result.changed) == (spent, ())
+
+    result = save(conn, income())  # the same rows with no option
+    assert result.held == ()
+    assert_transfer(conn, "t1", "p1")
+
+
+def test_a_failed_save_keeps_the_answer(conn, files):
+    spent_transfer(conn, files)
+    before = everything(conn)
+
+    def lost(session, held=(), changed=()):
+        raise Lost
+
+    with pytest.raises(Lost):
+        service.save_rows(conn, (income(),), service.Options(), today=TODAY, fetch=Pages(), guard=lost)
+    assert everything(conn) == before
+
+
+def test_a_save_that_fails_after_its_writes_keeps_the_answer(conn, files, monkeypatch):
+    spent_transfer(conn, files)
+    before = everything(conn)
+
+    def lost(*args, **kwargs):  # the rows are written and the rulings deleted by now
+        raise Lost
+
+    monkeypatch.setattr(store, "append_entry_change", lost)
+    with pytest.raises(Lost):
+        save(conn, income())
+    assert rulings_of(conn, "t1") == {"white_card:t1", "category:t1"}
+    assert everything(conn) == before
 
 
 def test_replace_makes_a_transfer_that_is_not_counted_spending_in_one_change(conn, files):

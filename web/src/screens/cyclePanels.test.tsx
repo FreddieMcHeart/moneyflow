@@ -7,6 +7,7 @@ import fixture from '../palette.fixture.json';
 import type { CycleScreen } from '../api';
 import cycleMock from '../mocks/cycle.json';
 import { money } from '../format';
+import { openCategories } from '../test/openCategories';
 import { CategoriesPanel, chipOf, ComingUpPanel, DonutPanel, noSpendingYet } from './cyclePanels';
 
 const line = (plan: string, spent: string, left: string, count: number) =>
@@ -165,6 +166,7 @@ describe('Variant B colours on This cycle (MF-15/T3)', () => {
 
   it('subcategory row has an aria-hidden cat-dot inside .cname in the parent colour', () => {
     renderWithMeta(<CategoriesPanel data={COLOUR_DATA} view="UAH" />);
+    openCategories();
     const sub = screen.getByText('Groceries').closest('li');
     const dot = sub?.querySelector('.cname .cat-dot');
     expect(dot?.getAttribute('aria-hidden')).toBe('true');
@@ -252,6 +254,7 @@ describe('MF-32/T2 This cycle shades', () => {
 
   it('a sub row carries the shades on its row, its dot, its bar and its chip', () => {
     renderWithMeta(<CategoriesPanel data={COLOUR_DATA} view="UAH" />);
+    openCategories();
     const sub = screen.getByText('Groceries').closest('li') as HTMLElement;
     expect(allVars(sub)).toEqual(EXPECT_FOOD);
     expect(allVars(sub.querySelector('.cat-dot'))).toEqual(EXPECT_FOOD);
