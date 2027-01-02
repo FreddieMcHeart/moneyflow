@@ -10,6 +10,7 @@ import { balance } from '../format';
 import { AccountsScreen } from '../screens/Accounts';
 import { SIDEBAR_KEY } from '../sidebar';
 import { SIDEBAR_ACCOUNTS_KEY } from '../sidebarAccounts';
+import { WITH_DEBTS_KEY } from '../withDebts';
 import { SidebarBalances } from './SidebarBalances';
 
 const json = (body: unknown, status = 200) =>
@@ -692,5 +693,75 @@ describe('SidebarBalances: the big number', () => {
     first.unmount();
     const second = await show(resp());
     expect(card(second.root)).toEqual(want);
+  });
+});
+
+describe('SidebarBalances: the debts switch', () => {
+  const BY_KIND = [
+    { kind: 'cash', amount: '1250.00' },
+    { kind: 'debt', amount: '2400.00' },
+  ];
+  const resp = (total: Partial<AccountsData['total']> = {}) => data([...SHOWN, DEBT], { by_kind: BY_KIND, ...total });
+  const off = () => localStorage.setItem(WITH_DEBTS_KEY, '{"total":false}');
+  const FULL = balance('57275.00', 'UAH');
+  const REST = balance('54875.00', 'UAH');
+  const linkName = (root: HTMLElement) => root.querySelector('.side-bal-link')?.getAttribute('aria-label');
+
+  it('off: the sum minus debts, "without debts" and the same in the aria-label', async () => {
+    off();
+    const { root } = await show(resp({ left_out: ['b-main'] }));
+    expect(text(root, '.side-bal-total')).toBe(REST);
+    expect(text(root, '.side-bal-link .side-bal-without')).toBe('without debts');
+    expect(linkName(root)).toBe('Accounts, total ' + REST + ' without debts, 1 not counted');
+  });
+
+  it('on: no "without debts", which off does show', async () => {
+    off();
+    const first = await show(resp());
+    expect(text(first.root, '.side-bal-without')).toBe('without debts');
+    first.unmount();
+    localStorage.setItem(WITH_DEBTS_KEY, '{"total":true}');
+    const { root } = await show(resp());
+    expect(text(root, '.side-bal-total')).toBe(FULL);
+    expect(text(root, '.side-bal-without')).toBeNull();
+    expect(linkName(root)).toBe('Accounts, total ' + FULL);
+  });
+
+  it.each([
+    ['debt', 'owed to me', '2400.00'],
+    ['cash', 'cash', '1250.00'],
+  ])('with %s chosen the switch changes nothing, though it does for Total', async (kind, label, value) => {
+    off();
+    const first = await show(resp());
+    expect(text(first.root, '.side-bal-total')).toBe(REST);
+    first.unmount();
+    localStorage.setItem('moneyflow-sidebar-number', kind);
+    const { root } = await show(resp());
+    expect(text(root, '.side-bal-total')).toBe(balance(value, 'UAH'));
+    expect(text(root, '.side-bal-without')).toBeNull();
+    expect(linkName(root)).toBe('Accounts, ' + label + ' ' + balance(value, 'UAH'));
+  });
+
+  it('moving the switch on the page changes the sidebar at once', async () => {
+    stubFetch(() => json(resp()));
+    const view = render(
+      <QueryClientProvider client={newClient()}>
+        <MemoryRouter initialEntries={['/accounts']}>
+          <SidebarBalances />
+          <AccountsScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const root = await block(view.container);
+    await screen.findByTestId('debt-account');
+    expect(text(root, '.side-bal-total')).toBe(FULL);
+    const toggle = screen.queryByRole('switch', { name: 'Include owed to me' });
+    expect(toggle, 'switch on the page').not.toBeNull();
+    await userEvent.click(toggle!);
+    expect(text(root, '.side-bal-total')).toBe(REST);
+    expect(text(root, '.side-bal-without')).toBe('without debts');
+    await userEvent.click(toggle!);
+    expect(text(root, '.side-bal-total')).toBe(FULL);
+    expect(text(root, '.side-bal-without')).toBeNull();
   });
 });
