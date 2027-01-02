@@ -13,6 +13,7 @@ import { approx, balance, setBaseCurrency, uahExact } from '../format';
 import { at, doneLoad, noBank } from '../test/bankLoad';
 import { stubMedia } from '../test/salary';
 import { AccountsScreen } from './Accounts';
+import { WITH_DEBTS_KEY } from '../withDebts';
 
 // MF-36/T3 (red). Labels from the approved board "Accounts": title "Accounts"; sections "Cash in hand",
 // "People who owe me", "Record a transfer", "Transfers"; radios "Lent in cash" / "Paid back in cash";
@@ -1095,5 +1096,87 @@ describe('Accounts page with base EUR (MF-50/T5 A6)', () => {
     const row = await screen.findByTestId('bank-account');
     expect(row).toHaveTextContent('120.00');
     expect(row.textContent).not.toContain('≈');
+  });
+});
+
+describe('Accounts page: the debts switch', () => {
+  const LABEL = 'Include owed to me';
+  const off = () => localStorage.setItem(WITH_DEBTS_KEY, '{"total":false}');
+  const FULL = uahText('60 575');
+  const REST = uahText('57 375');
+  const big = () => region('Total').querySelector('.acct-big')?.textContent;
+  const theSwitch = () => {
+    const found = screen.queryByRole('switch', { name: LABEL });
+    expect(found, 'switch ' + LABEL).not.toBeNull();
+    return found as HTMLInputElement;
+  };
+
+  it('is on by default, with the full sum and no "without" text', async () => {
+    await show();
+    expect(theSwitch().checked).toBe(true);
+    expect(within(region('Total')).getByRole('switch', { name: LABEL })).toBe(theSwitch());
+    expect(big()).toBe(FULL);
+    expect(screen.queryByTestId('total-without')).toBeNull();
+  });
+
+  it('off: the sum minus debts, and says how much is left out', async () => {
+    off();
+    await show();
+    expect(theSwitch().checked).toBe(false);
+    expect(big()).toBe(REST);
+    expect(byTestId('total-without').textContent).toBe('without ' + balance('3200.00', 'UAH') + ' owed to me');
+  });
+
+  it('on: the "without" line holds its width unseen, so the tiles beside it do not wrap', async () => {
+    await show();
+    const held = region('Total').querySelector('.acct-without');
+    expect(held?.textContent).toBe('without ' + balance('3200.00', 'UAH') + ' owed to me');
+    expect(held?.classList.contains('acct-held')).toBe(true);
+    expect(held?.getAttribute('aria-hidden')).toBe('true');
+    await userEvent.click(theSwitch());
+    expect(byTestId('total-without').classList.contains('acct-held')).toBe(false);
+    expect(byTestId('total-without').getAttribute('aria-hidden')).toBeNull();
+  });
+
+  it('turning it off and on again moves the sum at once', async () => {
+    await show();
+    await userEvent.click(theSwitch());
+    expect(big()).toBe(REST);
+    await userEvent.click(theSwitch());
+    expect(big()).toBe(FULL);
+    expect(screen.queryByTestId('total-without')).toBeNull();
+  });
+
+  it('off: the "Owed to me" tile, the section sum and the People rows keep their sums', async () => {
+    off();
+    await show();
+    expect(big()).toBe(REST);
+    expectTiles(uahText('56 125'), uahText('1 250'), '0.00 ₴', uahText('3 200'));
+    const people = region('People who owe me');
+    expect(leaves(people)).toContain(uahText('3 200'));
+    const rows = within(people).getAllByTestId('debt-account').map((r) => r.querySelector('.acct-amount')?.textContent);
+    expect(rows).toEqual([balance('800.00', 'UAH'), balance('2400.00', 'UAH'), balance('0.00', 'UAH')]);
+  });
+
+  it('no debts: no switch and the full sum, even with "off" stored', async () => {
+    off();
+    await show();
+    theSwitch();
+    for (const by_kind of [TOTAL.by_kind.filter((k) => k.kind !== 'debt'), [{ kind: 'debt', amount: '0.00' }]]) {
+      cleanup();
+      await show(data(ACCOUNTS.accounts, { by_kind }));
+      expect(screen.queryByRole('switch', { name: LABEL })).toBeNull();
+      expect(big()).toBe(FULL);
+      expect(screen.queryByTestId('total-without')).toBeNull();
+    }
+  });
+
+  it('off: a debt with no rate stays in "Not counted" and is not taken out again', async () => {
+    off();
+    const dan = row('p-dan', 'Dan', 'debt', { currency: 'USD', balance: '40.00', balance_uah: null });
+    await show(data([...ACCOUNTS.accounts, dan], { left_out: ['b-other', 'p-dan'] }));
+    expect(big()).toBe(REST);
+    expect(byTestId('total-without').textContent).toBe('without ' + balance('3200.00', 'UAH') + ' owed to me');
+    expect(noteText()).toContain('Not counted: Other bank, Dan.');
   });
 });

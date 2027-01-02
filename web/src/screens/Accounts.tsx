@@ -7,7 +7,9 @@ import type { AccountRow, AccountsTotal, TransferRow } from '../api';
 import { MONTHS, approx, balance, baseCurrency, currencySign, isNegative, isZero, plain, typedAmount, uahExact } from '../format';
 import { BankLoad } from '../components/BankLoad';
 import { Select } from '../components/Select';
+import { Switch } from '../components/Switch';
 import { QueryState } from '../QueryState';
+import { printedTotal, useWithDebts } from '../withDebts';
 import { printedBalance, useWithLimit } from '../withLimit';
 import { SectionHead, Segmented, UndoDialog, errorText, useRefresh } from './accountParts';
 import { CashCard } from './CashCard';
@@ -44,11 +46,30 @@ function TotalCard({ total, accounts }: { total: AccountsTotal; accounts: Accoun
     'Budget accounts only. Investments are counted at money put in, not at market value.',
     ...(total.left_out.length ? [`Not counted: ${total.left_out.map((id) => names.get(id) ?? id).join(', ')}.`] : []),
   ].join(' ');
+  const [withDebts, setWithDebts] = useWithDebts();
+  const { amount, debts, leftOut } = printedTotal(total, withDebts);
+  const title = <h2 id="acct-total">Total</h2>;
   return (
     <section className="panel panel-plain acct-total" aria-labelledby="acct-total">
+      {debts === null ? null : (
+        <div className="acct-total-head">
+          {title}
+          <Switch label="Include owed to me" checked={withDebts} onChange={setWithDebts} />
+        </div>
+      )}
       <div>
-        <h2 id="acct-total">Total</h2>
-        <p className="num acct-big">{balance(total.amount, total.currency)}</p>
+        {debts === null ? title : null}
+        <p className="num acct-big">{balance(amount, total.currency)}</p>
+        {debts === null ? null : (
+          // Keeps its place while the switch is on, so the tiles don't move
+          <p
+            className={'stat-note acct-without' + (leftOut === null ? ' acct-held' : '')}
+            aria-hidden={leftOut === null || undefined}
+            data-testid={leftOut === null ? undefined : 'total-without'}
+          >
+            without {balance(debts, total.currency)} owed to me
+          </p>
+        )}
       </div>
       <div className="acct-tiles">
         {KIND_NAMES.map(([kind, label]) => (

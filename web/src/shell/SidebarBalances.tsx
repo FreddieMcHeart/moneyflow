@@ -5,6 +5,7 @@ import { KIND_NAMES, kindSum } from '../accountKinds';
 import { getAccounts, type AccountRow } from '../api';
 import { balance, isNegative } from '../format';
 import { isShown, useSidebarAccounts, useSidebarNumber } from '../sidebarAccounts';
+import { printedTotal, useWithDebts } from '../withDebts';
 import { printedBalance, useWithLimit } from '../withLimit';
 import { useCurrencyQuery } from './nav';
 import { SidebarAccountPicker } from './SidebarAccountPicker';
@@ -32,6 +33,7 @@ export function SidebarBalances() {
   const { data, errorUpdateCount } = useQuery({ queryKey: ['accounts'], queryFn: getAccounts });
   const [choice, setShown] = useSidebarAccounts();
   const [number, setNumber] = useSidebarNumber();
+  const [withDebts] = useWithDebts();
   const card = useRef<HTMLDivElement>(null);
   if (!data) {
     return errorUpdateCount > 0 ? (
@@ -44,18 +46,23 @@ export function SidebarBalances() {
   }
   const kind = KIND_NAMES.find(([k]) => k === number);
   const label = kind ? kind[1] : 'Total';
-  const sum = kind ? kindSum(data.total, kind[0]) : balance(data.total.amount, data.total.currency);
+  const total = printedTotal(data.total, withDebts);
+  const sum = kind ? kindSum(data.total, kind[0]) : balance(total.amount, data.total.currency);
+  const without = !kind && total.leftOut !== null;
   const out = data.total.left_out.filter((id) => !kind || data.accounts.some((a) => a.id === id && a.kind === kind[0])).length;
   const hidden = data.accounts.filter((a) => !isShown(a, choice));
   const old = hidden.filter((a) => a.stale).length;
   return (
     <div className="side-bal" ref={card}>
-      <Link className="side-bal-link" to={to} aria-label={'Accounts, ' + label.toLowerCase() + ' ' + sum + (out ? `, ${out} not counted` : '')}>
+      <Link className="side-bal-link" to={to} aria-label={'Accounts, ' + label.toLowerCase() + ' ' + sum + (without ? ' without debts' : '') + (out ? `, ${out} not counted` : '')}>
         <div className="side-bal-head">
           <span className="side-bal-label">{label}</span>
           {out ? <span className="side-bal-out">{out} not counted</span> : null}
         </div>
-        <div className="side-bal-total num">{sum}</div>
+        <div className="side-bal-sum">
+          <div className="side-bal-total num">{sum}</div>
+          {without ? <span className="side-bal-without">without debts</span> : null}
+        </div>
         {/* tabIndex -1: a scrolling box must not become a tab stop of its own */}
         <div className="side-bal-lines" tabIndex={-1}>
           {data.accounts
