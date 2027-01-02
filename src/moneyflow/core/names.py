@@ -13,7 +13,7 @@ from typing import Literal, NamedTuple
 from moneyflow.core import credit
 from moneyflow.core.cash_edits import INCOME
 from moneyflow.core.kinds import debt
-from moneyflow.core.model import PlanLine, Rule, Ruling
+from moneyflow.core.model import CodedRefusal, PlanLine, Rule, Ruling
 from moneyflow.core.stages import exclude_late
 
 FIXED_CATEGORIES = frozenset({credit.CATEGORY, debt.CATEGORY, exclude_late.CATEGORY, INCOME})
@@ -28,8 +28,10 @@ class NameChange:
     new_subcategory: str | None
 
 
+# each error of the name edits carries the code and params of its refusal (MF-58)
 class BadName(Exception):
-    pass
+    code = "name_rule"
+    params: Mapping[str, object] = {}
 
 
 NAME_RULE = "name must be 1-60 characters, without / or |"
@@ -41,21 +43,25 @@ class NoSuchName(Exception):
     def __init__(self, kind: Literal["category", "subcategory"]) -> None:
         super().__init__(f"no such {kind}")
         self.kind = kind
+        self.code = f"no_such_{kind}"
 
 
 class NameTaken(Exception):
+    code = "name_taken"
+    params: Mapping[str, object] = {}
+
     def __init__(self, detail: str = "already exists") -> None:
         super().__init__(detail)
         self.detail = detail
 
 
-class NamedInCode(Exception):
-    def __init__(self, detail: str) -> None:
-        super().__init__(detail)
-        self.detail = detail
+class NamedInCode(CodedRefusal):
+    pass
 
 
 class InUse(Exception):
+    code = "name_in_use"
+
     def __init__(self, counts: dict[str, int]) -> None:
         super().__init__("in use")
         self.counts = counts
@@ -64,6 +70,10 @@ class InUse(Exception):
     def detail(self) -> str:
         parts = [f"{self.counts[k]} {k}" for k in _USE_ORDER if self.counts.get(k)]
         return "used by: " + ", ".join(parts)
+
+    @property
+    def params(self) -> dict[str, int]:
+        return {k.replace(" ", "_"): self.counts.get(k, 0) for k in _USE_ORDER}
 
 
 class Translated(NamedTuple):

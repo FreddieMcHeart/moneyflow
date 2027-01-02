@@ -9,6 +9,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from moneyflow import log
+from moneyflow.api import codes
 from moneyflow.api.gate import REFUSED
 
 
@@ -58,6 +59,6 @@ class RequestLog:
             # not raised again: the server would print the message of the error
             log.line("ERROR", **log.error_fields(error))
             if status is None:
-                await JSONResponse({"detail": "internal error"}, 500)(scope, receive, watched)
+                await JSONResponse(codes.body("internal", "internal error"), 500)(scope, receive, watched)
         finally:
             _request_line(scope, status, started)

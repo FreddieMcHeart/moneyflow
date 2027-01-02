@@ -14,7 +14,7 @@ NOT_SPENDING = frozenset({INCOME, debt.CATEGORY, investment.CATEGORY, credit.CAT
 
 def _mint(edit: CashEdit, cash: Account | None) -> tuple[Transaction, Ruling]:
     if cash is None:
-        raise BuildRefused(f"cash edit {edit.id}: no cash account", None)
+        raise BuildRefused(f"cash edit {edit.id}: no cash account", None, refusal="no_cash_account")
     minted_id = f"cash-edit:{edit.id}"
     direction = "income" if edit.kind == "income" else "expense"
     transaction = Transaction(

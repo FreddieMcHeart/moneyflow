@@ -364,8 +364,18 @@ def assert_saved(response, client, conn) -> None:
     assert_results_are_a_fresh_build(conn)
 
 
+# the code of a detail that is not a code itself
+CODE_OF = {
+    "not held": "not_held", "a load is going": "load_going", "no rate": "no_rate",
+    "body must have category as a string and subcategory as a string or null": "bad_request",
+    "the reason must be 1 to 200 characters": "reason_length",
+}
+
+
 def assert_refused(response, conn, before, status: int, detail: str) -> None:
-    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    params = {"params": {"day": None}} if detail == "no rate" else {}
+    assert (response.status_code, response.json()) == (
+        status, {"detail": detail, "code": CODE_OF.get(detail, detail), **params})
     assert whole_store(conn) == before
 
 
@@ -451,7 +461,7 @@ def test_a_load_that_starts_before_the_save_is_409_and_nothing_is_saved(app, wor
 
     monkeypatch.setattr(store, "find_held", find_then_a_load_starts)
     response = press(app, button)
-    assert (response.status_code, response.json()) == (409, {"detail": "a load is going"})
+    assert (response.status_code, response.json()) == (409, {"detail": "a load is going", "code": "load_going"})
     assert started == [whole_store(world)]
 
 
@@ -468,7 +478,7 @@ def test_a_reason_that_changes_before_the_save_is_404_and_nothing_is_saved(app, 
 
     monkeypatch.setattr(store, "find_held", find_then_the_reason_changes)
     response = press(app, button)
-    assert (response.status_code, response.json()) == (404, {"detail": "not held"})
+    assert (response.status_code, response.json()) == (404, {"detail": "not held", "code": "not_held"})
     assert changed == [whole_store(world)]
 
 

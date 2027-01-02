@@ -16,9 +16,9 @@ from moneyflow.api.web import create_app
 from tests.api.test_gate_iap import HEADER, STRANGER, Google, _gate, _proof
 from tests.services.test_screens import TODAY, seed
 
-SIGN_IN = {"detail": "sign in"}
-OTHER_SITE = {"detail": "request from another site"}
-WRONG_HOST = {"detail": "wrong host"}
+SIGN_IN = {"detail": "sign in", "code": "sign_in"}
+OTHER_SITE = {"detail": "request from another site", "code": "other_site"}
+WRONG_HOST = {"detail": "wrong host", "code": "wrong_host"}
 PAGE = "<!doctype html><title>mock page</title>"
 HOST = "127.0.0.1:8765"
 WHO = "someone@example.com"
@@ -44,7 +44,7 @@ class _Gate:
 
 
 def _refusing():
-    return _Gate(Refused(401, "sign in"))
+    return _Gate(Refused(401, "sign in", "sign_in"))
 
 
 def _send(gate, path="/api/meta", method="GET", headers=None, kind="http", root_path=""):
@@ -129,10 +129,11 @@ def test_a_path_outside_api_passes_with_a_gate_that_is_not_local(path):
     assert (len(reached), _status(sent)) == (1, 200)
 
 
-@pytest.mark.parametrize("status, detail", [(403, "no access"), (503, "sign-in can't be checked now")])
-def test_the_answer_is_the_one_the_gate_refused_with(status, detail):
-    reached, sent = _send(_Gate(Refused(status, detail)))
-    assert (reached, _status(sent), _json(sent)) == ([], status, {"detail": detail})
+@pytest.mark.parametrize("status, detail, code", [
+    (403, "no access", "no_access"), (503, "sign-in can't be checked now", "sign_in_unchecked")])
+def test_the_answer_is_the_one_the_gate_refused_with(status, detail, code):
+    reached, sent = _send(_Gate(Refused(status, detail, code)))
+    assert (reached, _status(sent), _json(sent)) == ([], status, {"detail": detail, "code": code})
 
 
 def test_who_is_read_from_the_headers_and_reaches_the_request_state():
@@ -206,7 +207,7 @@ def test_an_api_path_under_a_root_path_is_checked():
 
 
 def test_a_wrong_host_is_answered_before_another_site_and_who():
-    gate = _Gate(Refused(401, "sign in"), host_ok=False)
+    gate = _Gate(Refused(401, "sign in", "sign_in"), host_ok=False)
     reached, sent = _send(gate, method="POST", headers={"host": "evil.example", "origin": "http://other.example"})
     assert (reached, _status(sent), _json(sent), gate.calls) == ([], 403, WRONG_HOST, ["host_ok"])
 
@@ -265,7 +266,7 @@ def test_every_api_route_and_an_unknown_path_give_the_same_401(app_of):
     for method, path in calls:
         response = client.request(method, path)
         answers[method, path] = (response.status_code, response.text)
-    assert answers == dict.fromkeys(calls, (401, '{"detail":"sign in"}'))
+    assert answers == dict.fromkeys(calls, (401, '{"detail":"sign in","code":"sign_in"}'))
 
 
 @pytest.mark.parametrize("path", ["/api", "/api%2Fmeta", "/api%2fmeta", "/%61pi/meta"])
@@ -305,11 +306,11 @@ def test_the_app_behind_the_proxy_lets_in_only_a_listed_person_with_a_proof(app_
     calls = [(method, re.sub(r"\{[^}]*\}", "x", route.path))
              for route in client.app.routes if route.path.startswith("/api/") for method in sorted(route.methods)]
     answers = {call: client.request(*call) for call in calls}
-    assert {call: (r.status_code, r.text) for call, r in answers.items()} == dict.fromkeys(calls, (401, '{"detail":"sign in"}'))
+    assert {call: (r.status_code, r.text) for call, r in answers.items()} == dict.fromkeys(calls, (401, '{"detail":"sign in","code":"sign_in"}'))
 
     assert client.get("/api/meta", headers=_signed()).status_code == 200
     stranger = client.get("/api/meta", headers=_signed(email=STRANGER))
-    assert (stranger.status_code, stranger.json()) == (403, {"detail": "no access"})
+    assert (stranger.status_code, stranger.json()) == (403, {"detail": "no access", "code": "no_access"})
 
 
 def _stored(conn):

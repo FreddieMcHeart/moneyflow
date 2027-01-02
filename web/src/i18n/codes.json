@@ -1,0 +1,120 @@
+{
+  "already_not_counted": [
+    "reason"
+  ],
+  "bad_address": [],
+  "bad_request": [],
+  "books_refused": [
+    "transaction"
+  ],
+  "busy": [],
+  "cannot_leave_out": [],
+  "cash_bad_category": [
+    "name"
+  ],
+  "cash_income_needs_more": [],
+  "cash_moved": [
+    "now"
+  ],
+  "cash_needs_category": [],
+  "cash_no_difference": [],
+  "cash_spending_needs_less": [],
+  "cash_unknown_category": [
+    "name"
+  ],
+  "cash_unknown_subcategory": [
+    "name"
+  ],
+  "category_not_listed": [],
+  "date_after_today": [],
+  "debt_over": [],
+  "entry_refused": [],
+  "has_entry": [
+    "kind"
+  ],
+  "internal": [],
+  "is_copy": [],
+  "is_counted": [],
+  "is_income_of_month": [
+    "month"
+  ],
+  "last_owner": [],
+  "load_going": [],
+  "month_closed": [],
+  "month_not_offered": [],
+  "month_order": [
+    "month",
+    "start",
+    "before",
+    "first"
+  ],
+  "movement_exists": [
+    "account",
+    "other",
+    "amount",
+    "currency",
+    "date"
+  ],
+  "name_debt_person": [],
+  "name_fixed": [],
+  "name_in_use": [
+    "ledger_rows",
+    "plan_lines",
+    "rules",
+    "rulings",
+    "subcategories",
+    "cash_edits"
+  ],
+  "name_investment": [
+    "name"
+  ],
+  "name_rule": [],
+  "name_taken": [],
+  "no_access": [],
+  "no_app_ruling": [],
+  "no_cash_account": [],
+  "no_open_month": [],
+  "no_people_here": [],
+  "no_plan_line": [],
+  "no_rate": [
+    "day"
+  ],
+  "no_second_side": [],
+  "no_such_cash_edit": [],
+  "no_such_category": [],
+  "no_such_month": [],
+  "no_such_person": [],
+  "no_such_subcategory": [],
+  "no_such_transaction": [],
+  "no_such_transfer": [],
+  "not_a_salary": [],
+  "not_categorizable": [],
+  "not_enough_held": [
+    "account",
+    "held",
+    "amount",
+    "currency"
+  ],
+  "not_found": [],
+  "not_held": [],
+  "not_in_a_month": [],
+  "old_results": [],
+  "only_open_month": [],
+  "other": [],
+  "other_site": [],
+  "owners_only": [],
+  "reason_length": [],
+  "salary_no_month": [],
+  "salary_only_month": [],
+  "salary_split": [],
+  "second_side_late": [],
+  "sides_differ": [],
+  "sign_in": [],
+  "sign_in_unchecked": [],
+  "store_unavailable": [],
+  "subcategory_not_listed": [],
+  "unknown_account": [
+    "account"
+  ],
+  "wrong_host": []
+}

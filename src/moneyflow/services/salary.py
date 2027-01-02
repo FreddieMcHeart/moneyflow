@@ -61,12 +61,16 @@ class NoAnswer(Exception):
 class SplitSalary(Exception):
     """A split salary is changed with the entries command."""
 
+    code = "salary_split"
+
     def __str__(self) -> str:
         return "change it with the entries command"
 
 
 class OnlyMonth(Exception):
     """Without the only month no row would be in any."""
+
+    code = "salary_only_month"
 
     def __str__(self) -> str:
         return "this is the only month, it can't be removed"

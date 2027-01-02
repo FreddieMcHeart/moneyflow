@@ -96,7 +96,7 @@ def test_the_served_app_has_the_local_gate(served, monkeypatch):
     assert _serve(monkeypatch, LOCAL, "--db", DB) == 0
     client = TestClient(_app(served), base_url="http://127.0.0.1")
     answer = client.get("/api/meta", headers={"host": "example.com"})
-    assert (answer.status_code, answer.json()) == (403, {"detail": "wrong host"})
+    assert (answer.status_code, answer.json()) == (403, {"detail": "wrong host", "code": "wrong_host"})
 
 
 def test_iap_mode_serves_on_any_address_and_asks_for_a_proof(served, monkeypatch):
@@ -104,7 +104,7 @@ def test_iap_mode_serves_on_any_address_and_asks_for_a_proof(served, monkeypatch
     client = TestClient(_app(served), base_url="http://example.com")
     assert served[0][1] == {"host": "0.0.0.0", "port": 8765, "access_log": False}
     answer = client.get("/api/meta")
-    assert (answer.status_code, answer.json()) == (401, {"detail": "sign in"})
+    assert (answer.status_code, answer.json()) == (401, {"detail": "sign in", "code": "sign_in"})
 
 
 @pytest.mark.parametrize("command", ["serve", "migrate"])

@@ -55,12 +55,12 @@ def test_put_and_delete_answer_with_the_note(client, mongo_conn):
 ], ids=["no-body", "not-json", "list", "string", "no-note", "null", "number", "empty", "blanks", "201"])
 def test_put_refuses_a_bad_reason(client, mongo_conn, body):
     before = written(mongo_conn)
-    assert _answer(client.put(_path("t2"), **body)) == (400, {"detail": BAD_REASON})
+    assert _answer(client.put(_path("t2"), **body)) == (400, {"detail": BAD_REASON, "code": "reason_length"})
     assert written(mongo_conn) == before
 
 
 def test_put_checks_the_body_before_the_transaction(client):
-    assert _answer(_put(client, "nope", "")) == (400, {"detail": BAD_REASON})
+    assert _answer(_put(client, "nope", "")) == (400, {"detail": BAD_REASON, "code": "reason_length"})
 
 
 def test_put_takes_200_characters_and_trims_the_blanks_around_them(client, mongo_conn):
@@ -69,27 +69,28 @@ def test_put_takes_200_characters_and_trims_the_blanks_around_them(client, mongo
 
 
 def test_put_on_an_unknown_transaction_is_404(client):
-    assert _answer(_put(client, "nope")) == (404, {"detail": "no such transaction"})
+    assert _answer(_put(client, "nope")) == (404, {"detail": "no such transaction", "code": "no_such_transaction"})
 
 
 def test_delete_with_no_mark_is_404(client):
-    assert _answer(client.delete(_path("t2"))) == (404, {"detail": "this transaction is counted"})
+    assert _answer(client.delete(_path("t2"))) == (404, {"detail": "this transaction is counted", "code": "is_counted"})
 
 
-@pytest.mark.parametrize(("transaction_id", "detail"), [
-    ("t3", "this transaction is already not counted: hold"),
-    ("t4", "this transaction can't be left out"),
-    ("salary", "this income is set as the income of 2026-01, it can't be left out"),
+@pytest.mark.parametrize(("transaction_id", "detail", "code"), [
+    ("t3", "this transaction is already not counted: hold", {"code": "already_not_counted", "params": {"reason": "hold"}}),
+    ("t4", "this transaction can't be left out", {"code": "cannot_leave_out"}),
+    ("salary", "this income is set as the income of 2026-01, it can't be left out",
+     {"code": "is_income_of_month", "params": {"month": "2026-01"}}),
 ])
-def test_put_refusals_are_409_with_the_reason(client, mongo_conn, transaction_id, detail):
+def test_put_refusals_are_409_with_the_reason(client, mongo_conn, transaction_id, detail, code):
     before = written(mongo_conn)
-    assert _answer(_put(client, transaction_id)) == (409, {"detail": detail})
+    assert _answer(_put(client, transaction_id)) == (409, {"detail": detail, **code})
     assert written(mongo_conn) == before
 
 
 def test_put_on_a_marked_row_is_409(client):
     _put(client)
-    assert _answer(_put(client)) == (409, {"detail": "already not counted"})
+    assert _answer(_put(client)) == (409, {"detail": "already not counted", "code": "already_not_counted", "params": {"reason": None}})
 
 
 def test_put_that_the_build_refuses_is_409_with_its_reason(client, mongo_conn, monkeypatch):
@@ -98,14 +99,14 @@ def test_put_that_the_build_refuses_is_409_with_its_reason(client, mongo_conn, m
 
     monkeypatch.setattr("moneyflow.core.build.build", refuse)
     before = written(mongo_conn)
-    assert _answer(_put(client)) == (409, {"detail": "mock refusal"})
+    assert _answer(_put(client)) == (409, {"detail": "mock refusal", "code": "books_refused", "params": {"transaction": None}})
     assert written(mongo_conn) == before
 
 
 def test_a_marked_row_takes_no_category_edit(client):
     _put(client)
     response = client.put("/api/transactions/t2/category", json={"category": "misc", "subcategory": None})
-    assert _answer(response) == (409, {"detail": "not categorizable"})
+    assert _answer(response) == (409, {"detail": "not categorizable", "code": "not_categorizable"})
 
 
 def test_the_page_lists_marked_rows_and_leaves_them_out_of_everything_else(client):

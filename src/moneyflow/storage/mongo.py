@@ -17,7 +17,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 from pymongo.uri_parser import parse_uri
 
 from moneyflow.core.model import (
-    Account, BalanceRate, BankBalance, BuildRefused, CashEdit, EntryChange, FxRate, Inputs, Ledger, LedgerEntry, Owner,
+    Account, BalanceRate, BankBalance, BuildRefused, CashEdit, CodedRefusal, EntryChange, FxRate, Inputs, Ledger, LedgerEntry, Owner,
     PlanLine, Rule, Ruling, RulingChange, Settings, StoredDocument, Transaction, Transfer, NO_SETTINGS,
 )
 from moneyflow.core.cash_edits import INCOME
@@ -168,7 +168,7 @@ class NoRuling(Exception):
     pass
 
 
-class CannotLeaveOut(Exception):
+class CannotLeaveOut(CodedRefusal):
     """The transaction cannot be marked as not counted; the text says why."""
 
 
@@ -477,7 +477,7 @@ def refuse_old_results(store: MongoStore) -> None:
     state = store.db.build_state.find_one({"_id": "ledger"}) or {}
     # the entries are looked at only when the shape is old: an empty database has no shape and still opens
     if state.get("shape", 0) < SHAPE and store.db.ledger_entries.find_one({}, {"_id": 1}):
-        raise BuildRefused(OLD_RESULTS, None)
+        raise BuildRefused(OLD_RESULTS, None, refusal="old_results")
 
 
 def load_cycles(store: MongoStore) -> tuple[Cycle, ...]:
@@ -1254,7 +1254,8 @@ def _is_investment_name(db: Database, session: ClientSession, category: str, nam
 
 def _refuse_investment_name(db: Database, session: ClientSession, category: str, name: str) -> None:
     if _is_investment_name(db, session, category, name):
-        raise NamedInCode(f"{name} is an investment account, its name can't change here")
+        raise NamedInCode(
+            f"{name} is an investment account, its name can't change here", "name_investment", name=name)
 
 
 def add_category(store: MongoStore, name: str) -> None:
@@ -1279,7 +1280,7 @@ def rename_category(store: MongoStore, old: str, new: str) -> None:
     def body(session: ClientSession) -> None:
         doc = _need_category(db, session, old)
         if old in FIXED_CATEGORIES:
-            raise NamedInCode("named in code")
+            raise NamedInCode("named in code", "name_fixed")
         if _count(db, session, "categories", {"_id": new}):
             raise NameTaken("already exists")
         db.categories.insert_one({**doc, "_id": new, "name": new}, session=session)
@@ -1302,7 +1303,7 @@ def remove_category(store: MongoStore, name: str) -> None:
     def body(session: ClientSession) -> None:
         _need_category(db, session, name)
         if name in FIXED_CATEGORIES:
-            raise NamedInCode("named in code")
+            raise NamedInCode("named in code", "name_fixed")
         _refuse_if_used(_uses(db, session, name))
         db.categories.delete_one({"_id": name}, session=session)
         _append_change(db, session, name, None, None, None)
@@ -1317,7 +1318,7 @@ def add_subcategory(store: MongoStore, category: str, name: str) -> None:
     def body(session: ClientSession) -> None:
         _need_category(db, session, category)
         if category == debt.CATEGORY:
-            raise NamedInCode(_DEBT_PEOPLE)
+            raise NamedInCode(_DEBT_PEOPLE, "name_debt_person")
         if _pair_exists(db, session, category, name):
             raise NameTaken("already exists")
         db.subcategories.insert_one(
@@ -1336,7 +1337,7 @@ def rename_subcategory(store: MongoStore, category: str, old: str, new: str) -> 
         if not _pair_exists(db, session, category, old):
             raise NoSuchName("subcategory")
         if category == debt.CATEGORY:
-            raise NamedInCode(_DEBT_PEOPLE)
+            raise NamedInCode(_DEBT_PEOPLE, "name_debt_person")
         _refuse_investment_name(db, session, category, old)
         if _pair_exists(db, session, category, new) or _is_investment_name(db, session, category, new):
             raise NameTaken("already exists")
@@ -1359,7 +1360,7 @@ def remove_subcategory(store: MongoStore, category: str, name: str) -> None:
         if not _pair_exists(db, session, category, name):
             raise NoSuchName("subcategory")
         if category == debt.CATEGORY:
-            raise NamedInCode(_DEBT_PEOPLE)
+            raise NamedInCode(_DEBT_PEOPLE, "name_debt_person")
         _refuse_investment_name(db, session, category, name)
         _refuse_if_used(_uses(db, session, category, name))
         db.subcategories.delete_one({"_id": f"{category}|{name}"}, session=session)
@@ -1855,35 +1856,39 @@ def _mark(db: Database, session: ClientSession, transaction_id: str) -> dict | N
 def _refuse_excluded(db: Database, session: ClientSession, transaction_id: str) -> None:
     entries = list(db.ledger_entries.find({"transaction_id": transaction_id}, session=session, batch_size=_ONE_PAGE))
     if entries and all(e["status"] == "excluded" for e in entries):
-        raise CannotLeaveOut(f"this transaction is already not counted: {entries[0]['reason']}")
+        reason = entries[0]["reason"]
+        raise CannotLeaveOut(
+            f"this transaction is already not counted: {reason}", "already_not_counted", reason=reason)
 
 
 def _refuse_ruled(db: Database, session: ClientSession, transaction_id: str) -> None:
     found = {r["kind"]: r for r in db.rulings.find({"transaction_id": transaction_id}, session=session, batch_size=_ONE_PAGE)}
     for kind in _ENTRY_KINDS:
         if kind in found:
-            raise CannotLeaveOut(f"this transaction has a {kind.replace('_', '-')} entry, remove that first")
+            raise CannotLeaveOut(
+                f"this transaction has a {kind.replace('_', '-')} entry, remove that first", "has_entry", kind=kind)
     if "attribute" in found:
         month = found["attribute"]["payload"]["budget_month"]
-        raise CannotLeaveOut(f"this income is set as the income of {month}, it can't be left out")
+        raise CannotLeaveOut(
+            f"this income is set as the income of {month}, it can't be left out", "is_income_of_month", month=month)
 
 
 def _refuse_not_counted(db: Database, session: ClientSession, transaction_id: str) -> None:
     fact = db.transactions.find_one({"_id": transaction_id}, session=session)
     if fact is None:
         if _has_rows(db, session, transaction_id):
-            raise CannotLeaveOut(_CANNOT_LEAVE_OUT)
+            raise CannotLeaveOut(_CANNOT_LEAVE_OUT, "cannot_leave_out")
         raise NoSuchTransaction(transaction_id)
     if _mark(db, session, transaction_id):
-        raise CannotLeaveOut("already not counted")
+        raise CannotLeaveOut("already not counted", "already_not_counted", reason=None)
     _refuse_excluded(db, session, transaction_id)
     _refuse_ruled(db, session, transaction_id)
     if fact["source"] == "manual":
-        raise CannotLeaveOut(_CANNOT_LEAVE_OUT)
+        raise CannotLeaveOut(_CANNOT_LEAVE_OUT, "cannot_leave_out")
     try:
         _refuse_uncategorizable(db, session, transaction_id)
     except NotCategorizable as exc:
-        raise CannotLeaveOut(_CANNOT_LEAVE_OUT) from exc
+        raise CannotLeaveOut(_CANNOT_LEAVE_OUT, "cannot_leave_out") from exc
 
 
 def _need_mark(db: Database, session: ClientSession, transaction_id: str) -> dict:

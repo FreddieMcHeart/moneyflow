@@ -129,7 +129,7 @@ def cash_account(inputs: Inputs) -> Account | None:
 def only_cash(accounts: Iterable[Account]) -> Account | None:
     found = [a for a in accounts if a.kind == "cash"]
     if len(found) > 1:
-        raise BuildRefused("more than one cash account", None)
+        raise BuildRefused("more than one cash account", None, refusal="no_cash_account")
     return found[0] if found else None
 
 
@@ -158,7 +158,7 @@ def cash_at(account: Account | None, cycle: Cycle | None, today: date, moves: It
     if account is None or account.cash_from is None:
         return None
     if account.cash_opening is None:
-        raise BuildRefused(f"cash account {account.id} has no opening balance", None)
+        raise BuildRefused(f"cash account {account.id} has no opening balance", None, refusal="no_cash_account")
     end = today if cycle is None else min(cycle.end or today, today)
     if end < account.cash_from:
         return None

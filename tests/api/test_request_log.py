@@ -149,7 +149,7 @@ def _fail_with_cause(conn, today):
 def test_an_error_in_the_code_is_500_with_the_class_and_the_place(no_ui, monkeypatch, lines, run, name):
     _break_meta(monkeypatch, run)
     answer = _client().get("/api/meta", params={"q": WORD}, headers=REFERRER)
-    assert (answer.status_code, answer.json()) == (500, {"detail": "internal error"})
+    assert (answer.status_code, answer.json()) == (500, {"detail": "internal error", "code": "internal"})
     found = lines()
     requests = [line for line in found if "status" in line]
     assert [(r["route"], r["status"], r["severity"]) for r in requests] == [("/api/meta", 500, "ERROR")], found
@@ -170,7 +170,7 @@ def test_a_database_error_is_503_with_the_class_and_the_code(no_ui, monkeypatch,
 
     monkeypatch.setattr(web.store, "connect", fail)
     answer = _client().get("/api/meta")
-    assert (answer.status_code, answer.json()) == (503, {"detail": "store unavailable"})
+    assert (answer.status_code, answer.json()) == (503, {"detail": "store unavailable", "code": "store_unavailable"})
     found = lines()
     errors = [line for line in found if "error" in line]
     assert [(e["error"], e.get("code"), e["severity"]) for e in errors] == [(name, code, "ERROR")], found
@@ -204,7 +204,7 @@ def test_an_error_before_the_answer_is_not_raised_again(lines):
     sent, raised = _drive(app)
     assert raised is None
     assert [m.get("status") for m in sent if m["type"] == "http.response.start"] == [500]
-    assert json.loads(b"".join(m.get("body", b"") for m in sent)) == {"detail": "internal error"}
+    assert json.loads(b"".join(m.get("body", b"") for m in sent)) == {"detail": "internal error", "code": "internal"}
     found = lines()
     assert [line["error"] for line in found if "error" in line] == ["ValueError"], found
     _only([line for line in found if "error" not in line], 500, "none")

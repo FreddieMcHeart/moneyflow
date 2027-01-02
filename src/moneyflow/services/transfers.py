@@ -16,7 +16,7 @@ from pymongo.client_session import ClientSession
 from moneyflow.core import balances as core_balances
 from moneyflow.core.cycles import Cycle
 from moneyflow.core.kinds import investment
-from moneyflow.core.model import Account, BuildRefused, Inputs, Ledger, Transfer
+from moneyflow.core.model import Account, BuildRefused, CodedRefusal, Inputs, Ledger, Transfer
 from moneyflow.core.reports import cash_at, only_cash, open_cycle
 from moneyflow.core.totals import AccountTotal
 from moneyflow.services.change import Proposed, change, no_check
@@ -28,7 +28,7 @@ class NoSuchTransfer(Exception):
     pass
 
 
-class BadRequest(ValueError):
+class BadRequest(CodedRefusal, ValueError):
     """A request the service refuses before any build: the message is the 400 detail."""
 
 
@@ -38,13 +38,13 @@ def _cents(amount: Decimal) -> bool:
 
 def _check_request(inputs: Inputs, date: dt.date, from_account: str, to_account: str, amount: Decimal, today: dt.date):
     if not _cents(amount):
-        raise BadRequest("amount must be a positive number with at most 2 decimals")
+        raise BadRequest("amount must be a positive number with at most 2 decimals", "bad_request")
     known = {a.id: a for a in inputs.accounts}
     for account_id in (from_account, to_account):
         if account_id not in known:
-            raise BadRequest(f"unknown account {account_id}")
+            raise BadRequest(f"unknown account {account_id}", "unknown_account", account=account_id)
     if date > today:
-        raise BadRequest("date is after today")
+        raise BadRequest("date is after today", "date_after_today")
     return known
 
 
@@ -55,7 +55,7 @@ def plain_refusals() -> Iterator[None]:
         yield
     except BuildRefused as exc:
         if exc.transaction_id is not None and exc.transaction_id.startswith(("transfer:", "cash-edit:")):
-            raise BuildRefused(exc.reason, None) from exc
+            raise BuildRefused(exc.reason, None, refusal=exc.refusal or exc.code, params=exc.params) from exc
         raise
 
 
@@ -84,13 +84,19 @@ def _check_investment(t: Transfer, accounts: dict[str, Account], ledger: Ledger)
     if row is not None:
         raise BuildRefused(
             f"{account.name} already has this movement: {_money(t.amount)} on {t.date.isoformat()}, "
-            f"{accounts[row.account_id].name}. Nothing was recorded", None
+            f"{accounts[row.account_id].name}. Nothing was recorded", None, refusal="movement_exists",
+            params={
+                "account": account.name, "other": accounts[row.account_id].name, "amount": f"{t.amount:.2f}",
+                "currency": t.currency, "date": t.date.isoformat(),
+            },
         )
     after = investment.position(account, ledger)
     if signed > 0 and after.over_withdrawn:
         held = max(t.amount - after.over_withdrawn, Decimal(0))
         raise BuildRefused(
-            f"{account.name} holds {_money(held)}, can't take out {_money(t.amount)}. Nothing was recorded", None
+            f"{account.name} holds {_money(held)}, can't take out {_money(t.amount)}. Nothing was recorded", None,
+            refusal="not_enough_held",
+            params={"account": account.name, "held": f"{held:.2f}", "amount": f"{t.amount:.2f}", "currency": t.currency},
         )
 
 
@@ -161,7 +167,7 @@ def _parts(position: investment.Position | None) -> dict | None:
 def _total(totals: dict[str, AccountTotal], account_id: str) -> AccountTotal:
     """Every save writes one for each cash, debt and investment account, so a missing one means old results."""
     if account_id not in totals:
-        raise BuildRefused(store.OLD_RESULTS, None)
+        raise BuildRefused(store.OLD_RESULTS, None, refusal="old_results")
     return totals[account_id]
 
 

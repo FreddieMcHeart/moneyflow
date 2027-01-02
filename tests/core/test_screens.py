@@ -595,6 +595,14 @@ def test_pie_with_six_categories_folds_only_the_sixth_into_other():
     ]
 
 
+def test_only_the_added_slice_of_the_pie_is_rest():
+    amounts = {"Other": "100", "A": "90", "B": "80", "C": "70", "D": "60", "E": "50"}
+    slices = cycle_screen(pie_data(amounts), "2026-01", "UAH").pie
+    assert [(s.label, s.rest) for s in slices] == [
+        ("Other", False), ("A", False), ("B", False), ("C", False), ("D", False), ("Other", True),
+    ]
+
+
 def test_pie_share_rounds_half_up():
     assert pie({"A": "125", "B": "875"}) == [("B", D("875"), 88), ("A", D("125"), 13)]  # 87.5 and 12.5
 

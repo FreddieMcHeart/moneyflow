@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 
 from fastapi import Request
 
+from moneyflow.api import codes
 from moneyflow.api.gate import Gate
 from moneyflow.core.access import CLOSED, EDITOR, OWNER, WAITING, role_of
 from moneyflow.storage import store
@@ -53,7 +54,7 @@ LOWEST: Mapping[tuple[str, str], str] = {
     ("PUT", "/api/people/{email}"): OWNER,
 }
 
-_OWNERS_ONLY = {"detail": "only an owner can do this"}
+_OWNERS_ONLY = codes.body("owners_only", "only an owner can do this")
 
 
 class NoAccess(Exception):
@@ -66,9 +67,9 @@ class NoAccess(Exception):
 
 def _refuse(email: str, role: str, lowest: str) -> None:
     if role == WAITING:
-        raise NoAccess({"detail": "no access", "reason": WAITING, "email": email})
+        raise NoAccess(codes.body("no_access", "no access") | {"reason": WAITING, "email": email})
     if role not in (OWNER, EDITOR):
-        raise NoAccess({"detail": "no access", "reason": CLOSED})
+        raise NoAccess(codes.body("no_access", "no access") | {"reason": CLOSED})
     if role not in (OWNER, lowest):
         raise NoAccess(_OWNERS_ONLY)
 
