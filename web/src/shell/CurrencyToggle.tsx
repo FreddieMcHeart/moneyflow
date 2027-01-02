@@ -1,16 +1,14 @@
 import { useSearchParams } from 'react-router-dom';
 import { baseCurrency } from '../format';
+import { useTexts } from '../i18n';
 
-const OPTIONS = [
-  { value: 'UAH', label: '₴ UAH' },
-  { value: 'USD', label: '$ USD' },
-  { value: 'ALL', label: 'All' },
-];
+const OPTIONS = ['UAH', 'USD', 'ALL'] as const;
 
 export function CurrencyToggle() {
+  const t = useTexts();
   const [params, setParams] = useSearchParams();
   const raw = params.get('currency');
-  const current = OPTIONS.some((o) => o.value === raw) ? raw : 'ALL';
+  const current = OPTIONS.some((o) => o === raw) ? raw : 'ALL';
 
   // another base: nothing is converted
   if (baseCurrency() !== 'UAH') return null;
@@ -23,10 +21,10 @@ export function CurrencyToggle() {
   }
 
   return (
-    <div className="segmented" role="group" aria-label="Currency">
+    <div className="segmented" role="group" aria-label={t.currency.label}>
       {OPTIONS.map((o) => (
-        <button key={o.value} type="button" aria-pressed={current === o.value} onClick={() => choose(o.value)}>
-          {o.label}
+        <button key={o} type="button" aria-pressed={current === o} onClick={() => choose(o)}>
+          {t.currency[o]}
         </button>
       ))}
     </div>

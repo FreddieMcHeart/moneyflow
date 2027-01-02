@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useId, useState, type ReactNode } from 'react';
 import { ApiError, getCategories, leaveHeldOut, refusedText, settleAsSpending, type BankLoad } from '../api';
 import { balance } from '../format';
+import { texts, useTexts } from '../i18n';
 import { heldReason } from './heldReason';
 import { Modal } from './Modal';
 import { CategoryFields, ReasonField } from './TxFields';
@@ -21,14 +22,15 @@ const sum = (row: HeldRow): string => balance(row.amount, row.currency);
 
 export function endingWords(e: unknown): string | null {
   if (!(e instanceof ApiError)) return null;
-  if (e.status === 404) return 'Not saved, this transaction is not waiting any more';
-  if (e.status === 409 && e.detail === 'a load is going') return 'Not saved, a load is going. Try again when it ends';
+  if (e.status === 404) return texts().held.notWaiting;
+  // eslint-disable-next-line no-restricted-syntax -- the server's own words, compared and never shown
+  if (e.status === 409 && e.detail === 'a load is going') return texts().held.loadGoing;
   return null;
 }
 
 function stayingWords(e: unknown): string {
-  if (e instanceof ApiError && e.status === 422) return `Not saved. ${heldReason(e.detail)}`;
-  return refusedText(e, 'Could not be saved, try again');
+  if (e instanceof ApiError && e.status === 422) return texts().held.notSavedBecause(heldReason(e.detail));
+  return refusedText(e, texts().held.couldNotSave);
 }
 
 function HeldWindow({ title, row, ready, send, said, onClose, onSaved, onRefused, onFailed, children }: Props & {
@@ -38,6 +40,7 @@ function HeldWindow({ title, row, ready, send, said, onClose, onSaved, onRefused
   said: string;
   children: ReactNode;
 }) {
+  const t = useTexts();
   const titleId = useId();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +79,7 @@ function HeldWindow({ title, row, ready, send, said, onClose, onSaved, onRefused
           {row.comment ? (
             <>
               <br />
-              {`“${row.comment}”`}
+              {t.common.quoted(row.comment)}
             </>
           ) : null}
         </p>
@@ -86,10 +89,10 @@ function HeldWindow({ title, row, ready, send, said, onClose, onSaved, onRefused
         ) : null}
         <div className="modal-actions">
           <button type="button" className="btn btn-ghost" disabled={pending} onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button type="submit" className="btn btn-primary" disabled={!ready || pending}>
-            Save
+            {t.common.save}
           </button>
         </div>
       </form>
@@ -98,6 +101,7 @@ function HeldWindow({ title, row, ready, send, said, onClose, onSaved, onRefused
 }
 
 function SpendingWindow(props: Props) {
+  const t = useTexts();
   const entries = useQuery({ queryKey: ['categories'], queryFn: getCategories }).data?.categories ?? [];
   const [chosen, setCategory] = useState('');
   const [chosenSub, setSub] = useState('');
@@ -108,10 +112,10 @@ function SpendingWindow(props: Props) {
   return (
     <HeldWindow
       {...props}
-      title="It's spending"
+      title={t.held.spending}
       ready={category !== ''}
       send={() => settleAsSpending(props.row.id, { category, subcategory: sub || null })}
-      said={`Saved: ${sum(props.row)} in ${category}${sub ? `, ${sub}` : ''}`}
+      said={t.held.savedSpending(sum(props.row), category, sub)}
     >
       <CategoryFields
         entries={entries}
@@ -128,18 +132,19 @@ function SpendingWindow(props: Props) {
 }
 
 function NotCountedWindow(props: Props) {
+  const t = useTexts();
   const [reason, setReason] = useState('');
   const note = reason.trim();
   return (
     <HeldWindow
       {...props}
-      title="Don't count this transaction"
+      title={t.held.notCountedTitle}
       ready={note !== ''}
       send={() => leaveHeldOut(props.row.id, note)}
-      said={`Saved: ${sum(props.row)}, not counted`}
+      said={t.held.savedNotCounted(sum(props.row))}
     >
       <ReasonField value={reason} onChange={setReason} />
-      <p className="plan-editor-note">It is saved, but it stays out of every total.</p>
+      <p className="plan-editor-note">{t.held.staysOut}</p>
     </HeldWindow>
   );
 }

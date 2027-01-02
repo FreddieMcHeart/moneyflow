@@ -1,7 +1,8 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from 'react';
 import { getBankLoad, refusedText, seenAnswerChanged, startBankLoad, type BankLoad as Load } from '../api';
-import { MONTHS, balance, dayMonth } from '../format';
+import { balance, dayMonth } from '../format';
+import { texts, useTexts } from '../i18n';
 import { useIsPhone } from '../useIsPhone';
 import { HeldDialog, endingWords, type HeldKind, type HeldRow } from './HeldDialogs';
 import { heldReason } from './heldReason';
@@ -12,17 +13,6 @@ import { makeStale } from '../makeStale';
 const KEY = ['bank-load'];
 // the last ended run the page has shown: in the cache, so both screens share it
 const SHOWN = ['bank-load', 'shown'];
-
-const DOING = { statement: 'Waiting for the bank, it answers once a minute', balances: 'Reading the balances', save: 'Saving the new transactions' };
-
-const ERRORS: Record<string, string> = {
-  bank_down: 'The bank did not answer',
-  row_refused: 'MoneyFlow could not save the new transactions',
-  stopped: 'The load stopped halfway',
-  not_started: 'The load could not be started',
-  database: 'The database did not answer',
-  other: 'Something went wrong',
-};
 
 // These come before the rows are saved. Any other can come after it, so the page must not say that nothing changed.
 const NOTHING_SAVED = ['token_refused', 'bank_down', 'row_refused', 'not_started'];
@@ -36,46 +26,48 @@ function when(iso: string): string {
   const d = new Date(iso);
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
+  const { dates } = texts();
   const day =
-    d.toDateString() === new Date().toDateString() ? 'today'
-    : d.toDateString() === yesterday.toDateString() ? 'yesterday'
-    : `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  return `${day}, ${clock(d)}`;
+    d.toDateString() === new Date().toDateString() ? dates.today
+    : d.toDateString() === yesterday.toDateString() ? dates.yesterday
+    : dates.dayMonth(d.getDate(), d.getMonth() + 1);
+  return dates.dayAndTime(day, clock(d));
 }
 
 // every query but the load's own: the numbers on them have moved
 const readOthers = (client: QueryClient) => makeStale(client, { predicate: (q) => q.queryKey[0] !== KEY[0] });
 
 function alreadyGoing(load: Load): string {
-  const who = load.by === 'button' ? 'it was started by hand' : 'the schedule started it';
-  return `A load is already going, ${who}${load.started_at ? ` at ${clock(new Date(load.started_at))}` : ''}`;
+  return texts().bank.alreadyGoing(load.by === 'button', load.started_at ? clock(new Date(load.started_at)) : null);
 }
 
 function errorWords({ error }: Load): string {
-  if (error?.code === 'token_refused') return `The bank did not accept the key${error.person ? ` of ${error.person}` : ''}`;
-  return ERRORS[error?.code ?? 'other'] ?? ERRORS.other;
+  if (error?.code === 'token_refused') return texts().bank.tokenRefused(error.person);
+  const errors: Record<string, string> = texts().bank.errors;
+  return errors[error?.code ?? 'other'] ?? errors.other!;
 }
 
 function doneWords(load: Load, phone: boolean): string {
-  if (load.state === 'never' || !load.ended_at) return 'The bank has not been loaded yet';
-  if (Date.now() - Date.parse(load.ended_at) >= 5 * 60_000) return `Bank loaded ${when(load.ended_at)}`;
+  const { bank } = texts();
+  if (load.state === 'never' || !load.ended_at) return bank.never;
+  if (Date.now() - Date.parse(load.ended_at) >= 5 * 60_000) return bank.loaded(when(load.ended_at));
   const added = load.result?.added ?? 0;
-  const count = added || 'no';
-  if (phone && load.held.length === 0 && load.result?.balances_ok !== false) return `Loaded just now, ${count} new`;
-  return `Bank loaded just now, ${count} new transaction${added === 1 ? '' : 's'}`;
+  if (phone && load.held.length === 0 && load.result?.balances_ok !== false) return bank.loadedJustNowShort(added);
+  return bank.loadedJustNow(added);
 }
 
 function Going({ load }: { load: Load }) {
+  const t = useTexts();
   const p = load.progress;
   const planned = p && p.step !== null && p.steps !== null ? { step: Math.min(p.step + 1, p.steps), of: p.steps } : null;
-  const doing = p?.doing === 'statement' && p.grew ? 'The bank has more to load' : p?.doing ? DOING[p.doing] : null;
+  const doing = p?.doing === 'statement' && p.grew ? t.bank.hasMore : p?.doing ? t.bank.doing[p.doing] : null;
   const minutes = p?.minutes_left ?? null;
   return (
     <>
-      <span className="bank-title">{planned ? `Step ${planned.step} of ${planned.of}` : 'Starting the load'}</span>
+      <span className="bank-title">{planned ? t.bank.step(planned.step, planned.of) : t.bank.starting}</span>
       {planned && doing ? <span className="stat-note bank-doing">{doing}</span> : null}
-      {planned && minutes !== null ? <span className="stat-note bank-left">{`about ${minutes} minute${minutes === 1 ? '' : 's'} left`}</span> : null}
-      <ProgressBar share={p?.share ?? 0} label="Bank load" />
+      {planned && minutes !== null ? <span className="stat-note bank-left">{t.bank.minutesLeft(minutes)}</span> : null}
+      <ProgressBar share={p?.share ?? 0} label={t.bank.label} />
     </>
   );
 }
@@ -83,11 +75,11 @@ function Going({ load }: { load: Load }) {
 type Changed = Load['answers_changed'][number];
 
 function countedWords({ category, subcategory }: Changed): string {
-  if (!category) return 'It was counted as spending';
-  return `It was counted in ${category}${subcategory ? `, ${subcategory}` : ''}`;
+  if (!category) return texts().bank.countedAsSpending;
+  return texts().bank.countedIn(category, subcategory);
 }
 
-const comment = (words: string | undefined) => (words ? <span className="stat-note bank-comment">{`“${words}”`}</span> : null);
+const comment = (words: string | undefined) => (words ? <span className="stat-note bank-comment">{texts().common.quoted(words)}</span> : null);
 
 function Lines({ changed, rows, sending, onSeen, onPress }: {
   changed: Changed[];
@@ -96,6 +88,7 @@ function Lines({ changed, rows, sending, onSeen, onPress }: {
   onSeen: (id: string) => void;
   onPress: (row: HeldRow, kind: HeldKind) => void;
 }) {
+  const t = useTexts();
   const id = useId();
   const phone = useIsPhone();
   return (
@@ -103,29 +96,29 @@ function Lines({ changed, rows, sending, onSeen, onPress }: {
       {changed.map((line, i) => (
         <li key={line.id}>
           <span id={`${id}-c${i}`} className="num bank-row">
-            {`${balance(line.amount, line.currency)} on ${dayMonth(line.day)} is a transfer now${phone ? '' : ', its second side came'}`}
+            {(phone ? t.bank.isTransfer : t.bank.isTransferSecondSide)(balance(line.amount, line.currency), dayMonth(line.day))}
           </span>
-          <span className="stat-note">{phone ? `Its second side came. ${countedWords(line)}` : countedWords(line)}</span>
+          <span className="stat-note">{phone ? t.bank.secondSideCame(countedWords(line)) : countedWords(line)}</span>
           {comment(line.comment)}
           <div className="bank-held-actions">
             <button type="button" className="btn btn-secondary" aria-describedby={`${id}-c${i}`} disabled={sending.includes(line.id)} onClick={() => onSeen(line.id)}>
-              OK
+              {t.bank.ok}
             </button>
           </div>
         </li>
       ))}
       {rows.map((row, i) => (
         <li key={row.id}>
-          <span id={`${id}-${i}`} className="num bank-row">{`${balance(row.amount, row.currency)} on ${dayMonth(row.day)}, ${row.account}`}</span>
+          <span id={`${id}-${i}`} className="num bank-row">{t.bank.heldRow(balance(row.amount, row.currency), dayMonth(row.day), row.account)}</span>
           {comment(row.comment)}
           <span className="stat-note">{heldReason(row.reason)}</span>
           {row.reason === 'no_second_side' || row.reason === 'waits_for_rows' ? (
             <div className="bank-held-actions">
               <button type="button" className="btn btn-secondary" aria-describedby={`${id}-${i}`} onClick={() => onPress(row, 'spending')}>
-                It's spending
+                {t.held.spending}
               </button>
               <button type="button" className="btn btn-secondary" aria-describedby={`${id}-${i}`} onClick={() => onPress(row, 'not-counted')}>
-                Don't count
+                {t.held.dontCount}
               </button>
             </div>
           ) : null}
@@ -163,7 +156,7 @@ export function useHeldWindow() {
       await client.cancelQueries({ queryKey: KEY, exact: true });
       client.setQueryData(KEY, next);
     } catch (e) {
-      setToast({ message: endingWords(e) ?? refusedText(e, 'Not saved, try again'), failed: true });
+      setToast({ message: endingWords(e) ?? refusedText(e, texts().held.notSavedTryAgain), failed: true });
       reread();
     }
     setSending((ids) => ids.filter((other) => other !== id));
@@ -208,6 +201,7 @@ export function BankLoad() {
 }
 
 export function BankCard({ held }: { held: Omit<ReturnType<typeof useHeldWindow>, 'window'> }) {
+  const t = useTexts();
   const client = useQueryClient();
   const phone = useIsPhone();
   const card = useRef<HTMLElement>(null);
@@ -266,14 +260,14 @@ export function BankCard({ held }: { held: Omit<ReturnType<typeof useHeldWindow>
   const waiting = load.held.length;
   const changed = going ? [] : (load.answers_changed ?? []);
   const review = load.state === 'done' && (stale || waiting > 0 || changed.length > 0);
-  const startError = start.isError && start.variables === load.run ? refusedText(start.error, 'The load could not be started') : null;
+  const startError = start.isError && start.variables === load.run ? refusedText(start.error, t.bank.startFailed) : null;
   const below = failed || stale || waiting > 0 || startError !== null;
   const more = below || changed.length > 0;
 
   const look = going ? 'panel-plain bank bank-going' : `${review ? 'panel-review' : 'panel-plain'} bank bank-rest${more ? ' bank-more' : ''}${more && !below ? ' bank-top' : ''}`;
 
   return (
-    <section ref={card} tabIndex={-1} className={`panel ${look}`} aria-label="Bank load">
+    <section ref={card} tabIndex={-1} className={`panel ${look}`} aria-label={t.bank.label}>
       {going ? (
         <Going load={load} />
       ) : (
@@ -283,12 +277,12 @@ export function BankCard({ held }: { held: Omit<ReturnType<typeof useHeldWindow>
             <span className="bank-title">{failed ? errorWords(load) : doneWords(load, phone)}</span>
             {failed ? (
               <p className="stat-note bank-failed">
-                {NOTHING_SAVED.includes(load.error?.code ?? '') ? <span>Your data has not changed. </span> : null}
-                {load.last_ok_at ? <span>{`Last good load: ${when(load.last_ok_at)}`}</span> : null}
+                {NOTHING_SAVED.includes(load.error?.code ?? '') ? <span>{t.bank.unchanged}</span> : null}
+                {load.last_ok_at ? <span>{t.bank.lastGood(when(load.last_ok_at))}</span> : null}
               </p>
             ) : null}
-            {stale ? <p className="stat-note">Balances were not updated</p> : null}
-            {waiting > 0 ? <p className="stat-note">{waiting === 1 ? '1 transaction is not loaded' : `${waiting} transactions are not loaded`}</p> : null}
+            {stale ? <p className="stat-note">{t.bank.balancesNotUpdated}</p> : null}
+            {waiting > 0 ? <p className="stat-note">{t.bank.notLoaded(waiting)}</p> : null}
             {startError ? (
               <p className="stat-note bank-error" role="alert">
                 {startError}
@@ -300,7 +294,7 @@ export function BankCard({ held }: { held: Omit<ReturnType<typeof useHeldWindow>
           ) : null}
           {load.can_load ? (
             <button type="button" className={`btn ${failed ? 'btn-primary' : 'btn-secondary'}`} disabled={starting} onClick={() => start.mutate(load.run)}>
-              {failed ? 'Try again' : 'Load now'}
+              {failed ? t.bank.tryAgain : t.bank.loadNow}
             </button>
           ) : null}
         </>

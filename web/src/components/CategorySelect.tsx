@@ -1,3 +1,4 @@
+import { useTexts } from '../i18n';
 import { Select } from './Select';
 
 const ALL = '';
@@ -8,13 +9,14 @@ export function CategorySelect(props: {
   onChange: (c: string | undefined) => void;
 }) {
   const { categories, value, onChange } = props;
+  const t = useTexts();
   return (
     <label className="field-box">
-      <span className="field-label">Category</span>
+      <span className="field-label">{t.txFields.category}</span>
       <Select
-        label="Category"
+        label={t.txFields.category}
         value={value ?? ALL}
-        options={[{ value: ALL, label: 'All categories' }, ...categories.map((c) => ({ value: c, label: c }))]}
+        options={[{ value: ALL, label: t.txFields.allCategories }, ...categories.map((c) => ({ value: c, label: c }))]}
         onChange={(v) => onChange(v === ALL ? undefined : v)}
       />
     </label>

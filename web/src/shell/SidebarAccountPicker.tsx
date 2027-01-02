@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefO
 import { KIND_NAMES } from '../accountKinds';
 import type { AccountRow } from '../api';
 import { AnchoredPopover } from '../components/AnchoredPopover';
+import { useTexts } from '../i18n';
 import { Select } from '../components/Select';
 import { isShown, parseNumber, type AccountChoice, type BigNumber } from '../sidebarAccounts';
 
@@ -15,19 +16,14 @@ export type SidebarAccountPickerProps = {
 };
 
 // the order of the Accounts page
-const GROUPS: [AccountRow['kind'], string][] = [
-  ['bank', 'Bank accounts'],
-  ['cash', 'Cash'],
-  ['investment', 'Investments'],
-  ['debt', 'People who owe me'],
-];
-
-const NUMBERS = [{ value: 'total', label: 'Total' }, ...KIND_NAMES.map(([value, label]) => ({ value, label }))];
+const GROUPS: AccountRow['kind'][] = ['bank', 'cash', 'investment', 'debt'];
 
 const boxes = (root: HTMLElement | null) => [...(root?.querySelectorAll('input') ?? [])];
 const select = (root: HTMLElement | null) => root?.querySelector<HTMLElement>('[role="combobox"]');
 
 export function SidebarAccountPicker({ accounts, choice, onChange, anchor, number, onNumber }: SidebarAccountPickerProps) {
+  const t = useTexts();
+  const numbers = [{ value: 'total', label: t.accountPicker.total }, ...KIND_NAMES.map(([value, label]) => ({ value, label }))];
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -55,27 +51,27 @@ export function SidebarAccountPicker({ accounts, choice, onChange, anchor, numbe
         ref={button}
         type="button"
         className="btn side-bal-choose"
-        aria-label="Choose accounts for the sidebar"
+        aria-label={t.accountPicker.chooseLabel}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        Choose
+        {t.accountPicker.choose}
       </button>
       {open ? (
-        <AnchoredPopover anchor={anchor} side="right" label="Shown in the sidebar" onDismiss={(by) => (by === 'key' ? close() : setOpen(false))}>
+        <AnchoredPopover anchor={anchor} side="right" label={t.accountPicker.title} onDismiss={(by) => (by === 'key' ? close() : setOpen(false))}>
           <div ref={body} className="side-pick" onKeyDown={onKeyDown}>
-            <div className="side-pick-title">Shown in the sidebar</div>
+            <div className="side-pick-title">{t.accountPicker.title}</div>
             <div className="side-pick-number">
-              <div className="side-pick-group-title">Big number</div>
-              <Select label="Big number" value={number} options={NUMBERS} onChange={(v) => onNumber(parseNumber(v))} />
+              <div className="side-pick-group-title">{t.accountPicker.bigNumber}</div>
+              <Select label={t.accountPicker.bigNumber} value={number} options={numbers} onChange={(v) => onNumber(parseNumber(v))} />
             </div>
-            {GROUPS.map(([kind, title]) => {
+            {GROUPS.map((kind) => {
               const rows = accounts.filter((a) => a.kind === kind);
               return rows.length ? (
                 <div key={kind} className="side-pick-group" role="group" aria-labelledby={id + kind}>
                   <div id={id + kind} className="side-pick-group-title">
-                    {title}
+                    {kind === 'debt' ? t.accountPicker.peopleWhoOweMe : t.accountKinds[kind]}
                   </div>
                   {rows.map((a) => (
                     <label key={a.id} className="side-pick-row">
@@ -86,7 +82,7 @@ export function SidebarAccountPicker({ accounts, choice, onChange, anchor, numbe
                 </div>
               ) : null;
             })}
-            <div className="side-pick-note">Ticks don't change the big number</div>
+            <div className="side-pick-note">{t.accountPicker.note}</div>
           </div>
         </AnchoredPopover>
       ) : null}

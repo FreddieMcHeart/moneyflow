@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { useTexts } from '../i18n';
 
 export interface Column {
   key: string;
@@ -15,7 +16,8 @@ export function DataTable(props: {
   isRowClickable?: (index: number) => boolean; // default: every row; a row that cannot act is not a focusable dead button
   detail?: (index: number) => ReactNode;
 }) {
-  const { columns, rows, label = 'Data table', onRowClick, isRowClickable, detail } = props;
+  const t = useTexts();
+  const { columns, rows, label = t.common.dataTable, onRowClick, isRowClickable, detail } = props;
   const cls = (c: Column) => (c.align === 'right' ? 'num' : undefined);
   const tdCls = (c: Column) => [cls(c), c.className].filter(Boolean).join(' ') || undefined;
   return (

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useTexts } from '../i18n';
 import { CardIcon } from '../shell/icons';
 import { startSignIn, tryAgain, useSignIn } from '../signIn';
 import { NoAccessLockIcon } from './Icons';
@@ -10,6 +11,7 @@ document.addEventListener('focusin', (e) => {
 });
 
 function SessionEnded({ lost, waiting, onSignedIn }: { lost: boolean; waiting: boolean; onSignedIn: () => void }) {
+  const t = useTexts();
   const titleId = useId();
   const textId = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -40,20 +42,20 @@ function SessionEnded({ lost, waiting, onSignedIn }: { lost: boolean; waiting: b
     // mousedown stops here: an open popover closes on a press outside it
     <div className="signin-layer" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}>
       <div className="signin-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={textId}>
-        <h2 id={titleId} className="signin-title">{waiting ? 'Waiting for the sign-in' : 'Your session ended'}</h2>
+        <h2 id={titleId} className="signin-title">{waiting ? t.signIn.waitingTitle : t.signIn.endedTitle}</h2>
         <div id={textId}>
-          <p className="signin-line">{waiting ? 'Finish it in the new tab.' : 'Sign in with Google to go on.'}</p>
-          <p className="signin-line">{waiting ? 'This page goes on by itself.' : 'What you typed on this page is still here.'}</p>
+          <p className="signin-line">{waiting ? t.signIn.finishInTab : t.signIn.signInToGoOn}</p>
+          <p className="signin-line">{waiting ? t.signIn.goesOnByItself : t.signIn.stillHere}</p>
         </div>
         {lost ? (
           <div className="signin-warning" role="alert">
-            <p>Your last change was not saved.</p>
-            <p>Save it again after you sign in.</p>
+            <p>{t.signIn.notSaved}</p>
+            <p>{t.signIn.saveAgain}</p>
           </div>
         ) : null}
         <div className="signin-actions">
           <button ref={button} type="button" className={waiting ? 'btn btn-secondary' : 'btn btn-primary'} onClick={() => startSignIn(onSignedIn)}>
-            {waiting ? 'Open the tab again' : 'Sign in'}
+            {waiting ? t.signIn.openTabAgain : t.signIn.signIn}
           </button>
         </div>
       </div>
@@ -64,24 +66,25 @@ function SessionEnded({ lost, waiting, onSignedIn }: { lost: boolean; waiting: b
 const useAnotherAccount = () => location.assign('/?gcp-iap-mode=CLEAR_LOGIN_COOKIE');
 
 function WaitingRole({ email, onSignedIn }: { email: string; onSignedIn: () => void }) {
+  const t = useTexts();
   return (
     <div className="signin-page">
       <div className="signin-card">
         <span className="signin-lock">
           <CardIcon name="left" size={24} />
         </span>
-        <h1 className="signin-title">You don't have a role yet</h1>
+        <h1 className="signin-title">{t.signIn.noRoleTitle}</h1>
         <div>
-          <p className="signin-line">You signed in as {email}.</p>
-          <p className="signin-line">An owner of MoneyFlow has to give you a role.</p>
-          <p className="signin-line">After that, press Try again.</p>
+          <p className="signin-line">{t.signIn.signedInAs(email)}</p>
+          <p className="signin-line">{t.signIn.ownerGivesRole}</p>
+          <p className="signin-line">{t.signIn.thenTryAgain}</p>
         </div>
         <div className="signin-choices">
           <button type="button" className="btn btn-secondary" onClick={useAnotherAccount}>
-            Use another account
+            {t.signIn.useAnotherAccount}
           </button>
           <button type="button" className="btn btn-primary" onClick={() => void tryAgain(onSignedIn)}>
-            Try again
+            {t.signIn.tryAgain}
           </button>
         </div>
       </div>
@@ -90,19 +93,20 @@ function WaitingRole({ email, onSignedIn }: { email: string; onSignedIn: () => v
 }
 
 function NoAccess() {
+  const t = useTexts();
   return (
     <div className="signin-page">
       <div className="signin-card">
         <span className="signin-lock">
           <NoAccessLockIcon size={24} />
         </span>
-        <h1 className="signin-title">This account has no access</h1>
+        <h1 className="signin-title">{t.signIn.noAccessTitle}</h1>
         <div>
-          <p className="signin-line">This Google account can't open MoneyFlow.</p>
-          <p className="signin-line">If you need access, ask an owner.</p>
+          <p className="signin-line">{t.signIn.noAccess}</p>
+          <p className="signin-line">{t.signIn.askOwner}</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={useAnotherAccount}>
-          Use another account
+          {t.signIn.useAnotherAccount}
         </button>
       </div>
     </div>

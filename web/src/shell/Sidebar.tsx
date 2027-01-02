@@ -1,23 +1,25 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
+import { useTexts } from '../i18n';
 import { ChevronLeftIcon, NavIcon, PanelIcon, type NavIconName } from './icons';
 import { ThemeToggle } from './ThemeToggle';
 import { navClass, useCurrencyQuery } from './nav';
 import { dragTarget, SIDEBAR_COLLAPSED, SIDEBAR_MAX, SIDEBAR_MIN, useSidebar, type DragStart, type DragTarget } from '../sidebar';
 
-const ITEMS: { name: string; to: string; icon: NavIconName }[] = [
-  { name: 'This cycle', to: '/', icon: 'cycle' },
-  { name: 'Months', to: '/months', icon: 'months' },
-  { name: 'Transactions', to: '/transactions', icon: 'transactions' },
-  { name: 'Plan', to: '/plan', icon: 'plan' },
-  { name: 'Categories', to: '/categories', icon: 'categories' },
-  { name: 'Accounts', to: '/accounts', icon: 'accounts' },
+const ITEMS: { to: string; icon: Exclude<NavIconName, 'people'> }[] = [
+  { to: '/', icon: 'cycle' },
+  { to: '/months', icon: 'months' },
+  { to: '/transactions', icon: 'transactions' },
+  { to: '/plan', icon: 'plan' },
+  { to: '/categories', icon: 'categories' },
+  { to: '/accounts', icon: 'accounts' },
 ];
 
 // `waiting`: how many wait for a role; left out for a person with no People page.
 export type SidebarProps = { toReviewCount?: number; waiting?: number; balances?: ReactNode; version?: string };
 
 export function Sidebar({ toReviewCount = 0, waiting, balances, version }: SidebarProps) {
+  const t = useTexts();
   const query = useCurrencyQuery();
   const [{ collapsed: storedCollapsed, width: storedWidth }, { setCollapsed, setWidth }] = useSidebar();
   const [preview, setPreview] = useState<DragTarget | null>(null);
@@ -82,22 +84,22 @@ export function Sidebar({ toReviewCount = 0, waiting, balances, version }: Sideb
     <aside className="sidebar" data-collapsed={collapsed} data-resizing={resizing} style={{ '--sidebar-w': width + 'px' } as CSSProperties}>
       <div className="brand">
         <span className="logo" aria-hidden="true">
-          MF
+          {t.app.logo}
         </span>
-        <span className={collapsed ? 'vh' : undefined}>MoneyFlow</span>
+        <span className={collapsed ? 'vh' : undefined}>{t.app.name}</span>
         {collapsed ? null : <ThemeToggle />}
       </div>
-      <nav id="sidebar-nav" aria-label="Main" className="nav-list">
+      <nav id="sidebar-nav" aria-label={t.nav.main} className="nav-list">
         {ITEMS.map((i) => {
           const review = i.to === '/transactions' && toReviewCount > 0;
           return (
             <NavLink key={i.to} to={i.to + query} end={i.to === '/'} className={navClass}>
               <NavIcon name={i.icon} />
-              {collapsed ? <span className="vh">{i.name}</span> : i.name}
+              {collapsed ? <span className="vh">{t.nav[i.icon]}</span> : t.nav[i.icon]}
               {review && collapsed ? (
                 <>
                   <span className="cnt-dot" aria-hidden="true" />
-                  <span className="vh">{toReviewCount} to review</span>
+                  <span className="vh">{t.nav.toReview(toReviewCount)}</span>
                 </>
               ) : null}
               {review && !collapsed ? (
@@ -116,11 +118,11 @@ export function Sidebar({ toReviewCount = 0, waiting, balances, version }: Sideb
         {waiting === undefined ? null : (
           <NavLink to={'/people' + query} className={navClass}>
             <NavIcon name="people" />
-            {collapsed ? <span className="vh">People</span> : 'People'}
+            {collapsed ? <span className="vh">{t.nav.people}</span> : t.nav.people}
             {waiting > 0 && collapsed ? (
               <>
                 <span className="cnt-dot" aria-hidden="true" />
-                <span className="vh">{waiting} waiting</span>
+                <span className="vh">{t.nav.waiting(waiting)}</span>
               </>
             ) : null}
             {waiting > 0 && !collapsed ? (
@@ -136,20 +138,20 @@ export function Sidebar({ toReviewCount = 0, waiting, balances, version }: Sideb
           className="btn sidebar-toggle"
           aria-expanded={!collapsed}
           aria-controls="sidebar-nav"
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? t.sidebar.expand : t.sidebar.collapse}
           onClick={() => setCollapsed(!collapsed)}
         >
           <PanelIcon />
           {collapsed ? null : (
             <>
-              <span>Collapse</span>
+              <span>{t.sidebar.collapseShort}</span>
               <span className="chev">
                 <ChevronLeftIcon />
               </span>
             </>
           )}
         </button>
-        {version ? <p className="app-version"><span className={collapsed ? 'vh' : undefined}>Version </span>{version}</p> : null}
+        {version ? <p className="app-version">{t.sidebar.version(version, (word) => <span className={collapsed ? 'vh' : undefined}>{word}</span>)}</p> : null}
       </div>
       <div
         ref={handleRef}
@@ -159,7 +161,7 @@ export function Sidebar({ toReviewCount = 0, waiting, balances, version }: Sideb
           : {
               role: 'separator',
               'aria-orientation': 'vertical' as const,
-              'aria-label': 'Resize sidebar',
+              'aria-label': t.sidebar.resize,
               'aria-valuemin': SIDEBAR_MIN,
               'aria-valuemax': SIDEBAR_MAX,
               'aria-valuenow': width,
