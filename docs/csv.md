@@ -8,7 +8,9 @@ Put the files in one folder and run:
 uv run python -m moneyflow bank-import --db "$MONEYFLOW_DATABASE_URL" --files DIR
 ```
 
-The database must already hold a bank account for every file, see [Loading bank rows](../README.md#loading-bank-rows).
+`MONEYFLOW_DATABASE_URL` holds the database address; [Living with it](living-with-it.md) shows how to set it.
+
+The database must already hold a bank account for every file, see [the setup file](setup.md). The options of this command are in [Living with it](living-with-it.md#from-csv-files).
 
 ## File name
 

@@ -4,11 +4,22 @@ Thanks for helping. Keep changes small and focused.
 
 ## Setup
 
-Follow [AGENTS.md](AGENTS.md): `uv sync`, a local MongoDB, and `MONEYFLOW_TEST_MONGO_URL`.
+To run the app, see [Your computer](docs/your-computer.md). To run the tests, follow [AGENTS.md](AGENTS.md): `uv sync`, a MongoDB for tests, and `MONEYFLOW_TEST_MONGO_URL`.
 
 ## Before you open a PR
 
-- Run `./check.sh`. It must pass. CI runs the same script, split into two jobs.
+- Run what you can run on your computer:
+
+  ```
+  uv run pytest -q
+  uv run lint-imports
+  npm --prefix web ci
+  npm --prefix web run lint
+  npm --prefix web run typecheck
+  npm --prefix web run test -- --run
+  ```
+
+- `./check.sh` runs more checks. Some of their tools aren't public, so you can't run it without them. CI runs them on your pull request.
 - Add or update tests for any behaviour change.
 - Don't commit real financial data: no real amounts, account ids, merchant names or descriptions. Use synthetic fixtures.
 
@@ -21,7 +32,6 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - `feat!:` or a `BREAKING CHANGE:` footer makes a major release
 - `docs:`, `chore:`, `test:`, `refactor:`, `ci:` make no release
 - Changes only under `ios/` use `chore(ios): ...`, because the app isn't part of a server release
-- an older title like `MF-29/T5: ...` or `MF-29: ...` still makes a minor release, but new titles use `feat(MF-n/Tn): ...` or `fix(MF-n/Tn): ...`
 
 semantic-release reads these on `main`. It bumps the version and writes `CHANGELOG.md`, so don't edit either by hand.
 
