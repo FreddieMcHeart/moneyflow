@@ -190,6 +190,49 @@ Taking `demo_data` out later removes nothing. To start with an empty database, a
 `databases`, set `database` to it, take `demo_data` out and apply. Then
 [delete the old one](#delete-a-database).
 
+## People
+
+A person needs two things: an address in `people`, which opens the door at Google, and a role in the
+app. An **Owner** can do everything, an **Editor** everything except the **People** page. What the
+roles are: [Who can do what](../../docs/living-with-it.md#who-can-do-what).
+
+While nobody has the owner role, the first address in `people` is the owner. So put yourself first
+on a new installation.
+
+### Add a person
+
+1. Look at **People** in the app. If the person was here before, the old role is still stored and
+   works again at once. Close it first if you don't want that
+2. Add the address to `people`
+3. In **Google Auth Platform > Audience**, add the address as a test user
+4. `terraform apply`
+5. The person signs in and waits for a role. An owner gives it on **People**
+
+### Take a person out
+
+1. Close the access on **People**. From the next request the person gets no data. This needs no apply
+2. If the person is an owner, check that another owner stays and is in `people`
+3. Take the address out of `people` and run `terraform apply`. The plan deletes the address's
+   `google_iap_web_cloud_run_service_iam_member` and changes the service. Stop if it deletes
+   anything else
+4. Take the address out of the test users
+
+### The owner can't get in
+
+Give the role from your own computer. It works from the next request on. From the top of the
+repository, with the id from the first command in place of `UID`:
+
+```sh
+gcloud auth login
+gcloud firestore databases describe --project=PROJECT_ID --database=NAME --format="value(uid)"
+export MONEYFLOW_DATABASE_URL="mongodb://UID.europe-west1.firestore.goog:443/NAME?loadBalanced=true&tls=true&retryWrites=false&authMechanism=MONGODB-OIDC"
+uv run python -m moneyflow access list --db "$MONEYFLOW_DATABASE_URL"
+uv run python -m moneyflow access set you@example.com owner --db "$MONEYFLOW_DATABASE_URL"
+```
+
+`NAME` is the live database, and `europe-west1` is your `region`. The address has to be in `people`
+too, or Google refuses it before the app is asked.
+
 ## Move to a new version
 
 - The module and `app_version` go to the same release. In the example, run `git fetch --tags` and
@@ -321,7 +364,7 @@ Then [take the new database in](#take-the-new-database-in).
 ### From a save-copy file
 
 The file and its passphrase are all it needs, see
-[the main README](../../README.md). It also loads into a database on your own computer, with
+[Back up and restore](../../docs/living-with-it.md#back-up-and-restore). It also loads into a database on your own computer, with
 no cloud at all.
 
 1. Add `NEW_NAME` to `databases` and apply. This makes an empty database. In a new project,

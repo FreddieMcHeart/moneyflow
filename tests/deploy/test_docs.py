@@ -77,7 +77,7 @@ def test_the_readme_links_to_the_page(page: str) -> None:
     assert (ROOT / page).resolve() in {target for _, target, _ in _local("README.md")}, f"README.md does not link to {page}"
 
 
-@pytest.mark.parametrize("page", LINKING)
+@pytest.mark.parametrize("page", (*LINKING, "deploy/gcp/README.md"))
 def test_every_relative_link_points_at_a_file_and_a_heading(page: str) -> None:
     broken = [
         link for link, target, part in _local(page)
@@ -280,3 +280,16 @@ def test_back_up_and_restore_shows_what_the_commands_print():
         assert f'"{word} {{sum(counts.values())}} documents"' in source
         assert re.search(rf"`{word} \d+ documents`", section), word
     assert '"no differences"' in source and "`no differences`" in section
+
+
+def test_gcp_page_sends_to_the_place_that_makes_a_copy_file() -> None:
+    text = _read("deploy/gcp/README.md")
+    part = text.split("### From a save-copy file", 1)[1].split("\n### ", 1)[0]
+    assert "docs/living-with-it.md#back-up-and-restore" in part
+
+
+def test_restore_reads_the_copy_before_it_empties_the_database() -> None:
+    part = _read("docs/living-with-it.md").split("## Back up and restore", 1)[1].split("\n## ", 1)[0]
+    check = part.index("load-copy ~/moneyflow.copy --check")
+    assert check < part.index("your-computer.md#empty-the-database")
+    assert "wrong passphrase, or the file is changed or cut" in part
