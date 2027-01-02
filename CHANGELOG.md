@@ -1,3 +1,9 @@
+## [0.86.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.85.0...v0.86.0) (2027-01-02)
+
+### Features
+
+* **MF-58/T2:** keep the language each person chose ([#235](https://github.com/FreddieMcHeart/moneyflow/issues/235)) ([15e0326](https://github.com/FreddieMcHeart/moneyflow/commit/15e03268c640232918a16957a085895c8d20623b))
+
 ## [0.85.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.84.0...v0.85.0) (2027-01-02)
 
 ### Features
