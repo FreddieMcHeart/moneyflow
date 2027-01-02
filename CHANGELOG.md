@@ -1,3 +1,9 @@
+## [0.84.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.83.0...v0.84.0) (2027-01-02)
+
+### Features
+
+* **web:** a switch to leave debts out of the total ([#230](https://github.com/FreddieMcHeart/moneyflow/issues/230)) ([1b5e889](https://github.com/FreddieMcHeart/moneyflow/commit/1b5e8896fd6f04e118ed3c1b0059325c22db8443))
+
 ## [0.83.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.82.0...v0.83.0) (2027-01-01)
 
 ### Features
