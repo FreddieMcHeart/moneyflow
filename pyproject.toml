@@ -10,7 +10,7 @@ dependencies = [
     "fastapi>=0.165.0",
     "mcp>=1.30,<2",
     "pyjwt>=2.15.1",
-    "pymongo>=4.7,<5",
+    "pymongo>=4.20.3,<5",
     "uvicorn>=0.30",
 ]
 
