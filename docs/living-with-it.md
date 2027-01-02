@@ -163,7 +163,9 @@ export MONEYFLOW_COPY_PASSPHRASE="a long passphrase"
 uv run python -m moneyflow save-copy ~/moneyflow.copy
 ```
 
-To restore, you need a database that is prepared and empty. On your computer, [empty the database](your-computer.md#empty-the-database). `./local.sh up` prepares it and keeps running. Open a second terminal in the code folder. Set the database address and the passphrase there, then load:
+It prints a line such as `saved 83 documents`.
+
+To restore, you need a database that is prepared and empty. On your computer, [empty the database](your-computer.md#empty-the-database). The last command there, `./local.sh up`, prepares the new database and keeps running, so don't start it again. Open a second terminal in the code folder. Set the database address and the passphrase there, then load:
 
 ```
 export MONEYFLOW_DATABASE_URL="mongodb://127.0.0.1:27018/moneyflow_dev?directConnection=true"
@@ -171,8 +173,10 @@ export MONEYFLOW_COPY_PASSPHRASE="a long passphrase"
 uv run python -m moneyflow load-copy ~/moneyflow.copy --live
 ```
 
+It prints `loaded 83 documents`, with the same number as in the copy.
+
 - Without `--live` the loaded database is read only: every change is refused with "This is a copy, changes are off"
-- `load-copy FILE --check` writes nothing and compares the database with the file
+- `load-copy FILE --check` writes nothing and compares the database with the file. If they are the same, it prints `no differences`
 - If a load breaks, the database stays closed to changes until you load it again
 - `migrate` prepares an empty database that `./local.sh` does not manage
 
@@ -272,4 +276,4 @@ What the tool reads is sent to the company that runs the AI model.
 
    If the last command says that the image is in use, another program on your computer needs it. Leave it.
 
-4. Delete your bank files and copies, then the code folder.
+4. Delete your bank files in `~/moneyflow-files`, your copies (the files you made with `save-copy`), then the code folder.

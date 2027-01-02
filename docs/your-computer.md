@@ -13,6 +13,13 @@ This page takes you from nothing to a working app with a small example. Then you
 
 MoneyFlow keeps its data in MongoDB, a database. You don't install it: it runs in a container. Docker or Podman must be running, and its `compose` command must work.
 
+The command in the table doesn't tell you if the tool is running. To check that, run `docker info` or `podman info`. If it ends with an error about connecting, start the tool:
+
+- Docker on macOS: open the Docker app
+- Docker on Linux: `sudo systemctl start docker`
+- Podman on macOS: `podman machine start`, and before the very first start `podman machine init`
+- Podman on Linux: nothing to start
+
 The commands are written for a macOS or Linux terminal.
 
 ## Run the app locally
