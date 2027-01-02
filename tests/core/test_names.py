@@ -295,3 +295,9 @@ def test_a_rename_keeps_the_closed_mark_of_a_plan_line(change):
 
 def test_income_is_named_in_code():
     assert "Income" in FIXED_CATEGORIES
+
+
+def test_in_use_params_have_all_six_counts_zeros_too():
+    assert InUse({"ledger rows": 3}).params == {
+        "ledger_rows": 3, "plan_lines": 0, "rules": 0, "rulings": 0, "subcategories": 0, "cash_edits": 0,
+    }

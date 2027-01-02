@@ -39,7 +39,7 @@ def test_a_write_route_on_a_marked_store_is_409(client, mongo_conn, route, mark)
     put_mark(mongo_conn, mark)
     before = whole_store(mongo_conn)
     response = send(client, made)
-    assert (response.status_code, response.json() if response.content else None) == (409, {"detail": REFUSAL})
+    assert (response.status_code, response.json() if response.content else None) == (409, {"detail": REFUSAL, "code": "is_copy"})
     assert whole_store(mongo_conn) == before
 
 

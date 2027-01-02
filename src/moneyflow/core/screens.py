@@ -124,6 +124,7 @@ class PieSlice:
     label: str
     spent: Decimal
     share_pct: int
+    rest: bool = False  # the slice added for the categories that got none of their own
 
 @dataclass(frozen=True)
 class ComingUp:
@@ -305,7 +306,8 @@ def plan_value(
     # the rates are to UAH: with another base no line of another currency has one
     found = official_rate_for(rate_day, fx_rates) if base_currency == "UAH" else None
     if found is None:
-        raise BuildRefused(f"no official rate on or before {rate_day}", None)
+        raise BuildRefused(
+            f"no official rate on or before {rate_day}", None, refusal="no_rate", params={"day": rate_day.isoformat()})
     return to_uah(line.amount, found[0], _CENTS)
 
 
@@ -547,8 +549,10 @@ def _pie(lines: Iterable[CategoryLine]) -> tuple[PieSlice, ...]:
     positive = [(c.category, c.spent) for c in lines if c.spent > 0]
     total = sum((spent for _, spent in positive), ZERO)
     rest = positive[_PIE_SLICES:]
-    slices = positive[:_PIE_SLICES] + ([("Other", sum((spent for _, spent in rest), ZERO))] if rest else [])
-    return tuple(PieSlice(label, spent, cast(int, percent(spent, total))) for label, spent in slices)
+    slices = [(label, spent, False) for label, spent in positive[:_PIE_SLICES]]
+    if rest:
+        slices.append(("Other", sum((spent for _, spent in rest), ZERO), True))
+    return tuple(PieSlice(label, spent, cast(int, percent(spent, total)), added) for label, spent, added in slices)
 
 
 def _due_dates(budget: Budget, s: CycleDays, view: View) -> dict[Key, date]:

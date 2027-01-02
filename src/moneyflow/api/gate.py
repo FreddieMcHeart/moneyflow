@@ -15,6 +15,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from moneyflow.api import codes
+
 _THIS_COMPUTER = re.compile(r"(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?", re.IGNORECASE | re.ASCII)
 _KEYS_URL = "https://www.gstatic.com/iap/verify/public_key-jwk"
 _DAY = 86_400
@@ -24,10 +26,11 @@ _log = logging.getLogger("moneyflow.api.gate")
 
 
 class Refused(Exception):
-    def __init__(self, status: int, detail: str) -> None:
+    def __init__(self, status: int, detail: str, code: str) -> None:
         super().__init__(detail)
         self.status = status
         self.detail = detail
+        self.code = code
 
 
 class Gate(Protocol):
@@ -78,13 +81,13 @@ class Keys:
             except Exception:
                 _log.warning("Google's keys could not be loaded")
         if not self.keys:
-            raise Refused(503, "sign-in can't be checked now")
+            raise Refused(503, "sign-in can't be checked now", "sign_in_unchecked")
         return self.keys[kid]
 
 
 def _sign_in(reason: str) -> NoReturn:
     _log.warning("sign-in refused: %s", reason)
-    raise Refused(401, "sign in")
+    raise Refused(401, "sign in", "sign_in")
 
 
 class Iap:
@@ -96,7 +99,7 @@ class Iap:
     def who(self, headers: Headers) -> str:
         email = self._proven_email(headers)
         if email not in self.people:
-            raise Refused(403, "no access")
+            raise Refused(403, "no access", "no_access")
         return email
 
     def host_ok(self, host: str | None) -> bool:
@@ -150,7 +153,7 @@ def _refuse_other_sites(origins: list[str], host: str) -> None:
         # "null" has no host, so it never equals Host
         there = origin.partition("://")[2]
         if not there or there.lower() != host.lower():
-            raise Refused(403, "request from another site")
+            raise Refused(403, "request from another site", "other_site")
 
 
 class GateMiddleware:
@@ -167,7 +170,8 @@ class GateMiddleware:
                 self._check(scope)
             except Refused as refused:
                 scope[REFUSED] = True
-                await JSONResponse({"detail": refused.detail}, refused.status)(scope, receive, send)
+                answer = JSONResponse(codes.body(refused.code, refused.detail), refused.status)
+                await answer(scope, receive, send)
                 return
         await self.app(scope, receive, send)
 
@@ -177,7 +181,7 @@ class GateMiddleware:
         host = hosts.pop() if len(hosts) == 1 else None
         # two different Host headers are refused even by a gate that takes any host
         if hosts or not self.gate.host_ok(host):
-            raise Refused(403, "wrong host")
+            raise Refused(403, "wrong host", "wrong_host")
         path = get_route_path(scope)
         if path != "/api" and not path.startswith("/api/"):
             return

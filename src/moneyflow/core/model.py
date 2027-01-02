@@ -225,12 +225,26 @@ class EntryChange:
 Ledger = tuple[LedgerEntry, ...]
 
 
+class CodedRefusal(Exception):
+    """A refusal that carries its own code and params for the API (MF-58); the text is the detail."""
+
+    def __init__(self, detail: str, code: str, **params: object) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.code = code
+        self.params = params
+
+
 class BuildRefused(Exception):
     def __init__(
-        self, reason: str, transaction_id: str | None, *, code: str | None = None, group: tuple[str, ...] = ()
+        self, reason: str, transaction_id: str | None, *, code: str | None = None, group: tuple[str, ...] = (),
+        refusal: str | None = None, params: Mapping[str, object] | None = None,
     ):
         super().__init__(reason if transaction_id is None else f"{reason} (transaction {transaction_id})")
         self.reason = reason
         self.transaction_id = transaction_id
         self.code = code
         self.group = group
+        # the code the API sends when `code` has none: `code` also feeds held rows and the state of a load
+        self.refusal = refusal
+        self.params = dict(params or {})

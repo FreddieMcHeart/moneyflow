@@ -24,12 +24,12 @@ THIRD = "third@example.com"
 OFF, OFF_TOO = "off@example.com", "also-off@example.com"
 LISTED = (OWNER, SECOND, THIRD)
 OWNER_ROUTES = {("GET", "/api/people"), ("PUT", "/api/people/{email}")}
-OWNERS_ONLY = {"detail": "only an owner can do this"}
-CLOSED = {"detail": "no access", "reason": "closed"}
-WAITING = {"detail": "no access", "reason": "waiting", "email": SECOND}
-NO_SUCH = {"detail": "no such person"}
-LAST_OWNER = {"detail": "at least one owner must stay"}
-NO_PEOPLE_HERE = {"detail": "no people here"}
+OWNERS_ONLY = {"detail": "only an owner can do this", "code": "owners_only"}
+CLOSED = {"detail": "no access", "code": "no_access", "reason": "closed"}
+WAITING = {"detail": "no access", "code": "no_access", "reason": "waiting", "email": SECOND}
+NO_SUCH = {"detail": "no such person", "code": "no_such_person"}
+LAST_OWNER = {"detail": "at least one owner must stay", "code": "last_owner"}
+NO_PEOPLE_HERE = {"detail": "no people here", "code": "no_people_here"}
 DOWN = "mongodb://nobody:hunter2@127.0.0.1:1/nowhere?serverSelectionTimeoutMS=200"
 
 
@@ -249,7 +249,7 @@ def test_a_change_on_a_copy_is_409(client_of, mongo_conn):
     client = client_of(OWNER)
     put_mark(mongo_conn)
     before = whole_store(mongo_conn)
-    assert _answer(client.put(f"/api/people/{SECOND}", json={"role": "editor"})) == (409, {"detail": REFUSAL})
+    assert _answer(client.put(f"/api/people/{SECOND}", json={"role": "editor"})) == (409, {"detail": REFUSAL, "code": "is_copy"})
     assert whole_store(mongo_conn) == before
 
 
@@ -282,7 +282,7 @@ def test_a_listed_entry_that_is_not_an_address_is_400(client_of, mongo_conn):
     client = client_of(OWNER, (OWNER, "karina"))
     before = whole_store(mongo_conn)
     response = client.put("/api/people/karina", json={"role": "editor"})
-    assert _answer(response) == (400, {"detail": "not an email address"})
+    assert _answer(response) == (400, {"detail": "not an email address", "code": "bad_address"})
     assert whole_store(mongo_conn) == before
 
 
@@ -322,7 +322,7 @@ def test_the_role_cannot_be_read_while_the_database_is_down():
     client = _app(DOWN, Listed(OWNER))
     # a body that the route itself refuses without the database: only the role check reads it
     response = client.put("/api/plan/due-day", content=b"{broken")
-    assert _answer(response) == (503, {"detail": "store unavailable"})
+    assert _answer(response) == (503, {"detail": "store unavailable", "code": "store_unavailable"})
 
 
 # ---------------------------------------------------------------- 10: the page

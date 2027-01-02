@@ -154,8 +154,8 @@ def test_cycle_categories_by_spent_with_subcategories(client):
 def test_cycle_pie_and_coming_up(client, mongo_conn):
     seed_days(mongo_conn)
     body = _get(client, "/api/cycle", currency="UAH")
-    assert body["pie"] == [{"label": "Rent", "spent": "800.00", "share_pct": 76},
-                           {"label": "Food", "spent": "250.25", "share_pct": 24}]
+    assert body["pie"] == [{"label": "Rent", "spent": "800.00", "share_pct": 76, "rest": False},
+                           {"label": "Food", "spent": "250.25", "share_pct": 24, "rest": False}]
     assert body["coming_up"] == [
         {"category": "Transport", "subcategory": "Bus", "plan": "60.00", "spent": "0.00", "left": "60.00",
          "due": "2026-02-05", "days": -5},
@@ -359,12 +359,12 @@ def test_no_currency_param_behaves_as_all(client, path):
 def test_unknown_month_is_404(client, path):
     assert _get(client, "/api/meta")["open_month"] == "2026-02"
     response = client.get(path, params={"month": "2099-01"})
-    assert (response.status_code, response.json()) == (404, {"detail": "no such month"})
+    assert (response.status_code, response.json()) == (404, {"detail": "no such month", "code": "no_such_month"})
 
 
 def test_no_open_month_on_an_empty_store_is_404(empty_client):
     response = empty_client.get("/api/cycle")
-    assert (response.status_code, response.json()) == (404, {"detail": "no such month"})
+    assert (response.status_code, response.json()) == (404, {"detail": "no such month", "code": "no_such_month"})
 
 
 def test_build_refused_from_an_all_view_is_409_with_its_message(mongo_db_url, mongo_conn):
@@ -391,10 +391,48 @@ def _old_results(mongo_db_url, mongo_conn):
     return _client(mongo_db_url)
 
 
+# the code of a detail in the checks below; a detail that is not here is a bad shape of a request
+CODE_OF = {
+    "no open month": "no_open_month",
+    "only the open month and later can be changed": "month_closed",
+    "only the open month can be changed": "only_open_month",
+    "category is not in the category list": "category_not_listed",
+    "subcategory is not in the category's list": "subcategory_not_listed",
+    "no plan line for this subcategory": "no_plan_line",
+    "name must be 1-60 characters, without / or |": "name_rule",
+    "already exists": "name_taken",
+    "named in code": "name_fixed",
+    "a debt subcategory is a debt account: add people with python -m moneyflow entries set person FILE":
+        "name_debt_person",
+    "no such category": "no_such_category",
+    "no such subcategory": "no_such_subcategory",
+    "used by: 2 ledger rows, 2 plan lines": "name_in_use",
+    "cash in hand is now 1000.00": "cash_moved",
+    "no difference to save": "cash_no_difference",
+    "spending needs less cash than the app shows": "cash_spending_needs_less",
+    "income needs more cash than the app shows": "cash_income_needs_more",
+    "spending needs a category": "cash_needs_category",
+    "Debts can't be used for cash spending": "cash_bad_category",
+    "unknown category Nope": "cash_unknown_category",
+}
+PARAMS_OF = {
+    "used by: 2 ledger rows, 2 plan lines": {
+        "ledger_rows": 2, "plan_lines": 2, "rules": 0, "rulings": 0, "subcategories": 0, "cash_edits": 0},
+    "cash in hand is now 1000.00": {"now": "1000.00"},
+    "Debts can't be used for cash spending": {"name": "Debts"},
+    "unknown category Nope": {"name": "Nope"},
+}
+
+
+def _refusal_body(detail: str) -> dict:
+    params = {"params": PARAMS_OF[detail]} if detail in PARAMS_OF else {}
+    return {"detail": detail, "code": CODE_OF.get(detail, "bad_request"), **params}
+
+
 @pytest.mark.parametrize("path", ALL_ROUTES)
 def test_results_of_an_older_version_are_409_with_the_command_to_run(mongo_db_url, mongo_conn, path):
     response = _old_results(mongo_db_url, mongo_conn).get(path)
-    assert (response.status_code, response.json()) == (409, {"detail": OLD_RESULTS})
+    assert (response.status_code, response.json()) == (409, {"detail": OLD_RESULTS, "code": "old_results"})
 
 
 def test_a_plan_amount_on_results_of_an_older_version_is_409_and_writes_nothing(mongo_db_url, mongo_conn):
@@ -402,7 +440,7 @@ def test_a_plan_amount_on_results_of_an_older_version_is_409_and_writes_nothing(
     lines = store.load_plan_lines(mongo_conn)
     response = client.put("/api/plan", json={
         "month": "2026-02", "category": "Food", "subcategory": "Groceries", "currency": "UAH", "amount": "75.00"})
-    assert (response.status_code, response.json()) == (409, {"detail": OLD_RESULTS})
+    assert (response.status_code, response.json()) == (409, {"detail": OLD_RESULTS, "code": "old_results"})
     assert store.load_plan_lines(mongo_conn) == lines
 
 
@@ -411,7 +449,7 @@ def test_an_empty_database_is_not_taken_for_old_results(empty_client):
         assert empty_client.get(path).status_code == 200, path
     for path in MONTH_ROUTES:  # no cycle, so no month to open
         response = empty_client.get(path)
-        assert (response.status_code, response.json()) == (404, {"detail": "no such month"}), path
+        assert (response.status_code, response.json()) == (404, {"detail": "no such month", "code": "no_such_month"}), path
 
 
 def test_a_subcategory_kept_only_outside_every_cycle_can_be_planned(mongo_db_url, mongo_conn):
@@ -432,7 +470,7 @@ def test_a_mongo_url_serves_the_seeded_data(mongo_db_url, mongo_conn):
 def test_an_unreachable_mongo_url_is_503_without_the_url():
     url = "mongodb://nobody:hunter2@127.0.0.1:1/nowhere?serverSelectionTimeoutMS=200"
     response = _client(url).get("/api/meta")
-    assert (response.status_code, response.json()) == (503, {"detail": "store unavailable"})
+    assert (response.status_code, response.json()) == (503, {"detail": "store unavailable", "code": "store_unavailable"})
     assert "hunter2" not in response.text and "127.0.0.1" not in response.text and "nowhere" not in response.text
 
 
@@ -464,7 +502,7 @@ def test_unknown_api_path_is_a_json_404(client):
     assert _get(client, "/api/meta")["open_month"] == "2026-02"
     response = client.get("/api/nope")
     assert response.status_code == 404 and response.headers["content-type"].startswith("application/json")
-    assert response.json() == {"detail": "Not Found"}
+    assert response.json() == {"detail": "Not Found", "code": "not_found"}
 
 
 # ---------------------------------------------------------------- AC7: nothing changes data
@@ -569,21 +607,21 @@ def _put(client, path=PUT_FOOD, body=None):
                                   {"colour": None}, {"other": "#112233"}, ["#112233"], "#112233", 5])
 def test_put_is_400_for_a_bad_colour_or_body(writer, body):
     response = _put(writer, body=body)
-    assert (response.status_code, response.json()) == (400, {"detail": "colour must be #rrggbb, lower-case hex"})
+    assert (response.status_code, response.json()) == (400, {"detail": "colour must be #rrggbb, lower-case hex", "code": "bad_request"})
     assert _meta_colours(writer) == COLOURS
 
 
 def test_put_is_400_for_a_body_that_is_not_json(writer):
     response = writer.put(PUT_FOOD, content=b"not json", headers={"content-type": "application/json"})
-    assert (response.status_code, response.json()) == (400, {"detail": "colour must be #rrggbb, lower-case hex"})
+    assert (response.status_code, response.json()) == (400, {"detail": "colour must be #rrggbb, lower-case hex", "code": "bad_request"})
     empty = writer.put(PUT_FOOD)
-    assert (empty.status_code, empty.json()) == (400, {"detail": "colour must be #rrggbb, lower-case hex"})
+    assert (empty.status_code, empty.json()) == (400, {"detail": "colour must be #rrggbb, lower-case hex", "code": "bad_request"})
     assert _meta_colours(writer) == COLOURS
 
 
 def test_put_is_404_for_an_unknown_category(writer):
     response = _put(writer, path="/api/categories/Ghost/colour")
-    assert (response.status_code, response.json()) == (404, {"detail": "no such category"})
+    assert (response.status_code, response.json()) == (404, {"detail": "no such category", "code": "no_such_category"})
     assert _meta_colours(writer) == COLOURS
 
 
@@ -720,21 +758,21 @@ REFUSALS = [
 def test_plan_put_refuses_with_400_and_writes_nothing(plan_writer, body, detail):
     before = _screens(plan_writer)
     response = _plan_put(plan_writer, body)
-    assert (response.status_code, response.json()) == (400, {"detail": detail})
+    assert (response.status_code, response.json()) == (400, _refusal_body(detail))
     assert _screens(plan_writer) == before
 
 
 def test_plan_put_with_an_unknown_category_is_400_on_an_open_month_and_writes_nothing(plan_writer):
     before = _screens(plan_writer)
     response = _plan_put(plan_writer, _with(category="NoSuchCat"))
-    assert (response.status_code, response.json()) == (400, {"detail": NOT_LISTED})
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_LISTED, "code": "category_not_listed"})
     assert _screens(plan_writer) == before
 
 
 def test_plan_put_for_a_known_category_with_a_new_subcategory_is_400(plan_writer):
     before = _screens(plan_writer)
     response = _plan_put(plan_writer, _with(subcategory="BrandNewSub"))
-    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN})
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN, "code": "subcategory_not_listed"})
     assert _screens(plan_writer) == before
 
 
@@ -769,27 +807,27 @@ def test_plan_put_of_a_known_subcategory_with_no_line_is_readable_on_plan_cycle_
 def test_plan_put_with_an_unknown_subcategory_is_400_and_writes_nothing(plan_writer):
     before = _screens(plan_writer)
     response = _plan_put(plan_writer, _with(subcategory="NoSuchSub"))
-    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN})
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN, "code": "subcategory_not_listed"})
     assert _screens(plan_writer) == before
 
 
 def test_plan_put_subcategory_match_is_exact(plan_writer):
     before = _screens(plan_writer)
     response = _plan_put(plan_writer, _with(subcategory="groceries"))
-    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN})
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN, "code": "subcategory_not_listed"})
     assert _screens(plan_writer) == before
 
 
 def test_plan_put_subcategory_known_only_for_another_category_is_400(plan_writer):
     before = _screens(plan_writer)
     response = _plan_put(plan_writer, _with(category="Rent", subcategory="Groceries"))
-    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN})
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_KNOWN, "code": "subcategory_not_listed"})
     assert _screens(plan_writer) == before
 
 
 def test_plan_put_past_month_is_refused_before_the_subcategory_check(plan_writer):
     response = _plan_put(plan_writer, _with(month="2026-01", subcategory="NoSuchSub"))
-    assert (response.status_code, response.json()) == (400, {"detail": TOO_EARLY})
+    assert (response.status_code, response.json()) == (400, {"detail": TOO_EARLY, "code": "month_closed"})
 
 
 def test_plan_put_accepts_a_subcategory_known_only_from_the_ledger(mongo_db_url, mongo_conn):
@@ -818,7 +856,7 @@ def test_plan_put_accepts_a_subcategory_known_only_from_plan_lines(mongo_db_url,
 def test_plan_put_unknown_category_and_subcategory_answers_the_category_detail(plan_writer):
     before = _screens(plan_writer)
     response = _plan_put(plan_writer, _with(category="NoSuchCat", subcategory="NoSuchSub"))
-    assert (response.status_code, response.json()) == (400, {"detail": NOT_LISTED})
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_LISTED, "code": "category_not_listed"})
     assert _screens(plan_writer) == before
 
 
@@ -827,14 +865,14 @@ def test_plan_put_with_an_unknown_category_is_400_on_both_backends(store_conn, s
     client = _client(store_url)
     before = _screens(client)
     response = _plan_put(client, _with(category="NoSuchCat"))
-    assert (response.status_code, response.json()) == (400, {"detail": NOT_LISTED})
+    assert (response.status_code, response.json()) == (400, {"detail": NOT_LISTED, "code": "category_not_listed"})
     assert _screens(client) == before
 
 
 def test_plan_put_is_409_with_no_open_month_and_writes_nothing(mongo_db_url, mongo_conn):
     client = _client(mongo_db_url)
     response = _plan_put(client)
-    assert (response.status_code, response.json()) == (409, {"detail": "no open month"})
+    assert (response.status_code, response.json()) == (409, {"detail": "no open month", "code": "no_open_month"})
     assert store.load_plan_lines(mongo_conn) == ()
 
 
@@ -845,7 +883,7 @@ def test_plan_put_is_409_with_no_open_month_and_writes_nothing(mongo_db_url, mon
 def test_plan_put_with_no_open_month_still_answers_400_for_a_body_that_fails_before_the_open_month_check(
         mongo_db_url, mongo_conn, body, detail):
     response = _plan_put(_client(mongo_db_url), body)
-    assert (response.status_code, response.json()) == (400, {"detail": detail})
+    assert (response.status_code, response.json()) == (400, _refusal_body(detail))
     assert store.load_plan_lines(mongo_conn) == ()
 
 
@@ -897,7 +935,7 @@ def _delete(client, path):
 
 def _refused(client, response, status, detail):
     before = _state(client)
-    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    assert (response.status_code, response.json()) == (status, _refusal_body(detail))
     assert _state(client) == before
 
 
@@ -1267,13 +1305,13 @@ def test_delete_is_204_and_restores_the_numbers(tclient):
 
 def test_delete_is_404_for_an_unknown_transfer(tclient):
     response = tclient.delete(f"{TRANSFERS}/nope")
-    assert (response.status_code, response.json()) == (404, {"detail": "no such transfer"})
+    assert (response.status_code, response.json()) == (404, {"detail": "no such transfer", "code": "no_such_transfer"})
 
 
 def test_post_over_the_balance_is_409_with_the_build_message_and_writes_nothing(tclient):
     response = _tpost(tclient, {**T_BODY, "amount": "600.00"})
     assert response.status_code == 409
-    assert response.json() == {"detail": "repaid 600.00 is more than Alice owes (500.00 before this row)"}
+    assert response.json() == {"detail": "repaid 600.00 is more than Alice owes (500.00 before this row)", "code": "debt_over"}
     assert _get(tclient, TRANSFERS) == []
 
 
@@ -1342,7 +1380,9 @@ def test_t2_post_of_a_movement_already_on_record_is_409_and_writes_nothing(mongo
     client = _inv_client(mongo_db_url, mongo_conn, _bank("b1", "-2500.00", 15))
     response = _tpost(client, PUT_IN)
     assert (response.status_code, response.json()) == (409, {
-        "detail": "Fund already has this movement: 2 500.00 on 2026-01-15, Black card. Nothing was recorded"})
+        "detail": "Fund already has this movement: 2 500.00 on 2026-01-15, Black card. Nothing was recorded",
+        "code": "movement_exists",
+        "params": {"account": "Fund", "other": "Black card", "amount": "2500.00", "currency": "UAH", "date": "2026-01-15"}})
     assert _get(client, TRANSFERS) == []
 
 
@@ -1350,7 +1390,8 @@ def test_t2_post_over_the_investment_balance_is_409_and_writes_nothing(mongo_db_
     client = _inv_client(mongo_db_url, mongo_conn, opening="1100.00")
     response = _tpost(client, {**PUT_IN, "from_account": "fund", "to_account": "cash", "amount": "1600.00"})
     assert (response.status_code, response.json()) == (409, {
-        "detail": "Fund holds 1 100.00, can't take out 1 600.00. Nothing was recorded"})
+        "detail": "Fund holds 1 100.00, can't take out 1 600.00. Nothing was recorded", "code": "not_enough_held",
+        "params": {"account": "Fund", "held": "1100.00", "amount": "1600.00", "currency": "UAH"}})
     assert _get(client, TRANSFERS) == []
 
 
@@ -1483,7 +1524,7 @@ def _set_raw_day(conn, line_id, day):
 
 
 def _refused_due(response, status, detail, conn):
-    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    assert (response.status_code, response.json()) == (status, _refusal_body(detail))
     assert _days(conn) == {"p3": 7}
 
 
@@ -1537,7 +1578,7 @@ def test_due_day_put_refuses_a_forward_that_is_not_a_bool(due_writer, mongo_conn
 
 def test_due_day_put_is_409_with_no_open_month(mongo_db_url, mongo_conn):
     response = _due_put(_client(mongo_db_url), _due(month="2000-01"))
-    assert (response.status_code, response.json()) == (409, {"detail": "no open month"})
+    assert (response.status_code, response.json()) == (409, {"detail": "no open month", "code": "no_open_month"})
 
 
 def test_due_day_put_is_400_for_a_month_ahead_with_no_line(due_writer, mongo_conn):
@@ -1626,7 +1667,7 @@ def _mark(conn, line_id):
 
 
 def _refused_closed(response, status, detail, conn):
-    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    assert (response.status_code, response.json()) == (status, _refusal_body(detail))
     assert _marked(conn) == []
 
 
@@ -1676,7 +1717,7 @@ def test_closed_put_changes_the_open_month_only(plan_writer, mongo_conn, month):
 ], ids=["5-no-open-month", "4-before-5"])
 def test_closed_put_with_no_open_month(mongo_db_url, mongo_conn, closed, status, detail):
     response = _closed_put(_client(mongo_db_url), _closing(closed=closed))
-    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    assert (response.status_code, response.json()) == (status, _refusal_body(detail))
 
 
 def test_closed_put_marks_the_line_of_the_open_month(plan_writer, mongo_conn):
@@ -1770,7 +1811,7 @@ def test_cash_edit_post_is_201_with_the_edit_and_cash_is_the_typed_amount(cclien
         "sign-before-category", "category"])
 def test_cash_edit_checks_answer_in_order_and_save_nothing(cclient, body, status, detail):
     response = _cpost(cclient, body)
-    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    assert (response.status_code, response.json()) == (status, _refusal_body(detail))
     _nothing_saved(cclient)
 
 
@@ -1781,7 +1822,7 @@ def test_cash_edit_checks_answer_in_order_and_save_nothing(cclient, body, status
 ])
 def test_cash_edit_post_refuses_a_bad_amount_with_400(cclient, field, value, detail):
     response = _cpost(cclient, {**C_BODY, field: value})
-    assert (response.status_code, response.json()) == (400, {"detail": detail})
+    assert (response.status_code, response.json()) == (400, _refusal_body(detail))
     _nothing_saved(cclient)
 
 
@@ -1798,7 +1839,7 @@ def test_cash_edit_post_refuses_a_malformed_body_with_400(cclient, body):
 @pytest.mark.parametrize("expected,counted", [("-5.00", "700.00"), ("999999999999.99", "700.00")])
 def test_cash_edit_expected_may_be_negative_or_12_digits_and_is_then_stale(cclient, expected, counted):
     response = _cpost(cclient, {**C_BODY, "expected": expected, "counted": counted})
-    assert (response.status_code, response.json()) == (409, {"detail": "cash in hand is now 1000.00"})
+    assert (response.status_code, response.json()) == (409, {"detail": "cash in hand is now 1000.00", "code": "cash_moved", "params": {"now": "1000.00"}})
     _nothing_saved(cclient)
 
 
@@ -1851,7 +1892,7 @@ def test_a_busy_category_edit_is_409_with_its_text(mongo_db_url, mongo_conn, mon
     response = client.put(
         "/api/transactions/f2/category", json={"category": "Food", "subcategory": None})
     assert response.status_code == 409, response.text
-    assert response.json() == {"detail": "another change is being saved, try again"}
+    assert response.json() == {"detail": "another change is being saved, try again", "code": "busy"}
 
 
 # ---------------------------------------------------------------- payout date (MF-51/T3)
@@ -2144,7 +2185,7 @@ def test_plan_put_in_uah_is_400_with_a_base_of_eur(plan_writer, mongo_conn):
 
 def test_plan_put_in_eur_is_400_with_a_base_of_uah(plan_writer):
     response = _plan_put(plan_writer, _with(currency="EUR"))
-    assert (response.status_code, response.json()) == (400, {"detail": BAD_CURRENCY})
+    assert (response.status_code, response.json()) == (400, {"detail": BAD_CURRENCY, "code": "bad_request"})
 
 
 # ---------------------------------------------------------------- calendar months on the pages (MF-50/T3)
@@ -2179,7 +2220,7 @@ def test_a_plan_line_is_saved_for_the_current_calendar_month_and_not_an_earlier_
     line = {"category": "food", "subcategory": "", "currency": "UAH", "amount": "10.00"}
     assert client.put(PUT_PLAN, json={**line, "month": "2026-03"}).status_code == 200
     early = client.put(PUT_PLAN, json={**line, "month": "2026-01"})
-    assert (early.status_code, early.json()) == (400, {"detail": TOO_EARLY})
+    assert (early.status_code, early.json()) == (400, {"detail": TOO_EARLY, "code": "month_closed"})
 
 
 def test_cash_counts_a_withdrawal_of_a_calendar_month_with_no_counted_rows(mongo_db_url, mongo_conn):
@@ -2233,4 +2274,4 @@ def test_a_cash_edit_with_no_cycle_is_still_refused(empty_client, mongo_conn):
     _cash_and_no_cycle(mongo_conn, date(2026, 1, 1))
     body = {"counted": "100.00", "expected": "120.00", "kind": "correction", "category": None, "subcategory": None}
     response = empty_client.post("/api/cash-edits", json=body)
-    assert (response.status_code, response.json()) == (409, {"detail": "no open cycle"})
+    assert (response.status_code, response.json()) == (409, {"detail": "no open cycle", "code": "books_refused", "params": {"transaction": None}})

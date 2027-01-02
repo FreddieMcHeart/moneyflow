@@ -149,7 +149,10 @@ def build_cycles(entries: list[LedgerEntry], inputs: Inputs) -> tuple[Cycle, ...
     ordered = sorted(_anchors(entries, inputs).items())
     for (before, first), (month, start) in zip(ordered, ordered[1:]):
         if start <= first:
-            raise BuildRefused(f"{month} would start on {start}, but {before} starts on {first}", None)
+            raise BuildRefused(
+                f"{month} would start on {start}, but {before} starts on {first}", None, refusal="month_order",
+                params={"month": month, "start": start.isoformat(), "before": before, "first": first.isoformat()},
+            )
     ends = [start - timedelta(days=1) for _, start in ordered[1:]] + [None]
     return tuple(Cycle(month, start, end) for (month, start), end in zip(ordered, ends))
 

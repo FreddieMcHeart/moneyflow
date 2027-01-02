@@ -133,6 +133,7 @@ class PieSlice(BaseModel):
     label: str
     spent: Money
     share_pct: int
+    rest: bool
 
 
 class ComingUp(BaseModel):
