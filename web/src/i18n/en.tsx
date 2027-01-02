@@ -1,4 +1,13 @@
 import type { ReactNode } from 'react';
+import { accounts } from './en/accounts';
+import { cash } from './en/cash';
+import { categories } from './en/categories';
+import { cycle } from './en/cycle';
+import { monthsPage } from './en/monthsPage';
+import { people } from './en/people';
+import { plan } from './en/plan';
+import { salary } from './en/salary';
+import { transactions } from './en/transactions';
 import { plural } from './plural';
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -209,4 +218,13 @@ export const en = {
     reason: 'Reason',
     reasonExample: 'For example: paid for a friend',
   },
+  accounts,
+  cash,
+  categories,
+  cycle,
+  monthsPage,
+  people,
+  plan,
+  salary,
+  transactions,
 };

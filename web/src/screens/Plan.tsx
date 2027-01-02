@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, useCallb
 import { Link, useSearchParams } from 'react-router-dom';
 import { getCategories, getPlan, putPlanAmount, putPlanDueDay, type IncomeCell, type PlanLine, type PlanScreen as PlanData, type PlanSubCell } from '../api';
 import { useCategoryColour } from '../categoryColour';
-import { dayMonth, isNegative, isZero, money, MONTHS, plain, planText, signed, toKopecks, typedAmount, type View, parseView, baseCurrency, estimated } from '../format';
+import { dayMonth, isNegative, isZero, money, plain, planText, signed, toKopecks, typedAmount, type View, parseView, baseCurrency, estimated } from '../format';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { CalendarIcon, ChevronDown, ChevronRight } from '../components/Icons';
 import { EmptyHead, EmptyPage } from '../components/EmptyPage';
@@ -12,6 +12,7 @@ import { Select } from '../components/Select';
 import { QueryState } from '../QueryState';
 import { CurrencyToggle } from '../shell/CurrencyToggle';
 import { makeStale } from '../makeStale';
+import { texts, useTexts } from '../i18n';
 
 type Cell = { month: string; amount: string; currency?: string | null; native?: string | null; change?: string | null };
 type Target = { category: string; subcategory: string | null; openMonth: string };
@@ -19,7 +20,7 @@ type Target = { category: string; subcategory: string | null; openMonth: string 
 // no line comes as currency "UAH" with native null; two lines have both null
 const hasLine = (c: Cell) => !(c.native === null && c.currency !== null);
 
-const INCOME = 'Income';
+const INCOME = 'Income'; // eslint-disable-line no-restricted-syntax -- the name of the category in the stored data
 
 type Skipped = { month: string; currency: string | null };
 
@@ -55,6 +56,7 @@ function useCloseOnOtherEditor(uid: string, setOpen: (open: boolean) => void) {
 }
 
 function EditableCell({ cell, target, view, months, row }: { cell: Cell & { currency: string }; target: Target; view: View; months: string[]; row: Cell[] }) {
+  const t = useTexts();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -102,23 +104,21 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
       refetch();
     } catch (e) {
       if (written > 0) refetch(); // months already written must show up, the editor stays open
-      setError(e instanceof Error ? e.message : 'Save failed');
+      setError(e instanceof Error ? e.message : texts().plan.saveFailed);
     } finally {
       setPending(false);
     }
   };
 
   const skipped = scope === 'every' ? forwardLines(cell, target, row, months, '', scope).skipped : [];
-  const note = skipped.length
-    ? 'Not changed: ' + skipped.map((k) => `${k.month} (plan in ${k.currency ?? 'two lines'})`).join(', ')
-    : null;
+  const note = t.plan.notChanged(skipped);
 
   const trigger = (
     <button
       type="button"
       className="plan-amount"
       ref={buttonRef}
-      aria-label={`Edit ${target.subcategory ?? 'No subcategory'}, ${cell.month}`}
+      aria-label={t.plan.editName(target.subcategory, cell.month)}
       aria-haspopup="dialog"
       aria-expanded={editing}
       onClick={editing ? close : open}
@@ -132,7 +132,7 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
       {trigger}
       <AnchoredPopover
         anchor={buttonRef}
-        label={`Plan amount for ${target.subcategory ?? 'No subcategory'}, ${cell.month}`}
+        label={t.plan.amountDialog(target.subcategory, cell.month)}
         onDismiss={(by) => {
           if (pending) return;
           if (by === 'key') close();
@@ -149,7 +149,7 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
                 type="text"
                 className="field"
                 inputMode="decimal"
-                aria-label={`Amount for ${target.subcategory ?? 'No subcategory'}, ${cell.month}`}
+                aria-label={t.plan.amountField(target.subcategory, cell.month)}
                 value={draft}
                 autoFocus
                 onChange={(e) => setDraft(e.target.value)}
@@ -163,10 +163,10 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
               <span className="plan-editor-cur">{cell.currency}</span>
             </span>
             <button type="button" className="btn btn-primary" disabled={pending} onClick={() => void save()}>
-              Save
+              {t.common.save}
             </button>
             <button type="button" className="btn btn-ghost" disabled={pending} onClick={close}>
-              Cancel
+              {t.common.cancel}
             </button>
           </div>
           <div className="plan-editor-row">
@@ -186,12 +186,13 @@ function EditableCell({ cell, target, view, months, row }: { cell: Cell & { curr
 
 // The pill before an amount that differs from the month before: whole units, two decimals under 1, no currency sign.
 function Change({ cell, prevMonth }: { cell: Cell; prevMonth: string }) {
+  const t = useTexts();
   if (!cell.change || isZero(cell.change)) return null;
   const down = isNegative(cell.change);
   const abs = cell.change.replace('-', '');
   const num = toKopecks(abs) < 100 ? plain(abs) : money(abs, 'USD', { whole: true }).slice(1);
   return (
-    <span className="plan-change" role="img" aria-label={`${num} ${down ? 'less' : 'more'} than ${prevMonth}`}>
+    <span className="plan-change" role="img" aria-label={(down ? t.plan.changeLess : t.plan.changeMore)(num, prevMonth)}>
       <span className="plan-change-arrow" aria-hidden="true">{down ? '▼' : '▲'}</span>{' '}
       <span className="plan-change-num" aria-hidden="true">{num}</span>
     </span>
@@ -297,6 +298,7 @@ type PopoverFormProps = {
 };
 
 function PopoverForm({ title, sub, write, children }: PopoverFormProps) {
+  const t = useTexts();
   const { pendingRef, onDone } = useContext(PopoverShell)!;
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
@@ -312,7 +314,7 @@ function PopoverForm({ title, sub, write, children }: PopoverFormProps) {
       onDone();
       void Promise.all(['plan', 'cycle'].map((k) => makeStale(queryClient, { queryKey: [k] })));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Save failed');
+      setError(e instanceof Error ? e.message : texts().plan.saveFailed);
     } finally {
       pendingRef.current = false;
       setPending(false);
@@ -333,10 +335,10 @@ function PopoverForm({ title, sub, write, children }: PopoverFormProps) {
       ) : null}
       <div className="due-actions">
         <button type="button" className="btn btn-secondary" disabled={pending} onClick={onDone}>
-          Cancel
+          {t.common.cancel}
         </button>
         <button type="button" className="btn btn-primary" disabled={pending} onClick={() => void save()}>
-          Save
+          {t.common.save}
         </button>
       </div>
     </>
@@ -345,30 +347,31 @@ function PopoverForm({ title, sub, write, children }: PopoverFormProps) {
 
 type DueProps = { category: string; subcategory: string | null; cells: PlanSubCell[]; openMonth: string };
 
-const DAY_OPTIONS: Opt[] = [['', 'No day'], ...Array.from({ length: 31 }, (_, i): Opt => [String(i + 1), String(i + 1)])];
+const DAYS = Array.from({ length: 31 }, (_, i): Opt => [String(i + 1), String(i + 1)]);
 
 function DayField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const t = useTexts();
   return (
     <div>
-      <span className="due-label">Day</span>
-      <Pick label="Day" value={value} options={DAY_OPTIONS} autoFocus onChange={onChange} />
+      <span className="due-label">{t.plan.day}</span>
+      <Pick label={t.plan.day} value={value} options={[['', t.plan.noDay], ...DAYS]} autoFocus onChange={onChange} />
     </div>
   );
 }
 
 // The button after a subcategory name and its popover. Separate from the amount editor, so a day never moves an amount.
 function DueDayButton({ category, subcategory, cells, openMonth }: DueProps) {
+  const t = useTexts();
   const lines = cells.filter((c) => c.month >= openMonth && hasLine(c)).sort((a, b) => a.month.localeCompare(b.month));
   const shown = lines[0];
   if (!shown) return null;
   const day = shown.due_day ?? null;
-  const name = subcategory ?? 'No subcategory';
   return (
     <PopoverButton
       className={day === null ? 'due-btn' : 'due-btn chip'}
-      name={`Due day for ${name}: ${day === null ? 'not set' : `day ${day}`}`}
-      face={day === null ? <CalendarIcon /> : `day ${day}`}
-      label={`Due day, ${category} · ${name}`}
+      name={t.plan.dueDayName(subcategory, day)}
+      face={day === null ? <CalendarIcon /> : t.plan.dayChip(day)}
+      label={t.plan.dueDayLabel(category, subcategory)}
     >
       <DueDayForm category={category} subcategory={subcategory} months={lines.map((c) => c.month)} day={day} />
     </PopoverButton>
@@ -383,6 +386,7 @@ type DueFormProps = {
 };
 
 function DueDayForm({ category, subcategory, months, day }: DueFormProps) {
+  const t = useTexts();
   const [picked, setPicked] = useState(day === null ? '' : String(day));
   const [month, setMonth] = useState(months[0] ?? '');
   const [scope, setScope] = useState<Scope>('every');
@@ -390,18 +394,18 @@ function DueDayForm({ category, subcategory, months, day }: DueFormProps) {
     putPlanDueDay({ month, category, subcategory: subcategory ?? '', due_day: picked === '' ? null : Number(picked), forward: scope === 'every' });
 
   return (
-    <PopoverForm title="Due day" sub={`${category} · ${subcategory ?? 'No subcategory'}`} write={write}>
+    <PopoverForm title={t.plan.dueDay} sub={`${category} · ${subcategory ?? t.plan.noSubcategory}`} write={write}>
       <div className="due-fields">
         <DayField value={picked} onChange={setPicked} />
         <div>
-          <span className="due-label">From month</span>
-          <Pick label="From month" value={month} options={months.map((m): Opt => [m, m])} onChange={setMonth} />
+          <span className="due-label">{t.plan.fromMonth}</span>
+          <Pick label={t.plan.fromMonth} value={month} options={months.map((m): Opt => [m, m])} onChange={setMonth} />
         </div>
       </div>
       <ScopeSwitch scope={scope} onChange={setScope} />
       <div className="due-notes">
-        <div>Day 31 is the last day of a shorter month.</div>
-        <div>Plan amounts do not change.</div>
+        <div>{t.plan.lastDayNote}</div>
+        <div>{t.plan.amountsStay}</div>
       </div>
     </PopoverForm>
   );
@@ -411,17 +415,17 @@ type PayProps = { source: string | null; cell: IncomeCell; openMonth: string | n
 
 // The date under an income amount. It is information only: a past month shows it as text.
 function PayoutDate({ source, cell, openMonth }: PayProps) {
+  const t = useTexts();
   if (!hasLine(cell)) return null;
   const date = cell.payout_date ? dayMonth(cell.payout_date) : null;
   if (!openMonth || cell.month < openMonth) return date ? <div className="pay-line pay-date">{date}</div> : null;
-  const name = source ?? 'No subcategory';
   return (
     <div className="pay-line">
       <PopoverButton
         className={date ? 'pay-btn pay-date' : 'pay-btn pay-unset'}
-        name={`Payout date for ${name}, ${cell.month}: ${date ?? 'not set'}`}
-        face={date ?? 'set date'}
-        label={`Payout date, ${name}, ${cell.month}`}
+        name={t.plan.payoutName(source, cell.month, date)}
+        face={date ?? t.plan.setDate}
+        label={t.plan.payoutLabel(source, cell.month)}
       >
         <PayoutForm source={source} cell={cell} />
       </PopoverButton>
@@ -430,13 +434,14 @@ function PayoutDate({ source, cell, openMonth }: PayProps) {
 }
 
 function PayoutForm({ source, cell }: { source: string | null; cell: IncomeCell }) {
+  const t = useTexts();
   const [day, setDay] = useState(cell.due_day == null ? '' : String(cell.due_day));
   const [paidIn, setPaidIn] = useState(cell.due_prev_month ? 'before' : 'this');
   const [scope, setScope] = useState<Scope>('only');
   const index = Number(cell.month.slice(5, 7)) - 1;
   const months: Opt[] = [
-    ['this', `This month (${MONTHS[index]})`],
-    ['before', `The month before (${MONTHS[(index + 11) % 12]})`],
+    ['this', t.plan.thisMonthNamed(t.dates.months[index] ?? '')],
+    ['before', t.plan.monthBeforeNamed(t.dates.months[(index + 11) % 12] ?? '')],
   ];
   const write = () =>
     putPlanDueDay({
@@ -449,18 +454,18 @@ function PayoutForm({ source, cell }: { source: string | null; cell: IncomeCell 
     });
 
   return (
-    <PopoverForm title="Payout date" sub={`${source ?? 'No subcategory'} · ${cell.month}`} write={write}>
+    <PopoverForm title={t.plan.payoutDate} sub={`${source ?? t.plan.noSubcategory} · ${cell.month}`} write={write}>
       <div className="due-fields pay-fields">
         <DayField value={day} onChange={setDay} />
         <div>
-          <span className="due-label">Month</span>
-          <Pick label="Month" value={paidIn} options={months} onChange={setPaidIn} />
+          <span className="due-label">{t.common.month}</span>
+          <Pick label={t.common.month} value={paidIn} options={months} onChange={setPaidIn} />
         </div>
       </div>
       <ScopeSwitch scope={scope} onChange={setScope} />
-      <div className="due-notes">For information only: it opens no cycle and is not shown in Coming up.</div>
+      <div className="due-notes">{t.plan.infoOnly}</div>
       <button type="button" className="pay-remove" onClick={() => setDay('')}>
-        Remove the date
+        {t.plan.removeDate}
       </button>
     </PopoverForm>
   );
@@ -468,8 +473,9 @@ function PayoutForm({ source, cell }: { source: string | null; cell: IncomeCell 
 
 // One row per plan line name: a category's subcategory, or an income source.
 function LineRow({ category, line, className, months, view, openMonth, due }: { category: string; line: PlanData['income'][number]; className: string; months: string[]; view: View; openMonth: string | null; due?: boolean }) {
+  const t = useTexts();
   const colour = useCategoryColour()(category);
-  const name = line.subcategory ?? 'No subcategory';
+  const name = line.subcategory ?? t.plan.noSubcategory;
   return (
     <tr className={className} style={colour}>
       <td title={name}>
@@ -559,29 +565,30 @@ function Pick({ label, value, options, onChange, placeholder, autoFocus }: { lab
 }
 
 function ScopeSwitch({ scope, onChange }: { scope: Scope; onChange: (s: Scope) => void }) {
+  const t = useTexts();
   const btn = (s: Scope, text: string) => (
     <button type="button" className={scope === s ? 'active' : ''} aria-pressed={scope === s} onClick={() => onChange(s)}>
       {text}
     </button>
   );
   return (
-    <div className="al-scope" role="group" aria-label="Apply to months">
-      {btn('only', 'Only this month')}
-      {btn('every', 'Every month from this one')}
+    <div className="al-scope" role="group" aria-label={t.plan.applyTo}>
+      {btn('only', t.plan.onlyThisMonth)}
+      {btn('every', t.plan.everyMonth)}
     </div>
   );
 }
 
 // The editor's scope: one horizontal segmented control, one label per line.
 function SegmentedScope({ scope, onChange }: { scope: Scope; onChange: (s: Scope) => void }) {
-  return <RadioSegmented label="Apply to months" options={SCOPES} value={scope} onChange={onChange} />;
+  const t = useTexts();
+  const options = [['only', t.plan.thisMonth], ['every', t.plan.fromThisMonth]] as const;
+  return <RadioSegmented label={t.plan.applyTo} options={options} value={scope} onChange={onChange} />;
 }
-
-const SCOPES = [['only', 'This month'], ['every', 'From this month on']] as const;
 
 function subOptions(cats: { category: string; subcategories: (string | null)[] }[], category: string): Opt[] {
   const subs = cats.find((c) => c.category === category)?.subcategories ?? [];
-  return [['', 'No subcategory'], ...subs.filter((s): s is string => !!s).map((s): Opt => [s, s])];
+  return [['', texts().plan.noSubcategory], ...subs.filter((s): s is string => !!s).map((s): Opt => [s, s])];
 }
 
 function useAddSave(months: string[], draft: Draft, onDone: () => void) {
@@ -604,7 +611,7 @@ function useAddSave(months: string[], draft: Draft, onDone: () => void) {
       refetch();
     } catch (e) {
       if (written > 0) refetch(); // months already written must show up, the form stays open
-      setError(e instanceof Error ? e.message : 'Save failed');
+      setError(e instanceof Error ? e.message : texts().plan.saveFailed);
     } finally {
       setPending(false);
     }
@@ -615,13 +622,14 @@ function useAddSave(months: string[], draft: Draft, onDone: () => void) {
 type FormProps = { income: boolean; sources: (string | null)[]; months: string[]; openMonth: string; draft: Draft; patch: (p: Partial<Draft>) => void; onSaved: () => void; onCancel: () => void };
 
 function AddLineForm({ income, sources, months, openMonth, draft, patch, onSaved, onCancel }: FormProps) {
+  const t = useTexts();
   const cats = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const { save, error, pending } = useAddSave(months, draft, onSaved);
   const list = cats.data?.categories ?? [];
-  const catOpts: Opt[] = [['', 'Choose a category'], ...list.filter((c) => c.category !== INCOME).map((c): Opt => [c.category, c.category])];
+  const catOpts: Opt[] = [['', t.plan.chooseCategory], ...list.filter((c) => c.category !== INCOME).map((c): Opt => [c.category, c.category])];
   // the categories list hides a name long unused, so the plan's own sources are joined in
   const names = [...(list.find((c) => c.category === INCOME)?.subcategories ?? []), ...sources].filter((n): n is string => !!n);
-  const sourceOpts: Opt[] = [['', 'Choose a source'], ...[...new Set(names)].map((n): Opt => [n, n])];
+  const sourceOpts: Opt[] = [['', t.plan.chooseSource], ...[...new Set(names)].map((n): Opt => [n, n])];
   const monthOpts = [...new Set([...yearFrom(openMonth), ...months.filter((m) => m >= openMonth)])].sort().map((m): Opt => [m, m]);
   return (
     <div className="al-card">
@@ -629,28 +637,28 @@ function AddLineForm({ income, sources, months, openMonth, draft, patch, onSaved
         {income ? (
           <>
             <span className="al-fixed">{INCOME}</span>
-            <Pick label="Source" value={draft.subcategory} options={sourceOpts} placeholder={!draft.subcategory} autoFocus onChange={(subcategory) => patch({ subcategory })} />
+            <Pick label={t.plan.source} value={draft.subcategory} options={sourceOpts} placeholder={!draft.subcategory} autoFocus onChange={(subcategory) => patch({ subcategory })} />
           </>
         ) : (
           <>
-            <Pick label="Category" value={draft.category} options={catOpts} placeholder={!draft.category} autoFocus onChange={(category) => patch({ category, subcategory: '' })} />
-            <Pick label="Subcategory" value={draft.subcategory} options={subOptions(list, draft.category)} onChange={(subcategory) => patch({ subcategory })} />
+            <Pick label={t.txFields.category} value={draft.category} options={catOpts} placeholder={!draft.category} autoFocus onChange={(category) => patch({ category, subcategory: '' })} />
+            <Pick label={t.txFields.subcategory} value={draft.subcategory} options={subOptions(list, draft.category)} onChange={(subcategory) => patch({ subcategory })} />
           </>
         )}
-        <Pick label="Month" value={draft.month} options={monthOpts} onChange={(month) => patch({ month })} />
+        <Pick label={t.common.month} value={draft.month} options={monthOpts} onChange={(month) => patch({ month })} />
         <span className={error ? 'al-amount has-error' : 'al-amount'}>
           <span className="field-suffix">
-            <input type="text" className="field" inputMode="decimal" placeholder="0.00" aria-label="Amount" value={draft.amount} onChange={(e) => patch({ amount: e.target.value })} />
+            <input type="text" className="field" inputMode="decimal" placeholder="0.00" aria-label={t.plan.amount} value={draft.amount} onChange={(e) => patch({ amount: e.target.value })} />
             <span className="field-suffix-unit">{baseCurrency()}</span>
           </span>
         </span>
         <ScopeSwitch scope={draft.scope} onChange={(scope) => patch({ scope })} />
         <div className="al-actions">
           <button type="button" className="btn btn-primary" disabled={!draft.category || (income && !draft.subcategory) || pending} onClick={() => void save()}>
-            Save
+            {t.common.save}
           </button>
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
-            Cancel
+            {t.common.cancel}
           </button>
         </div>
       </div>
@@ -664,9 +672,10 @@ function AddLineForm({ income, sources, months, openMonth, draft, patch, onSaved
 }
 
 type AddKind = 'spending' | 'income';
-const ADD_LABEL: Record<AddKind, string> = { spending: 'Add a plan line', income: 'Add income' };
 
 export function AddPlanLine({ months, openMonth, sources = [] }: { months: string[]; openMonth: string; sources?: (string | null)[] }) {
+  const t = useTexts();
+  const addLabel: Record<AddKind, string> = { spending: t.plan.addLine, income: t.plan.addIncome };
   const [open, setOpen] = useState<AddKind | null>(null);
   const buttons = useRef<Partial<Record<AddKind, HTMLButtonElement | null>>>({});
   const restoreFocus = useRef<AddKind | null>(null);
@@ -697,7 +706,7 @@ export function AddPlanLine({ months, openMonth, sources = [] }: { months: strin
       }}
       onClick={() => setOpen(kind)}
     >
-      {ADD_LABEL[kind]}
+      {addLabel[kind]}
     </button>
   );
   return (
@@ -726,6 +735,7 @@ export function AddPlanLine({ months, openMonth, sources = [] }: { months: strin
 
 // The month's header card; with a left amount it says what remains of the expected income.
 function MonthCard({ month, left, view }: { month: string; left: string | undefined; view: View }) {
+  const t = useTexts();
   if (left === undefined) return <span className="plan-month">{month}</span>;
   const short = isNegative(left);
   const text = signed(left, view);
@@ -733,19 +743,20 @@ function MonthCard({ month, left, view }: { month: string; left: string | undefi
     <span className={short ? 'plan-month is-short' : 'plan-month'}>
       {month}
       <span className={short || isZero(left) ? 'plan-left' : 'plan-left is-plus'}>{estimated(text, view)}</span>
-      <span className="plan-left-note">left after plan</span>
+      <span className="plan-left-note">{t.plan.leftAfterPlan}</span>
     </span>
   );
 }
 
 // One card with and without lines: the add form keeps its state and focus when the first line comes in.
 function PlanCard({ data, view }: { data: PlanData; view: View }) {
+  const t = useTexts();
   const empty = data.categories.length === 0 && data.income.length === 0;
   if (empty && !data.open_month) return <NoMonth />;
   return (
     <section className={empty ? 'panel empty-page' : 'panel panel-cream panel-plan card-rows'} aria-labelledby="plan-ahead">
       {empty ? (
-        <EmptyHead id="plan-ahead" icon={<CalendarIcon size={24} />} title="No plan lines yet" lines={['Add what you expect to spend or get in a month.']} />
+        <EmptyHead id="plan-ahead" icon={<CalendarIcon size={24} />} title={t.plan.noLinesTitle} lines={[t.plan.noLines]} />
       ) : (
         <GridHead data={data} />
       )}
@@ -756,15 +767,16 @@ function PlanCard({ data, view }: { data: PlanData; view: View }) {
 }
 
 function GridHead({ data }: { data: PlanData }) {
+  const t = useTexts();
   return (
     <>
       <div className="panel-head">
-        <h2 id="plan-ahead">Plan ahead</h2>
+        <h2 id="plan-ahead">{t.plan.planAhead}</h2>
         <span className="chip chip-count">{data.categories.length}</span>
       </div>
       {data.rate ? (
         <p className="stat-note">
-          USD lines are converted at the NBU rate of {data.rate.day}: {data.rate.rate} UAH. Amounts for months ahead are estimates.
+          {t.plan.usdRate(data.rate.day, data.rate.rate)}
         </p>
       ) : null}
     </>
@@ -772,12 +784,13 @@ function GridHead({ data }: { data: PlanData }) {
 }
 
 function Grid({ data, view }: { data: PlanData; view: View }) {
+  const t = useTexts();
   return (
     <div className="data-table-wrap">
       <table className="data-table">
         <thead>
           <tr>
-            <th>Category</th>
+            <th>{t.txFields.category}</th>
             {data.months.map((m) => (
               <th key={m} className="num" data-open-month={m === data.open_month ? '' : undefined}>
                 <MonthCard month={m} left={data.left.find((c) => c.month === m)?.amount} view={view} />
@@ -786,22 +799,22 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
           </tr>
         </thead>
         <tbody>
-          <SectionRow label="Expected income" months={data.months} />
+          <SectionRow label={t.plan.expectedIncome} months={data.months} />
           {data.income.map((x, i) => (
             <LineRow key={x.subcategory ?? 'none-' + i} className="plan-source" category={INCOME} line={x} months={data.months} view={view} openMonth={data.open_month} />
           ))}
           {data.income.length || data.left.length ? (
             <tr className="plan-total">
-              <td>Expected income</td>
+              <td>{t.plan.expectedIncome}</td>
               <Cells months={data.months} cells={data.income_total} view={view} total />
             </tr>
           ) : null}
-          <SectionRow label="Planned spending" months={data.months} />
+          <SectionRow label={t.plan.plannedSpending} months={data.months} />
           {data.categories.map((c) => (
             <CategoryRows key={c.category} cat={c} months={data.months} view={view} openMonth={data.open_month} />
           ))}
           <tr className="plan-total">
-            <td>Total planned</td>
+            <td>{t.plan.totalPlanned}</td>
             <Cells months={data.months} cells={data.total} view={view} total />
           </tr>
         </tbody>
@@ -812,11 +825,12 @@ function Grid({ data, view }: { data: PlanData; view: View }) {
 
 // A line needs a month, so without an open one there is nothing to add.
 function NoMonth() {
+  const t = useTexts();
   return (
     <div role="status">
-      <EmptyPage icon={<CalendarIcon size={24} />} title="A month comes first" lines={['Plan lines belong to a month, and no month is open yet. This cycle shows what to do next.']}>
+      <EmptyPage icon={<CalendarIcon size={24} />} title={t.plan.noMonthTitle} lines={[t.plan.noMonth]}>
         <Link className="btn btn-secondary" to="/">
-          Open This cycle
+          {t.plan.openCycle}
         </Link>
       </EmptyPage>
     </div>
@@ -824,6 +838,7 @@ function NoMonth() {
 }
 
 export function PlanScreen() {
+  const t = useTexts();
   const [params] = useSearchParams();
   const view = parseView(params.get('currency'));
   const query = useQuery({
@@ -834,7 +849,7 @@ export function PlanScreen() {
     <>
       <header className="headline page-head">
         <div>
-          <h1>Plan</h1>
+          <h1>{t.nav.plan}</h1>
         </div>
         <CurrencyToggle />
       </header>

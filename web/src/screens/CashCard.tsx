@@ -7,16 +7,12 @@ import { ChevronDown, PencilIcon } from '../components/Icons';
 import { Select } from '../components/Select';
 import { Toast } from '../components/Toast';
 import { balance, baseCurrency, currencySign, dayMonth, fromKopecks, isNegative, plain, toKopecks, typedAmount, uahExact } from '../format';
+import { texts, useTexts } from '../i18n';
 import { SectionHead, Segmented, UndoDialog, errorText, useRefresh } from './accountParts';
 import { makeStale } from '../makeStale';
 
+// eslint-disable-next-line no-restricted-syntax -- category names from the server, compared, never shown from here
 const NOT_SPENDING = ['Income', 'Debts', 'Investments', 'Credit'];
-const KIND: Record<CashEditKind, string> = { spending: 'Spending', income: 'Income', correction: 'Correction' };
-const NOTE: Record<CashEditKind, string> = {
-  spending: "Counts as spending in this cycle's budget",
-  income: "Counts as income in this cycle's budget",
-  correction: 'Changes cash and the total, not the budget',
-};
 
 // null when the text is not an amount the server takes
 function readAmount(text: string): number | null {
@@ -27,11 +23,12 @@ function readAmount(text: string): number | null {
 const signed = (difference: string): string => (isNegative(difference) ? '' : '+') + uahExact(difference);
 
 const secondLine = (e: CashEdit): string =>
-  [dayMonth(e.date), ...(e.kind === 'correction' ? ['Cash and total only'] : e.kind === 'income' ? ['Income'] : [e.category, e.subcategory])]
+  [dayMonth(e.date), ...(e.kind === 'correction' ? [texts().cash.cashAndTotalOnly] : e.kind === 'income' ? [texts().cash.income] : [e.category, e.subcategory])]
     .filter(Boolean)
     .join(' · ');
 
 function CashEditor({ expected, onCancel, onSaved }: { expected: string; onCancel: () => void; onSaved: (edit: CashEdit) => void }) {
+  const t = useTexts();
   const queryClient = useQueryClient();
   const [opened] = useState(() => (isNegative(expected) ? '' : plain(expected)));
   const [text, setText] = useState(opened);
@@ -60,7 +57,7 @@ function CashEditor({ expected, onCancel, onSaved }: { expected: string; onCance
       const now = e instanceof ApiError && e.status === 409 ? /^cash in hand is now (-?\d+(?:\.\d+)?)$/.exec(e.detail)?.[1] : undefined;
       if (now === undefined) return setError(errorText(e));
       await makeStale(queryClient, { queryKey: ['accounts'] });
-      setError(`Cash is now ${uahExact(now)}. Check the difference and save again`);
+      setError(texts().cash.cashIsNow(uahExact(now)));
     },
     onSettled: () => {
       sending.current = false;
@@ -80,14 +77,14 @@ function CashEditor({ expected, onCancel, onSaved }: { expected: string; onCance
       subcategory: spending && subcategory !== '' ? subcategory : null,
     });
   };
-  const alert = invalid ? 'Enter an amount of 0 or more, at most 2 decimals' : error;
+  const alert = invalid ? t.cash.badAmount : error;
 
   return (
     <form className="acct-cash-editor" onSubmit={submit}>
       <div className="acct-fields">
         <div className="field-box">
           <label className="stat-note" htmlFor="acct-cash-amount">
-            I have now, {baseCurrency()}
+            {t.cash.iHaveNow(baseCurrency())}
           </label>
           <span className="acct-suffix">
             <input
@@ -115,23 +112,23 @@ function CashEditor({ expected, onCancel, onSaved }: { expected: string; onCance
         </p>
       ) : null}
       {counted === null ? null : difference === 0 ? (
-        <p className="stat-note">The same as the app has</p>
+        <p className="stat-note">{t.cash.same}</p>
       ) : (
         <p className="acct-cash-diff">
-          {uahExact(fromKopecks(Math.abs(difference)))} {difference < 0 ? 'less' : 'more'} than the app has. What was it?
+          {(difference < 0 ? t.cash.less : t.cash.more)(uahExact(fromKopecks(Math.abs(difference))))}
         </p>
       )}
-      {kinds.length === 0 ? null : <Segmented label="What was it" name="cash-kind" value={kind} options={kinds.map((k): [CashEditKind, string] => [k, KIND[k]])} onChange={setChosen} />}
-      {kind === null ? null : <p className="stat-note">{NOTE[kind]}</p>}
+      {kinds.length === 0 ? null : <Segmented label={t.cash.whatWasIt} name="cash-kind" value={kind} options={kinds.map((k): [CashEditKind, string] => [k, t.cash.kinds[k]])} onChange={setChosen} />}
+      {kind === null ? null : <p className="stat-note">{t.cash.notes[kind]}</p>}
       {spending ? (
         <div className="acct-fields acct-cash-selects">
           <div className="field-box">
-            <span className="stat-note">Category</span>
+            <span className="stat-note">{t.txFields.category}</span>
             <Select
-              label="Category"
+              label={t.txFields.category}
               value={category}
               options={usable.map((c) => ({ value: c.category, label: c.category }))}
-              placeholder="Choose…"
+              placeholder={t.txFields.choose}
               onChange={(v) => {
                 setCategory(v);
                 setSubcategory('');
@@ -139,17 +136,17 @@ function CashEditor({ expected, onCancel, onSaved }: { expected: string; onCance
             />
           </div>
           <div className="field-box">
-            <span className="stat-note">Subcategory</span>
-            <Select label="Subcategory" value={subcategory} options={[{ value: '', label: 'No subcategory' }, ...subs.map((s) => ({ value: s, label: s }))]} onChange={setSubcategory} />
+            <span className="stat-note">{t.txFields.subcategory}</span>
+            <Select label={t.txFields.subcategory} value={subcategory} options={[{ value: '', label: t.cash.noSubcategory }, ...subs.map((s) => ({ value: s, label: s }))]} onChange={setSubcategory} />
           </div>
         </div>
       ) : null}
       <div className="acct-cash-actions">
         <button type="button" className="btn btn-secondary" disabled={mutation.isPending} onClick={onCancel}>
-          Cancel
+          {t.common.cancel}
         </button>
         <button type="submit" className="btn btn-primary" disabled={!ready || mutation.isPending}>
-          Save
+          {t.common.save}
         </button>
       </div>
     </form>
@@ -157,6 +154,7 @@ function CashEditor({ expected, onCancel, onSaved }: { expected: string; onCance
 }
 
 export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }) {
+  const t = useTexts();
   const refresh = useRefresh();
   const edits = useQuery({ queryKey: ['cash-edits'], queryFn: getCashEdits });
   const [editing, setEditing] = useState(false);
@@ -194,7 +192,7 @@ export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }
       setSaved((s) => (s?.edit.id === edit.id ? null : s));
       void refresh();
     } catch (e) {
-      setSaved((s) => (s?.edit.id === edit.id ? { edit, failure: refusedText(e, 'Undo failed, try again') } : s));
+      setSaved((s) => (s?.edit.id === edit.id ? { edit, failure: refusedText(e, texts().cash.undoFailed) } : s));
     } finally {
       setToastBusy(false);
     }
@@ -203,24 +201,24 @@ export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }
   return (
     <>
       <section className="panel panel-plain" aria-labelledby="acct-cash">
-        <SectionHead id="acct-cash" title="Cash" sum={sum} />
+        <SectionHead id="acct-cash" title={t.cash.title} sum={sum} />
         <ul className="acct-list">
           <li className={open ? 'acct-row acct-cash-row is-editing' : 'acct-row acct-cash-row'} data-testid="cash-account">
-            <span className="acct-name acct-label">Cash in hand</span>
+            <span className="acct-name acct-label">{t.cash.inHand}</span>
             <span className="num acct-amount">{cash && expected !== null ? balance(expected, cash.currency) : '—'}</span>
             {!open && expected !== null ? (
-              <button ref={pencil} type="button" className="btn btn-secondary btn-icon" aria-label="Edit cash in hand" onClick={() => setEditing(true)}>
+              <button ref={pencil} type="button" className="btn btn-secondary btn-icon" aria-label={t.cash.editInHand} onClick={() => setEditing(true)}>
                 <PencilIcon />
               </button>
             ) : null}
           </li>
         </ul>
         {open ? <CashEditor expected={expected} onCancel={close} onSaved={onSaved} /> : null}
-        {!open && loadFailed(edits) ? <p className="stat-note acct-cash-failed">Past edits didn't load</p> : null}
+        {!open && loadFailed(edits) ? <p className="stat-note acct-cash-failed">{t.cash.pastFailed}</p> : null}
         {!open && rows.length > 0 ? (
           <>
             <button type="button" className="acct-cash-toggle" aria-expanded={pastOpen} onClick={() => setPastOpen((v) => !v)}>
-              <span>Past edits</span>
+              <span>{t.cash.pastEdits}</span>
               <span className="num acct-cash-count">{rows.length}</span>
               <ChevronDown />
             </button>
@@ -229,12 +227,12 @@ export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }
                 {rows.map((e) => (
                   <li key={e.id} className="acct-row">
                     <span className="acct-name">
-                      {KIND[e.kind]}
+                      {t.cash.kinds[e.kind]}
                       <span className="stat-note">{secondLine(e)}</span>
                     </span>
                     <span className="num acct-amount">{signed(e.difference)}</span>
                     <button type="button" className="btn btn-ghost" onClick={() => setUndoing(e)}>
-                      Undo
+                      {t.cash.undo}
                     </button>
                   </li>
                 ))}
@@ -245,7 +243,7 @@ export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }
       </section>
       {undoing ? (
         <UndoDialog
-          title="Undo cash edit"
+          title={t.cash.undoTitle}
           undo={async () => {
             await undoCashEdit(undoing.id);
             setSaved((s) => (s?.edit.id === undoing.id ? null : s));
@@ -253,15 +251,17 @@ export function CashCard({ cash, sum }: { cash: AccountRow | null; sum: string }
           refresh={refresh}
           onClose={() => setUndoing(null)}
         >
-          {dayMonth(undoing.date)}: {undoing.kind}, <span className="num">{signed(undoing.difference)}</span>
+          {t.cash.undoLine[undoing.kind](dayMonth(undoing.date), signed(undoing.difference), (words) => (
+            <span className="num">{words}</span>
+          ))}
         </UndoDialog>
       ) : null}
       {saved ? (
         <Toast
           // a failed Undo is a new message with its own 8 s
           key={saved.edit.id + String(saved.failure !== null)}
-          message={saved.failure !== null ? saved.failure : `Cash saved, ${uahExact(saved.edit.difference.replace('-', ''))} ${saved.edit.kind}`}
-          actionLabel="Undo"
+          message={saved.failure !== null ? saved.failure : t.cash.saved[saved.edit.kind](uahExact(saved.edit.difference.replace('-', '')))}
+          actionLabel={t.cash.undo}
           busy={toastBusy}
           onAction={() => void undoSaved()}
           onDismiss={dismiss}

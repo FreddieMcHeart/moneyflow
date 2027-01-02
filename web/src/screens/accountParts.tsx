@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError } from '../api';
 import { makeStale } from '../makeStale';
+import { useTexts } from '../i18n';
 
 export const errorText = (e: unknown): string => (e instanceof ApiError ? e.detail : e instanceof Error ? e.message : String(e));
 
@@ -35,6 +36,7 @@ export function Segmented<T extends string>({ label, name, value, options, disab
 }
 
 export function UndoDialog({ title, children, undo, refresh, onClose }: { title: string; children: ReactNode; undo: () => Promise<void>; refresh: () => Promise<unknown>; onClose: () => void }) {
+  const t = useTexts();
   const dialogRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const mutation = useMutation({
@@ -67,10 +69,10 @@ export function UndoDialog({ title, children, undo, refresh, onClose }: { title:
         ) : null}
         <div className="modal-actions">
           <button type="button" className="btn btn-ghost" disabled={mutation.isPending} onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button type="button" className="btn btn-primary" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
-            Undo
+            {t.accounts.undo}
           </button>
         </div>
       </div>

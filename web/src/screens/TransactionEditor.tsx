@@ -17,6 +17,7 @@ import { amountIn, dayMonth } from "../format";
 import { SalaryMonthForm, type SalarySaved } from "./SalaryMonth";
 import { monthYear } from "./salaryText";
 import { makeStale } from '../makeStale';
+import { texts, useTexts } from '../i18n';
 
 const NONE = "";
 
@@ -26,8 +27,8 @@ const isMark = (s: Snapshot): s is NotCountedSnapshot => s !== null && "not_coun
 
 function snap(s: Snapshot): ReactNode {
   if (s === null) return "—";
-  if (isMark(s)) return "Not counted";
-  if ("budget_month" in s) return s.budget_month + ", from " + s.start;
+  if (isMark(s)) return texts().transactions.notCounted;
+  if ("budget_month" in s) return texts().transactions.budgetMonthFrom(s.budget_month, s.start);
   if (s.category === null) return "—";
   return s.subcategory === null ? (
     s.category
@@ -40,23 +41,24 @@ function snap(s: Snapshot): ReactNode {
 
 // next to a month answer, no answer reads as "No month"
 const side = (s: Snapshot, other: Snapshot): ReactNode =>
-  s === null && other !== null && "budget_month" in other ? "No month" : snap(s);
+  s === null && other !== null && "budget_month" in other ? texts().transactions.noMonth : snap(s);
 
 function stamp(iso: string): string {
   return iso.slice(0, 10) + " " + iso.slice(11, 16);
 }
 
 function History({ id }: { id: string }) {
+  const t = useTexts();
   const q = useQuery({
     queryKey: ["transaction-history", id],
     queryFn: () => getTransactionHistory(id),
   });
   return (
     <div className="tx-history">
-      <h3 className="tx-history-title">Change history</h3>
+      <h3 className="tx-history-title">{t.transactions.history}</h3>
       {q.data && q.data.length === 0 ? (
         <p className="plan-editor-note">
-          No changes yet. The category comes from the rules.
+          {t.transactions.noChanges}
         </p>
       ) : null}
       {q.data?.map((c) => (
@@ -65,7 +67,7 @@ function History({ id }: { id: string }) {
           <span>{side(c.old, c.new)}</span>{" "}
           <ArrowRight />{" "}
           <span>
-            {isMark(c.new) ? "Not counted: " + c.new.note : c.new === null && isMark(c.old) ? "Counted again" : side(c.new, c.old)}
+            {isMark(c.new) ? t.transactions.notCountedNote(c.new.note) : c.new === null && isMark(c.old) ? t.transactions.countedAgain : side(c.new, c.old)}
           </span>
         </p>
       ))}
@@ -84,6 +86,7 @@ export function TransactionEditor({
   onSaved?: (row: TxRow, kind: "category" | "not-counted") => void;
   onMonthSaved?: (saved: SalarySaved) => void;
 }) {
+  const t = useTexts();
   const titleId = useId();
   const queryClient = useQueryClient();
   const cats = useQuery({ queryKey: ["categories"], queryFn: getCategories });
@@ -119,7 +122,7 @@ export function TransactionEditor({
       done?.();
       void makeStale(queryClient);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Save failed");
+      setError(e instanceof Error ? e.message : t.transactions.saveFailed);
       setPending(false);
     }
   }
@@ -144,21 +147,21 @@ export function TransactionEditor({
   ) : null;
   const cancel = (
     <button type="button" className="btn btn-ghost" disabled={pending} onClick={onClose}>
-      Cancel
+      {t.common.cancel}
     </button>
   );
 
   const monthLine = row.salary && salary?.month && salary.start ? (
     <div className="salary-line">
       <div>
-        <p>Salary for {monthYear(salary.month)}</p>
+        <p>{t.transactions.salaryFor(monthYear(salary.month))}</p>
         <p className="plan-editor-note">
-          Counts from {dayMonth(salary.start)}{salary.start === salary.date ? ", the day it came" : ""}
+          {t.transactions.countsFrom(dayMonth(salary.start), salary.start === salary.date)}
         </p>
       </div>
       {/* autoFocus: back from the month form, so focus stays in the dialog */}
       <button type="button" className="btn btn-text" autoFocus={chose} disabled={pending} onClick={() => setChoosing(true)}>
-        Change month
+        {t.transactions.changeMonth}
       </button>
     </div>
   ) : null;
@@ -184,7 +187,7 @@ export function TransactionEditor({
       />
     ) : (
     <>
-    <h2 id={titleId} className="modal-title">{marking ? "Don't count this transaction" : row.salary ? row.description : "Change category"}</h2>
+    <h2 id={titleId} className="modal-title">{marking ? t.transactions.dontCountTitle : row.salary ? row.description : t.transactions.changeCategory}</h2>
     {marking ? (
       <form
         className="tx-mark"
@@ -197,12 +200,12 @@ export function TransactionEditor({
           {row.description} · {amountIn(row.amount, row.currency)} · {row.date}
         </p>
         <ReasonField value={reason} onChange={setReason} />
-        <p className="plan-editor-note">It leaves its group and every total. You can undo it.</p>
+        <p className="plan-editor-note">{t.transactions.leavesTotals}</p>
         {errorLine}
         <div className="modal-actions">
           {cancel}
           <button type="submit" className="btn btn-primary" disabled={note === "" || pending}>
-            Save
+            {t.common.save}
           </button>
         </div>
       </form>
@@ -234,7 +237,7 @@ export function TransactionEditor({
           setMarking(true);
         }}
       >
-        Don't count
+        {t.transactions.dontCount}
       </button>
       ) : null}
       {cancel}
@@ -245,7 +248,7 @@ export function TransactionEditor({
         disabled={!changed || category === "" || pending}
         onClick={() => void save()}
       >
-        Save
+        {t.common.save}
       </button>
       ) : null}
     </div>

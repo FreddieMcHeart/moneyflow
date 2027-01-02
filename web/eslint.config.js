@@ -35,9 +35,8 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,
   {
-    // screens/ joins in MF-58/T4
-    files: ['src/{components,shell}/**/*.{ts,tsx}', 'src/{App,QueryState}.tsx', 'src/{format,accountKinds}.ts'],
-    ignores: ['**/*.test.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}', 'src/i18n/**', 'src/mocks/**', 'src/test/**'],
     rules: { 'no-restricted-syntax': ['error', ...noTexts] },
   },
 );

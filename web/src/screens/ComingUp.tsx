@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { CycleScreen } from '../api';
 import { useCategoryColour } from '../categoryColour';
 import { dayMonth, planText, type View } from '../format';
+import { texts, useTexts } from '../i18n';
 import { EmptyState } from '../components/EmptyState';
 import { CardIcon } from '../shell/icons';
 import { CheckCircleIcon } from '../components/Icons';
@@ -14,31 +15,32 @@ export type ComingUpProps = {
 };
 
 function chipOfDays(days: number): { text: string; cls: string } {
-  if (days === 0) return { text: 'today', cls: ' chip-ok' };
+  const { cycle, dates } = texts();
+  if (days === 0) return { text: dates.today, cls: ' chip-ok' };
   const count = Math.abs(days);
-  const unit = count === 1 ? ' day' : ' days';
-  return days < 0 ? { text: count + unit + ' late', cls: ' chip-over' } : { text: 'in ' + count + unit, cls: '' };
+  return days < 0 ? { text: cycle.daysLate(count), cls: ' chip-over' } : { text: cycle.inDays(count), cls: '' };
 }
 
 // First match wins.
 function EmptyComingUp({ data, view }: ComingUpProps) {
+  const t = useTexts();
   const noDays = data.headline.open && !data.due_set;
   // a closed cycle always has a length, one that has not started has none
   const text = !data.headline.open
     ? data.headline.days_total === null
-      ? 'This cycle has not started yet.'
-      : 'This cycle is closed.'
+      ? t.cycle.cycleNotStarted
+      : t.cycle.cycleClosed
     : noDays
-      ? 'No payment has a due day yet.'
+      ? t.cycle.noDueDays
       : view !== 'ALL'
-        ? 'Nothing to pay in this currency.'
-        : 'Every payment with a due day is made or closed.';
+        ? t.cycle.nothingInCurrency
+        : t.cycle.everyPaymentMade;
   return (
     <div className="coming-empty">
       <EmptyState icon={<CardIcon name="calendar" size={20} />} title={text} />
       {noDays ? (
         <Link className="btn btn-ghost" to="/plan">
-          Set due days on Plan
+          {t.cycle.setDueDays}
         </Link>
       ) : null}
     </div>
@@ -63,6 +65,7 @@ function Row({ children }: { children: ReactNode }) {
 }
 
 export function ComingUp({ data, view }: ComingUpProps) {
+  const t = useTexts();
   const items = data.coming_up;
   const colourOf = useCategoryColour();
   const close = useCloseLine();
@@ -88,7 +91,7 @@ export function ComingUp({ data, view }: ComingUpProps) {
                 <button
                   type="button"
                   className="btn btn-icon tick"
-                  aria-label={'Close ' + (item.subcategory ?? item.category)}
+                  aria-label={t.cycle.closeLabel(item.subcategory ?? item.category)}
                   onClick={() => {
                     const body = { month: data.headline.month, category: item.category, subcategory: item.subcategory ?? '', closed: true };
                     void close.send({ body, announce: true });
@@ -103,7 +106,7 @@ export function ComingUp({ data, view }: ComingUpProps) {
       </ul>
       {data.bank_to !== null && items.some((item) => item.days < 0) ? (
         <p className="muted small coming-note">
-          Bank data up to {dayMonth(data.bank_to) + '.'} A payment made later is not here yet.
+          {t.cycle.bankDataUpTo(dayMonth(data.bank_to))}
         </p>
       ) : null}
     </>
