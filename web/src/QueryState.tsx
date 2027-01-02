@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { loadFailed } from './api';
 import { EmptyState } from './components/EmptyState';
 import { CheckCircleIcon } from './components/Icons';
+import { useTexts } from './i18n';
 
 export type QueryStateProps<T> = {
   isPending: boolean;
@@ -22,17 +23,18 @@ export function QueryState<T>({
   isEmpty,
   children,
 }: QueryStateProps<T>): ReactNode {
-  if (isPending) return <div role="status">Loading…</div>;
+  const t = useTexts();
+  if (isPending) return <div role="status">{t.queryState.loading}</div>;
   if (loadFailed({ isError, error, data })) {
     return (
       <div>
-        <p>{error?.message ?? 'Something went wrong'}</p>
+        <p>{error?.message ?? t.queryState.failed}</p>
         <button type="button" className="btn btn-secondary" onClick={() => void refetch()}>
-          Retry
+          {t.queryState.retry}
         </button>
       </div>
     );
   }
-  if (data === undefined || isEmpty(data)) return <EmptyState icon={<CheckCircleIcon />} title="Nothing here yet" />;
+  if (data === undefined || isEmpty(data)) return <EmptyState icon={<CheckCircleIcon />} title={t.queryState.empty} />;
   return children(data);
 }

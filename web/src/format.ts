@@ -1,9 +1,13 @@
+import { texts } from './i18n'
+
 export type View = 'UAH' | 'USD' | 'ALL'
 
 const NNBSP = String.fromCodePoint(0x202f)
 const MINUS = String.fromCodePoint(0x2212)
 
-export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+// Short month names by index, each read from the texts when it is used.
+export const MONTHS: string[] = []
+for (let i = 0; i < 12; i++) Object.defineProperty(MONTHS, i, { enumerable: true, get: () => texts().dates.months[i] })
 
 interface Parts {
   negative: boolean
@@ -158,7 +162,7 @@ export function approx(text: string): string {
 // ISO date "YYYY-MM-DD" -> "10 Nov", read from the string so no timezone applies.
 export function dayMonth(iso: string): string {
   const [, m = '1', d = '1'] = iso.split('-');
-  return Number(d) + ' ' + (MONTHS[Number(m) - 1] ?? '');
+  return texts().dates.dayMonth(Number(d), Number(m));
 }
 
 // A sum the All view converts reads as approximate. Only a UAH base converts anything.
