@@ -196,6 +196,9 @@ SEEN = "/api/bank-load/answers-changed/gone-1/seen"
 
 # (method, route): (what must be there first, the request, the action, the target)
 WRITES = {
+    ("PUT", "/api/me/language"): (
+        _nothing, lambda c, i: c.put("/api/me/language", json={"language": "ru"}),
+        "me.language", _fixed(OWNER)),
     ("PUT", "/api/people/{email}"): (
         _nothing, lambda c, i: c.put(f"/api/people/{SECOND}", json={"role": "closed"}),
         "access.role", _fixed(SECOND)),

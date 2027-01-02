@@ -48,6 +48,11 @@ class MeOut(BaseModel):
     email: str
     role: str
     people: bool
+    language: str | None
+
+
+class LanguageOut(BaseModel):
+    language: str
 
 
 class Meta(BaseModel):

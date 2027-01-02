@@ -15,7 +15,7 @@ from moneyflow.core.names import NameChange
 from moneyflow.core.reports import MonthSummary
 from moneyflow.core.screens import Cells, MarkedRow, StoredRow
 from moneyflow.core.totals import AccountTotal
-from moneyflow.storage import access, marks, mongo, result_docs
+from moneyflow.storage import access, language, marks, mongo, result_docs
 from moneyflow.storage.marks import NotLive
 from moneyflow.storage.mongo import (
     BankLoad, BankLoadGoing, CannotLeaveOut, Counted, Counts, ImportCollision, ImportedRuling,
@@ -318,6 +318,16 @@ def load_access(conn) -> dict[str, str]:
 def set_access(conn, email: str, role: str, *, listed: Sequence[str] | None, actor: str | None) -> str | None:
     """See `access.set_access`."""
     return access.set_access(conn, email, role, listed=listed, actor=actor)
+
+
+def language_of(conn, email: str) -> str | None:
+    """See `language.language_of`."""
+    return language.language_of(conn, email)
+
+
+def set_language(conn, email: str, chosen: str) -> None:
+    """See `language.set_language`."""
+    language.set_language(conn, email, chosen)
 
 
 def load_bank_load(conn) -> BankLoad | None:
