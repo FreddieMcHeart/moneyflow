@@ -4,7 +4,7 @@ import type { BankLoad } from '../api';
 /** A state with no card: a test about something else answers /api/bank-load with it. */
 export const NO_BANK: BankLoad = {
   can_load: false, state: 'never', run: null, by: null, started_at: null, ended_at: null, last_ok_at: null,
-  progress: null, result: null, error: null, held: [],
+  progress: null, result: null, error: null, held: [], answers_changed: [],
 };
 
 export const noBank = (): Response =>

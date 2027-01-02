@@ -77,6 +77,8 @@ uv run python -m moneyflow bank-load
 
 The bank allows one request a minute for each token, so it can take a while. It asks from 7 days before the last good load, and at least 31 days back. A row that can't be placed is held aside and tried again next time.
 
+Sometimes you answer that a transfer is spending, and its second side comes later. Then the load takes your answer back and saves both rows as a transfer, and the app says which rows it changed. It keeps your answer and holds the new row in two cases: the transfer also has a split, a counted-on day, a debt or a reimbursement, or the number of new rows isn't the same as the number of answered transfers.
+
 | Option | What it does |
 |---|---|
 | `--from=ID=YYYY-MM-DD` | asks one account from this day |

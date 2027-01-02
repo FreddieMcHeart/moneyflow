@@ -159,6 +159,36 @@ def test_a_step_with_no_document_is_lost(store_conn):
     assert raw(store_conn) is None
 
 
+@pytest.mark.parametrize("new_run", [store.take_bank_load, store.start_bank_load], ids=["job", "button"])
+def test_a_new_run_keeps_answers_changed(store_conn, new_run):
+    row = HELD[0][0]
+    stored = [{"row": store.to_document("transactions", dataclasses.asdict(row)).document,
+               "category": "food", "subcategory": None}]
+    plant(store_conn, state="done", answers_changed=stored)
+    found = new_run(store_conn, run="r-new", now=AT)
+    assert raw(store_conn).get("answers_changed") == stored
+    assert found.answers_changed == ((row, "food", None),)
+    assert store.load_bank_load(store_conn) == found
+
+
+def test_ok_on_the_last_changed_answer_takes_the_key_out(store_conn):
+    """An older app can't read a document with the key, an empty list too."""
+    row = HELD[0][0]
+    stored = store.to_document("transactions", dataclasses.asdict(row)).document
+    first, second = ({"row": {**stored, "_id": key, "id": key}, "category": "food", "subcategory": None}
+                     for key in ("gone-1", "gone-2"))
+    plant(store_conn, state="done", answers_changed=[first, second])
+
+    store.take_answer_changed(store_conn, "gone-1", now=AT)
+    assert raw(store_conn)["answers_changed"] == [second]
+
+    store.take_answer_changed(store_conn, "gone-2", now=AT)
+    assert "answers_changed" not in raw(store_conn)
+
+    store.take_bank_load(store_conn, run="r-new", now=AT)
+    assert "answers_changed" not in raw(store_conn)
+
+
 def held_and_marked(conn) -> None:
     store.take_bank_load(conn, run="r-1", now=AT)
     store.step_bank_load(conn, "r-1", {"marks": MARKS, "held": HELD, "last_ok_at": AT, "state": "done"})

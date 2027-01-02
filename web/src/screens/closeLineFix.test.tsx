@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error node typings are not installed in this project; vitest runs in node
 import { readFileSync } from 'node:fs';
 import { noBank } from '../test/bankLoad';
+import { openCategories } from '../test/openCategories';
 import type { CycleScreen, SubLine } from '../api';
 import { Toast } from '../components/Toast';
 import cycleMock from '../mocks/cycle.json';
@@ -140,6 +141,8 @@ describe('layout', () => {
 
   it('keeps the dot beside a wrapping name, with the count and the button after the name', async () => {
     show();
+    await screen.findByRole('button', { name: 'Food' });
+    openCategories();
     const button = await tick('Coffee');
     const cname = button.closest('.cname') as HTMLElement;
     expect([...cname.children].map((c) => c.className)).toEqual(['cat-dot', 'line-text']);

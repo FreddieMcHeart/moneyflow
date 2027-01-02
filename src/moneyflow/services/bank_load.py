@@ -13,7 +13,7 @@ from moneyflow.core.bank_plan import (
     next_share, rest_of, start_of, statements,
 )
 from moneyflow.core.model import Account, BankBalance, BuildRefused, Inputs, Transaction
-from moneyflow.services.bank_import import Held, Options, Saved, save_rows
+from moneyflow.services.bank_import import Changed, Held, Options, Saved, save_rows
 from moneyflow.services.check import check
 from moneyflow.services.entry_checks import EntryRefused
 from moneyflow.storage import store
@@ -239,9 +239,13 @@ class _Run:
         taken = self.clock.now() - self.since
         self.say(step=self.step, kind=kind, status=status, ms=round(taken.total_seconds() * 1000))
 
-    def _guard(self, session, held: tuple[Held, ...]) -> None:
-        """Held rows are written with the saved ones: the next run may not ask for their days again."""
+    def _guard(self, session, held: tuple[Held, ...], changed: tuple[Changed, ...]) -> None:
+        """Held rows are written with the saved ones: the next run may not ask for their days again. The changed
+        answers too, so that a person is told of each."""
         fields = {"alive_until": self.clock.now() + store.LOAD_LEASE, "held": _pairs(held)}
+        if changed:  # an older app can't read the document with this key, so none before it says something
+            new = tuple((one.row, one.category, one.subcategory) for one in changed)
+            fields["answers_changed"] = (*self.found.answers_changed, *new)
         store.step_bank_load(self.conn, self.found.run, fields, session=session)
 
     def _save_balances(self) -> None:
@@ -283,7 +287,7 @@ class _Run:
         self._finished(
             "save", "ok", state="done", ended_at=now,
             last_ok_at=self.found.last_ok_at if self.wanted.held_only else now, marks={**self.found.marks, **self.marks}, **counts)
-        self.say(held=len(saved.held), **counts)
+        self.say(held=len(saved.held), answers_changed=len(saved.changed), **counts)
 
 
 def load(

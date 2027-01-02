@@ -1503,6 +1503,7 @@ class BankLoad:
     last_ok_at: datetime | None = None
     marks: Mapping[str, datetime] = field(default_factory=dict)  # by account id
     held: tuple[tuple[Transaction, str], ...] = ()  # (row, reason)
+    answers_changed: tuple[tuple[Transaction, str | None, str | None], ...] = ()  # (row, category, subcategory)
 
 
 _LOAD = "bank_load"  # the _id of the document
@@ -1519,14 +1520,25 @@ def _utc(value: datetime | None) -> datetime | None:
     return None if value is None else value.replace(tzinfo=UTC)
 
 
+def _load_row(row: Transaction) -> dict:
+    return _to_document("transactions", asdict(row))
+
+
+def _loaded_row(doc: dict) -> Transaction:
+    return _transaction(_from_document("transactions", doc))
+
+
 def _load_fields(changed: Mapping[str, object]) -> dict:
     """The fields as they are stored: times without a zone, marks and held rows as lists, no id as a field name."""
     found = {name: _instant(value) if name in _LOAD_TIMES else value for name, value in changed.items()}
     if "marks" in found:
         found["marks"] = [{"account_id": i, "at": _instant(at)} for i, at in found["marks"].items()]
     if "held" in found:
-        found["held"] = [
-            {"row": _to_document("transactions", asdict(row)), "reason": reason} for row, reason in found["held"]
+        found["held"] = [{"row": _load_row(row), "reason": reason} for row, reason in found["held"]]
+    if "answers_changed" in found:
+        found["answers_changed"] = [
+            {"row": _load_row(row), "category": category, "subcategory": subcategory}
+            for row, category, subcategory in found["answers_changed"]
         ]
     return found
 
@@ -1535,8 +1547,9 @@ def _bank_load(doc: dict) -> BankLoad:
     values = {name: value for name, value in doc.items() if name != "_id"}
     values.update({name: _utc(values.get(name)) for name in _LOAD_TIMES})
     values["marks"] = {mark["account_id"]: _utc(mark["at"]) for mark in doc.get("marks", ())}
-    values["held"] = tuple(
-        (_transaction(_from_document("transactions", one["row"])), one["reason"]) for one in doc.get("held", ())
+    values["held"] = tuple((_loaded_row(one["row"]), one["reason"]) for one in doc.get("held", ()))
+    values["answers_changed"] = tuple(
+        (_loaded_row(one["row"]), one["category"], one["subcategory"]) for one in doc.get("answers_changed", ())
     )
     return BankLoad(**values)
 
@@ -1554,7 +1567,7 @@ def _alive(old: dict, now: datetime) -> bool:
 
 def _new_run(old: dict, now: datetime, *, run: str, by: str, state: str, lease: timedelta) -> dict:
     """The document of a new run, made from the old one."""
-    kept = {name: old[name] for name in ("marks", "held", "last_ok_at") if name in old}
+    kept = {name: old[name] for name in ("marks", "held", "answers_changed", "last_ok_at") if name in old}
     return {
         "_id": _LOAD, "marks": [], "held": [], "last_ok_at": None, **kept, **dict.fromkeys(_LOAD_CLEARED),
         **_load_fields({"started_at": now, "alive_until": now + lease}),
@@ -1631,15 +1644,15 @@ def _held_row(doc: dict, transaction_id: str, now: datetime) -> dict:
     if _alive(doc, now):
         raise BankLoadGoing
     for one in doc.get("held", ()):
-        if one["row"]["_id"] == transaction_id and one["reason"] == "no_second_side":
+        if one["row"]["_id"] == transaction_id and one["reason"] in ("no_second_side", "waits_for_rows"):
             return one["row"]
     raise NotHeld
 
 
 def find_held(store: MongoStore, transaction_id: str, *, now: datetime) -> Transaction:
-    """The held row with no second side; BankLoadGoing while a run holds the lock, else NotHeld."""
+    """The held row a person may answer for; BankLoadGoing while a run holds the lock, else NotHeld."""
     doc = store.db.build_state.find_one({"_id": _LOAD}) or {}
-    return _transaction(_from_document("transactions", _held_row(doc, transaction_id, now)))
+    return _loaded_row(_held_row(doc, transaction_id, now))
 
 
 def take_from_held(
@@ -1650,6 +1663,24 @@ def take_from_held(
     _held_row(doc, transaction_id, now)
     store.db.build_state.update_one({"_id": _LOAD}, {"$pull": {"held": {"row._id": transaction_id}}}, session=session)
     _record(store, session, "bank.held", transaction_id, None, new)
+
+
+def take_answer_changed(store: MongoStore, transaction_id: str, *, now: datetime) -> None:
+    """Take a changed answer off the list and record it; BankLoadGoing while a run holds the lock. One that is gone
+    already writes nothing."""
+
+    def body(session: ClientSession) -> None:
+        doc = store.db.build_state.find_one({"_id": _LOAD}, session=session) or {}
+        if _alive(doc, now):
+            raise BankLoadGoing
+        listed = doc.get("answers_changed", [])
+        left = [one for one in listed if one["row"]["_id"] != transaction_id]
+        if len(left) != len(listed):  # an older app can't read the document with the key, an empty list too
+            change = {"$set": {"answers_changed": left}} if left else {"$unset": {"answers_changed": ""}}
+            store.db.build_state.update_one({"_id": _LOAD}, change, session=session)
+            _record(store, session, "bank.seen", transaction_id, None, None)
+
+    _in_transaction(store, body)
 
 
 def now_ms() -> datetime:

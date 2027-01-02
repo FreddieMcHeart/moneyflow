@@ -69,8 +69,8 @@ def document(conn):
     return store.load_bank_load(conn)
 
 
-def transfer() -> dict:
-    return item("transfer-1", ago(days=5), -10000, "to partner")
+def transfer(id: str = "transfer-1") -> dict:
+    return item(id, ago(days=5), -10000, "to partner")
 
 
 # ---------------------------------------------------------------- 28: exit codes
@@ -140,8 +140,8 @@ def test_while_another_load_is_going_it_exits_3(conn, bank, load):
 
 def test_held_only_needs_no_token_and_an_option_replaces_the_other_answer(conn, clock, bank, load, monkeypatch):
     """Review focus 2 from the command: spending first, the income after it, then `--held-only --exclude`."""
-    bank.add(CARD, transfer())
-    assert load("--white-card=transfer-1=food") == 0
+    bank.add(CARD, transfer(), transfer("transfer-2"))
+    assert load("--white-card=transfer-1=food", "--white-card=transfer-2=food") == 0
     assert status_of(conn, "transfer-1") == "kept"
     clock.later(days=1)
     bank.add(BOB, item("arrived-1", ago(days=5), 10000, "from orig"))
@@ -156,6 +156,8 @@ def test_held_only_needs_no_token_and_an_option_replaces_the_other_answer(conn, 
     assert document(conn).held == ()
     assert conn.db.rulings.find_one({"_id": "white_card:transfer-1"}) is None
     assert (status_of(conn, "transfer-1"), status_of(conn, "arrived-1")) == ("excluded", "excluded")
+    assert status_of(conn, "transfer-2") == "kept"
+    assert conn.db.rulings.find_one({"_id": "white_card:transfer-2"}) is not None
 
 
 # ---------------------------------------------------------------- 29: the tokens
@@ -236,3 +238,35 @@ def test_the_log_of_a_refused_save_has_no_data(conn, bank, load, capsys):
     assert refused == {"severity": "ERROR", "code": "row_refused", "error": "BuildRefused", "ids": ["coffee-row"]}
     assert (document(conn).state, document(conn).error) == ("failed", "row_refused")
     assert stored(conn, "salary-row") is None
+
+
+# ---------------------------------------------------------------- a changed answer in the log (MF-54/T9)
+
+COMMENTS = ("made-up comment 9021", "made-up comment 4417")
+
+
+def spent_then_the_second_side(clock, bank, load) -> None:
+    """A load that saves the transfer as spending; its income row waits for the next one."""
+    bank.add(CARD, {**transfer(), "comment": COMMENTS[0]})
+    assert load("--white-card=transfer-1=food") == 0
+    clock.later(days=1)
+    income = item("arrived-1", ago(days=5), 10000, "from orig")
+    bank.add(BOB, {**income, "comment": COMMENTS[1]})
+
+
+def test_the_log_counts_the_changed_answers_and_the_document_keeps_the_list(conn, clock, bank, load, capsys):
+    spent_then_the_second_side(clock, bank, load)
+    capsys.readouterr()
+    assert load() == 0
+    (last,) = [line for line in said(capsys) if "added" in line]
+    assert last.get("answers_changed") == 1
+    assert [row.id for row, _, _ in document(conn).answers_changed] == ["transfer-1"]
+
+
+def test_the_comment_is_in_no_log(conn, clock, bank, load, capsys):
+    spent_then_the_second_side(clock, bank, load)
+    assert load() == 0
+    out, err = capsys.readouterr()
+    for secret in (*COMMENTS, "transfer-1", "arrived-1", "to partner", "from orig", "100.00", "10000"):
+        assert secret not in out + err, secret
+    assert [row.comment for row, _, _ in document(conn).answers_changed] == [COMMENTS[0]]

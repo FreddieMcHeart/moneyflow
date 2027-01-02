@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../palette.fixture.json';
 import type { CycleScreen } from '../api';
 import cycleMock from '../mocks/cycle.json';
+import { openCategories } from '../test/openCategories';
 import { CategoriesPanel, StatCards } from './cyclePanels';
 
 // MF-29/T4 (red): DOM side of t4-design.md decisions 1, 3, 5. Mock data only.
@@ -93,6 +94,7 @@ describe.each(['light', 'dark'] as const)('MF-29/T4 D2: sub row --cat, %s', (the
   it('a sub row carries --cat in the parent colour in this theme', () => {
     setTheme(theme);
     renderWithMeta(<CategoriesPanel data={DATA} view="UAH" />);
+    openCategories();
     expect(pairOf(screen.getByText('Groceries').closest('li'))).toEqual([FOOD, FD.dBase]);
     expect(allVars(screen.getByText('Groceries').closest('li'))).toEqual(EXPECT_FOOD);
   });
@@ -113,6 +115,7 @@ describe.each(['light', 'dark'] as const)('MF-29/T4 D7: category group markup, %
   it('a group holds its category row and a nested ul of sub rows; a category without subs has no sub li', () => {
     setTheme(theme);
     const { container } = renderWithMeta(<CategoriesPanel data={DATA} view="UAH" />);
+    openCategories();
     const [food, kids] = Array.from(container.querySelectorAll('li.cat-group')) as HTMLElement[];
     expect(food, 'Food group').toBeDefined();
     const subs = Array.from(food!.querySelectorAll(':scope > ul > li'));
@@ -124,6 +127,7 @@ describe.each(['light', 'dark'] as const)('MF-29/T4 D7: category group markup, %
   it('sub rows carry no stripe of their own (no cat-stripe class, no .cat-group)', () => {
     setTheme(theme);
     const { container } = renderWithMeta(<CategoriesPanel data={DATA} view="UAH" />);
+    openCategories();
     const subs = Array.from(container.querySelectorAll('li.cat-group > ul > li'));
     expect(subs).toHaveLength(2);
     for (const li of subs) {
@@ -135,6 +139,7 @@ describe.each(['light', 'dark'] as const)('MF-29/T4 D7: category group markup, %
   it('every row in a group (category row and each sub row) keeps a bar followed by its chip', () => {
     setTheme(theme);
     const { container } = renderWithMeta(<CategoriesPanel data={DATA} view="UAH" />);
+    openCategories();
     const rows = Array.from(container.querySelectorAll('li.cat-group > :not(ul), li.cat-group > ul > li'));
     expect(rows).toHaveLength(4);
     for (const row of rows) {

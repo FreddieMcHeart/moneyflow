@@ -394,7 +394,7 @@ const EDITS: Edit[] = [
     name: 'k. a held bank row answered as spending (guard)',
     before: () => {
       bankNow = doneLoad(at(10, 7, 3), {
-        held: [{ id: 'h1', description: 'Sample held', day: '2099-01-04', amount: '50.00', currency: 'UAH', account: 'Main card', reason: 'no_second_side' }],
+        held: [{ id: 'h1', description: 'Sample held', day: '2099-01-04', amount: '50.00', currency: 'UAH', account: 'Main card', reason: 'no_second_side', comment: '' }],
       });
     },
     cache: ['Months', 'Plan', 'Categories'],

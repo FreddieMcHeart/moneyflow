@@ -1,3 +1,27 @@
+## [0.83.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.82.0...v0.83.0) (2027-01-01)
+
+### Features
+
+* **MF-56/T6:** the page fills the iPad screen and wide tables fade at the edge ([#227](https://github.com/FreddieMcHeart/moneyflow/issues/227)) ([d61d477](https://github.com/FreddieMcHeart/moneyflow/commit/d61d477969b35428516167bd0b7a67eaefc6a1d9))
+
+## [0.82.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.81.0...v0.82.0) (2027-01-01)
+
+### Features
+
+* **MF-54/T9:** let a late second side win over the saved answer ([#228](https://github.com/FreddieMcHeart/moneyflow/issues/228)) ([9d38b49](https://github.com/FreddieMcHeart/moneyflow/commit/9d38b49c663abd87200b172ffd34d379c34f9849))
+
+## [0.81.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.80.1...v0.81.0) (2027-01-01)
+
+### Features
+
+* **MF-56/T5:** fold the categories of Plan vs actual in the wide layout ([#226](https://github.com/FreddieMcHeart/moneyflow/issues/226)) ([39ed413](https://github.com/FreddieMcHeart/moneyflow/commit/39ed4133d735ff6b939e1fb13400eff1d34051a9))
+
+## [0.80.1](https://github.com/FreddieMcHeart/moneyflow/compare/v0.80.0...v0.80.1) (2027-01-01)
+
+### Bug Fixes
+
+* a salary can be split between two months ([#224](https://github.com/FreddieMcHeart/moneyflow/issues/224)) ([1ed6286](https://github.com/FreddieMcHeart/moneyflow/commit/1ed6286bdb64e0d959b7eae68787aa260b79f7f0))
+
 ## [0.80.0](https://github.com/FreddieMcHeart/moneyflow/compare/v0.79.0...v0.80.0) (2027-01-01)
 
 ### Features

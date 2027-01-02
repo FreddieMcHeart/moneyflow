@@ -2,9 +2,11 @@ import { QueryClient, QueryClientProvider, onlineManager, useQuery } from '@tans
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BankLoad as Load } from '../api';
+import { balance } from '../format';
 import { NO_BANK, at, doneLoad, failedLoad, goingLoad } from '../test/bankLoad';
 import { json, stubMedia } from '../test/salary';
 import { BankLoad } from './BankLoad';
+import { heldReason } from './heldReason';
 
 // MF-54/T4 (red). The card of the bank load: words from the plan's "What it shows", behaviour from "Behaviour".
 // The clock is fixed at 10 Jan 2030, 12:00 local time.
@@ -14,6 +16,7 @@ type Answer = () => Response | Promise<Response>;
 let get: Answer;
 let post: Answer;
 let calls: { url: string; method: string; headers: Record<string, string> }[];
+let bodies: unknown[];
 let visibility: DocumentVisibilityState;
 
 const answers = (load: Load, status = 200): Answer => () => json(load, status);
@@ -24,6 +27,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2030, 0, 10, 12, 0, 0));
   calls = [];
+  bodies = [];
   visibility = 'visible';
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
   get = answers(NO_BANK);
@@ -33,7 +37,8 @@ beforeEach(() => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     calls.push({ url, method, headers: (init?.headers ?? {}) as Record<string, string> });
-    if (url !== '/api/bank-load') return Promise.reject(new Error('unexpected url ' + url));
+    if (method === 'POST') bodies.push(init?.body ?? undefined);
+    if (url !== '/api/bank-load' && !url.startsWith('/api/bank-load/answers-changed/')) return Promise.reject(new Error('unexpected url ' + url));
     return Promise.resolve((method === 'POST' ? post : get)());
   }));
 });
@@ -237,7 +242,7 @@ describe('BankLoad: a done run', () => {
 });
 
 const held = (reason: string, over: Partial<Load['held'][number]> = {}) =>
-  ({ id: 't-1', description: 'Transfer to a card', day: '2030-01-09', amount: '250.00', currency: 'UAH', account: 'Blue card', reason, ...over });
+  ({ id: 't-1', description: 'Transfer to a card', day: '2030-01-09', amount: '250.00', currency: 'UAH', account: 'Blue card', reason, comment: '', ...over });
 
 describe('BankLoad: held rows', () => {
   it('one row: "1 transaction is not loaded" and its line, with the two buttons of a transfer', async () => {
@@ -686,5 +691,183 @@ describe('BankLoad: the button', () => {
     await settle();
     expect(posts()).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Load now' })).toBeDisabled();
+  });
+});
+
+// MF-54/T9 (red). The bank's comment on a held row, and the answers a load took back. Words from the boards
+// "MF-54 / Late second side" and "..., phone".
+
+type Changed = Load['answers_changed'][number];
+
+const CHANGED: Changed = {
+  id: 't/1 ?#', description: 'Transfer to a card', comment: 'For the vet, Rex', day: '2030-01-09', amount: '250.00',
+  currency: 'UAH', account: 'Blue card', category: 'Food', subcategory: 'Cafe',
+};
+const OLDER: Changed = { ...CHANGED, id: 't-2', comment: '', day: '2030-01-08', amount: '90.00', category: 'Fun', subcategory: null };
+const SEEN = '/api/bank-load/answers-changed/t%2F1%20%3F%23/seen';
+const TITLE = `${balance('250.00', 'UAH')} on 9 Jan is a transfer now`;
+const FULL_TITLE = `${TITLE}, its second side came`;
+const LOADED = doneLoad(at(10, 7, 3));
+const CHANGED_LOAD = doneLoad(at(10, 7, 3), { answers_changed: [CHANGED] });
+
+const plain = (text: string) => text.replace(/\s+/g, ' ');
+const oks = () => screen.queryAllByRole('button', { name: 'OK' });
+const card = () => screen.getByRole('region', { name: 'Bank load' });
+const rowTexts = () => [...document.querySelectorAll('section li')].map((li) => plain(li.textContent ?? ''));
+const toast = () => document.querySelector('.toast');
+const pressOk = async (i = 0) => {
+  const ok = oks()[i];
+  expect(ok, `the OK button of changed line ${i + 1}`).toBeDefined();
+  fireEvent.click(ok!);
+  await settle();
+};
+
+describe("BankLoad: the bank's comment on a held row", () => {
+  it.each(['no_second_side', 'waits_for_rows', 'second_side_late', 'sides_differ', 'not_in_a_month', 'debt_over', 'other'])(
+    '%s: in quotes under the amount, and nothing when it is ""',
+    async (reason) => {
+      await show(doneLoad(at(10, 7, 3), {
+        held: [held(reason, { comment: 'For the vet, Rex' }), held(reason, { id: 'h-2', day: '2030-01-08' })],
+      }));
+      const [first, second] = rowTexts();
+      expect(first).toContain(`9 Jan, Blue card“For the vet, Rex”${plain(heldReason(reason))}`);
+      expect(second).toContain(`8 Jan, Blue card${plain(heldReason(reason))}`);
+      expect(second).not.toMatch(/[“”"]/);
+    },
+  );
+});
+
+describe('BankLoad: a changed answer', () => {
+  it.each([
+    ['category and subcategory', 'Food', 'Cafe', 'It was counted in Food, Cafe'],
+    ['category only', 'Food', null, 'It was counted in Food'],
+    ['no category', null, null, 'It was counted as spending'],
+  ])('%s: the exact words', async (_name, category, subcategory, counted) => {
+    await show(doneLoad(at(10, 7, 3), { answers_changed: [{ ...CHANGED, category, subcategory }] }));
+    expect(screen.queryByText(FULL_TITLE), 'the first line').not.toBeNull();
+    expect(screen.queryByText(counted), 'the second line').not.toBeNull();
+    expect(screen.queryByText('“For the vet, Rex”'), 'the comment').not.toBeNull();
+    expect(oks()).toHaveLength(1);
+    expect(page()).not.toMatch(/null|not loaded/);
+  });
+
+  it.each([
+    ['category and subcategory', 'Food', 'Cafe', 'Its second side came. It was counted in Food, Cafe'],
+    ['no category', null, null, 'Its second side came. It was counted as spending'],
+  ])('on the phone, %s: the shorter first line', async (_name, category, subcategory, second) => {
+    stubMedia(true);
+    await show(doneLoad(at(10, 7, 3), { answers_changed: [{ ...CHANGED, category, subcategory }] }));
+    expect(screen.queryByText(TITLE), 'the first line').not.toBeNull();
+    expect(screen.queryByText(second), 'the second line').not.toBeNull();
+  });
+
+  it('without a comment there are no quotes', async () => {
+    await show(doneLoad(at(10, 7, 3), { answers_changed: [{ ...CHANGED, comment: '' }] }));
+    expect(screen.queryByText(FULL_TITLE), 'the first line').not.toBeNull();
+    expect(page()).not.toMatch(/[“”"]/);
+  });
+
+  it('stands above the held rows', async () => {
+    await show(doneLoad(at(10, 7, 3), {
+      answers_changed: [CHANGED],
+      held: [held('not_in_a_month', { day: '2030-01-08', amount: '1200.00' })],
+    }));
+    const rows = rowTexts();
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('is a transfer now');
+    expect(rows[1]).toContain('Its day is outside every month');
+    expect(page()).toContain('1 transaction is not loaded');
+  });
+
+  it('keeps the order of the API, newest day first', async () => {
+    await show(doneLoad(at(10, 7, 3), { answers_changed: [CHANGED, OLDER] }));
+    const rows = rowTexts();
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('on 9 Jan is a transfer now');
+    expect(rows[1]).toContain('on 8 Jan is a transfer now');
+    expect(oks()).toHaveLength(2);
+  });
+
+  it('alone gives the card the yellow look', async () => {
+    await show(CHANGED_LOAD);
+    expect(card()).toHaveClass('panel-review');
+    expect(card()).not.toHaveClass('panel-plain');
+  });
+
+  it('shows also after a failed load', async () => {
+    await show(failedLoad('bank_down', { answers_changed: [CHANGED] }));
+    expect(page()).toContain('The bank did not answer');
+    expect(screen.queryByText(FULL_TITLE), 'the first line').not.toBeNull();
+    expect(oks()).toHaveLength(1);
+  });
+
+  it('is not shown while a load is going', async () => {
+    await show(CHANGED_LOAD);
+    expect(page()).toContain('is a transfer now');
+    get = answers(goingLoad({}, { answers_changed: [CHANGED] }));
+    await comeBack();
+    expect(page()).toContain('Step 3 of 6');
+    expect(page()).not.toContain('is a transfer now');
+    expect(oks()).toHaveLength(0);
+  });
+
+  it('OK sends "seen" for its line, with no body, and the line goes with the answer', async () => {
+    await show(doneLoad(at(10, 7, 3), { answers_changed: [OLDER, CHANGED] }));
+    post = answers(doneLoad(at(10, 7, 3), { answers_changed: [OLDER] }));
+    get = post;
+    await pressOk(1);
+    expect(posts().map((c) => c.url)).toEqual([SEEN]);
+    expect(posts()[0]?.headers['x-requested-with']).toBe('XMLHttpRequest');
+    expect(bodies).toEqual([undefined]);
+    expect(page()).not.toContain('on 9 Jan is a transfer now');
+    expect(page()).toContain('on 8 Jan is a transfer now');
+    expect(toast()?.querySelector('.toast-dot-failed') ?? null).toBeNull();
+  });
+
+  it('OK refused while a load is going: a red toast, the line stays', async () => {
+    await show(CHANGED_LOAD);
+    post = () => json({ detail: 'a load is going' }, 409);
+    await pressOk();
+    expect(posts()).toHaveLength(1);
+    expect(toast()?.textContent).toBe('Not saved, a load is going. Try again when it ends');
+    expect(toast()?.querySelector('.toast-dot-failed')).not.toBeNull();
+    expect(screen.queryByText(FULL_TITLE), 'the line').not.toBeNull();
+  });
+
+  it('OK with no network: a red toast, the line stays and OK works again', async () => {
+    await show(CHANGED_LOAD);
+    post = () => Promise.reject(new TypeError('Failed to fetch'));
+    await pressOk();
+    expect(toast()?.textContent).toBe('Not saved, try again');
+    expect(toast()?.querySelector('.toast-dot-failed')).not.toBeNull();
+    expect(screen.queryByText(FULL_TITLE), 'the line').not.toBeNull();
+    post = answers(LOADED);
+    get = post;
+    await pressOk();
+    expect(posts()).toHaveLength(2);
+    expect(page()).not.toContain('is a transfer now');
+  });
+
+  it('OK cannot be pressed twice while it is sent', async () => {
+    await show(CHANGED_LOAD);
+    post = () => new Promise<Response>(() => undefined);
+    await pressOk();
+    expect(oks()[0]).toBeDisabled();
+    fireEvent.click(oks()[0]!);
+    await settle();
+    expect(posts()).toHaveLength(1);
+  });
+});
+
+describe('BankLoad: an older server', () => {
+  it('an answer with no comment and no answers_changed shows the card as today', async () => {
+    const load = doneLoad(at(10, 7, 3), { held: [held('other')] });
+    const old = JSON.stringify(load, (key, value) => (key === 'comment' || key === 'answers_changed' ? undefined : value));
+    await show(JSON.parse(old) as Load);
+    expect(card()).toHaveClass('panel-review');
+    expect(rowTexts()).toHaveLength(1);
+    expect(rowTexts()[0]).toContain(`9 Jan, Blue card${plain(heldReason('other'))}`);
+    expect(page()).not.toMatch(/undefined|[“”"]|transfer now/);
+    expect(oks()).toHaveLength(0);
   });
 });
