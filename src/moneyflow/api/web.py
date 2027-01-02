@@ -1,4 +1,4 @@
-"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day` (an Income line takes `previous_month` too), `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`), the start of a bank load (`POST /api/bank-load`) and the two answers for a held row (`POST /api/bank-load/held/{id}/spending` and `.../not-counted`), the OK on a changed answer (`POST /api/bank-load/answers-changed/{id}/seen`) and the role of a person (`PUT /api/people/{email}`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app, and `access.checker` checks the role on every route under `/api/`."""
+"""JSON API for the web UI. Every route is a GET except the writes: `PUT /api/categories/{name}/colour`, `PUT /api/plan`, `PUT /api/plan/due-day` (an Income line takes `previous_month` too), `PUT /api/plan/closed`, the transaction category edits (`PUT` and `DELETE /api/transactions/{id}/category`), the not counted mark (`PUT` and `DELETE /api/transactions/{id}/not-counted`), and the category edits (`POST /api/categories`, `PATCH` and `DELETE /api/categories/{name}`, `POST`, `PATCH` and `DELETE` under `/api/categories/{name}/subcategories`), the transfers and the cash edits (`POST` and `DELETE`), the start of a bank load (`POST /api/bank-load`) and the two answers for a held row (`POST /api/bank-load/held/{id}/spending` and `.../not-counted`), the OK on a changed answer (`POST /api/bank-load/answers-changed/{id}/seen`), the role of a person (`PUT /api/people/{email}`) and the own language (`PUT /api/me/language`); the numbers come from `services.screens`. `gate.GateMiddleware` stands in front of the whole app, and `access.checker` checks the role on every route under `/api/`."""
 
 import dataclasses
 import os
@@ -36,7 +36,7 @@ from moneyflow.services import bank_held, bank_load_state, cash_edits, category_
 from moneyflow.services.change import Busy
 from moneyflow.services.entry_checks import EntryRefused
 from moneyflow.storage import store
-from moneyflow.storage.mongo_checks import CASH_EDITS_KIND_CHECK, CATEGORY_COLOUR_PATTERN
+from moneyflow.storage.mongo_checks import CASH_EDITS_KIND_CHECK, CATEGORY_COLOUR_PATTERN, LANGUAGE_PATTERN
 
 Currency = Literal["UAH", "USD", "ALL"]
 
@@ -710,6 +710,22 @@ async def _set_role(url: str, email: str, request: Request, listed: tuple[str, .
         return _person(email, listed, store.load_access(conn), request.state.who)
 
 
+async def _set_language(url: str, request: Request):
+    body = await _json_body(request)
+    chosen = body.get("language") if isinstance(body, dict) else None
+    if not isinstance(chosen, str) or not re.fullmatch(LANGUAGE_PATTERN, chosen):
+        return _refusal("language must be two letters a to z", code="bad_request")
+    with _editing(url, request) as conn:
+        store.set_language(conn, request.state.who, chosen)
+    return {"language": chosen}
+
+
+def _language_routes(app: FastAPI, url: str) -> None:
+    @app.put("/api/me/language", response_model=m.LanguageOut)
+    async def set_language(request: Request):
+        return await _set_language(url, request)
+
+
 def _people_routes(app: FastAPI, url: str, gate: Gate) -> None:
     @app.get("/api/people", response_model=list[m.PersonOut])
     def people(request: Request):
@@ -783,9 +799,12 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
     @app.get("/api/meta", response_model=m.Meta)
     def meta(request: Request):
         role = request.state.role
-        me = m.MeOut(email=request.state.who, role=role, people=gate.people is not None and role == OWNER)
+        who = request.state.who
         with store.connect(url) as conn:
             found = dataclasses.asdict(screens.meta(conn, today=today()))
+            me = m.MeOut(
+                email=who, role=role, people=gate.people is not None and role == OWNER,
+                language=store.language_of(conn, who))
             return found | {"not_live": store.load_not_live(conn), "version": version("moneyflow"), "me": me}
 
     @app.get("/api/cycle", response_model=m.CycleScreen)
@@ -887,6 +906,7 @@ def create_app(db_url: str | None, today: Callable[[], date], gate: Gate) -> Fas
     _transfer_routes(app, url, today)
     _cash_edit_routes(app, url, today)
     _people_routes(app, url, gate)
+    _language_routes(app, url)
 
     _mount_ui(app)
     return app

@@ -30,6 +30,7 @@ LOWEST: Mapping[tuple[str, str], str] = {
         ("DELETE", "/api/categories/{name}/subcategories/{sub}"),
         ("PATCH", "/api/categories/{name}/subcategories/{sub}"),
         ("GET", "/api/cycle"),
+        ("PUT", "/api/me/language"),
         ("GET", "/api/meta"),
         ("GET", "/api/months"),
         ("GET", "/api/plan"),

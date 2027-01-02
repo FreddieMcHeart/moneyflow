@@ -41,6 +41,7 @@ LEDGER_ENTRIES_RATE_KIND_CHECK = frozenset({"sell", "official"})
 CURRENCY_PATTERN = "^[A-Z]{3}$"
 BUDGET_MONTH_PATTERN = "^[0-9]{4}-(0[1-9]|1[0-2])$"
 CATEGORY_COLOUR_PATTERN = "^#[0-9a-f]{6}$"
+LANGUAGE_PATTERN = r"[a-z]{2}"
 
 ACCOUNTS_KIND_CHECK = frozenset({"bank", "cash", "debt", "investment"})
 ACCOUNTS_PULL_CHECK = frozenset({"always", "on-demand", "never"})

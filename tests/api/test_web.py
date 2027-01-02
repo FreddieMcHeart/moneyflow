@@ -89,7 +89,7 @@ def test_meta(client):
         "category_colours": {}, "to_review_count": 3, "today": "2026-02-10", "waiting_salaries": [],
         "not_live": None, "base_currency": "UAH", "currencies": ["UAH", "USD"], "months_by": "salary",
         "version": version("moneyflow"),
-        "me": {"email": "local", "role": "owner", "people": False}}
+        "me": {"email": "local", "role": "owner", "people": False, "language": None}}
 
 
 def test_meta_of_an_empty_store(empty_client):
@@ -97,7 +97,7 @@ def test_meta_of_an_empty_store(empty_client):
         "months": [], "open_month": None, "categories": [], "category_colours": {}, "to_review_count": 0,
         "today": "2026-02-10", "waiting_salaries": [], "not_live": None, "base_currency": "UAH",
         "currencies": ["UAH", "USD"], "months_by": "salary", "version": version("moneyflow"),
-        "me": {"email": "local", "role": "owner", "people": False}}
+        "me": {"email": "local", "role": "owner", "people": False, "language": None}}
 
 
 def test_meta_version_is_the_installed_package_version(client, monkeypatch):
@@ -517,7 +517,7 @@ def test_the_write_routes_are_the_category_edits(client):
     assert all(set(r.methods) <= {"GET", "HEAD"} for r in gets)
     others = [r for r in api if r not in gets]
     assert sorted((r.path, sorted(r.methods)) for r in others) == sorted([
-        ("/api/people/{email}", ["PUT"]),
+        ("/api/people/{email}", ["PUT"]), ("/api/me/language", ["PUT"]),
         ("/api/categories/{name}/colour", ["PUT"]), ("/api/plan", ["PUT"]), ("/api/plan/due-day", ["PUT"]),
         ("/api/plan/closed", ["PUT"]),
         ("/api/categories", ["POST"]), ("/api/bank-load", ["POST"]),

@@ -170,7 +170,7 @@ def test_an_editor_first_on_the_list_is_not_an_owner(client_of, mongo_conn):
     client = client_of(OWNER)
     _roles(mongo_conn, (OWNER, "editor"))
     assert _answer(client.get("/api/people")) == (403, OWNERS_ONLY)
-    assert client.get("/api/meta").json()["me"] == {"email": OWNER, "role": "editor", "people": False}
+    assert client.get("/api/meta").json()["me"] == {"email": OWNER, "role": "editor", "people": False, "language": None}
 
 
 # ---------------------------------------------------------------- 4: close and open again
@@ -294,7 +294,7 @@ def test_a_listed_entry_that_is_not_an_address_is_400(client_of, mongo_conn):
 def test_meta_says_who_i_am(client_of, mongo_conn, email, role, people):
     client = client_of(email)
     _roles(mongo_conn, (OWNER, "owner"), (SECOND, "editor"))
-    assert client.get("/api/meta").json()["me"] == {"email": email, "role": role, "people": people}
+    assert client.get("/api/meta").json()["me"] == {"email": email, "role": role, "people": people, "language": None}
 
 
 def test_local_mode_has_one_owner_reads_no_role_and_has_no_people(mongo_db_url, mongo_conn, monkeypatch):
@@ -309,7 +309,7 @@ def test_local_mode_has_one_owner_reads_no_role_and_has_no_people(mongo_db_url, 
     monkeypatch.setattr(store, "load_access", load_access)
     monkeypatch.setattr(stored_access, "load_access", load_access)
     client = _app(mongo_db_url, Local())
-    assert client.get("/api/meta").json().get("me") == {"email": "local", "role": "owner", "people": False}
+    assert client.get("/api/meta").json().get("me") == {"email": "local", "role": "owner", "people": False, "language": None}
     assert _answer(client.get("/api/people")) == (404, NO_PEOPLE_HERE)
     assert _answer(client.put(f"/api/people/{OWNER}", json={"role": "editor"})) == (404, NO_PEOPLE_HERE)
     assert read == []
